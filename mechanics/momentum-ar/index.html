@@ -3,61 +3,80 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>충돌과 운동량 보존 — AR 실험실</title>
 <style>
-  :root { --bg:#f4f6fa; --panel:#fff; --ink:#1c2733; --sub:#5a6b7d; --accent:#1f6fd6; --ok:#1e8f4e; --warn:#c07c00; --border:#d7dee8; --radius:12px; --A:#2f7cf6; --B:#f08a24; --S:#1e8f4e; }
+  :root { --bg:#0d1117; --panel:#fff; --ink:#1c2733; --sub:#5a6b7d; --accent:#1f6fd6; --ok:#1e8f4e; --warn:#c07c00; --border:#d7dee8; --radius:12px; --A:#2f7cf6; --B:#f08a24; --S:#1e8f4e; --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px); }
   * { box-sizing:border-box; margin:0; padding:0; }
-  body { font-family:"Segoe UI","Malgun Gothic",sans-serif; background:var(--bg); color:var(--ink); line-height:1.55; -webkit-text-size-adjust:100%; }
-  .top { display:flex; align-items:center; gap:10px; padding:8px 12px; max-width:1280px; margin:0 auto; }
-  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); background:var(--panel); padding:6px 12px; border-radius:8px; font-size:.9em; white-space:nowrap; }
-  .top h1 { font-size:1.05em; line-height:1.3; }
-  .layout { display:block; padding:0 10px 40px; max-width:1280px; margin:0 auto; }
-  .left { position:sticky; top:0; z-index:5; background:var(--bg); padding-bottom:6px; }
-  @media (min-width:1000px), (min-width:640px) and (orientation:landscape) { .layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:10px; } .left { top:8px; align-self:start; } }
+  html, body { height:100%; overflow:hidden; background:var(--bg); }
+  body { font-family:"Segoe UI","Malgun Gothic",sans-serif; color:var(--ink); line-height:1.5; -webkit-text-size-adjust:100%; }
+  .hidden { display:none !important; }
 
-  .stagewrap { display:flex; justify-content:center; background:#0d1117; border-radius:var(--radius); overflow:hidden; }
-  .stage { position:relative; width:100%; height:300px; background:linear-gradient(#cfd8e3,#eef2f7); }
+  /* 장면: 화면 전체 */
+  .stage { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100dvh; background:linear-gradient(#cfd8e3,#eef2f7); overflow:hidden; }
   .stage video, .stage canvas#gl { position:absolute; left:0; top:0; width:100%; height:100%; }
-  .stage video { object-fit:fill; display:none; background:#000; }
+  .stage video { object-fit:cover; display:none; background:#000; }
   .stage.cam video { display:block; }
   .stage canvas#gl { touch-action:none; }
   .stage.cam canvas#gl { pointer-events:none; touch-action:auto; }
-  .hud { position:absolute; left:6px; top:6px; display:flex; flex-direction:column; gap:3px; pointer-events:none; max-width:calc(100% - 12px); }
-  .chip { font-size:12px; line-height:1.35; padding:2px 7px; border-radius:6px; background:rgba(13,17,23,.72); color:#fff; font-variant-numeric:tabular-nums; width:fit-content; }
+
+  /* 위쪽: 상단 막대·안내·HUD */
+  .uitop { position:absolute; left:0; right:0; top:0; display:flex; flex-direction:column; gap:5px; padding:calc(6px + var(--safe-t)) 8px 0; pointer-events:none; z-index:10; }
+  .bar { display:flex; align-items:center; gap:6px; pointer-events:auto; }
+  .bar h1 { font-size:.95em; line-height:1.2; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.6); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar h1 small { font-weight:400; opacity:.85; }
+  .tb { font:inherit; cursor:pointer; border-radius:10px; border:1px solid rgba(255,255,255,.35); background:rgba(13,17,23,.62); color:#fff; padding:6px 10px; font-size:.88em; text-decoration:none; white-space:nowrap; backdrop-filter:blur(4px); }
+  .tb[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); }
+  .tb.on { background:var(--ok); border-color:var(--ok); }
+  .hud { display:flex; flex-direction:column; gap:3px; align-items:flex-start; }
+  .chip { font-size:12px; line-height:1.35; padding:2px 8px; border-radius:6px; background:rgba(13,17,23,.74); color:#fff; font-variant-numeric:tabular-nums; width:fit-content; max-width:100%; }
   .chip i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; }
-  .hint { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); max-width:calc(100% - 16px); font-size:12.5px; padding:5px 10px; border-radius:16px; background:rgba(13,17,23,.78); color:#fff; text-align:center; pointer-events:none; }
-  .hint.hidden { display:none; }
-
-  .camrow { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 2px 0; font-size:.88em; }
-  .camrow .st { color:var(--sub); flex:1 1 140px; }
-  .camrow .st.ok { color:var(--ok); font-weight:600; }
-  .camrow .st.warn { color:var(--warn); font-weight:600; }
-  button, .btnlink { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--border); background:var(--panel); color:var(--ink); padding:8px 12px; text-decoration:none; font-size:.92em; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-  button.go { background:var(--ok); border-color:var(--ok); color:#fff; font-weight:700; font-size:1.02em; padding:10px 18px; }
-  button:disabled { opacity:.5; cursor:default; }
-  button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
-  .banner { margin:6px 10px 0; max-width:1260px; padding:8px 12px; border-radius:10px; background:#fff3d6; border:1px solid #e0a030; font-size:.9em; }
-  @media (min-width:1300px) { .banner { margin-left:auto; margin-right:auto; } }
+  .chip.st.ok { background:rgba(30,143,78,.9); } .chip.st.warn { background:rgba(192,124,0,.92); }
+  .chip:empty { display:none; }
+  .banner { pointer-events:auto; padding:7px 10px; border-radius:10px; background:#fff3d6; border:1px solid #e0a030; font-size:.85em; }
   .banner.err { background:#fde8e8; border-color:#d46060; }
-  .hidden { display:none !important; }
+  .hint { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(150px + var(--safe-b)); max-width:calc(100% - 16px); font-size:12.5px; padding:5px 10px; border-radius:16px; background:rgba(13,17,23,.78); color:#fff; text-align:center; pointer-events:none; z-index:6; }
 
-  .card { background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; margin-bottom:10px; }
-  .card h2 { font-size:1em; margin-bottom:6px; }
-  .card h2 small { font-weight:400; color:var(--sub); font-size:.82em; margin-left:6px; }
+  /* 아래쪽: 실행 버튼·탭·접이식 패널 */
+  .dock { position:absolute; left:0; right:0; bottom:0; display:flex; flex-direction:column; gap:6px; padding:0 8px calc(8px + var(--safe-b)); z-index:10; pointer-events:none; }
+  .dock > * { pointer-events:auto; }
+  .runrow { display:flex; gap:8px; }
+  .runrow button { flex:1; font:inherit; cursor:pointer; border-radius:12px; border:1px solid var(--border); padding:11px 8px; font-weight:700; font-size:1em; }
+  #btnRun { background:var(--ok); border-color:var(--ok); color:#fff; flex:2; }
+  #btnReset { background:rgba(255,255,255,.94); color:var(--ink); }
+  button:disabled { opacity:.55; cursor:default; }
+  .tabs { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
+  .tabs button { font:inherit; cursor:pointer; border-radius:10px; border:1px solid rgba(255,255,255,.4); background:rgba(13,17,23,.72); color:#fff; padding:6px 2px; font-size:.78em; line-height:1.25; backdrop-filter:blur(4px); }
+  .tabs button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); }
+  .sheet { background:rgba(255,255,255,.97); border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,.35); max-height:min(46vh, 430px); max-height:min(46dvh, 430px); display:flex; flex-direction:column; overflow:hidden; }
+  .sheet header { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; border-bottom:1px solid var(--border); font-weight:700; font-size:.95em; }
+  .sheet header button { font:inherit; border:1px solid var(--border); background:#fff; border-radius:8px; padding:3px 10px; cursor:pointer; font-size:.85em; }
+  .panes { overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:10px 12px 12px; }
+  .pane { display:none; } .pane.open { display:block; }
+  @media (min-width:1000px), (min-width:700px) and (orientation:landscape) {
+    .dock { left:auto; width:400px; top:calc(52px + var(--safe-t)); justify-content:flex-end; }
+    .sheet { max-height:none; flex:0 1 auto; min-height:0; }
+    .hint { bottom:16px; }
+  }
+
+  /* 패널 안쪽 */
   .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:6px; }
-  .seg button { padding:8px 4px; font-size:.88em; line-height:1.3; }
+  .seg button { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--border); background:#fff; padding:8px 4px; font-size:.88em; line-height:1.3; }
+  .seg button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .modedesc { font-size:.86em; color:var(--sub); margin-bottom:8px; }
-  .row { display:grid; grid-template-columns:96px 1fr 70px; align-items:center; gap:8px; padding:3px 0; font-size:.9em; }
+  .row { display:grid; grid-template-columns:92px 1fr 66px; align-items:center; gap:8px; padding:2px 0; font-size:.9em; }
   .row input[type=range] { width:100%; min-height:28px; accent-color:var(--accent); }
   .row output { text-align:right; font-variant-numeric:tabular-nums; font-size:.9em; }
-  .row.chk { grid-template-columns:96px 1fr; }
+  .row.chk { grid-template-columns:92px 1fr; }
   .row.chk label { display:flex; gap:12px; flex-wrap:wrap; }
   .row.chk input { margin-right:4px; }
   select, input[type=number] { font-size:16px !important; }
   .row select { font:inherit; padding:5px; border-radius:8px; border:1px solid var(--border); width:100%; }
-  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .btn { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--ink); padding:7px 12px; text-decoration:none; font-size:.9em; display:inline-block; }
   .note { font-size:.82em; color:var(--sub); margin-top:6px; }
+  .pane h3 { font-size:.95em; margin:10px 0 4px; }
+  .pane h3:first-child { margin-top:0; }
   canvas.plot { display:block; width:100%; height:170px; border:1px solid var(--border); border-radius:8px; background:#fcfdff; }
   .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
   table { border-collapse:collapse; font-size:.82em; width:100%; min-width:560px; font-variant-numeric:tabular-nums; }
@@ -75,6 +94,7 @@
   .advbox input[type=number] { width:80px; font:inherit; padding:4px; border:1px solid var(--border); border-radius:6px; }
   .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:.8em; color:var(--sub); margin-top:4px; }
   .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  ol.how { margin:4px 0 6px 1.3em; font-size:.9em; } ol.how li { margin:2px 0; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -86,103 +106,114 @@
 <script src="lib/aruco.js"></script>
 </head>
 <body>
-<div class="top">
-  <a class="home" href="../../index.html">🏠 홈</a>
-  <h1>충돌과 운동량 보존 <small style="font-weight:400;color:var(--sub)">AR 실험실</small></h1>
-</div>
-<div id="bannerInapp" class="banner hidden">⚠️ 카카오톡·네이버 같은 앱 안의 브라우저에서는 카메라가 막힐 수 있어요. 오른쪽 위 메뉴에서 <b>‘다른 브라우저로 열기’</b>를 눌러 Safari(아이폰·아이패드) 또는 Chrome(안드로이드)에서 열어 주세요. <button id="btnCopy" style="margin-left:6px;padding:3px 8px">주소 복사</button></div>
-<div id="bannerErr" class="banner err hidden"></div>
+<div class="stage" id="stage">
+  <video id="vid" playsinline muted autoplay></video>
+  <canvas id="gl"></canvas>
 
-<div class="layout">
-  <section class="left">
-    <div class="stagewrap" id="wrap">
-      <div class="stage" id="stage">
-        <video id="vid" playsinline muted autoplay></video>
-        <canvas id="gl"></canvas>
-        <div class="hud" id="hud">
-          <div class="chip" id="chA"></div>
-          <div class="chip" id="chB"></div>
-          <div class="chip" id="chS"></div>
+  <div class="uitop">
+    <div class="bar">
+      <a class="tb" href="../../index.html">🏠 홈</a>
+      <h1>충돌과 운동량 보존 <small>AR 실험실</small></h1>
+      <button class="tb" id="btnCam">📷 카메라</button>
+      <button class="tb hidden" id="btnLock" aria-pressed="false" title="마커를 손으로 가려도 트랙 위치가 움직이지 않게 고정">🔒 고정</button>
+      <button class="tb hidden" id="btnFs" title="전체 화면">⛶</button>
+    </div>
+    <div id="bannerInapp" class="banner hidden">⚠️ 카카오톡·네이버 같은 앱 안의 브라우저에서는 카메라가 막힐 수 있어요. 오른쪽 위 메뉴에서 <b>‘다른 브라우저로 열기’</b>를 눌러 Safari(아이폰·아이패드) 또는 Chrome(안드로이드)에서 열어 주세요. <button class="btn" id="btnCopy" style="padding:2px 8px">주소 복사</button></div>
+    <div id="bannerErr" class="banner err hidden"></div>
+    <div class="hud" id="hud">
+      <div class="chip" id="chA"></div>
+      <div class="chip" id="chB"></div>
+      <div class="chip" id="chS"></div>
+      <div class="chip st" id="trk"></div>
+      <div class="chip" id="runMsg"></div>
+    </div>
+  </div>
+  <div class="hint" id="hint"></div>
+
+  <div class="dock">
+    <div class="sheet hidden" id="sheet">
+      <header><span id="sheetTitle"></span><button id="btnFold">▾ 접기</button></header>
+      <div class="panes">
+
+        <div class="pane" data-pane="ctrl">
+          <h3>실험 고르기</h3>
+          <div class="seg" id="modeSeg">
+            <button data-mode="couple" aria-pressed="true">수레 결합<br>충돌</button>
+            <button data-mode="sep" aria-pressed="false">용수철<br>분리</button>
+            <button data-mode="hit" aria-pressed="false">충돌<br>(탄성 조절)</button>
+          </div>
+          <div class="modedesc" id="modeDesc"></div>
+          <div class="row" data-m="couple hit"><span>A 처음 속력</span><input type="range" id="sVA" min="0.2" max="0.8" step="0.05" value="0.4"><output id="oVA"></output></div>
+          <div class="row" data-m="hit"><span>B 처음 속도</span><input type="range" id="sVB" min="-0.5" max="0.35" step="0.05" value="0.2"><output id="oVB"></output></div>
+          <div class="row" data-m="hit"><span>반발계수 e</span><input type="range" id="sE" min="0" max="1" step="0.05" value="0.8"><output id="oE"></output></div>
+          <div class="row" data-m="sep"><span>용수철 에너지</span><input type="range" id="sEn" min="0.02" max="0.20" step="0.01" value="0.10"><output id="oEn"></output></div>
+          <div class="row"><span>수레 A 질량</span><input type="range" id="sMA" min="0.5" max="2" step="0.1" value="1"><output id="oMA"></output></div>
+          <div class="row"><span>수레 B 질량</span><input type="range" id="sMB" min="0.5" max="2" step="0.1" value="1"><output id="oMB"></output></div>
+          <div class="row chk"><span>벽돌 올리기</span><label><span><input type="checkbox" id="cBA">A에 +1 kg</span><span><input type="checkbox" id="cBB">B에 +1 kg</span></label></div>
+          <div class="row"><span>마찰(μ)</span><input type="range" id="sMu" min="0" max="0.015" step="0.005" value="0"><output id="oMu"></output></div>
+          <div class="row"><span>재생 속도</span><select id="sSlow"><option value="0.25">0.25배 (아주 천천히)</option><option value="0.5" selected>0.5배 (천천히)</option><option value="1">1배 (실제 속도)</option></select><span></span></div>
+          <h3>AR 준비</h3>
+          <a class="btn" href="marker.html" target="_blank" rel="noopener">📄 마커 시트 인쇄하기</a>
+          <details class="adv" style="margin-top:6px">
+            <summary>설정 (마커 크기·화각)</summary>
+            <div class="advbox">
+              <label>마커 검은 정사각형 한 변 <input type="number" id="inMarker" min="30" max="400" step="1" value="100"> mm</label>
+              <div class="row" style="grid-template-columns:92px 1fr 50px;margin-top:6px"><span>화각 맞춤</span><input type="range" id="inFk" min="0.6" max="1.1" step="0.01" value="0.8"><output id="oFk">0.80</output></div>
+              <div class="note">수레가 마커 시트의 점선 트랙과 어긋나 보이면 ‘화각 맞춤’을 조금씩 바꿔 보세요. 기본값은 대부분의 휴대폰에 무난합니다.</div>
+            </div>
+          </details>
         </div>
-        <div class="hint" id="hint"></div>
-      </div>
-    </div>
-    <div class="camrow">
-      <button class="primary" id="btnCam">📷 카메라 켜고 마커 찾기</button>
-      <button id="btnLock" class="hidden" aria-pressed="false" title="마커를 손으로 가려도 트랙 위치가 움직이지 않게 고정">🔒 위치 고정</button>
-      <span class="st" id="trk">카메라 없이 3D로 보는 중(드래그로 돌려 보기) · AR은 ‘0. 준비’에서 마커 시트를 인쇄하세요.</span>
-    </div>
-  </section>
 
-  <section class="right">
-    <div class="card">
-      <h2>0. 준비 <small>마커 시트·카메라 설정</small></h2>
-      <a class="btnlink" href="marker.html" target="_blank" rel="noopener">📄 마커 시트 인쇄하기</a>
-      <details class="adv" style="margin-top:6px">
-        <summary>설정 (마커 크기·화각)</summary>
-        <div class="advbox">
-          <label>마커 검은 정사각형 한 변 <input type="number" id="inMarker" min="30" max="400" step="1" value="100"> mm</label>
-          <div class="row" style="grid-template-columns:96px 1fr 50px;margin-top:6px"><span>화각 맞춤</span><input type="range" id="inFk" min="0.6" max="1.1" step="0.01" value="0.8"><output id="oFk">0.80</output></div>
-          <div class="note">수레가 마커 시트의 점선 트랙과 어긋나 보이면 ‘화각 맞춤’을 조금씩 바꿔 보세요. 기본값은 대부분의 휴대폰에 무난합니다.</div>
+        <div class="pane" data-pane="tape">
+          <canvas class="plot" id="tape" style="height:186px"></canvas>
+          <div class="note">기록 타이머가 1/50초마다 찍은 점이에요. 점 5개 사이(0.1초)의 길이 Δs는 속도에 비례합니다. 파란 괄호는 충돌 <b>직전</b>, 주황 괄호는 <b>직후</b>의 5점 간격이고, 값은 줄자처럼 0.1 cm 단위로 읽습니다.</div>
         </div>
-      </details>
-    </div>
-    <div class="card">
-      <h2>1. 어떤 실험을 할까요?</h2>
-      <div class="seg" id="modeSeg">
-        <button data-mode="couple" aria-pressed="true">수레 결합<br>충돌</button>
-        <button data-mode="sep" aria-pressed="false">용수철<br>분리</button>
-        <button data-mode="hit" aria-pressed="false">충돌<br>(탄성 조절)</button>
+
+        <div class="pane" data-pane="bars">
+          <canvas class="plot" id="bars"></canvas>
+          <div class="legend"><span><i style="background:#9fb4d6"></i>전(흐린 막대)</span><span><i style="background:var(--accent)"></i>후(진한 막대)</span><span>단위 kg·m/s</span><span>AR 화살표 길이: 운동량 1 kg·m/s = 18 cm</span></div>
+          <div class="sumline" id="sumline"></div>
+          <div class="note">시뮬레이션 내부의 정확한 값입니다(줄자 눈금 오차 없음).</div>
+        </div>
+
+        <div class="pane" data-pane="table">
+          <div class="tablewrap"><table id="tbl">
+            <thead><tr><th>#</th><th>실험</th><th>m<sub>A</sub><br>kg</th><th>m<sub>B</sub><br>kg</th><th>Δs<sub>A</sub> 전<br>cm</th><th>Δs<sub>B</sub> 전<br>cm</th><th>Δs<sub>A</sub> 후<br>cm</th><th>Δs<sub>B</sub> 후<br>cm</th><th>Σ mΔs 전<br>kg·cm</th><th>Σ mΔs 후<br>kg·cm</th><th>오차<br>%</th></tr></thead>
+            <tbody></tbody></table></div>
+          <div class="note">Σ mΔs = m<sub>A</sub>Δs<sub>A</sub> + m<sub>B</sub>Δs<sub>B</sub> (같은 0.1초 동안의 이동 거리라서 운동량에 비례). 오차(%) = |후 − 전| ÷ (각 수레 mΔs 크기의 합) × 100. 실험할 때마다 한 줄씩 쌓여요.</div>
+          <div style="margin-top:8px"><button class="btn" id="btnClear">표 지우기</button></div>
+        </div>
+
+        <div class="pane" data-pane="help">
+          <h3>사용 방법</h3>
+          <ol class="how">
+            <li><b>📷 카메라</b>를 켜고 인쇄한 마커 시트를 비추면 책상 위에 가상 트랙과 수레가 나타나요. 카메라 없이도 3D로 볼 수 있어요(드래그로 돌리기, 두 손가락으로 확대).</li>
+            <li><b>🎛 조절</b>에서 실험·질량·속도 등을 고르고 <b>▶ 실험 시작</b>을 누릅니다.</li>
+            <li><b>📼 테이프</b>의 Δs로 충돌 전후 Σ mΔs를 비교하고, <b>🧾 결과표</b>에서 오차를 확인하세요.</li>
+            <li>패널은 아래 탭을 다시 누르거나 <b>▾ 접기</b>로 접으면 화면 전체로 실험을 볼 수 있어요.</li>
+          </ol>
+          <div class="note" id="fsTip">아이폰은 전체 화면 버튼이 없지만 이 화면은 이미 화면 전체를 사용해요. 주소창까지 숨기려면 Safari 공유 → ‘홈 화면에 추가’로 실행하세요.</div>
+          <h3>생각해 보기</h3>
+          <details class="q"><summary>① 두 수레 사이에 용수철을 끼워 눌렀다가 놓으면, 놓기 전과 후의 ‘운동량의 합’은?</summary><p>놓기 전에는 둘 다 정지라 합이 0이에요. 용수철의 힘은 두 수레 사이의 내력이라 합은 계속 0이고, 그래서 두 수레는 반대 방향으로 가며 운동량의 크기가 같습니다. 질량이 다르면 속력은 질량에 반비례해요. (질량을 바꿔 확인해 보세요.) 한 수레 안에서만 용수철이 풀리면 수레 전체는 움직이지 않습니다.</p></details>
+<details class="q"><summary>② 속력을 따로 계산하지 않고 Δs를 그대로 비교해도 되는 까닭은?</summary><p>Δs는 ‘점 5개 사이’, 즉 같은 시간 0.1초 동안 간 거리라서 Δs = v × 0.1초예요. 모든 수레에서 곱해지는 값이 같으므로 mΔs의 비는 mv의 비와 같습니다.</p></details>
+<details class="q"><summary>③ 마찰을 켜면 오차가 왜 커질까? 그래도 ‘충돌 직전·직후’ 구간만 재는 까닭은?</summary><p>마찰이 수레의 속력을 계속 줄이기 때문이에요. 충돌 순간 자체는 힘이 매우 짧고 커서 마찰의 영향이 작지만, 충돌에서 멀어질수록 속력이 달라져 운동량이 줄어든 것처럼 보입니다. 그래서 충돌에 가장 가까운 5점 구간을 재야 해요.</p></details>
+<details class="q"><summary>④ 반발계수 e를 바꾸면 운동량과 운동에너지는 각각 어떻게 될까?</summary><p>충돌 직전·직후의 운동량의 합은 e와 상관없이 같아요(외력이 없을 때). 운동에너지는 e = 1(완전 탄성)일 때만 같고, e가 작을수록 많이 줄어듭니다. e = 0이면 두 수레가 붙어 함께 움직이는 완전 비탄성 충돌이에요.</p></details>
+<details class="q"><summary>⑤ 이 시뮬레이션이 실제 실험과 다른 점은?</summary><p>수레는 한 직선 위를 달리고, 충돌·용수철 작용은 순간적이라고 단순화했습니다. 실제에서는 트랙 기울기, 테이프 마찰, 눈금 읽기 오차, 충돌 시간 등이 오차를 만들어요. 이 앱의 오차는 줄자 눈금 읽기(0.1 cm)와 마찰 설정에서만 생깁니다.</p></details>
+        </div>
       </div>
-      <div class="modedesc" id="modeDesc"></div>
-
-      <div class="row" data-m="couple hit"><span>A 처음 속력</span><input type="range" id="sVA" min="0.2" max="0.8" step="0.05" value="0.4"><output id="oVA"></output></div>
-      <div class="row" data-m="hit"><span>B 처음 속도</span><input type="range" id="sVB" min="-0.5" max="0.35" step="0.05" value="0.2"><output id="oVB"></output></div>
-      <div class="row" data-m="hit"><span>반발계수 e</span><input type="range" id="sE" min="0" max="1" step="0.05" value="0.8"><output id="oE"></output></div>
-      <div class="row" data-m="sep"><span>용수철 에너지</span><input type="range" id="sEn" min="0.02" max="0.20" step="0.01" value="0.10"><output id="oEn"></output></div>
-      <div class="row"><span>수레 A 질량</span><input type="range" id="sMA" min="0.5" max="2" step="0.1" value="1"><output id="oMA"></output></div>
-      <div class="row"><span>수레 B 질량</span><input type="range" id="sMB" min="0.5" max="2" step="0.1" value="1"><output id="oMB"></output></div>
-      <div class="row chk"><span>벽돌 올리기</span><label><span><input type="checkbox" id="cBA">A에 +1 kg</span><span><input type="checkbox" id="cBB">B에 +1 kg</span></label></div>
-      <div class="row"><span>마찰(μ)</span><input type="range" id="sMu" min="0" max="0.015" step="0.005" value="0"><output id="oMu"></output></div>
-      <div class="row"><span>재생 속도</span><select id="sSlow"><option value="0.25">0.25배 (아주 천천히)</option><option value="0.5" selected>0.5배 (천천히)</option><option value="1">1배 (실제 속도)</option></select><span></span></div>
-      <div class="actions">
-        <button class="go" id="btnRun">▶ 실험 시작</button>
-        <button id="btnReset">↺ 처음으로</button>
-      </div>
-      <div class="note" id="runMsg"></div>
     </div>
-
-    <div class="card">
-      <h2>2. 기록 테이프 <small>기록 타이머가 1/50초마다 찍은 점</small></h2>
-      <canvas class="plot" id="tape" style="height:186px"></canvas>
-      <div class="note">점 5개 사이(0.1초)의 길이 Δs는 속도에 비례합니다. 파란 괄호는 충돌 <b>직전</b>, 주황 괄호는 <b>직후</b>의 5점 간격이에요. 값은 줄자처럼 0.1 cm 단위로 읽습니다.</div>
+    <div class="runrow">
+      <button id="btnRun">▶ 실험 시작</button>
+      <button id="btnReset">↺ 처음으로</button>
     </div>
-
-    <div class="card">
-      <h2>3. 운동량과 운동에너지 <small>시뮬레이션 내부의 정확한 값</small></h2>
-      <canvas class="plot" id="bars"></canvas>
-      <div class="legend"><span><i style="background:#9fb4d6"></i>전(흐린 막대)</span><span><i style="background:var(--accent)"></i>후(진한 막대)</span><span>단위 kg·m/s</span><span>AR 화살표 길이: 운동량 1 kg·m/s = 18 cm</span></div>
-      <div class="sumline" id="sumline"></div>
+    <div class="tabs" id="tabs">
+      <button data-pane="ctrl" aria-pressed="false">🎛<br>조절</button>
+      <button data-pane="tape" aria-pressed="false">📼<br>테이프</button>
+      <button data-pane="bars" aria-pressed="false">📊<br>운동량</button>
+      <button data-pane="table" aria-pressed="false">🧾<br>결과표</button>
+      <button data-pane="help" aria-pressed="false">💡<br>설명</button>
     </div>
-
-    <div class="card">
-      <h2>4. 결과 표 <small>실험할 때마다 한 줄씩 쌓여요</small></h2>
-      <div class="tablewrap"><table id="tbl">
-        <thead><tr><th>#</th><th>실험</th><th>m<sub>A</sub><br>kg</th><th>m<sub>B</sub><br>kg</th><th>Δs<sub>A</sub> 전<br>cm</th><th>Δs<sub>B</sub> 전<br>cm</th><th>Δs<sub>A</sub> 후<br>cm</th><th>Δs<sub>B</sub> 후<br>cm</th><th>Σ mΔs 전<br>kg·cm</th><th>Σ mΔs 후<br>kg·cm</th><th>오차<br>%</th></tr></thead>
-        <tbody></tbody></table></div>
-      <div class="note">Σ mΔs = m<sub>A</sub>Δs<sub>A</sub> + m<sub>B</sub>Δs<sub>B</sub> (같은 0.1초 동안의 이동 거리라서 운동량에 비례). 오차(%) = |후 − 전| ÷ (각 수레 mΔs 크기의 합) × 100.</div>
-      <div class="actions"><button id="btnClear">표 지우기</button></div>
-    </div>
-
-    <div class="card">
-      <h2>5. 생각해 보기</h2>
-      <details class="q"><summary>① 두 수레 사이에 용수철을 끼워 눌렀다가 놓으면, 놓기 전과 후의 ‘운동량의 합’은?</summary><p>놓기 전에는 둘 다 정지라 합이 0이에요. 용수철의 힘은 두 수레 사이의 내력이라 합은 계속 0이고, 그래서 두 수레는 반대 방향으로 가며 운동량의 크기가 같습니다. 질량이 다르면 속력은 질량에 반비례해요. (질량을 바꿔 확인해 보세요.) 한 수레 안에서만 용수철이 풀리면 수레 전체는 움직이지 않습니다.</p></details>
-      <details class="q"><summary>② 속력을 따로 계산하지 않고 Δs를 그대로 비교해도 되는 까닭은?</summary><p>Δs는 ‘점 5개 사이’, 즉 같은 시간 0.1초 동안 간 거리라서 Δs = v × 0.1초예요. 모든 수레에서 곱해지는 값이 같으므로 mΔs의 비는 mv의 비와 같습니다.</p></details>
-      <details class="q"><summary>③ 마찰을 켜면 오차가 왜 커질까? 그래도 ‘충돌 직전·직후’ 구간만 재는 까닭은?</summary><p>마찰이 수레의 속력을 계속 줄이기 때문이에요. 충돌 순간 자체는 힘이 매우 짧고 커서 마찰의 영향이 작지만, 충돌에서 멀어질수록 속력이 달라져 운동량이 줄어든 것처럼 보입니다. 그래서 충돌에 가장 가까운 5점 구간을 재야 해요.</p></details>
-      <details class="q"><summary>④ 반발계수 e를 바꾸면 운동량과 운동에너지는 각각 어떻게 될까?</summary><p>충돌 직전·직후의 운동량의 합은 e와 상관없이 같아요(외력이 없을 때). 운동에너지는 e = 1(완전 탄성)일 때만 같고, e가 작을수록 많이 줄어듭니다. e = 0이면 두 수레가 붙어 함께 움직이는 완전 비탄성 충돌이에요.</p></details>
-      <details class="q"><summary>⑤ 이 시뮬레이션이 실제 실험과 다른 점은?</summary><p>수레는 한 직선 위를 달리고, 충돌·용수철 작용은 순간적이라고 단순화했습니다. 실제에서는 트랙 기울기, 테이프 마찰, 눈금 읽기 오차, 충돌 시간 등이 오차를 만들어요. 이 앱의 오차는 줄자 눈금 읽기(0.1 cm)와 마찰 설정에서만 생깁니다.</p></details>
-    </div>
-  </section>
+  </div>
 </div>
 
 <script type="module">
@@ -317,22 +348,22 @@ function updateScene() {
 camera.up.set(0, 0, 1);               // 장면은 Z가 위쪽(마커 좌표계). OrbitControls 생성 전에 맞춰야 한다
 const orbit = new OrbitControls(camera, glc);
 orbit.target.set(0, LANE_Y, 0.02); orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 0.25; orbit.maxDistance = 1.6;
-function resetFreeCamera() { camera.position.set(0, -0.32, 0.38); camera.fov = 45; camera.updateProjectionMatrix(); orbit.target.set(0, LANE_Y, 0.02); orbit.update(); }
+function resetFreeCamera() {
+  // 세로로 긴 화면에서도 트랙 전체(±45 cm)가 보이도록 화면 비율에 맞춰 멀리서 본다
+  const asp = window.innerWidth / Math.max(1, window.innerHeight), k = asp < 1 ? Math.min(2.4, 1.4 / asp) : Math.max(1, 2.16 / asp);   // 트랙 좌우 ±50 cm가 보이는 거리
+  const base = new THREE.Vector3(0, -0.32, 0.38), tgt = new THREE.Vector3(0, LANE_Y, 0.02);
+  camera.position.copy(tgt).add(base.sub(tgt).multiplyScalar(k)); camera.fov = asp < 1 ? 65 : 45; camera.updateProjectionMatrix();
+  orbit.target.copy(tgt); orbit.update();
+}
 resetFreeCamera();
 world.matrix.identity(); world.matrixWorldNeedsUpdate = true;
 
 /* ---------------- 화면 배치 ---------------- */
-const stage = $('stage'), wrap = $('wrap');
+const stage = $('stage');
 function layoutStage() {
-  const aspect = ar.on && ar.W ? ar.W / ar.H : 16 / 10;
-  const twoCol = matchMedia('(min-width:1000px), (min-width:640px) and (orientation:landscape)').matches;
-  const w0 = wrap.clientWidth || window.innerWidth - 20;
-  const maxH = twoCol ? Math.max(200, window.innerHeight - 130) : Math.max(180, window.innerHeight * (aspect < 1 ? 0.46 : 0.4));
-  let w = w0, h = w / aspect;
-  if (h > maxH) { h = maxH; w = h * aspect; }
-  stage.style.width = Math.round(w) + 'px'; stage.style.height = Math.round(h) + 'px';
-  renderer.setSize(Math.round(w), Math.round(h), false);
-  if (!ar.on) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  const w = stage.clientWidth || window.innerWidth, h = stage.clientHeight || window.innerHeight;
+  renderer.setSize(w, h, false);
+  if (ar.on && ar.W) applyIntrinsics(); else { camera.aspect = w / h; camera.updateProjectionMatrix(); }
 }
 addEventListener('resize', layoutStage); addEventListener('orientationchange', () => setTimeout(layoutStage, 300));
 layoutStage();
@@ -344,15 +375,18 @@ const dcan = document.createElement('canvas'), dctx = dcan.getContext('2d', { wi
 const DET_W = 800;
 const sp = { p: new THREE.Vector3(), q: new THREE.Quaternion(), has: false };
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
-let lastDet = 0, portraitTipShown = false;
+let lastDet = 0;
 
-function setStatus(txt, cls) { const t = $('trk'); t.textContent = txt; t.className = 'st' + (cls ? ' ' + cls : ''); }
+const FREE_MSG = '카메라 없이 3D로 보는 중 · 드래그로 돌려 보기 · AR은 📷를 누르세요';
+function setStatus(txt, cls) { const t = $('trk'); t.textContent = txt; t.className = 'chip st' + (cls ? ' ' + cls : ''); }
 function setHint(txt) { const h = $('hint'); h.textContent = txt || ''; h.classList.toggle('hidden', !txt); }
 function showErr(msg) { const b = $('bannerErr'); b.textContent = msg; b.classList.toggle('hidden', !msg); }
 
 function applyIntrinsics() {
   const f = ar.fk * Math.max(ar.W, ar.H);
-  camera.fov = 2 * Math.atan(ar.H / 2 / f) * 180 / Math.PI; camera.aspect = ar.W / ar.H; camera.updateProjectionMatrix();
+  const sw = stage.clientWidth || window.innerWidth, sh = stage.clientHeight || window.innerHeight;
+  const k = Math.max(sw / ar.W, sh / ar.H);                    // object-fit: cover 배율
+  camera.fov = 2 * Math.atan((sh / k) / 2 / f) * 180 / Math.PI; camera.aspect = sw / sh; camera.updateProjectionMatrix();
   return f;
 }
 function detectFrame(now) {
@@ -388,7 +422,6 @@ function updateTrackUI(now) {
   if (ar.found) { setStatus(ar.locked ? '위치 고정됨' : '마커 인식됨', 'ok'); setHint(''); }
   else if (ar.everFound) { setStatus(ar.locked ? '위치 고정됨' : '마커를 놓쳤어요 — 마지막 위치에 고정 중', 'warn'); setHint(''); }
   else { setStatus('마커를 찾는 중…', 'warn'); setHint('마커 시트를 화면에 비춰 주세요 (마커 ▲ 방향이 트랙 쪽)'); }
-  if (ar.found && ar.W < ar.H && !portraitTipShown) { portraitTipShown = true; $('trk').textContent += ' · 기기를 가로로 돌리면 더 넓게 보여요'; }
 }
 
 async function startCamera() {
@@ -405,7 +438,7 @@ async function startCamera() {
     stage.classList.add('cam'); orbit.enabled = false;
     camera.position.set(0, 0, 0); camera.quaternion.identity(); camera.updateMatrixWorld(true);
     applyIntrinsics(); layoutStage(); world.visible = false; desk.visible = false;
-    $('btnCam').textContent = '📷 카메라 끄기'; $('btnLock').classList.remove('hidden');
+    $('btnCam').textContent = '📷 끄기'; $('btnCam').classList.add('on'); $('btnLock').classList.remove('hidden');
     updateTrackUI(performance.now());
   } catch (e) {
     const n = e && e.name;
@@ -420,8 +453,8 @@ function stopCamera() {
   ar.stream = null; vid.srcObject = null; ar.on = false; ar.found = false; ar.locked = false;
   stage.classList.remove('cam'); orbit.enabled = true; world.visible = true; desk.visible = true;
   world.matrix.identity(); world.matrixWorldNeedsUpdate = true; resetFreeCamera();
-  $('btnCam').textContent = '📷 카메라 켜고 마커 찾기'; $('btnLock').classList.add('hidden'); $('btnLock').setAttribute('aria-pressed', 'false');
-  setStatus('카메라 없이 3D로 보는 중(드래그로 돌려 보기) · AR은 ‘0. 준비’에서 마커 시트를 인쇄하세요.', ''); setHint('카메라 없이 3D로 보는 중'); layoutStage();
+  $('btnCam').textContent = '📷 카메라'; $('btnCam').classList.remove('on'); $('btnLock').classList.add('hidden'); $('btnLock').setAttribute('aria-pressed', 'false');
+  setStatus(FREE_MSG, ''); setHint(''); layoutStage();
 }
 $('btnCam').onclick = () => ar.on ? stopCamera() : startCamera();
 $('btnLock').onclick = () => { ar.locked = !ar.locked; $('btnLock').setAttribute('aria-pressed', ar.locked); updateTrackUI(performance.now()); };
@@ -481,11 +514,13 @@ function updateHud() {
 let dirty = true;
 function setupCanvas(c) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
+  if (!w) return null;                                   // 접혀 있는 패널
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h };
 }
 function drawTape() {
-  const { g, w, h } = setupCanvas($('tape'));
+  const cv = setupCanvas($('tape')); if (!cv) return;
+  const { g, w, h } = cv;
   const K = sim.tickA.length - 1;
   g.font = '12px sans-serif'; g.textBaseline = 'middle';
   if (K < 2) { g.fillStyle = '#5a6b7d'; g.fillText('실험을 시작하면 기록 타이머가 점을 찍기 시작해요.', 10, h / 2); return; }
@@ -526,7 +561,8 @@ function drawTape() {
   g.textAlign = 'left'; g.fillText('cm (충돌 직후 첫 점 기준)', padL - 14, 176);
 }
 function drawBars() {
-  const { g, w, h } = setupCanvas($('bars'));
+  const cv = setupCanvas($('bars')); if (!cv) return;
+  const { g, w, h } = cv;
   const ex = PH.exact(sim), pre = ex.pre, post = ex.post;
   const items = [['A', pre.pA, post && post.pA, '#2f7cf6'], ['B', pre.pB, post && post.pB, '#f08a24'], ['A+B', pre.p, post && post.p, '#1e8f4e']];
   let lo = 0, hi = 0.1;
@@ -570,6 +606,29 @@ function finish() {
   dirty = true;
 }
 
+/* ---------------- 접었다 펴는 패널·전체 화면 ---------------- */
+const PANE_TITLE = { ctrl: '🎛 실험 조절', tape: '📼 기록 테이프', bars: '📊 운동량·운동에너지', table: '🧾 결과 표', help: '💡 설명·생각해 보기' };
+let pane = null;
+function openPane(name) {
+  pane = name === pane ? null : name;                       // 같은 탭을 다시 누르면 접는다
+  $('sheet').classList.toggle('hidden', !pane);
+  document.querySelectorAll('.pane').forEach(el => el.classList.toggle('open', el.dataset.pane === pane));
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.pane === pane));
+  if (pane) $('sheetTitle').textContent = PANE_TITLE[pane];
+  store.set('pane', pane || '');
+  dirty = true; plotT = 0; $('hint').style.bottom = '';
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => openPane(b.dataset.pane));
+$('btnFold').onclick = () => openPane(pane);
+const fsEl = document.documentElement, fsReq = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+const fsOn = () => document.fullscreenElement || document.webkitFullscreenElement;
+if (fsReq) {
+  $('btnFs').classList.remove('hidden'); $('fsTip').textContent = '오른쪽 위 ⛶ 버튼으로 브라우저 전체 화면으로 볼 수 있어요.';
+  $('btnFs').onclick = () => { try { fsOn() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : fsReq.call(fsEl); } catch (e) {} };
+  const fsChange = () => { $('btnFs').textContent = fsOn() ? '✕' : '⛶'; setTimeout(layoutStage, 200); };
+  document.addEventListener('fullscreenchange', fsChange); document.addEventListener('webkitfullscreenchange', fsChange);
+}
+
 /* ---------------- 메인 루프 ---------------- */
 let prev = performance.now(), plotT = 0;
 function frame(now) {
@@ -584,11 +643,12 @@ function frame(now) {
   if (ar.on) detectFrame(now); else orbit.update();
   updateScene();
   if (now - hudT > 90) { hudT = now; updateHud(); }
-  if (dirty && now - plotT > 90) { plotT = now; dirty = false; drawTape(); drawBars(); }
+  if (dirty && now - plotT > 90) { plotT = now; dirty = false; if (pane === 'tape') drawTape(); if (pane === 'bars') drawBars(); }
   renderer.render(scene, camera);
 }
 addEventListener('resize', () => { dirty = true; });
-renderTable(); syncUI(); reset(); setHint('카메라 없이 3D로 보는 중');
+renderTable(); syncUI(); reset(); setStatus(FREE_MSG, '');
+if (matchMedia('(min-width:1000px), (min-width:700px) and (orientation:landscape)').matches) openPane('ctrl');   // 넓은 화면은 오른쪽 서랍을 펴 둔다
 requestAnimationFrame(frame);
 
 window.__mom = { P, PH, ar, THREE, get sim() { return sim; }, get rows() { return rows; }, get running() { return running; }, world, camera, startCamera, stopCamera, reset };

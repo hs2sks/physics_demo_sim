@@ -15,9 +15,16 @@
     { k: 'sims', t: '시뮬레이션', i: '🧪', h: '#/sims' },
     { k: 'motion', t: '모션그래픽', i: '🎬', h: '#/motion' },
     { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
-    { k: 'assign', t: '과제 제출방', i: '📝', h: BOARD + '/assign', ext: 1, sep: 1 },
-    { k: 'code', t: '코드 제출방', i: '💻', h: BOARD + '/code', ext: 1 }
+    { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
+    { k: 'code', t: '코드 제출방', i: '💻', h: '#/code' },
+    { k: 'clicker', t: '클리커', i: '📱', h: '#/clicker' }
   ];
+  // 내용 영역에 board 화면을 띄우는 메뉴: 좌측 항목 = [아이콘, 이름, 주소(board 경로 또는 이 사이트 경로)]
+  var BOARDNAV = {
+    assign: { title: '과제 제출방', items: [['📝', '과제 목록', '/assign'], ['＋', '새 과제 만들기 (교사)', '/assign/new'], ['📋', '전체 제출 갤러리', '/gallery']] },
+    code: { title: '코드 제출방', items: [['💻', '자유 제출', '/code'], ['📝', '과제로 제출하기', '/assign']] },
+    clicker: { title: '클리커', items: [['📱', '수업 목록·새 수업 (교사)', '/admin/pi'], ['⚙️', '덱에서 클리커 켜기/끄기', 'local:clicker-on.html'], ['🔑', '관리자 화면', '/admin']] }
+  };
 
   /* ── 작은 DOM 도우미 ── */
   function h(tag, props, kids) {
@@ -87,7 +94,14 @@
 
   /* ── 공용 조각 ── */
   function pill(t, cls) { return h('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: t }); }
-  function hrefOf(it) { return BASE + (it.kind === 'motion' ? 'motion-graphic/' : it.kind === 'lecture' ? 'lectures/' : '') + it.path; }
+  function hashOf(parts) { var p = parts.slice(); while (p.length > 1 && !p[p.length - 1]) p.pop(); return enc(p); }
+  var FOLDER = { lectures: 'lectures/', motion: 'motion-graphic/' };
+  // 자료 하나를 "내용 영역에서 실행"하는 주소(좌측 트리는 그 자료의 교과·단원을 가리킨다)
+  function openHash(it) {
+    if (it.field) return hashOf(['sims', it.field, '', it.href]);
+    return hashOf([it.kind === 'motion' ? 'motion' : 'lectures', it.subject, it.unit, it.path]);
+  }
+  function newTabUrl(it) { return it.field ? BASE + it.href : BASE + FOLDER[it.kind === 'motion' ? 'motion' : 'lectures'] + it.path; }
   function card(o) {
     var th = h('div', { class: 'th' }, [o.icon || '📄']);
     th.style.position = 'relative';
@@ -102,20 +116,51 @@
       h('h4', { text: o.title }), o.desc ? h('p', { text: o.desc }) : null])]);
   }
   function lessonRow(it, n) {
-    return h('a', { class: 'lesson', href: hrefOf(it) }, [
+    return h('div', { class: 'lw' }, [h('a', { class: 'lesson', href: openHash(it) }, [
       h('div', { class: 'no', text: String(n) }),
       h('div', null, [h('h4', { text: it.title }),
         h('div', { class: 'meta' }, [pill(it.date)].concat((it.tags || []).slice(0, 4).map(function (t) { return pill(t); }))),
         it.desc ? h('p', { text: it.desc }) : null]),
-      h('span', { class: 'go', text: '열기 →' })]);
+      h('span', { class: 'go', text: '열기 →' })]),
+      h('a', { class: 'nt', href: newTabUrl(it), target: '_blank', rel: 'noopener', title: '새 탭에서 열기', 'aria-label': '새 탭에서 열기', text: '↗' })]);
   }
   function setView(nodes, active, title) {
     view.textContent = '';
+    view.style.overflow = '';
     nodes.forEach(function (n) { view.appendChild(n); });
     view.scrollTop = 0;
     drawMenu(active);
     document.title = (title ? title + ' · ' : '') + 'CrazyRay';
   }
+
+  /* 좌측 네비게이션(전체 모드·소형화 모드)과 내용 영역. 내용 영역에는 목록 또는 실행 중인 자료(iframe)가 들어간다. */
+  function navLink(o) {
+    return h('a', { href: o.href, class: o.cls || '', 'aria-current': o.cur ? 'page' : null, title: o.label }, [
+      h('span', { class: 'ic' + (o.roman ? ' r' : ''), text: o.ic || '·' }), h('span', { class: 'lb', text: o.label }), o.n != null ? h('span', { class: 'n', text: String(o.n) }) : null]);
+  }
+  function layout(o) {
+    var pref = null; try { pref = localStorage.getItem('cr-side'); } catch (e) { /* 무시 */ }
+    var compact = pref === 'c' || (pref === null && !!o.frame);   // 자료를 실행 중이면, 직접 정한 적 없을 때 자동으로 소형화
+    var sp = h('div', { class: 'split' + (compact ? ' compact' : '') });
+    var tog = h('button', { class: 'sidetog', type: 'button', 'aria-label': '좌측 메뉴 전체/소형 전환', 'aria-pressed': String(compact) });
+    function paint() { tog.textContent = compact ? '»' : '«'; tog.title = compact ? '좌측 메뉴 펼치기' : '좌측 메뉴 줄이기'; tog.setAttribute('aria-pressed', String(compact)); sp.classList.toggle('compact', compact); }
+    tog.addEventListener('click', function () { compact = !compact; paint(); try { localStorage.setItem('cr-side', compact ? 'c' : 'f'); } catch (e) { /* 무시 */ } });
+    paint();
+    var side = h('nav', { class: 'side', 'aria-label': o.sideTitle }, [h('div', { class: 'sh' }, [h('h5', { text: o.sideTitle }), tog])].concat(o.side));
+    sp.appendChild(side);
+    sp.appendChild(h('div', { class: 'main' + (o.frame ? ' frm' : '') }, [o.main]));
+    var btn = h('button', { class: 'chip sidebtn', type: 'button', text: '☰ ' + o.sideTitle + ' 메뉴', onclick: function () { sp.classList.toggle('open'); } });
+    setView([h('div', { class: 'lay' }, [btn, h('div', { class: 'lwrap' }, [sp])])], o.active, o.title);
+    view.style.overflow = 'hidden';
+  }
+  // 내용 영역에서 자료를 실행하는 틀: 위에 제목·새 탭·닫기, 아래에 iframe
+  function frameNode(src, title, backHash) {
+    var ifr = h('iframe', { class: 'ifr', src: src, title: title, allow: 'fullscreen; autoplay; camera; microphone; clipboard-write', allowfullscreen: true });
+    return h('div', { class: 'fwrap' }, [h('div', { class: 'fbar' }, [h('b', { text: title }),
+      h('a', { class: 'btn', href: src, target: '_blank', rel: 'noopener', text: '↗ 새 탭' }),
+      backHash ? h('a', { class: 'btn', href: backHash, text: '✕ 닫기' }) : null]), ifr]);
+  }
+  function notFound(back) { return h('div', { class: 'wrap' }, [h('div', { class: 'empty' }, ['찾을 수 없는 자료예요. ', h('a', { href: back, text: '목록으로' })])]); }
 
   /* ── 홈: 사용 안내 ── */
   function home(focusJoin) {
@@ -140,13 +185,13 @@
     paintRays(canvas);
 
     var steps = h('div', { class: 'panel' }, [h('h3', { text: '🎒 학생은 이렇게' }), h('ol', { class: 'steps' }, [
-      h('li', null, [h('div', null, [h('b', { text: '오늘 수업 찾기' }), h('span', { text: '수업 자료에서 교과 → 단원 → 차시 순으로 찾아 열어요.' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '오늘 수업 찾기' }), h('span', { text: '수업 자료에서 교과 → 단원 → 차시 순으로 찾아 열어요. 왼쪽 메뉴는 그대로 있고 오른쪽에서 실행돼요.' })])]),
       h('li', null, [h('div', null, [h('b', { text: '시뮬레이션 직접 만져 보기' }), h('span', { text: '슬라이드 안 시뮬레이션이나 시뮬레이션 메뉴에서 값을 바꿔 보며 확인해요.' })])]),
       h('li', null, [h('div', null, [h('b', { text: '수업 중 투표 참여' }), h('span', { text: '위 상자에 코드를 넣고 별명만 정하면 돼요. 이름·학번은 필요 없어요.' })])]),
       h('li', null, [h('div', null, [h('b', { text: '과제 확인하고 제출' }), h('span', { text: '과제 제출방에서 안내된 과제를 보고, 코드 제출방에서 작성·미리보기 후 제출해요.' })])])])]);
     var teach = h('div', { class: 'panel' }, [h('h3', { text: '🧑‍🏫 선생님은 이렇게' }), h('ol', { class: 'steps' }, [
-      h('li', null, [h('div', null, [h('b', { text: '과제 만들기' }), h('span', { text: '과제 제출방의 “새 과제”에서 제목·교과·안내를 적으면 학생에게 보여요. (관리자 로그인)' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커' }), h('span', { text: '수업 덱의 발문에서 “📱 클리커로 받기”를 누르면 투표가 열려요. 이 기기에서 한 번 켜 두어야 해요.' }), h('a', { href: BASE + 'clicker-on.html', text: ' 클리커 켜기/끄기 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '과제 만들기' }), h('span', { text: '과제 제출방의 “새 과제 만들기”에서 제목·과목·안내를 적으면 학생에게 보여요. (관리자 로그인)' }), h('a', { href: '#/assign', text: ' 과제 제출방 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커 만들기' }), h('span', { text: '상단 “클리커”에서 수업을 열고 문항을 붙여 넣어요. 수업 덱의 발문에서 바로 보내려면 이 기기에서 한 번 켜 두세요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' }), h('a', { href: BASE + 'clicker-on.html', text: ' 켜기/끄기 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '자료 관리' }), h('span', { text: '카드 순서·공개/숨김·조회수는 관리자 화면에서 바꿔요.' }), h('a', { href: BOARD + '/admin', text: ' 관리자 →' })])])])]);
     var keys = h('div', { class: 'panel' }, [h('h3', { text: '⌨️ 수업 슬라이드 조작법' }), h('dl', { class: 'keys' }, [
       h('dt', null, [h('kbd', { text: '→' }), ' ', h('kbd', { text: 'Space' })]), h('dd', { text: '다음 (단계가 있으면 단계부터)' }),
@@ -157,25 +202,26 @@
       h('dt', null, [h('kbd', { text: '?' })]), h('dd', { text: '조작법 전체 보기' })]),
       h('p', { class: 'lead', text: '폰·태블릿에서는 세로로 스크롤하며 보고, 하단 버튼으로 넘겨요.' })]);
 
-    function tile(ic, t, d, href, ext, em) { return h('a', { class: 'tile', href: href }, [h('div', { class: 'ic', text: ic }), h('b', { text: t }), h('span', { text: d }), h('em', { text: em + (ext ? ' ↗' : ' →') })]); }
+    function tile(ic, t, d, href, em) { return h('a', { class: 'tile', href: href }, [h('div', { class: 'ic', text: ic }), h('b', { text: t }), h('span', { text: d }), h('em', { text: em + ' →' })]); }
     var tiles = h('div', { class: 'tiles' }, [
-      tile('📚', '수업 자료', '교과 → 단원 → 차시 순서로 정리한 수업 슬라이드', '#/lectures', 0, st.lectures + '개'),
-      tile('🧪', '시뮬레이션', '분야별 인터랙티브 시뮬레이션과 분석 도구', '#/sims', 0, st.sims + '개'),
-      tile('🎬', '모션그래픽', '개념을 짧은 영상으로 복습', '#/motion', 0, st.motion + '개'),
-      tile('🎓', '학생 작품', '학생이 직접 만든 시뮬레이션 갤러리', '#/students', 0, '둘러보기'),
-      tile('📝', '과제 제출방', '안내된 과제 모아 보기 · 제출 현황', BOARD + '/assign', 1, '열기'),
-      tile('💻', '코드 제출방', 'HTML·CSS·JS 작성하고 바로 미리보기', BOARD + '/code', 1, '열기')]);
+      tile('📚', '수업 자료', '교과 → 단원 → 차시 순서로 정리한 수업 슬라이드', '#/lectures', st.lectures + '개'),
+      tile('🧪', '시뮬레이션', '분야별 인터랙티브 시뮬레이션과 분석 도구', '#/sims', st.sims + '개'),
+      tile('🎬', '모션그래픽', '개념을 짧은 영상으로 복습', '#/motion', st.motion + '개'),
+      tile('🎓', '학생 작품', '학생이 직접 만든 시뮬레이션 갤러리', '#/students', '둘러보기'),
+      tile('📝', '과제 제출방', '안내된 과제 모아 보기 · 교사는 과제 만들기', '#/assign', '열기'),
+      tile('💻', '코드 제출방', 'HTML·CSS·JS 작성하고 바로 미리보기', '#/code', '열기'),
+      tile('📱', '클리커', '수업 중 학생 폰으로 투표·단답을 받는 도구 (교사)', '#/clicker', '열기')]);
 
-    var recent = C.lectures.concat(C.motion).sort(function (a, b) { return dateOf(b).localeCompare(dateOf(a)); }).slice(0, 8);
+    var recent = C.lectures.concat(C.motion).sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); }).slice(0, 8);
     var rgrid = h('div', { class: 'grid' }, recent.map(function (it) {
-      return card({ href: hrefOf(it), title: it.title, desc: it.subject + ' · ' + it.unit, icon: it.kind === 'motion' ? '🎬' : '📚', pills: [[it.kind === 'motion' ? '모션그래픽' : '수업 자료', 'a'], [it.date]] });
+      return card({ href: openHash(it), title: it.title, desc: it.subject + ' · ' + it.unit, icon: it.kind === 'motion' ? '🎬' : '📚', pills: [[it.kind === 'motion' ? '모션그래픽' : '수업 자료', 'a'], [it.date]] });
     }));
 
     var tips = h('div', { class: 'panel' }, [h('h3', { text: '💡 알아 두면 좋아요' }), h('ul', { style: 'margin:0;padding-left:1.2em;color:var(--sub)' }, [
-      h('li', { text: '맨 위 메뉴는 어디서든 그대로 있고, 아래 내용만 바뀌어요. 길을 잃으면 홈이나 🔎 검색(/ 키)을 쓰세요.' }),
+      h('li', { text: '맨 위 메뉴와 왼쪽 메뉴는 그대로 있고, 오른쪽 내용만 바뀌어요. 왼쪽 위 « 버튼으로 왼쪽 메뉴를 줄이거나 펼 수 있어요.' }),
+      h('li', { text: '길을 잃으면 홈이나 🔎 검색(/ 키)을 쓰세요. 자료 위의 ↗ 는 새 탭으로 열어요.' }),
       h('li', { text: '모든 자료는 설치 없이 브라우저에서 열려요. 폰·태블릿도 괜찮아요.' }),
-      h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요.' }),
-      h('li', { text: '사이트가 열리지 않을 때는 맨 아래 “백업 주소”를 쓰세요.' })])]);
+      h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요. 사이트가 열리지 않을 때는 맨 아래 “백업 주소”를 쓰세요.' })])]);
 
     setView([h('div', { class: 'wrap' }, [hero,
       h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [steps, teach, keys]),
@@ -205,122 +251,149 @@
     size(); draw(); addEventListener('resize', function () { size(); if (still) draw(); });
   }
 
-  /* ── 수업 자료 / 모션그래픽: 좌측 트리 + 단원별 차시 ── */
+  /* ── 수업 자료 / 모션그래픽: 좌측 트리 + (단원별 차시 목록 | 실행 중인 자료) ── */
+  var SUBJ_IC = { '물리학': '⚛️', '역학과 에너지': '⚙️', '전자 과학': '🔌', '과학사': '📜' };
+  function romanIc(u) { var m = /^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])/.exec(u || ''); return m ? m[1] : '·'; }
   function lecturesView(parts, kind) {
     var items = kind === 'motion' ? C.motion : C.lectures, trees = tree(items);
     var other = kind === 'motion' ? C.lectures : C.motion;
-    var base = kind === 'motion' ? 'motion' : 'lectures', title = kind === 'motion' ? '모션그래픽' : '수업 자료';
-    var sSub = parts[1] || '', sUnit = parts[2] || '';
+    var base = kind, title = kind === 'motion' ? '모션그래픽' : '수업 자료';
+    var sSub = parts[1] || '', sUnit = parts[2] || '', open = parts[3] || '';
     var simsByKey = {}, otherByKey = {};
     C.sims.forEach(function (s) { var k = simKey(s); if (k) (simsByKey[k] = simsByKey[k] || []).push(s); });
     other.forEach(function (o) { var k = relKey(o.subject, o.unit); (otherByKey[k] = otherByKey[k] || []).push(o); });
 
-    var side = h('nav', { class: 'side', 'aria-label': title + ' 분류' }, [h('h5', { text: title })]);
-    side.appendChild(h('a', { href: enc([base]), 'aria-current': !sSub ? 'page' : null }, ['전체', h('span', { class: 'n', text: String(items.length) })]));
+    var side = [navLink({ href: hashOf([base]), ic: '☰', label: '전체', n: items.length, cur: !sSub && !open })];
     trees.forEach(function (s) {
-      var d = h('details', { open: !sSub || sSub === s.name }, [h('summary', null, [s.name, h('span', { class: 'n', text: String(s.count) })])]);
-      d.appendChild(h('a', { class: 'u', href: enc([base, s.name]), 'aria-current': sSub === s.name && !sUnit ? 'page' : null }, ['이 교과 전체']));
+      var d = h('details', { open: !sSub || sSub === s.name }, [h('summary', { title: s.name }, [h('span', { class: 'ic', text: SUBJ_IC[s.name] || '📘' }), h('span', { class: 'lb', text: s.name }), h('span', { class: 'n', text: String(s.count) })])]);
+      d.appendChild(navLink({ href: hashOf([base, s.name]), ic: '≡', label: '이 교과 전체', cls: 'u', cur: sSub === s.name && !sUnit && !open }));
       s.units.forEach(function (u) {
-        d.appendChild(h('a', { class: 'u', href: enc([base, s.name, u.name]), 'aria-current': sSub === s.name && sUnit === u.name ? 'page' : null }, [u.name, h('span', { class: 'n', text: String(u.items.length) })]));
+        d.appendChild(navLink({ href: hashOf([base, s.name, u.name]), ic: romanIc(u.name), roman: true, label: u.name, n: u.items.length, cls: 'u', cur: sSub === s.name && sUnit === u.name && !open }));
       });
-      side.appendChild(d);
+      side.push(d);
     });
 
-    var main = h('div', { class: 'main' }), wrap = h('div', { class: 'wrap' });
-    var crumb = [h('a', { href: enc([base]), text: title })];
-    if (sSub) { crumb.push(' › '); crumb.push(h('a', { href: enc([base, sSub]), text: sSub })); }
-    if (sUnit) { crumb.push(' › '); crumb.push(sUnit); }
-    wrap.appendChild(h('div', { class: 'crumb' }, crumb));
-    wrap.appendChild(h('h1', { class: 'pt', text: sUnit || sSub || (kind === 'motion' ? '모션그래픽 전체' : '수업 자료 전체') }));
-    wrap.appendChild(h('p', { class: 'lead', text: kind === 'motion' ? '개념을 짧은 영상으로 정리했어요. 단원 순서대로 보면 수업 흐름과 맞아요.' : '교과 → 단원 → 차시 순서예요. 각 단원 아래에서 함께 보면 좋은 모션그래픽과 시뮬레이션도 찾을 수 있어요.' }));
-
-    var shown = 0;
-    trees.forEach(function (s) {
-      if (sSub && sSub !== s.name) return;
-      if (!sSub) wrap.appendChild(h('h2', { class: 'st', text: s.name }, [h('small', { text: s.count + '개' })]));
-      s.units.forEach(function (u) {
-        if (sUnit && sUnit !== u.name) return;
-        shown++;
-        var box = h('section', { class: 'unit' }), k = relKey(s.name, u.name);
-        box.appendChild(h('h2', null, [u.name, h('small', { text: u.items.length + (kind === 'motion' ? '편' : '차시') })]));
-        var list = h('div', { class: 'lessons' });
-        u.items.forEach(function (it, i) { list.appendChild(lessonRow(it, i + 1)); });
-        box.appendChild(list);
-        [[otherByKey[k], kind === 'motion' ? '📚 같은 단원 수업 자료' : '🎬 같은 단원 모션그래픽', hrefOf], [simsByKey[k], '🧪 관련 시뮬레이션', function (x) { return BASE + x.href; }]].forEach(function (g) {
-          if (!g[0] || !g[0].length) return;
-          box.appendChild(h('div', { class: 'rel' }, [h('b', { text: g[1] }), ].concat(g[0].slice(0, 8).map(function (x) { return h('a', { href: g[2](x), text: x.title.length > 26 ? x.title.slice(0, 25) + '…' : x.title }); }))));
+    var main, frame = false;
+    if (open) {
+      var it = items.filter(function (x) { return x.path === open; })[0];
+      frame = true;
+      main = it ? frameNode(BASE + FOLDER[kind] + it.path, it.title, hashOf([base, sSub, sUnit])) : notFound(hashOf([base, sSub, sUnit]));
+    } else {
+      var wrap = h('div', { class: 'wrap' });
+      var crumb = [h('a', { href: hashOf([base]), text: title })];
+      if (sSub) { crumb.push(' › '); crumb.push(h('a', { href: hashOf([base, sSub]), text: sSub })); }
+      if (sUnit) { crumb.push(' › '); crumb.push(sUnit); }
+      wrap.appendChild(h('div', { class: 'crumb' }, crumb));
+      wrap.appendChild(h('h1', { class: 'pt', text: sUnit || sSub || (kind === 'motion' ? '모션그래픽 전체' : '수업 자료 전체') }));
+      wrap.appendChild(h('p', { class: 'lead', text: kind === 'motion' ? '개념을 짧은 영상으로 정리했어요. 단원 순서대로 보면 수업 흐름과 맞아요. 누르면 오른쪽에서 바로 재생돼요.' : '교과 → 단원 → 차시 순서예요. 누르면 이 화면 안에서 열려요(↗ 는 새 탭). 각 단원 아래에서 함께 보면 좋은 모션그래픽과 시뮬레이션도 찾을 수 있어요.' }));
+      var shown = 0;
+      trees.forEach(function (s) {
+        if (sSub && sSub !== s.name) return;
+        if (!sSub) wrap.appendChild(h('h2', { class: 'st', text: s.name }, [h('small', { text: s.count + '개' })]));
+        s.units.forEach(function (u) {
+          if (sUnit && sUnit !== u.name) return;
+          shown++;
+          var box = h('section', { class: 'unit' }), k = relKey(s.name, u.name);
+          box.appendChild(h('h2', null, [u.name, h('small', { text: u.items.length + (kind === 'motion' ? '편' : '차시') })]));
+          var list = h('div', { class: 'lessons' });
+          u.items.forEach(function (x, i) { list.appendChild(lessonRow(x, i + 1)); });
+          box.appendChild(list);
+          [[otherByKey[k], kind === 'motion' ? '📚 같은 단원 수업 자료' : '🎬 같은 단원 모션그래픽'], [simsByKey[k], '🧪 관련 시뮬레이션']].forEach(function (g) {
+            if (!g[0] || !g[0].length) return;
+            box.appendChild(h('div', { class: 'rel' }, [h('b', { text: g[1] })].concat(g[0].slice(0, 8).map(function (x) {
+              return h('a', { href: openHash(x), text: x.title.length > 26 ? x.title.slice(0, 25) + '…' : x.title });
+            }))));
+          });
+          wrap.appendChild(box);
         });
-        wrap.appendChild(box);
       });
-    });
-    if (!shown) wrap.appendChild(h('div', { class: 'empty', text: '해당 분류의 자료가 없어요.' }));
-    main.appendChild(wrap);
-    var btn = h('button', { class: 'chip sidebtn', type: 'button', text: '☰ 교과·단원 보기', onclick: function () { sp.classList.toggle('open'); } });
-    var sp = h('div', { class: 'split' }, [side, main]);
-    var shell = h('div', { style: 'height:100%;display:flex;flex-direction:column' }, [btn, h('div', { style: 'flex:1;min-height:0' }, [sp])]);
-    if (matchMedia('(min-width: 901px)').matches) btn.style.display = 'none';
-    setView([shell], base, sUnit || sSub || title);
-    view.style.overflow = 'hidden';
+      if (!shown) wrap.appendChild(h('div', { class: 'empty', text: '해당 분류의 자료가 없어요.' }));
+      main = wrap;
+    }
+    layout({ side: side, sideTitle: title, main: main, frame: frame, active: base, title: sUnit || sSub || title });
   }
 
-  /* ── 시뮬레이션: 분야 사이드 + 단원 칩 ── */
+  /* ── 시뮬레이션: 분야 사이드 + 단원 칩 | 실행 중인 시뮬 ── */
   function simsView(parts) {
-    var fk = parts[1] || '', uf = parts[2] || '';
+    var fk = parts[1] || '', uf = parts[2] || '', open = parts[3] || '';
     var fields = C.fields, list = C.sims.filter(function (s) { return !fk || s.field === fk; });
     var units = [];
     list.forEach(function (s) { if (s.unit && units.indexOf(s.unit) < 0) units.push(s.unit); });
     units.sort(function (a, b) { var pa = a.split(' · '), pb = b.split(' · '); return subjRank(pa[0]) - subjRank(pb[0]) || rank(pa[1]) - rank(pb[1]); });
     var shown = uf ? list.filter(function (s) { return s.unit === uf; }) : list;
 
-    var side = h('nav', { class: 'side', 'aria-label': '시뮬레이션 분야' }, [h('h5', { text: '분야' }),
-      h('a', { href: enc(['sims']), 'aria-current': !fk ? 'page' : null }, ['전체', h('span', { class: 'n', text: String(C.sims.length) })])]);
-    fields.forEach(function (f) {
-      side.appendChild(h('a', { href: enc(['sims', f.key]), 'aria-current': fk === f.key ? 'page' : null }, [f.icon + ' ' + f.title, h('span', { class: 'n', text: String(f.count) })]));
-    });
-    var wrap = h('div', { class: 'wrap' });
-    var fld = fields.filter(function (f) { return f.key === fk; })[0];
-    wrap.appendChild(h('div', { class: 'crumb' }, [h('a', { href: enc(['sims']), text: '시뮬레이션' }), fld ? ' › ' + fld.title : '']));
-    wrap.appendChild(h('h1', { class: 'pt', text: fld ? fld.icon + ' ' + fld.title : '🧪 시뮬레이션 전체' }));
-    wrap.appendChild(h('p', { class: 'lead', text: '설치 없이 브라우저에서 실행돼요. 카드를 열고 값을 바꿔 가며 관찰해 보세요. 단원 칩으로 수업 단원에 맞는 것만 볼 수 있어요.' }));
-    if (units.length > 1) {
-      var chips = h('div', { class: 'filters' }, [h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!uf), text: '모든 단원', onclick: function () { location.hash = enc(fk ? ['sims', fk] : ['sims']); } })]);
-      units.forEach(function (u) { chips.appendChild(h('button', { class: 'chip', type: 'button', 'aria-pressed': String(uf === u), text: u.replace(' · ', ' ').replace('역학과 에너지', '역에').replace('물리학', '물리'), title: u, onclick: function () { location.hash = enc(fk ? ['sims', fk, u] : ['sims', '', u]); } })); });
-      wrap.appendChild(chips);
+    var side = [navLink({ href: hashOf(['sims']), ic: '☰', label: '전체', n: C.sims.length, cur: !fk && !open })];
+    fields.forEach(function (f) { side.push(navLink({ href: hashOf(['sims', f.key]), ic: f.icon, label: f.title, n: f.count, cur: fk === f.key && !open })); });
+
+    var main, frame = false, fld = fields.filter(function (f) { return f.key === fk; })[0];
+    if (open) {
+      var s0 = C.sims.filter(function (x) { return x.href === open; })[0];
+      frame = true;
+      main = s0 ? frameNode(BASE + s0.href, s0.title, hashOf(['sims', fk, uf])) : notFound(hashOf(['sims', fk, uf]));
+    } else {
+      var wrap = h('div', { class: 'wrap' });
+      wrap.appendChild(h('div', { class: 'crumb' }, [h('a', { href: hashOf(['sims']), text: '시뮬레이션' }), fld ? ' › ' + fld.title : '']));
+      wrap.appendChild(h('h1', { class: 'pt', text: fld ? fld.icon + ' ' + fld.title : '🧪 시뮬레이션 전체' }));
+      wrap.appendChild(h('p', { class: 'lead', text: '설치 없이 브라우저에서 실행돼요. 카드를 누르면 오른쪽에서 바로 열리고, 값을 바꿔 가며 관찰할 수 있어요. 단원 칩으로 수업 단원에 맞는 것만 볼 수 있어요.' }));
+      if (units.length > 1) {
+        var chips = h('div', { class: 'filters' }, [h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!uf), text: '모든 단원', onclick: function () { location.hash = hashOf(['sims', fk]); } })]);
+        units.forEach(function (u) { chips.appendChild(h('button', { class: 'chip', type: 'button', 'aria-pressed': String(uf === u), text: u.replace(' · ', ' ').replace('역학과 에너지', '역에').replace('물리학', '물리'), title: u, onclick: function () { location.hash = hashOf(['sims', fk, u]); } })); });
+        wrap.appendChild(chips);
+      }
+      wrap.appendChild(h('div', { class: 'grid' }, shown.map(function (s) {
+        var f = fields.filter(function (x) { return x.key === s.field; })[0];
+        return card({ href: hashOf(['sims', fk, uf, s.href]), title: s.title, desc: s.desc, icon: s.icon, thumb: s.thumb ? BASE + s.thumb : '', pills: [[f ? f.title : '', 'a'], s.wip ? ['준비 중', 'w'] : null].filter(Boolean).concat(s.unit ? [[s.unit.split(' · ')[1] || s.unit]] : []) });
+      })));
+      if (!shown.length) wrap.appendChild(h('div', { class: 'empty', text: '조건에 맞는 시뮬레이션이 없어요.' }));
+      main = wrap;
     }
-    var g = h('div', { class: 'grid' }, shown.map(function (s) {
-      var f = fields.filter(function (x) { return x.key === s.field; })[0];
-      return card({ href: BASE + s.href, title: s.title, desc: s.desc, icon: s.icon, thumb: s.thumb ? BASE + s.thumb : '', pills: [[f ? f.title : '', 'a'], s.wip ? ['준비 중', 'w'] : null].filter(Boolean).concat(s.unit ? [[s.unit.split(' · ')[1] || s.unit]] : []) });
-    }));
-    wrap.appendChild(g);
-    if (!shown.length) wrap.appendChild(h('div', { class: 'empty', text: '조건에 맞는 시뮬레이션이 없어요.' }));
-    var sp = h('div', { class: 'split' }, [side, h('div', { class: 'main' }, [wrap])]);
-    var btn = h('button', { class: 'chip sidebtn', type: 'button', text: '☰ 분야 보기', onclick: function () { sp.classList.toggle('open'); } });
-    if (matchMedia('(min-width: 901px)').matches) btn.style.display = 'none';
-    setView([h('div', { style: 'height:100%;display:flex;flex-direction:column' }, [btn, h('div', { style: 'flex:1;min-height:0' }, [sp])])], 'sims', fld ? fld.title : '시뮬레이션');
-    view.style.overflow = 'hidden';
+    layout({ side: side, sideTitle: '시뮬레이션', main: main, frame: frame, active: 'sims', title: fld ? fld.title : '시뮬레이션' });
   }
 
   /* ── 학생 작품 ── */
-  function studentsView() {
-    var wrap = h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🎓 학생 작품' }),
-      h('p', { class: 'lead', text: '학생들이 직접 만든 시뮬레이션이에요. 선생님이 확인한 작품만 올라와요.' })]);
-    var g = h('div', { class: 'grid' });
+  function studentsView(parts) {
+    var open = parts[1] || '';
+    var side = [navLink({ href: hashOf(['students']), ic: '☰', label: '전체', n: C.students.length, cur: !open })];
     C.students.forEach(function (s) {
-      g.appendChild(card({ href: BASE + 'students/' + s.path, icon: '🎓', title: s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : ''), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));
+      side.push(navLink({ href: hashOf(['students', s.path]), ic: '🎓', label: s.year + '-' + s.semester + ' ' + s.subject + (s.unit ? ' · ' + s.unit : ''), n: s.count, cur: open === s.path }));
     });
-    wrap.appendChild(g);
-    wrap.appendChild(h('h2', { class: 'st', text: '과제 제출방' }));
-    wrap.appendChild(h('div', { class: 'tiles' }, [h('a', { class: 'tile', href: BOARD + '/assign' }, [h('div', { class: 'ic', text: '📝' }), h('b', { text: '제출된 과제 보기' }), h('span', { text: '이번 과제와 제출 현황을 모아 봐요.' }), h('em', { text: '열기 ↗' })])]));
-    setView([wrap], 'students', '학생 작품');
+    var main, frame = false;
+    if (open) {
+      var s0 = C.students.filter(function (x) { return x.path === open; })[0];
+      frame = true;
+      main = s0 ? frameNode(BASE + 'students/' + s0.path, s0.year + '학년도 ' + s0.semester + '학기 ' + s0.subject, hashOf(['students'])) : notFound(hashOf(['students']));
+    } else {
+      var wrap = h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🎓 학생 작품' }),
+        h('p', { class: 'lead', text: '학생들이 직접 만든 시뮬레이션이에요. 선생님이 확인한 작품만 올라와요.' })]);
+      var g = h('div', { class: 'grid' });
+      C.students.forEach(function (s) {
+        g.appendChild(card({ href: hashOf(['students', s.path]), icon: '🎓', title: s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : ''), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));
+      });
+      wrap.appendChild(g);
+      wrap.appendChild(h('h2', { class: 'st', text: '과제 제출방' }));
+      wrap.appendChild(h('div', { class: 'tiles' }, [h('a', { class: 'tile', href: '#/assign' }, [h('div', { class: 'ic', text: '📝' }), h('b', { text: '제출된 과제 보기' }), h('span', { text: '이번 과제와 제출 현황을 모아 봐요.' }), h('em', { text: '열기 →' })])]));
+      main = wrap;
+    }
+    layout({ side: side, sideTitle: '학생 작품', main: main, frame: frame, active: 'students', title: '학생 작품' });
+  }
+
+  /* ── 과제 제출방·코드 제출방·클리커: board 화면을 내용 영역에 띄운다(같은 사이트 계열이라 관리자 로그인이 그대로 유지된다) ── */
+  function boardView(key, parts) {
+    var cfg = BOARDNAV[key], want = parts[1] || cfg.items[0][2];
+    if (!cfg.items.some(function (x) { return x[2] === want; })) want = cfg.items[0][2];
+    var side = cfg.items.map(function (x) { return navLink({ href: hashOf([key, x[2]]), ic: x[0], label: x[1], cur: x[2] === want }); });
+    var cur = cfg.items.filter(function (x) { return x[2] === want; })[0];
+    var src = want.indexOf('local:') === 0 ? BASE + want.slice(6) : BOARD + want;
+    layout({ side: side, sideTitle: cfg.title, main: frameNode(src, cur[1], ''), frame: true, active: key, title: cfg.title });
   }
 
   /* ── 검색 ── */
   var idx = null, sel = 0, hits = [];
   function buildIdx() {
     idx = [];
-    C.lectures.forEach(function (x) { idx.push({ t: '수업', title: x.title, sub: x.subject + ' · ' + x.unit, href: hrefOf(x), q: [x.title, x.desc, x.unit, x.subject].concat(x.tags || []).join(' ').toLowerCase() }); });
-    C.motion.forEach(function (x) { idx.push({ t: '영상', title: x.title, sub: x.subject + ' · ' + x.unit, href: hrefOf(x), q: [x.title, x.desc, x.unit, x.subject].concat(x.tags || []).join(' ').toLowerCase() }); });
-    C.sims.forEach(function (x) { idx.push({ t: '시뮬', title: x.title, sub: x.desc, href: BASE + x.href, q: [x.title, x.desc, x.unit, x.try].concat(x.kw || []).join(' ').toLowerCase() }); });
+    C.lectures.forEach(function (x) { idx.push({ t: '수업', title: x.title, sub: x.subject + ' · ' + x.unit, href: openHash(x), q: [x.title, x.desc, x.unit, x.subject].concat(x.tags || []).join(' ').toLowerCase() }); });
+    C.motion.forEach(function (x) { idx.push({ t: '영상', title: x.title, sub: x.subject + ' · ' + x.unit, href: openHash(x), q: [x.title, x.desc, x.unit, x.subject].concat(x.tags || []).join(' ').toLowerCase() }); });
+    C.sims.forEach(function (x) { idx.push({ t: '시뮬', title: x.title, sub: x.desc, href: openHash(x), q: [x.title, x.desc, x.unit, x.try].concat(x.kw || []).join(' ').toLowerCase() }); });
   }
   function runSearch() {
     var q = document.getElementById('sq').value.trim().toLowerCase(), box = document.getElementById('sres');
@@ -364,7 +437,8 @@
     var k = parts[0] || 'home';
     if (k === 'lectures' || k === 'motion') lecturesView(parts, k);
     else if (k === 'sims') simsView(parts);
-    else if (k === 'students') studentsView();
+    else if (k === 'students') studentsView(parts);
+    else if (BOARDNAV[k]) boardView(k, parts);
     else if (k === 'join') home(true);
     else home(false);
   }

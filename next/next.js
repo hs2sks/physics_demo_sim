@@ -210,11 +210,6 @@
       tile('💻', '코드 제출방', 'HTML·CSS·JS 작성하고 바로 미리보기', '#/code', '열기'),
       tile('📱', '클리커', '수업 중 학생 폰으로 투표·단답을 받는 도구 (교사)', '#/clicker', '열기')]);
 
-    var recent = C.lectures.concat(C.motion).sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); }).slice(0, 8);
-    var rgrid = h('div', { class: 'grid' }, recent.map(function (it) {
-      return card({ href: openHash(it), title: it.title, desc: it.subject + ' · ' + it.unit, icon: it.kind === 'motion' ? '🎬' : '📚', pills: [[it.kind === 'motion' ? '모션그래픽' : '수업 자료', 'a'], [it.date]] });
-    }));
-
     var tips = h('div', { class: 'panel' }, [h('h3', { text: '💡 알아 두면 좋아요' }), h('ul', { style: 'margin:0;padding-left:1.2em;color:var(--sub)' }, [
       h('li', { text: '맨 위 메뉴와 왼쪽 메뉴는 그대로 있고, 오른쪽 내용만 바뀌어요. 왼쪽 위 « 버튼으로 왼쪽 메뉴를 줄이거나 펼 수 있어요.' }),
       h('li', { text: '길을 잃으면 홈이나 🔎 검색(/ 키)을 쓰세요. 자료 위의 ↗ 는 새 탭으로 열어요.' }),
@@ -224,7 +219,6 @@
     setView([h('div', { class: 'wrap' }, [hero,
       h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [steps, teach, keys]),
       h('h2', { class: 'st' }, ['메뉴 한눈에', h('small', { text: '위 메뉴와 같은 순서예요' })]), tiles,
-      h('h2', { class: 'st' }, ['🆕 최근 올라온 자료', h('small', { text: '수업 자료 · 모션그래픽' })]), rgrid,
       h('h2', { class: 'st' }), tips])], 'home', '');
     if (focusJoin) setTimeout(function () { input.focus(); }, 50);
   }
@@ -255,7 +249,7 @@
   function lecturesView(parts, kind) {
     var items = kind === 'motion' ? C.motion : C.lectures, trees = tree(items);
     var base = kind, title = kind === 'motion' ? '모션그래픽' : '수업 자료';
-    var sSub = parts[1] || '', sUnit = parts[2] || '', open = parts[3] || '';
+    var sSub = parts[1] || '', sUnit = parts[2] || '', open = parts[3] || '', frag = /^[gpe]$/.test(parts[4] || '') ? '#' + parts[4] : '';
     
     var side = [navLink({ href: hashOf([base]), ic: '☰', label: '전체', n: items.length, cur: !sSub && !open })];
     trees.forEach(function (s) {
@@ -271,7 +265,7 @@
     if (open) {
       var it = items.filter(function (x) { return x.path === open; })[0];
       frame = true;
-      main = it ? frameNode(BASE + FOLDER[kind] + it.path, it.title, hashOf([base, sSub, sUnit])) : notFound(hashOf([base, sSub, sUnit]));
+      main = it ? frameNode(BASE + FOLDER[kind] + it.path + frag, it.title, hashOf([base, sSub, sUnit])) : notFound(hashOf([base, sSub, sUnit]));
     } else {
       var wrap = h('div', { class: 'wrap' });
       var crumb = [h('a', { href: hashOf([base]), text: title })];
@@ -431,6 +425,12 @@
     else home(false);
   }
   window.addEventListener('hashchange', route);
+  window.addEventListener('message', function (e) {       // 과제 제출방의 “활동지 열기”: 이 셸의 내용 영역에서 연다
+    if (e.origin !== BOARD || !e.data || typeof e.data.crOpen !== 'string') return;
+    var m = /^lectures\/([\w./-]+\.html)(#([gpe]))?$/.exec(e.data.crOpen);
+    var it = m && C.lectures.filter(function (x) { return x.path === m[1]; })[0];
+    if (it) location.hash = hashOf(['lectures', it.subject, it.unit, it.path, m[3] || '']);
+  });
   fetch('catalog.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (j) { C = j; route(); })
     .catch(function () { view.textContent = ''; view.appendChild(h('div', { class: 'wrap' }, [h('p', { class: 'lead', text: '자료 목록을 불러오지 못했어요. 새로고침하거나 잠시 뒤에 다시 시도하세요.' })])); });
 })();

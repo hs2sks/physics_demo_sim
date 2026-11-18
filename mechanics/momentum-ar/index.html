@@ -13,7 +13,7 @@
   .top h1 { font-size:1.05em; line-height:1.3; }
   .layout { display:block; padding:0 10px 40px; max-width:1280px; margin:0 auto; }
   .left { position:sticky; top:0; z-index:5; background:var(--bg); padding-bottom:6px; }
-  @media (min-width:820px) { .layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:10px; } .left { top:8px; align-self:start; } }
+  @media (min-width:1000px), (min-width:640px) and (orientation:landscape) { .layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:10px; } .left { top:8px; align-self:start; } }
 
   .stagewrap { display:flex; justify-content:center; background:#0d1117; border-radius:var(--radius); overflow:hidden; }
   .stage { position:relative; width:100%; height:300px; background:linear-gradient(#cfd8e3,#eef2f7); }
@@ -110,9 +110,15 @@
     <div class="camrow">
       <button class="primary" id="btnCam">📷 카메라 켜고 마커 찾기</button>
       <button id="btnLock" class="hidden" aria-pressed="false" title="마커를 손으로 가려도 트랙 위치가 움직이지 않게 고정">🔒 위치 고정</button>
-      <span class="st" id="trk">지금은 카메라 없이 3D로 보는 중이에요(드래그로 돌려 보기).</span>
-      <a class="btnlink" href="marker.html" target="_blank" rel="noopener">📄 마커 시트 인쇄</a>
-      <details class="adv">
+      <span class="st" id="trk">카메라 없이 3D로 보는 중(드래그로 돌려 보기) · AR은 ‘0. 준비’에서 마커 시트를 인쇄하세요.</span>
+    </div>
+  </section>
+
+  <section class="right">
+    <div class="card">
+      <h2>0. 준비 <small>마커 시트·카메라 설정</small></h2>
+      <a class="btnlink" href="marker.html" target="_blank" rel="noopener">📄 마커 시트 인쇄하기</a>
+      <details class="adv" style="margin-top:6px">
         <summary>설정 (마커 크기·화각)</summary>
         <div class="advbox">
           <label>마커 검은 정사각형 한 변 <input type="number" id="inMarker" min="30" max="400" step="1" value="100"> mm</label>
@@ -121,9 +127,6 @@
         </div>
       </details>
     </div>
-  </section>
-
-  <section class="right">
     <div class="card">
       <h2>1. 어떤 실험을 할까요?</h2>
       <div class="seg" id="modeSeg">
@@ -322,9 +325,9 @@ world.matrix.identity(); world.matrixWorldNeedsUpdate = true;
 const stage = $('stage'), wrap = $('wrap');
 function layoutStage() {
   const aspect = ar.on && ar.W ? ar.W / ar.H : 16 / 10;
-  const narrow = window.innerWidth < 820;
+  const twoCol = matchMedia('(min-width:1000px), (min-width:640px) and (orientation:landscape)').matches;
   const w0 = wrap.clientWidth || window.innerWidth - 20;
-  const maxH = narrow ? Math.max(180, window.innerHeight * (aspect < 1 ? 0.52 : 0.4)) : Math.max(300, window.innerHeight - 190);
+  const maxH = twoCol ? Math.max(200, window.innerHeight - 130) : Math.max(180, window.innerHeight * (aspect < 1 ? 0.46 : 0.4));
   let w = w0, h = w / aspect;
   if (h > maxH) { h = maxH; w = h * aspect; }
   stage.style.width = Math.round(w) + 'px'; stage.style.height = Math.round(h) + 'px';
@@ -362,6 +365,7 @@ function detectFrame(now) {
   dctx.drawImage(vid, 0, 0, dw, dh);
   const mk = detector.detect(dctx.getImageData(0, 0, dw, dh)).filter(m => m.id === 0 && m.hammingDistance <= 8)[0];
   const f = applyIntrinsics();
+  track.position.y = LANE_Y * ar.markerMM / 100;          // 시트를 축소·확대해 인쇄했으면 점선 위치도 같은 비율
   if (mk && !ar.locked) {
     const k = vw / dw, corners = mk.corners.map(c => ({ x: c.x * k, y: c.y * k }));
     const m = solveMarkerPose(corners, f, vw / 2, vh / 2, ar.markerMM / 1000);
@@ -411,12 +415,13 @@ async function startCamera() {
   }
 }
 function stopCamera() {
+  track.position.y = LANE_Y;
   if (ar.stream) ar.stream.getTracks().forEach(t => t.stop());
   ar.stream = null; vid.srcObject = null; ar.on = false; ar.found = false; ar.locked = false;
   stage.classList.remove('cam'); orbit.enabled = true; world.visible = true; desk.visible = true;
   world.matrix.identity(); world.matrixWorldNeedsUpdate = true; resetFreeCamera();
   $('btnCam').textContent = '📷 카메라 켜고 마커 찾기'; $('btnLock').classList.add('hidden'); $('btnLock').setAttribute('aria-pressed', 'false');
-  setStatus('지금은 카메라 없이 3D로 보는 중이에요(드래그로 돌려 보기).', ''); setHint('카메라 없이 3D로 보는 중'); layoutStage();
+  setStatus('카메라 없이 3D로 보는 중(드래그로 돌려 보기) · AR은 ‘0. 준비’에서 마커 시트를 인쇄하세요.', ''); setHint('카메라 없이 3D로 보는 중'); layoutStage();
 }
 $('btnCam').onclick = () => ar.on ? stopCamera() : startCamera();
 $('btnLock').onclick = () => { ar.locked = !ar.locked; $('btnLock').setAttribute('aria-pressed', ar.locked); updateTrackUI(performance.now()); };

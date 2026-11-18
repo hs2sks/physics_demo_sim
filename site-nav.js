@@ -8,10 +8,10 @@
   var top = rel.split('/')[0];
   var ITEMS = [
     { label: '홈', href: 'index.html', on: rel === '' || rel === 'index.html' },
-    { label: '수업 자료', href: 'lectures/index.html', on: top === 'lectures' },
-    { label: '모션그래픽', href: 'motion-graphic/index.html', on: top === 'motion-graphic' },
-    { label: '시뮬레이션', href: 'index.html#sims', on: SIM.indexOf(top) >= 0 },
-    { label: '학생 작품', href: 'students/index.html', on: top === 'students' }
+    { label: '수업 자료', href: 'index.html#/lectures', on: top === 'lectures' },
+    { label: '모션그래픽', href: 'index.html#/motion', on: top === 'motion-graphic' },
+    { label: '시뮬레이션', href: 'index.html#/sims', on: SIM.indexOf(top) >= 0 },
+    { label: '학생 작품', href: 'index.html#/students', on: top === 'students' }
   ];
   var css = document.createElement('style');
   css.textContent =
@@ -33,7 +33,7 @@
   nav.setAttribute('aria-label', '사이트 메뉴');
   nav.innerHTML = '<div class="in"><a class="logo" href="' + root + 'index.html" aria-label="CrazyRay 홈"><img src="' + root + 'logo.svg" alt="CrazyRay"></a><div class="menu">' + ITEMS.map(function (i) {
     return '<a href="' + root + i.href + '"' + (i.on ? ' class="on" aria-current="page"' : '') + '>' + i.label + '</a>';
-  }).join('') + '</div><a class="cta" href="https://board.crazyray.uk/">과제 제출</a></div>';
+  }).join('') + '</div><a class="cta" href="https://board.crazyray.uk/assign">과제 제출</a></div>';
   // 홈은 히어로 안에, 다른 페이지는 같은 모양의 축소 띠(.hero-fixed)를 만들어 그 안에 메뉴를 넣는다.
   var hero = document.getElementById('hero'), bar = null;
   if (!hero) {

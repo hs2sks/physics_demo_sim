@@ -153,6 +153,10 @@
   }
   // 내용 영역에서 자료를 실행하는 틀: 위에 제목·새 탭·닫기, 아래에 iframe
   function frameNode(src, title, backHash) {
+    try {   // 자료를 열면 어떤 자료인지 경로만 세어 관리자 통계에 쓴다(개인 정보 없음, 옛 홈의 클릭 기록과 같은 방식)
+      var u = new URL(src, location.href);
+      if (u.origin === location.origin) navigator.sendBeacon(BOARD + '/api/click', u.pathname);
+    } catch (e) { /* 실패해도 열기에는 영향 없음 */ }
     var ifr = h('iframe', { class: 'ifr', src: src, title: title, allow: 'fullscreen; autoplay; camera; microphone; clipboard-write', allowfullscreen: true });
     return h('div', { class: 'fwrap' }, [h('div', { class: 'fbar' }, [h('b', { text: title }),
       h('a', { class: 'btn', href: src, target: '_blank', rel: 'noopener', text: '↗ 새 탭' }),

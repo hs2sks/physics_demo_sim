@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>충돌과 운동량 보존 — AR 실험실</title>
+<style>
+  :root { --bg:#f4f6fa; --panel:#fff; --ink:#1c2733; --sub:#5a6b7d; --accent:#1f6fd6; --ok:#1e8f4e; --warn:#c07c00; --border:#d7dee8; --radius:12px; --A:#2f7cf6; --B:#f08a24; --S:#1e8f4e; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Segoe UI","Malgun Gothic",sans-serif; background:var(--bg); color:var(--ink); line-height:1.55; -webkit-text-size-adjust:100%; }
+  .top { display:flex; align-items:center; gap:10px; padding:8px 12px; max-width:1280px; margin:0 auto; }
+  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); background:var(--panel); padding:6px 12px; border-radius:8px; font-size:.9em; white-space:nowrap; }
+  .top h1 { font-size:1.05em; line-height:1.3; }
+  .layout { display:block; padding:0 10px 40px; max-width:1280px; margin:0 auto; }
+  .left { position:sticky; top:0; z-index:5; background:var(--bg); padding-bottom:6px; }
+  @media (min-width:820px) { .layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:10px; } .left { top:8px; align-self:start; } }
+
+  .stagewrap { display:flex; justify-content:center; background:#0d1117; border-radius:var(--radius); overflow:hidden; }
+  .stage { position:relative; width:100%; height:300px; background:linear-gradient(#cfd8e3,#eef2f7); }
+  .stage video, .stage canvas#gl { position:absolute; left:0; top:0; width:100%; height:100%; }
+  .stage video { object-fit:fill; display:none; background:#000; }
+  .stage.cam video { display:block; }
+  .stage canvas#gl { touch-action:none; }
+  .stage.cam canvas#gl { pointer-events:none; touch-action:auto; }
+  .hud { position:absolute; left:6px; top:6px; display:flex; flex-direction:column; gap:3px; pointer-events:none; max-width:calc(100% - 12px); }
+  .chip { font-size:12px; line-height:1.35; padding:2px 7px; border-radius:6px; background:rgba(13,17,23,.72); color:#fff; font-variant-numeric:tabular-nums; width:fit-content; }
+  .chip i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; }
+  .hint { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); max-width:calc(100% - 16px); font-size:12.5px; padding:5px 10px; border-radius:16px; background:rgba(13,17,23,.78); color:#fff; text-align:center; pointer-events:none; }
+  .hint.hidden { display:none; }
+
+  .camrow { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 2px 0; font-size:.88em; }
+  .camrow .st { color:var(--sub); flex:1 1 140px; }
+  .camrow .st.ok { color:var(--ok); font-weight:600; }
+  .camrow .st.warn { color:var(--warn); font-weight:600; }
+  button, .btnlink { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--border); background:var(--panel); color:var(--ink); padding:8px 12px; text-decoration:none; font-size:.92em; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.go { background:var(--ok); border-color:var(--ok); color:#fff; font-weight:700; font-size:1.02em; padding:10px 18px; }
+  button:disabled { opacity:.5; cursor:default; }
+  button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .banner { margin:6px 10px 0; max-width:1260px; padding:8px 12px; border-radius:10px; background:#fff3d6; border:1px solid #e0a030; font-size:.9em; }
+  @media (min-width:1300px) { .banner { margin-left:auto; margin-right:auto; } }
+  .banner.err { background:#fde8e8; border-color:#d46060; }
+  .hidden { display:none !important; }
+
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; margin-bottom:10px; }
+  .card h2 { font-size:1em; margin-bottom:6px; }
+  .card h2 small { font-weight:400; color:var(--sub); font-size:.82em; margin-left:6px; }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:6px; }
+  .seg button { padding:8px 4px; font-size:.88em; line-height:1.3; }
+  .modedesc { font-size:.86em; color:var(--sub); margin-bottom:8px; }
+  .row { display:grid; grid-template-columns:96px 1fr 70px; align-items:center; gap:8px; padding:3px 0; font-size:.9em; }
+  .row input[type=range] { width:100%; min-height:28px; accent-color:var(--accent); }
+  .row output { text-align:right; font-variant-numeric:tabular-nums; font-size:.9em; }
+  .row.chk { grid-template-columns:96px 1fr; }
+  .row.chk label { display:flex; gap:12px; flex-wrap:wrap; }
+  .row.chk input { margin-right:4px; }
+  select, input[type=number] { font-size:16px !important; }
+  .row select { font:inherit; padding:5px; border-radius:8px; border:1px solid var(--border); width:100%; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .note { font-size:.82em; color:var(--sub); margin-top:6px; }
+  canvas.plot { display:block; width:100%; height:170px; border:1px solid var(--border); border-radius:8px; background:#fcfdff; }
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { border-collapse:collapse; font-size:.82em; width:100%; min-width:560px; font-variant-numeric:tabular-nums; }
+  th, td { border:1px solid var(--border); padding:4px 6px; text-align:right; white-space:nowrap; }
+  th { background:#eef3fa; font-weight:600; text-align:center; }
+  td.l { text-align:left; }
+  td.err { font-weight:700; }
+  .sumline { font-size:.88em; margin-top:6px; font-variant-numeric:tabular-nums; }
+  details.q { border-top:1px solid var(--border); padding:6px 0; font-size:.9em; }
+  details.q summary { cursor:pointer; font-weight:600; }
+  details.q p { margin:4px 0 0 1em; color:#33475b; }
+  details.adv { font-size:.88em; width:100%; }
+  details.adv summary { cursor:pointer; color:var(--sub); }
+  .advbox { padding:6px 0; }
+  .advbox input[type=number] { width:80px; font:inherit; padding:4px; border:1px solid var(--border); border-radius:6px; }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:.8em; color:var(--sub); margin-top:4px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three-0.186.1/build/three.module.js",
+  "three/addons/": "../../vendor/three-0.186.1/examples/jsm/"
+} }
+</script>
+<script src="lib/cv.js"></script>
+<script src="lib/aruco.js"></script>
+</head>
+<body>
+<div class="top">
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <h1>충돌과 운동량 보존 <small style="font-weight:400;color:var(--sub)">AR 실험실</small></h1>
+</div>
+<div id="bannerInapp" class="banner hidden">⚠️ 카카오톡·네이버 같은 앱 안의 브라우저에서는 카메라가 막힐 수 있어요. 오른쪽 위 메뉴에서 <b>‘다른 브라우저로 열기’</b>를 눌러 Safari(아이폰·아이패드) 또는 Chrome(안드로이드)에서 열어 주세요. <button id="btnCopy" style="margin-left:6px;padding:3px 8px">주소 복사</button></div>
+<div id="bannerErr" class="banner err hidden"></div>
+
+<div class="layout">
+  <section class="left">
+    <div class="stagewrap" id="wrap">
+      <div class="stage" id="stage">
+        <video id="vid" playsinline muted autoplay></video>
+        <canvas id="gl"></canvas>
+        <div class="hud" id="hud">
+          <div class="chip" id="chA"></div>
+          <div class="chip" id="chB"></div>
+          <div class="chip" id="chS"></div>
+        </div>
+        <div class="hint" id="hint"></div>
+      </div>
+    </div>
+    <div class="camrow">
+      <button class="primary" id="btnCam">📷 카메라 켜고 마커 찾기</button>
+      <button id="btnLock" class="hidden" aria-pressed="false" title="마커를 손으로 가려도 트랙 위치가 움직이지 않게 고정">🔒 위치 고정</button>
+      <span class="st" id="trk">지금은 카메라 없이 3D로 보는 중이에요(드래그로 돌려 보기).</span>
+      <a class="btnlink" href="marker.html" target="_blank" rel="noopener">📄 마커 시트 인쇄</a>
+      <details class="adv">
+        <summary>설정 (마커 크기·화각)</summary>
+        <div class="advbox">
+          <label>마커 검은 정사각형 한 변 <input type="number" id="inMarker" min="30" max="400" step="1" value="100"> mm</label>
+          <div class="row" style="grid-template-columns:96px 1fr 50px;margin-top:6px"><span>화각 맞춤</span><input type="range" id="inFk" min="0.6" max="1.1" step="0.01" value="0.8"><output id="oFk">0.80</output></div>
+          <div class="note">수레가 마커 시트의 점선 트랙과 어긋나 보이면 ‘화각 맞춤’을 조금씩 바꿔 보세요. 기본값은 대부분의 휴대폰에 무난합니다.</div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="right">
+    <div class="card">
+      <h2>1. 어떤 실험을 할까요?</h2>
+      <div class="seg" id="modeSeg">
+        <button data-mode="couple" aria-pressed="true">수레 결합<br>충돌</button>
+        <button data-mode="sep" aria-pressed="false">용수철<br>분리</button>
+        <button data-mode="hit" aria-pressed="false">충돌<br>(탄성 조절)</button>
+      </div>
+      <div class="modedesc" id="modeDesc"></div>
+
+      <div class="row" data-m="couple hit"><span>A 처음 속력</span><input type="range" id="sVA" min="0.2" max="0.8" step="0.05" value="0.4"><output id="oVA"></output></div>
+      <div class="row" data-m="hit"><span>B 처음 속도</span><input type="range" id="sVB" min="-0.5" max="0.35" step="0.05" value="0.2"><output id="oVB"></output></div>
+      <div class="row" data-m="hit"><span>반발계수 e</span><input type="range" id="sE" min="0" max="1" step="0.05" value="0.8"><output id="oE"></output></div>
+      <div class="row" data-m="sep"><span>용수철 에너지</span><input type="range" id="sEn" min="0.02" max="0.20" step="0.01" value="0.10"><output id="oEn"></output></div>
+      <div class="row"><span>수레 A 질량</span><input type="range" id="sMA" min="0.5" max="2" step="0.1" value="1"><output id="oMA"></output></div>
+      <div class="row"><span>수레 B 질량</span><input type="range" id="sMB" min="0.5" max="2" step="0.1" value="1"><output id="oMB"></output></div>
+      <div class="row chk"><span>벽돌 올리기</span><label><span><input type="checkbox" id="cBA">A에 +1 kg</span><span><input type="checkbox" id="cBB">B에 +1 kg</span></label></div>
+      <div class="row"><span>마찰(μ)</span><input type="range" id="sMu" min="0" max="0.015" step="0.005" value="0"><output id="oMu"></output></div>
+      <div class="row"><span>재생 속도</span><select id="sSlow"><option value="0.25">0.25배 (아주 천천히)</option><option value="0.5" selected>0.5배 (천천히)</option><option value="1">1배 (실제 속도)</option></select><span></span></div>
+      <div class="actions">
+        <button class="go" id="btnRun">▶ 실험 시작</button>
+        <button id="btnReset">↺ 처음으로</button>
+      </div>
+      <div class="note" id="runMsg"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. 기록 테이프 <small>기록 타이머가 1/50초마다 찍은 점</small></h2>
+      <canvas class="plot" id="tape" style="height:186px"></canvas>
+      <div class="note">점 5개 사이(0.1초)의 길이 Δs는 속도에 비례합니다. 파란 괄호는 충돌 <b>직전</b>, 주황 괄호는 <b>직후</b>의 5점 간격이에요. 값은 줄자처럼 0.1 cm 단위로 읽습니다.</div>
+    </div>
+
+    <div class="card">
+      <h2>3. 운동량과 운동에너지 <small>시뮬레이션 내부의 정확한 값</small></h2>
+      <canvas class="plot" id="bars"></canvas>
+      <div class="legend"><span><i style="background:#9fb4d6"></i>전(흐린 막대)</span><span><i style="background:var(--accent)"></i>후(진한 막대)</span><span>단위 kg·m/s</span><span>AR 화살표 길이: 운동량 1 kg·m/s = 18 cm</span></div>
+      <div class="sumline" id="sumline"></div>
+    </div>
+
+    <div class="card">
+      <h2>4. 결과 표 <small>실험할 때마다 한 줄씩 쌓여요</small></h2>
+      <div class="tablewrap"><table id="tbl">
+        <thead><tr><th>#</th><th>실험</th><th>m<sub>A</sub><br>kg</th><th>m<sub>B</sub><br>kg</th><th>Δs<sub>A</sub> 전<br>cm</th><th>Δs<sub>B</sub> 전<br>cm</th><th>Δs<sub>A</sub> 후<br>cm</th><th>Δs<sub>B</sub> 후<br>cm</th><th>Σ mΔs 전<br>kg·cm</th><th>Σ mΔs 후<br>kg·cm</th><th>오차<br>%</th></tr></thead>
+        <tbody></tbody></table></div>
+      <div class="note">Σ mΔs = m<sub>A</sub>Δs<sub>A</sub> + m<sub>B</sub>Δs<sub>B</sub> (같은 0.1초 동안의 이동 거리라서 운동량에 비례). 오차(%) = |후 − 전| ÷ (각 수레 mΔs 크기의 합) × 100.</div>
+      <div class="actions"><button id="btnClear">표 지우기</button></div>
+    </div>
+
+    <div class="card">
+      <h2>5. 생각해 보기</h2>
+      <details class="q"><summary>① 두 수레 사이에 용수철을 끼워 눌렀다가 놓으면, 놓기 전과 후의 ‘운동량의 합’은?</summary><p>놓기 전에는 둘 다 정지라 합이 0이에요. 용수철의 힘은 두 수레 사이의 내력이라 합은 계속 0이고, 그래서 두 수레는 반대 방향으로 가며 운동량의 크기가 같습니다. 질량이 다르면 속력은 질량에 반비례해요. (질량을 바꿔 확인해 보세요.) 한 수레 안에서만 용수철이 풀리면 수레 전체는 움직이지 않습니다.</p></details>
+      <details class="q"><summary>② 속력을 따로 계산하지 않고 Δs를 그대로 비교해도 되는 까닭은?</summary><p>Δs는 ‘점 5개 사이’, 즉 같은 시간 0.1초 동안 간 거리라서 Δs = v × 0.1초예요. 모든 수레에서 곱해지는 값이 같으므로 mΔs의 비는 mv의 비와 같습니다.</p></details>
+      <details class="q"><summary>③ 마찰을 켜면 오차가 왜 커질까? 그래도 ‘충돌 직전·직후’ 구간만 재는 까닭은?</summary><p>마찰이 수레의 속력을 계속 줄이기 때문이에요. 충돌 순간 자체는 힘이 매우 짧고 커서 마찰의 영향이 작지만, 충돌에서 멀어질수록 속력이 달라져 운동량이 줄어든 것처럼 보입니다. 그래서 충돌에 가장 가까운 5점 구간을 재야 해요.</p></details>
+      <details class="q"><summary>④ 반발계수 e를 바꾸면 운동량과 운동에너지는 각각 어떻게 될까?</summary><p>충돌 직전·직후의 운동량의 합은 e와 상관없이 같아요(외력이 없을 때). 운동에너지는 e = 1(완전 탄성)일 때만 같고, e가 작을수록 많이 줄어듭니다. e = 0이면 두 수레가 붙어 함께 움직이는 완전 비탄성 충돌이에요.</p></details>
+      <details class="q"><summary>⑤ 이 시뮬레이션이 실제 실험과 다른 점은?</summary><p>수레는 한 직선 위를 달리고, 충돌·용수철 작용은 순간적이라고 단순화했습니다. 실제에서는 트랙 기울기, 테이프 마찰, 눈금 읽기 오차, 충돌 시간 등이 오차를 만들어요. 이 앱의 오차는 줄자 눈금 읽기(0.1 cm)와 마찰 설정에서만 생깁니다.</p></details>
+    </div>
+  </section>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { solveMarkerPose } from './lib/ar-pose.js';
+import * as PH from './physics.js';
+
+const $ = id => document.getElementById(id);
+const LANE_Y = 0.11;               // 마커 시트의 점선 트랙까지 거리(m)
+const ARROW_PER_P = 0.18;          // 운동량 1 kg·m/s 당 화살표 길이(m)
+const TICK_CM = 100;
+
+/* ---------------- 상태 ---------------- */
+const P = { mode: 'couple', mA: 1, mB: 1, brickA: false, brickB: false, vA: 0.4, vB: 0.2, e: 0.8, E: 0.10, mu: 0, slow: 0.5 };
+let sim = PH.initSim(P), running = false, acc = 0, rows = [], lastMeas = null;
+const ar = { on: false, found: false, everFound: false, lastSeen: 0, locked: false, W: 0, H: 0, markerMM: 100, fk: 0.8, stream: null };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('momar.' + k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('momar.' + k, v); } catch (e) {} }
+};
+ar.markerMM = +store.get('mm', 100); ar.fk = +store.get('fk', 0.8);
+$('inMarker').value = ar.markerMM; $('inFk').value = ar.fk; $('oFk').textContent = ar.fk.toFixed(2);
+
+/* ---------------- 3D 장면 ---------------- */
+const glc = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas: glc, alpha: true, antialias: true });
+renderer.setClearColor(0x000000, 0);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 16 / 10, 0.01, 20);
+const world = new THREE.Group(); world.matrixAutoUpdate = false; scene.add(world);   // 마커 좌표계(X 오른쪽, Y 트랙 쪽, Z 위)
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(0.3, -0.4, 1); world.add(sun);
+
+const desk = new THREE.Group(); world.add(desk);              // 카메라 없이 볼 때만 보이는 책상·마커
+const deskPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshLambertMaterial({ color: 0xe9e2d3 }));
+deskPlane.position.set(0, 0.1, -0.0005); desk.add(deskPlane);
+const markerMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.125, 0.125), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+markerMesh.position.z = 0.0003; desk.add(markerMesh);
+(function loadMarkerTexture() {
+  try {
+    const svg = new AR.Dictionary('ARUCO_MIP_36h12').generateSVG(0);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 256;
+      c.getContext('2d').drawImage(img, 0, 0, 256, 256);
+      const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+      markerMesh.material.map = tx; markerMesh.material.needsUpdate = true;
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  } catch (e) {}
+})();
+
+const track = new THREE.Group(); track.position.set(0, LANE_Y, 0); world.add(track);
+const rail = new THREE.Mesh(new THREE.BoxGeometry(PH.END * 2, 0.085, 0.004), new THREE.MeshLambertMaterial({ color: 0xaab4c0, transparent: true, opacity: 0.75 }));
+rail.position.z = 0.002; track.add(rail);
+for (const sx of [-1, 1]) {
+  const blk = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.085, 0.035), new THREE.MeshLambertMaterial({ color: 0x55616f }));
+  blk.position.set(sx * (PH.END + 0.01), 0, 0.0175); track.add(blk);
+}
+// 5 cm마다 트랙 눈금
+{
+  const mat = new THREE.MeshBasicMaterial({ color: 0x1f3a5f });
+  for (let cm = -40; cm <= 40; cm += 5) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.002, cm % 10 === 0 ? 0.012 : 0.007, 0.001), mat);
+    t.position.set(cm / 100, -0.0425, 0.0045); track.add(t);
+  }
+}
+
+const shadowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+function labelSprite(txt, color) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = color; g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 32, 35);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  s.scale.set(0.032, 0.032, 1); s.renderOrder = 10; return s;
+}
+function makeCart(color, name) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(PH.L, 0.058, 0.03), new THREE.MeshLambertMaterial({ color }));
+  body.position.z = 0.027; g.add(body);
+  const wm = new THREE.MeshLambertMaterial({ color: 0x222831 });
+  for (const sx of [-0.04, 0.04]) for (const sy of [-0.032, 0.032]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.008, 16), wm);
+    w.position.set(sx, sy, 0.012); g.add(w);
+  }
+  const bm = new THREE.MeshLambertMaterial({ color: 0xcfd6de });
+  for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.016), bm); b.position.set(sx * (PH.L / 2 + 0.004), 0, 0.027); g.add(b); }
+  const brick = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.045, 0.028), new THREE.MeshLambertMaterial({ color: 0x9b4a3a }));
+  brick.position.z = 0.056; brick.visible = false; g.add(brick); g.userData.brick = brick;
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.11), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  sh.position.z = 0.0055; g.add(sh);
+  const lab = labelSprite(name, '#' + color.toString(16).padStart(6, '0')); lab.position.set(0, 0, 0.085); g.add(lab); g.userData.label = lab;
+  track.add(g); return g;
+}
+const cartA = makeCart(0x2f7cf6, 'A'), cartB = makeCart(0xf08a24, 'B');
+const velcro = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.04, 0.012), new THREE.MeshLambertMaterial({ color: 0x1e8f4e }));
+velcro.position.z = 0.027; track.add(velcro);
+const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.02, 12), new THREE.MeshLambertMaterial({ color: 0x1e8f4e }));
+spring.rotation.z = Math.PI / 2; spring.position.set(0, 0, 0.027); track.add(spring);
+
+function makeArrow(color) {
+  const a = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.1, color, 0.03, 0.022);
+  a.line.material.linewidth = 2; track.add(a); return a;
+}
+const arrA = makeArrow(0x2f7cf6), arrB = makeArrow(0xf08a24), arrS = makeArrow(0x1e8f4e);
+function setArrow(a, x, z, p) {
+  const len = Math.abs(p) * ARROW_PER_P;
+  if (len < 0.006) { a.visible = false; return; }
+  a.visible = true; a.position.set(x, 0, z);
+  a.setDirection(new THREE.Vector3(Math.sign(p), 0, 0));
+  a.setLength(len, Math.min(0.03, len * 0.5), 0.022);
+}
+
+function updateScene() {
+  const { A, B } = sim;
+  cartA.position.set(A.x, 0, 0); cartB.position.set(B.x, 0, 0);
+  cartA.userData.brick.visible = P.brickA; cartB.userData.brick.visible = P.brickB;
+  velcro.visible = sim.coupled; velcro.position.x = (A.x + B.x) / 2;
+  spring.visible = P.mode === 'sep' && !sim.released; spring.position.x = (A.x + B.x) / 2;
+  const pA = A.m * A.v, pB = B.m * B.v, zc = 0.11;
+  setArrow(arrA, A.x, zc, pA); setArrow(arrB, B.x, zc, pB);
+  setArrow(arrS, (A.m * A.x + B.m * B.x) / (A.m + B.m), zc + 0.035, pA + pB);
+}
+
+/* ---------------- 카메라 없이 보기 ---------------- */
+camera.up.set(0, 0, 1);               // 장면은 Z가 위쪽(마커 좌표계). OrbitControls 생성 전에 맞춰야 한다
+const orbit = new OrbitControls(camera, glc);
+orbit.target.set(0, LANE_Y, 0.02); orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 0.25; orbit.maxDistance = 1.6;
+function resetFreeCamera() { camera.position.set(0, -0.32, 0.38); camera.fov = 45; camera.updateProjectionMatrix(); orbit.target.set(0, LANE_Y, 0.02); orbit.update(); }
+resetFreeCamera();
+world.matrix.identity(); world.matrixWorldNeedsUpdate = true;
+
+/* ---------------- 화면 배치 ---------------- */
+const stage = $('stage'), wrap = $('wrap');
+function layoutStage() {
+  const aspect = ar.on && ar.W ? ar.W / ar.H : 16 / 10;
+  const narrow = window.innerWidth < 820;
+  const w0 = wrap.clientWidth || window.innerWidth - 20;
+  const maxH = narrow ? Math.max(180, window.innerHeight * (aspect < 1 ? 0.52 : 0.4)) : Math.max(300, window.innerHeight - 190);
+  let w = w0, h = w / aspect;
+  if (h > maxH) { h = maxH; w = h * aspect; }
+  stage.style.width = Math.round(w) + 'px'; stage.style.height = Math.round(h) + 'px';
+  renderer.setSize(Math.round(w), Math.round(h), false);
+  if (!ar.on) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
+}
+addEventListener('resize', layoutStage); addEventListener('orientationchange', () => setTimeout(layoutStage, 300));
+layoutStage();
+
+/* ---------------- 카메라·마커 추적 ---------------- */
+const vid = $('vid');
+const detector = new AR.Detector({ dictionaryName: 'ARUCO_MIP_36h12' });
+const dcan = document.createElement('canvas'), dctx = dcan.getContext('2d', { willReadFrequently: true });
+const DET_W = 800;
+const sp = { p: new THREE.Vector3(), q: new THREE.Quaternion(), has: false };
+const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+let lastDet = 0, portraitTipShown = false;
+
+function setStatus(txt, cls) { const t = $('trk'); t.textContent = txt; t.className = 'st' + (cls ? ' ' + cls : ''); }
+function setHint(txt) { const h = $('hint'); h.textContent = txt || ''; h.classList.toggle('hidden', !txt); }
+function showErr(msg) { const b = $('bannerErr'); b.textContent = msg; b.classList.toggle('hidden', !msg); }
+
+function applyIntrinsics() {
+  const f = ar.fk * Math.max(ar.W, ar.H);
+  camera.fov = 2 * Math.atan(ar.H / 2 / f) * 180 / Math.PI; camera.aspect = ar.W / ar.H; camera.updateProjectionMatrix();
+  return f;
+}
+function detectFrame(now) {
+  if (!ar.on || !vid.videoWidth || vid.readyState < 2) return;
+  if (now - lastDet < 60) return; lastDet = now;
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (vw !== ar.W || vh !== ar.H) { ar.W = vw; ar.H = vh; layoutStage(); }
+  const dw = Math.min(vw, DET_W), dh = Math.round(vh * dw / vw);
+  if (dcan.width !== dw || dcan.height !== dh) { dcan.width = dw; dcan.height = dh; }
+  dctx.drawImage(vid, 0, 0, dw, dh);
+  const mk = detector.detect(dctx.getImageData(0, 0, dw, dh)).filter(m => m.id === 0 && m.hammingDistance <= 8)[0];
+  const f = applyIntrinsics();
+  if (mk && !ar.locked) {
+    const k = vw / dw, corners = mk.corners.map(c => ({ x: c.x * k, y: c.y * k }));
+    const m = solveMarkerPose(corners, f, vw / 2, vh / 2, ar.markerMM / 1000);
+    const dist = m ? Math.hypot(m[12], m[13], m[14]) : 0;
+    if (m && dist > 0.1 && dist < 3) {
+      _m.fromArray(m).decompose(_p, _q, _s);
+      if (!sp.has || sp.p.distanceTo(_p) > 0.15) { sp.p.copy(_p); sp.q.copy(_q); sp.has = true; }
+      else { sp.p.lerp(_p, 0.45); sp.q.slerp(_q, 0.45); }
+      world.matrix.compose(sp.p, sp.q, _one); world.matrixWorldNeedsUpdate = true;
+      ar.found = true; ar.everFound = true; ar.lastSeen = now;
+    }
+  } else if (mk && ar.locked) { ar.lastSeen = now; ar.found = true; }
+  if (ar.everFound && now - ar.lastSeen > 400) ar.found = false;
+  updateTrackUI(now);
+}
+function updateTrackUI(now) {
+  if (!ar.on) return;
+  desk.visible = false;
+  world.visible = ar.everFound;
+  if (ar.found) { setStatus(ar.locked ? '위치 고정됨' : '마커 인식됨', 'ok'); setHint(''); }
+  else if (ar.everFound) { setStatus(ar.locked ? '위치 고정됨' : '마커를 놓쳤어요 — 마지막 위치에 고정 중', 'warn'); setHint(''); }
+  else { setStatus('마커를 찾는 중…', 'warn'); setHint('마커 시트를 화면에 비춰 주세요 (마커 ▲ 방향이 트랙 쪽)'); }
+  if (ar.found && ar.W < ar.H && !portraitTipShown) { portraitTipShown = true; $('trk').textContent += ' · 기기를 가로로 돌리면 더 넓게 보여요'; }
+}
+
+async function startCamera() {
+  showErr('');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showErr('이 브라우저에서는 카메라를 쓸 수 없어요. https 주소인지 확인하고, Safari(아이폰·아이패드)나 Chrome(안드로이드)으로 열어 주세요.'); return;
+  }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    ar.stream = s; vid.srcObject = s; vid.muted = true; vid.setAttribute('playsinline', '');
+    await vid.play();
+    await new Promise(r => { if (vid.videoWidth) r(); else vid.addEventListener('loadedmetadata', r, { once: true }); });
+    ar.W = vid.videoWidth; ar.H = vid.videoHeight; ar.on = true; ar.found = false; ar.everFound = false; sp.has = false;
+    stage.classList.add('cam'); orbit.enabled = false;
+    camera.position.set(0, 0, 0); camera.quaternion.identity(); camera.updateMatrixWorld(true);
+    applyIntrinsics(); layoutStage(); world.visible = false; desk.visible = false;
+    $('btnCam').textContent = '📷 카메라 끄기'; $('btnLock').classList.remove('hidden');
+    updateTrackUI(performance.now());
+  } catch (e) {
+    const n = e && e.name;
+    showErr(n === 'NotAllowedError' || n === 'SecurityError' ? '카메라 권한이 막혀 있어요. 주소창 옆 설정(또는 휴대폰 설정 → 브라우저)에서 카메라를 허용한 뒤 다시 눌러 주세요.'
+      : n === 'NotFoundError' || n === 'OverconstrainedError' ? '카메라를 찾을 수 없어요. 카메라 없이도 3D로 실험할 수 있습니다.'
+      : '카메라를 켜지 못했어요(' + (n || '알 수 없는 오류') + '). 다른 앱이 카메라를 쓰고 있는지 확인해 주세요.');
+  }
+}
+function stopCamera() {
+  if (ar.stream) ar.stream.getTracks().forEach(t => t.stop());
+  ar.stream = null; vid.srcObject = null; ar.on = false; ar.found = false; ar.locked = false;
+  stage.classList.remove('cam'); orbit.enabled = true; world.visible = true; desk.visible = true;
+  world.matrix.identity(); world.matrixWorldNeedsUpdate = true; resetFreeCamera();
+  $('btnCam').textContent = '📷 카메라 켜고 마커 찾기'; $('btnLock').classList.add('hidden'); $('btnLock').setAttribute('aria-pressed', 'false');
+  setStatus('지금은 카메라 없이 3D로 보는 중이에요(드래그로 돌려 보기).', ''); setHint('카메라 없이 3D로 보는 중'); layoutStage();
+}
+$('btnCam').onclick = () => ar.on ? stopCamera() : startCamera();
+$('btnLock').onclick = () => { ar.locked = !ar.locked; $('btnLock').setAttribute('aria-pressed', ar.locked); updateTrackUI(performance.now()); };
+vid.addEventListener('resize', () => { if (ar.on) { ar.W = vid.videoWidth; ar.H = vid.videoHeight; layoutStage(); } });
+$('inMarker').onchange = e => { const v = Math.max(30, Math.min(400, +e.target.value || 100)); ar.markerMM = v; e.target.value = v; store.set('mm', v); };
+$('inFk').oninput = e => { ar.fk = +e.target.value; $('oFk').textContent = ar.fk.toFixed(2); store.set('fk', ar.fk); };
+
+if (/KAKAOTALK|NAVER\(inapp|FBAN|FBAV|Instagram|DaumApps|Line\/|; wv\)/i.test(navigator.userAgent)) $('bannerInapp').classList.remove('hidden');
+$('btnCopy').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('btnCopy').textContent = '복사됨'; } catch (e) { prompt('주소를 복사하세요', location.href); } };
+
+/* ---------------- 조작 패널 ---------------- */
+const MODES = {
+  couple: '움직이는 수레 A가 정지한 수레 B에 부딪혀 둘이 붙어 함께 움직입니다(벨크로). 충돌 전후 mΔs의 합을 비교해 보세요.',
+  sep: '두 수레 사이의 압축된 용수철을 놓으면 서로 반대 방향으로 밀려 나갑니다. 놓기 전 운동량의 합은 0이에요.',
+  hit: '뒤따르던 빠른 수레 A가 B에 부딪힙니다(B가 음수면 마주 보고 충돌). 반발계수 e로 탄성 정도를 바꿔 보세요.'
+};
+const fmt = (v, d = 2) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+function syncUI() {
+  $('modeDesc').textContent = MODES[P.mode];
+  document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === P.mode));
+  document.querySelectorAll('.row[data-m]').forEach(r => r.classList.toggle('hidden', !r.dataset.m.split(' ').includes(P.mode)));
+  $('oVA').textContent = P.vA.toFixed(2) + ' m/s'; $('oVB').textContent = fmt(P.vB) + ' m/s';
+  $('oE').textContent = P.e.toFixed(2); $('oEn').textContent = P.E.toFixed(2) + ' J';
+  $('oMA').textContent = P.mA.toFixed(1) + ' kg'; $('oMB').textContent = P.mB.toFixed(1) + ' kg';
+  $('oMu').textContent = P.mu === 0 ? '없음' : P.mu.toFixed(3);
+  $('btnRun').textContent = running ? '⏳ 실험 중…' : '▶ 실험 시작';
+  $('btnRun').disabled = running;
+}
+function reset(msg) {
+  P.vA = +$('sVA').value;
+  $('sVB').max = Math.min(0.35, +(P.vA - 0.05).toFixed(2));   // B는 A보다 느려야 부딪힌다(브라우저가 값을 자동으로 맞춘다)
+  P.vB = +$('sVB').value;
+  sim = PH.initSim(P); running = false; acc = 0; lastMeas = null; dirty = true;
+  $('runMsg').textContent = msg || '';
+  syncUI(); updateScene(); updateHud();
+}
+function bind(id, key, num = true) { $(id).oninput = e => { P[key] = num ? +e.target.value : e.target.value; reset(); }; }
+bind('sVA', 'vA'); bind('sVB', 'vB'); bind('sE', 'e'); bind('sEn', 'E'); bind('sMA', 'mA'); bind('sMB', 'mB'); bind('sMu', 'mu');
+$('cBA').onchange = e => { P.brickA = e.target.checked; reset(); };
+$('cBB').onchange = e => { P.brickB = e.target.checked; reset(); };
+$('sSlow').onchange = e => { P.slow = +e.target.value; };
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { P.mode = b.dataset.mode; reset(); });
+$('btnReset').onclick = () => reset();
+$('btnRun').onclick = () => { if (sim.done || sim.n > 0) reset(); running = true; syncUI(); };
+$('btnClear').onclick = () => { rows = []; renderTable(); };
+
+/* ---------------- HUD ---------------- */
+let hudT = 0;
+function updateHud() {
+  const { A, B } = sim;
+  $('chA').innerHTML = `<i style="background:var(--A)"></i>A ${A.m.toFixed(1)} kg · v ${fmt(A.v)} m/s · p ${fmt(A.m * A.v)}`;
+  $('chB').innerHTML = `<i style="background:var(--B)"></i>B ${B.m.toFixed(1)} kg · v ${fmt(B.v)} m/s · p ${fmt(B.m * B.v)}`;
+  $('chS').innerHTML = `<i style="background:var(--S)"></i>합 p ${fmt(A.m * A.v + B.m * B.v)} kg·m/s · t ${(sim.n * PH.DT).toFixed(2)} s`;
+}
+
+/* ---------------- 기록 테이프·막대 ---------------- */
+let dirty = true;
+function setupCanvas(c) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h };
+}
+function drawTape() {
+  const { g, w, h } = setupCanvas($('tape'));
+  const K = sim.tickA.length - 1;
+  g.font = '12px sans-serif'; g.textBaseline = 'middle';
+  if (K < 2) { g.fillStyle = '#5a6b7d'; g.fillText('실험을 시작하면 기록 타이머가 점을 찍기 시작해요.', 10, h / 2); return; }
+  const hasEv = sim.evN != null;
+  const ka = hasEv ? Math.floor((sim.evN - 1) / PH.TICK_N) : null, kc = hasEv ? ka + 1 : K;
+  const k0 = Math.max(0, kc - 14), k1 = Math.min(K, kc + 14);
+  const u = (arr, k) => (arr[k] - arr[kc]) * TICK_CM;
+  let lo = 1e9, hi = -1e9;
+  for (const arr of [sim.tickA, sim.tickB]) for (let k = k0; k <= k1; k++) { lo = Math.min(lo, u(arr, k)); hi = Math.max(hi, u(arr, k)); }
+  if (hi - lo < 2) { lo -= 1; hi += 1; }
+  const padL = 28, padR = 16, scale = Math.min(60, (w - padL - padR) / (hi - lo)), X = v => padL + (v - lo) * scale;
+  const strips = [[sim.tickA, '#2f7cf6', 'A', 44], [sim.tickB, '#f08a24', 'B', 108]];
+  const meas = lastMeas || (hasEv && K >= ka + 6 ? PH.measure(sim, P) : null);
+  for (const [arr, col, nm, y] of strips) {
+    g.fillStyle = col + '22'; g.fillRect(padL - 14, y - 14, w - padL - padR + 28, 28);
+    g.fillStyle = col; g.font = 'bold 13px sans-serif'; g.fillText(nm, 6, y);
+    for (let k = k0; k <= k1; k++) { g.beginPath(); g.arc(X(u(arr, k)), y, 3, 0, 7); g.fill(); }
+    if (hasEv) {
+      const br = (a, b, c2, val, side) => {
+        if (a < k0 || b > k1) return;
+        const xa = X(u(arr, a)), xb = X(u(arr, b)), yy = y - 19;
+        g.strokeStyle = c2; g.lineWidth = 2; g.beginPath(); g.moveTo(xa, yy + 5); g.lineTo(xa, yy); g.lineTo(xb, yy); g.lineTo(xb, yy + 5); g.stroke();
+        if (val != null) { g.fillStyle = c2; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText((side === 'L' ? '직전 ' : '직후 ') + 'Δs ' + val.toFixed(1) + ' cm', (xa + xb) / 2, side === 'L' ? y + 24 : yy - 7); g.textAlign = 'left'; }
+        g.lineWidth = 1;
+      };
+      br(ka - 5, ka, '#1f6fd6', meas ? (nm === 'A' ? meas.bA : meas.bB) : null, 'L');
+      if (K >= kc + 5) br(kc, kc + 5, '#d6471f', meas ? (nm === 'A' ? meas.aA : meas.aB) : null, 'R');
+    }
+  }
+  // 눈금자(cm)
+  const yr = 150; g.strokeStyle = '#5a6b7d'; g.fillStyle = '#5a6b7d'; g.font = '10px sans-serif'; g.textAlign = 'center';
+  g.beginPath(); g.moveTo(X(lo), yr); g.lineTo(X(hi), yr); g.stroke();
+  const every = scale > 14 ? 1 : scale > 6 ? 2 : 5;
+  for (let c = Math.ceil(lo); c <= hi; c++) {
+    const big = c % every === 0; g.beginPath(); g.moveTo(X(c), yr); g.lineTo(X(c), yr + (big ? 6 : 3)); g.stroke();
+    if (big) g.fillText(String(c), X(c), yr + 14);
+  }
+  g.textAlign = 'left'; g.fillText('cm (충돌 직후 첫 점 기준)', padL - 14, 176);
+}
+function drawBars() {
+  const { g, w, h } = setupCanvas($('bars'));
+  const ex = PH.exact(sim), pre = ex.pre, post = ex.post;
+  const items = [['A', pre.pA, post && post.pA, '#2f7cf6'], ['B', pre.pB, post && post.pB, '#f08a24'], ['A+B', pre.p, post && post.p, '#1e8f4e']];
+  let lo = 0, hi = 0.1;
+  for (const it of items) for (const v of [it[1], it[2]]) if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const padL = 36, padR = 62, padN = lo < 0 ? 62 : 0;                 // 음수 막대 값 글자 자리
+  const sc = (w - padL - padR - padN) / (hi - lo), cx = padL + padN + (-lo) * sc;
+  g.font = '12px sans-serif'; g.textBaseline = 'middle';
+  g.strokeStyle = '#9aa7b6'; g.beginPath(); g.moveTo(cx, 6); g.lineTo(cx, h - 6); g.stroke();
+  items.forEach((it, i) => {
+    const y = 14 + i * 52;
+    g.fillStyle = it[3]; g.font = 'bold 12px sans-serif'; g.textAlign = 'left'; g.fillText(it[0], 4, y + 20);
+    const bar = (val, yy, a) => {
+      if (val == null) return; g.globalAlpha = a; g.fillStyle = it[3];
+      g.fillRect(val >= 0 ? cx : cx + val * sc, yy, Math.abs(val) * sc, 17); g.globalAlpha = 1;
+      g.fillStyle = '#1c2733'; g.font = '11px sans-serif'; g.textAlign = val >= 0 ? 'left' : 'right';
+      g.fillText(fmt(val, 3), val >= 0 ? cx + val * sc + 4 : cx + val * sc - 4, yy + 9);
+    };
+    bar(it[1], y, 0.35); bar(it[2], y + 20, 1);
+  });
+  const s = (v, d) => v.toFixed(d);
+  $('sumline').innerHTML = post
+    ? `운동량 합: <b>${fmt(pre.p, 3)} → ${fmt(post.p, 3)}</b> kg·m/s &nbsp;|&nbsp; 운동에너지 합: <b>${s(pre.ke, 3)} → ${s(post.ke, 3)}</b> J`
+    : `운동량 합(처음): <b>${fmt(pre.p, 3)}</b> kg·m/s &nbsp;|&nbsp; 운동에너지: ${s(pre.ke, 3)} J <span style="color:#5a6b7d">(충돌·분리 후 값은 실험 뒤에 나타나요)</span>`;
+}
+
+/* ---------------- 결과 표 ---------------- */
+const NAME = { couple: '결합 충돌', sep: '용수철 분리', hit: '충돌' };
+function renderTable() {
+  const tb = document.querySelector('#tbl tbody');
+  tb.innerHTML = rows.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${r.name}</td><td>${r.mA.toFixed(1)}</td><td>${r.mB.toFixed(1)}</td><td>${r.bA.toFixed(1)}</td><td>${r.bB.toFixed(1)}</td><td>${r.aA.toFixed(1)}</td><td>${r.aB.toFixed(1)}</td><td>${r.before.toFixed(2)}</td><td>${r.after.toFixed(2)}</td><td class="err">${r.err.toFixed(1)}</td></tr>`).join('')
+    || '<tr><td colspan="11" class="l" style="color:#5a6b7d">아직 기록이 없어요. ‘실험 시작’을 눌러 보세요.</td></tr>';
+}
+function finish() {
+  running = false; syncUI();
+  const m = PH.measure(sim, P);
+  if (!m) { $('runMsg').textContent = sim.reason === 'nocollision' ? '수레가 부딪히기 전에 멈췄어요. 속력을 높이거나 마찰을 줄여 보세요.' : '측정 구간이 부족해요. 다시 해 보세요.'; dirty = true; return; }
+  lastMeas = m;
+  const name = P.mode === 'hit' ? `충돌 e=${P.e.toFixed(2)}${P.mu ? ' μ=' + P.mu : ''}` : NAME[P.mode] + (P.mu ? ` μ=${P.mu}` : '');
+  rows.push({ name, ...m }); if (rows.length > 12) rows.shift(); renderTable();
+  $('runMsg').textContent = `기록 완료 — 오차 ${m.err.toFixed(1)} %. 조건을 바꿔 다시 실험해 보세요.`;
+  dirty = true;
+}
+
+/* ---------------- 메인 루프 ---------------- */
+let prev = performance.now(), plotT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+  if (running) {
+    acc += dt * P.slow;
+    let guard = 0;
+    while (acc >= PH.DT && guard++ < 120) { PH.step(sim, P); acc -= PH.DT; if (sim.done) { finish(); break; } }
+    dirty = true;
+  }
+  if (ar.on) detectFrame(now); else orbit.update();
+  updateScene();
+  if (now - hudT > 90) { hudT = now; updateHud(); }
+  if (dirty && now - plotT > 90) { plotT = now; dirty = false; drawTape(); drawBars(); }
+  renderer.render(scene, camera);
+}
+addEventListener('resize', () => { dirty = true; });
+renderTable(); syncUI(); reset(); setHint('카메라 없이 3D로 보는 중');
+requestAnimationFrame(frame);
+
+window.__mom = { P, PH, ar, THREE, get sim() { return sim; }, get rows() { return rows; }, get running() { return running; }, world, camera, startCamera, stopCamera, reset };
+</script>
+</body>
+</html>

@@ -42,8 +42,6 @@
   }
   function enc(parts) { return '#/' + parts.map(encodeURIComponent).join('/'); }
   function rank(u) { var m = /^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])/.exec(u || ''); return m ? ROMAN.indexOf(m[1]) : 99; }
-  function relKey(subject, unit) { var r = rank(unit); return subject + '|' + (r < 99 ? 'R' + r : unit); }
-  function simKey(s) { var p = (s.unit || '').split(' · '); return p.length > 1 ? relKey(p[0], p[1]) : ''; }
   function subjRank(s) { var i = SUBJ.indexOf(s); return i < 0 ? 50 : i; }
   function dateOf(x) { return x.date || ''; }
 
@@ -256,13 +254,9 @@
   function romanIc(u) { var m = /^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])/.exec(u || ''); return m ? m[1] : '·'; }
   function lecturesView(parts, kind) {
     var items = kind === 'motion' ? C.motion : C.lectures, trees = tree(items);
-    var other = kind === 'motion' ? C.lectures : C.motion;
     var base = kind, title = kind === 'motion' ? '모션그래픽' : '수업 자료';
     var sSub = parts[1] || '', sUnit = parts[2] || '', open = parts[3] || '';
-    var simsByKey = {}, otherByKey = {};
-    C.sims.forEach(function (s) { var k = simKey(s); if (k) (simsByKey[k] = simsByKey[k] || []).push(s); });
-    other.forEach(function (o) { var k = relKey(o.subject, o.unit); (otherByKey[k] = otherByKey[k] || []).push(o); });
-
+    
     var side = [navLink({ href: hashOf([base]), ic: '☰', label: '전체', n: items.length, cur: !sSub && !open })];
     trees.forEach(function (s) {
       var d = h('details', { open: !sSub || sSub === s.name }, [h('summary', { title: s.name }, [h('span', { class: 'ic', text: SUBJ_IC[s.name] || '📘' }), h('span', { class: 'lb', text: s.name }), h('span', { class: 'n', text: String(s.count) })])]);
@@ -285,7 +279,7 @@
       if (sUnit) { crumb.push(' › '); crumb.push(sUnit); }
       wrap.appendChild(h('div', { class: 'crumb' }, crumb));
       wrap.appendChild(h('h1', { class: 'pt', text: sUnit || sSub || (kind === 'motion' ? '모션그래픽 전체' : '수업 자료 전체') }));
-      wrap.appendChild(h('p', { class: 'lead', text: kind === 'motion' ? '개념을 짧은 영상으로 정리했어요. 단원 순서대로 보면 수업 흐름과 맞아요. 누르면 오른쪽에서 바로 재생돼요.' : '교과 → 단원 → 차시 순서예요. 누르면 이 화면 안에서 열려요(↗ 는 새 탭). 각 단원 아래에서 함께 보면 좋은 모션그래픽과 시뮬레이션도 찾을 수 있어요.' }));
+      wrap.appendChild(h('p', { class: 'lead', text: kind === 'motion' ? '개념을 짧은 영상으로 정리했어요. 단원 순서대로 보면 수업 흐름과 맞아요. 누르면 오른쪽에서 바로 재생돼요.' : '교과 → 단원 → 차시 순서예요. 누르면 이 화면 안에서 열려요(↗ 는 새 탭).' }));
       var shown = 0;
       trees.forEach(function (s) {
         if (sSub && sSub !== s.name) return;
@@ -293,17 +287,11 @@
         s.units.forEach(function (u) {
           if (sUnit && sUnit !== u.name) return;
           shown++;
-          var box = h('section', { class: 'unit' }), k = relKey(s.name, u.name);
+          var box = h('section', { class: 'unit' });
           box.appendChild(h('h2', null, [u.name, h('small', { text: u.items.length + (kind === 'motion' ? '편' : '차시') })]));
           var list = h('div', { class: 'lessons' });
           u.items.forEach(function (x, i) { list.appendChild(lessonRow(x, i + 1)); });
           box.appendChild(list);
-          [[otherByKey[k], kind === 'motion' ? '📚 같은 단원 수업 자료' : '🎬 같은 단원 모션그래픽'], [simsByKey[k], '🧪 관련 시뮬레이션']].forEach(function (g) {
-            if (!g[0] || !g[0].length) return;
-            box.appendChild(h('div', { class: 'rel' }, [h('b', { text: g[1] })].concat(g[0].slice(0, 8).map(function (x) {
-              return h('a', { href: openHash(x), text: x.title.length > 26 ? x.title.slice(0, 25) + '…' : x.title });
-            }))));
-          });
           wrap.appendChild(box);
         });
       });

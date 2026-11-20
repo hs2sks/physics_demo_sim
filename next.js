@@ -8,6 +8,13 @@
   var ROMAN = 'ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ';
   var C = null;
   var view = document.getElementById('view');
+  /* 영어 보기: i18n/core.js 의 사전으로 글자를 바꾼다. 한국어면 T 는 아무것도 하지 않는다. */
+  var EN = !!(window.CRI && CRI.en), L = EN ? 'en' : 'ko';
+  function T(s) { return EN ? CRI.t(s) : s; }
+  function withLang(u) {          // 주소 끝(#…) 앞에 ?lang=en 을 붙인다
+    var i = u.indexOf('#'), hash = i < 0 ? '' : u.slice(i), base = i < 0 ? u : u.slice(0, i);
+    return base.replace(/([?&])lang=(en|ko)&?/, '$1').replace(/[?&]$/, '') + (base.indexOf('?') < 0 ? '?' : '&') + 'lang=' + L + hash;
+  }
 
   var MENU = [
     { k: 'home', t: '홈', i: '🏠', h: '#/' },
@@ -32,12 +39,12 @@
     if (props) for (var k in props) {
       var v = props[k];
       if (v == null || v === false) continue;
-      if (k === 'text') e.textContent = v;
+      if (k === 'text') e.textContent = T(v);
       else if (k === 'class') e.className = v;
       else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
-      else e.setAttribute(k, v === true ? '' : v);
+      else e.setAttribute(k, v === true ? '' : (k === 'title' || k === 'aria-label' || k === 'placeholder') ? T(v) : v);
     }
-    (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(T(c)) : c); });
     return e;
   }
   function enc(parts) { return '#/' + parts.map(encodeURIComponent).join('/'); }
@@ -68,7 +75,7 @@
     var m = document.getElementById('menu');
     m.textContent = '';
     MENU.forEach(function (x) {
-      m.appendChild(h('a', { href: x.h, class: (x.sep ? 'sep ' : '') + (x.ext ? 'ext' : ''), 'aria-current': x.k === active ? 'page' : null, text: x.i + ' ' + x.t }));
+      m.appendChild(h('a', { href: x.h, class: (x.sep ? 'sep ' : '') + (x.ext ? 'ext' : ''), 'aria-current': x.k === active ? 'page' : null, text: x.i + ' ' + T(x.t) }));
     });
     var on = m.querySelector('[aria-current]');
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -128,7 +135,7 @@
     nodes.forEach(function (n) { view.appendChild(n); });
     view.scrollTop = 0;
     drawMenu(active);
-    document.title = (title ? title + ' · ' : '') + 'CrazyRay';
+    document.title = (title ? T(title) + ' · ' : '') + 'CrazyRay';
   }
 
   /* 좌측 네비게이션(전체 모드·소형화 모드)과 내용 영역. 내용 영역에는 목록 또는 실행 중인 자료(iframe)가 들어간다. */
@@ -141,7 +148,7 @@
     var compact = pref === 'c' || (pref === null && !!o.frame);   // 자료를 실행 중이면, 직접 정한 적 없을 때 자동으로 소형화
     var sp = h('div', { class: 'split' + (compact ? ' compact' : '') });
     var tog = h('button', { class: 'sidetog', type: 'button', 'aria-label': '좌측 메뉴 전체/소형 전환', 'aria-pressed': String(compact) });
-    function paint() { tog.textContent = compact ? '»' : '«'; tog.title = compact ? '좌측 메뉴 펼치기' : '좌측 메뉴 줄이기'; tog.setAttribute('aria-pressed', String(compact)); sp.classList.toggle('compact', compact); }
+    function paint() { tog.textContent = compact ? '»' : '«'; tog.title = T(compact ? '좌측 메뉴 펼치기' : '좌측 메뉴 줄이기'); tog.setAttribute('aria-pressed', String(compact)); sp.classList.toggle('compact', compact); }
     tog.addEventListener('click', function () { compact = !compact; paint(); try { localStorage.setItem('cr-side', compact ? 'c' : 'f'); } catch (e) { /* 무시 */ } });
     paint();
     var side = h('nav', { class: 'side', 'aria-label': o.sideTitle }, [h('div', { class: 'sh' }, [h('h5', { text: o.sideTitle }), tog])].concat(o.side));
@@ -157,9 +164,10 @@
       var u = new URL(src, location.href);
       if (u.origin === location.origin) navigator.sendBeacon(BOARD + '/api/click', u.pathname);
     } catch (e) { /* 실패해도 열기에는 영향 없음 */ }
-    var ifr = h('iframe', { class: 'ifr', src: src, title: title, allow: 'fullscreen; autoplay; camera; microphone; clipboard-write', allowfullscreen: true });
+    var shown = (EN || src.indexOf(BOARD) === 0) ? withLang(src) : src;   // board 는 언어 설정이 따로라 항상 알려 준다
+    var ifr = h('iframe', { class: 'ifr', src: shown, title: title, allow: 'fullscreen; autoplay; camera; microphone; clipboard-write', allowfullscreen: true });
     return h('div', { class: 'fwrap' }, [h('div', { class: 'fbar' }, [h('b', { text: title }),
-      h('a', { class: 'btn', href: src, target: '_blank', rel: 'noopener', text: '↗ 새 탭' }),
+      h('a', { class: 'btn', href: shown, target: '_blank', rel: 'noopener', text: '↗ 새 탭' }),
       backHash ? h('a', { class: 'btn', href: backHash, text: '✕ 닫기' }) : null]), ifr]);
   }
   function notFound(back) { return h('div', { class: 'wrap' }, [h('div', { class: 'empty' }, ['찾을 수 없는 자료예요. ', h('a', { href: back, text: '목록으로' })])]); }
@@ -279,6 +287,7 @@
       wrap.appendChild(h('div', { class: 'crumb' }, crumb));
       wrap.appendChild(h('h1', { class: 'pt', text: sUnit || sSub || (kind === 'motion' ? '모션그래픽 전체' : '수업 자료 전체') }));
       wrap.appendChild(h('p', { class: 'lead', text: kind === 'motion' ? '개념을 짧은 영상으로 정리했어요. 단원 순서대로 보면 수업 흐름과 맞아요. 누르면 오른쪽에서 바로 재생돼요.' : '교과 → 단원 → 차시 순서예요. 누르면 이 화면 안에서 열려요(↗ 는 새 탭).' }));
+      if (EN) wrap.appendChild(h('p', { class: 'lead', text: '※ 이 자료는 아직 한국어로만 제공돼요. (시뮬레이션은 영어로도 볼 수 있어요.)' }));
       var shown = 0;
       trees.forEach(function (s) {
         if (sSub && sSub !== s.name) return;
@@ -319,12 +328,12 @@
       main = s0 ? frameNode(BASE + s0.href, s0.title, hashOf(['sims', fk, uf])) : notFound(hashOf(['sims', fk, uf]));
     } else {
       var wrap = h('div', { class: 'wrap' });
-      wrap.appendChild(h('div', { class: 'crumb' }, [h('a', { href: hashOf(['sims']), text: '시뮬레이션' }), fld ? ' › ' + fld.title : '']));
-      wrap.appendChild(h('h1', { class: 'pt', text: fld ? fld.icon + ' ' + fld.title : '🧪 시뮬레이션 전체' }));
+      wrap.appendChild(h('div', { class: 'crumb' }, [h('a', { href: hashOf(['sims']), text: '시뮬레이션' }), fld ? ' › ' + T(fld.title) : '']));
+      wrap.appendChild(h('h1', { class: 'pt', text: fld ? fld.icon + ' ' + T(fld.title) : '🧪 시뮬레이션 전체' }));
       wrap.appendChild(h('p', { class: 'lead', text: '설치 없이 브라우저에서 실행돼요. 카드를 누르면 오른쪽에서 바로 열리고, 값을 바꿔 가며 관찰할 수 있어요. 단원 칩으로 수업 단원에 맞는 것만 볼 수 있어요.' }));
       if (units.length > 1) {
         var chips = h('div', { class: 'filters' }, [h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!uf), text: '모든 단원', onclick: function () { location.hash = hashOf(['sims', fk]); } })]);
-        units.forEach(function (u) { chips.appendChild(h('button', { class: 'chip', type: 'button', 'aria-pressed': String(uf === u), text: u.replace(' · ', ' ').replace('역학과 에너지', '역에').replace('물리학', '물리'), title: u, onclick: function () { location.hash = hashOf(['sims', fk, u]); } })); });
+        units.forEach(function (u) { chips.appendChild(h('button', { class: 'chip', type: 'button', 'aria-pressed': String(uf === u), text: EN ? T(u) : u.replace(' · ', ' ').replace('역학과 에너지', '역에').replace('물리학', '물리'), title: T(u), onclick: function () { location.hash = hashOf(['sims', fk, u]); } })); });
         wrap.appendChild(chips);
       }
       wrap.appendChild(h('div', { class: 'grid' }, shown.map(function (s) {
@@ -378,9 +387,10 @@
   var idx = null, sel = 0, hits = [];
   function buildIdx() {
     idx = [];
-    C.lectures.forEach(function (x) { idx.push({ t: '수업', title: x.title, sub: x.subject + ' · ' + x.unit, href: openHash(x), q: [x.title, x.desc, x.unit, x.subject].concat(x.tags || []).join(' ').toLowerCase() }); });
-    C.motion.forEach(function (x) { idx.push({ t: '영상', title: x.title, sub: x.subject + ' · ' + x.unit, href: openHash(x), q: [x.title, x.desc, x.unit, x.subject].concat(x.tags || []).join(' ').toLowerCase() }); });
-    C.sims.forEach(function (x) { idx.push({ t: '시뮬', title: x.title, sub: x.desc, href: openHash(x), q: [x.title, x.desc, x.unit, x.try].concat(x.kw || []).join(' ').toLowerCase() }); });
+    function both(a) { return a.concat(EN ? a.map(T) : []).join(' ').toLowerCase(); }   // 영어 보기에서는 한국어·영어 둘 다 검색된다
+    C.lectures.forEach(function (x) { idx.push({ t: '수업', title: x.title, sub: T(x.subject) + ' · ' + T(x.unit), href: openHash(x), q: both([x.title, x.desc, x.unit, x.subject].concat(x.tags || [])) }); });
+    C.motion.forEach(function (x) { idx.push({ t: '영상', title: x.title, sub: T(x.subject) + ' · ' + T(x.unit), href: openHash(x), q: both([x.title, x.desc, x.unit, x.subject].concat(x.tags || [])) }); });
+    C.sims.forEach(function (x) { idx.push({ t: '시뮬', title: T(x.title), sub: T(x.desc), href: openHash(x), q: both([x.title, x.desc, x.unit, x.try].concat(x.kw || [])) }); });
   }
   function runSearch() {
     var q = document.getElementById('sq').value.trim().toLowerCase(), box = document.getElementById('sres');
@@ -436,6 +446,20 @@
     var it = m && C.lectures.filter(function (x) { return x.path === m[1]; })[0];
     if (it) location.hash = hashOf(['lectures', it.subject, it.unit, it.path, m[3] || '']);
   });
+  /* 언어 전환 버튼과 정적 글자(메뉴·푸터·검색창) */
+  (function () {
+    var b = document.getElementById('lbtn');
+    if (b) {
+      b.querySelector('.tx').textContent = EN ? '한국어' : 'EN';
+      b.setAttribute('aria-label', EN ? '한국어로 보기 (Switch to Korean)' : 'View in English');
+      b.addEventListener('click', function () {
+        try { localStorage.setItem('cr-lang', EN ? 'ko' : 'en'); } catch (e) { /* 무시 */ }
+        var u = location.pathname + location.search.replace(/([?&])lang=(en|ko)&?/, '$1').replace(/[?&]$/, '') + location.hash;
+        if (u === location.pathname + location.search + location.hash) location.reload(); else location.replace(u);
+      });
+    }
+    if (EN) { ['top', 'foot', 'sbox'].forEach(function (id) { CRI.dom(document.getElementById(id)); }); document.querySelector('.skip') && CRI.dom(document.querySelector('.skip')); }
+  })();
   fetch('catalog.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (j) { C = j; route(); })
     .catch(function () { view.textContent = ''; view.appendChild(h('div', { class: 'wrap' }, [h('p', { class: 'lead', text: '자료 목록을 불러오지 못했어요. 새로고침하거나 잠시 뒤에 다시 시도하세요.' })])); });
 })();

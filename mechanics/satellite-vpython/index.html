@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>인공위성은 왜 떨어지지 않을까?</title>
+<!--
+category: mechanics
+slug: satellite-orbit-vpython
+icon: 🛰️
+title: 인공위성은 왜 떨어지지 않을까?
+desc: VPython 코드로 위성을 쏘아 올리며 만유인력·원운동·주기를 단계별로 알아보고, 문제 풀이와 ISS·GPS·정지위성으로 이어 가는 수준별 학습 시뮬레이션.
+-->
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --accent2: #e11d48; --ok: #059669; --warn: #b45309;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px; line-height: 1.55;
+  }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .sub { color: var(--sub); font-size: .85em; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:6px 14px; border-radius:999px; font-size:0.9em; white-space:nowrap; background:#fff; }
+  .lvbox { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .lvbox .lab { font-size: .82em; color: var(--sub); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: #fff; }
+  .seg button { border: 0; background: transparent; padding: 6px 13px; font-size: .88em; cursor: pointer; color: var(--sub); white-space: nowrap; }
+  .seg button.on { background: var(--accent); color: #fff; }
+
+  .phases { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .phases .ph { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: .9em; cursor: pointer; color: var(--sub); }
+  .phases .ph.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .phases .ph.done { color: var(--ok); border-color: #b7e4d3; }
+  .dots { display: flex; gap: 5px; margin-left: 8px; flex-wrap: wrap; }
+  .dots button { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #b8c2d6; background: #fff; cursor: pointer; padding: 0; }
+  .dots button.on { background: var(--accent); border-color: var(--accent); }
+  .dots button.seen { background: #c7cdf5; border-color: #9aa3ea; }
+
+  .layout { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+  .sim-col { flex: 3 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .side-col { flex: 2 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+
+  #sceneWrap { position: relative; width: 100%; aspect-ratio: 16/10; border-radius: 10px; overflow: hidden; background: #000; }
+  #frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  #sceneMsg { position: absolute; left: 8px; right: 8px; bottom: 8px; color: #fff; background: rgba(214,69,69,.94); padding: 8px 12px; border-radius: 8px; font-size: .85em; white-space: pre-wrap; }
+  #sceneBusy { position: absolute; left: 10px; top: 8px; color: #9fb3d9; font-size: .8em; background: rgba(6,10,18,.55); padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+  .hint3d { color: var(--sub); font-size: .78em; }
+  .ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; background: #f1f4fb; border-radius: 12px; }
+  .ctrl button.b { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: .9em; }
+  .ctrl button.b:hover { border-color: var(--accent); }
+  .sl { display: flex; align-items: center; gap: 8px; font-size: .88em; }
+  .sl input[type=range] { width: 160px; max-width: 40vw; }
+  .sl output { min-width: 5.5em; font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+  .readout { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; font-size: .9em; }
+  .readout .rl { color: var(--sub); font-size: .88em; }
+  .readout b { color: var(--warn); font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid #c9d1f5; background: #eef0ff; color: #3730a3; border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: .85em; }
+  .chips button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .tabs { display: flex; gap: 6px; }
+  .tabs button { flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: .95em; }
+  .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .bubble { display: flex; gap: 10px; align-items: flex-start; }
+  .avatar { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: #e0e7ff; display: grid; place-items: center; font-size: 1.5em; }
+  .say { flex: 1; min-width: 0; background: #f5f7ff; border: 1px solid #dfe4ff; border-radius: 4px 14px 14px 14px; padding: 10px 14px; }
+  .say .who { font-size: .78em; color: var(--sub); margin-bottom: 3px; }
+  .say h2 { font-size: 1.05em; margin-bottom: 4px; }
+  .say p + p { margin-top: 6px; }
+  .say sub, .say sup { font-size: .75em; }
+  .box { border-radius: 12px; padding: 10px 14px; margin-top: 10px; font-size: .93em; }
+  .box h3 { font-size: .9em; margin-bottom: 4px; }
+  .box.eq { background: #fff8e6; border: 1px solid #f3dd9c; }
+  .box.eq .line { font-size: 1.08em; font-family: "Cambria Math", "STIX Two Math", Georgia, serif; margin: 2px 0; }
+  .box.eq .note { color: var(--sub); font-size: .88em; }
+  .box.mis { background: #fff1f2; border: 1px solid #fecdd3; }
+  .box.pred { background: #ecfdf5; border: 1px solid #a7f3d0; }
+  .box.prob { background: #f0f9ff; border: 1px solid #bae6fd; }
+  .box.life { background: #faf5ff; border: 1px solid #e9d5ff; }
+  .opts { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .opts button { text-align: left; border: 1px solid var(--border); background: #fff; border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: .95em; }
+  .opts button.pick { border-color: var(--accent); background: #eef0ff; }
+  .opts button.right { border-color: var(--ok); background: #d1fae5; }
+  .opts button.wrong { border-color: var(--accent2); background: #ffe4e6; }
+  .fb { margin-top: 8px; padding: 8px 12px; border-radius: 10px; font-size: .92em; }
+  .fb.ok { background: #d1fae5; } .fb.no { background: #ffe4e6; } .fb.hint { background: #fef3c7; } .fb.sol { background: #e0f2fe; }
+  .ansrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .ansrow input { width: 9em; padding: 7px 10px; border: 1px solid #b8c2d6; border-radius: 8px; font-size: 1em; }
+  .btn { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: .9em; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .cards { display: grid; gap: 8px; margin-top: 8px; }
+  .card { border: 1px solid #e9d5ff; background: #fff; border-radius: 12px; padding: 10px 12px; }
+  .card h4 { font-size: .98em; margin-bottom: 2px; }
+  .card .go { margin-top: 6px; }
+
+  .nav { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 12px; }
+  .nav .cnt { color: var(--sub); font-size: .85em; }
+
+  pre.code { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 10px 0; overflow: auto; max-height: 62vh; font: 13px/1.55 "D2Coding", "Consolas", "Menlo", monospace; tab-size: 4; }
+  pre.code .ln { display: block; padding: 0 12px 0 0; white-space: pre; }
+  pre.code .ln i { display: inline-block; width: 2.8em; text-align: right; margin-right: 10px; color: #64748b; font-style: normal; user-select: none; }
+  pre.code .ln.cur { background: rgba(52,211,153,.16); box-shadow: inset 3px 0 0 #34d399; }
+  pre.code .ln.sys { opacity: .55; }
+  pre.code .c { color: #86efac; }
+  textarea.code { width: 100%; min-height: 320px; max-height: 62vh; font: 13px/1.5 "D2Coding", "Consolas", "Menlo", monospace; background: #0f172a; color: #e2e8f0; border: 0; border-radius: 12px; padding: 10px 12px; tab-size: 4; resize: vertical; white-space: pre; overflow: auto; }
+  .codebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: .85em; color: var(--sub); }
+  .legend { display: inline-block; width: 10px; height: 10px; background: #34d399; border-radius: 2px; vertical-align: middle; }
+
+  @media (max-width: 720px) {
+    body { padding: 8px; font-size: 14.5px; }
+    .sl input[type=range] { width: 120px; }
+    .say { padding: 9px 11px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <div>
+    <h1>🛰️ 인공위성은 왜 떨어지지 않을까?</h1>
+    <div class="sub" id="subject"></div>
+  </div>
+  <span class="spacer"></span>
+  <div class="lvbox"><span class="lab">설명 수준</span><div class="seg" id="lvSeg" role="group" aria-label="설명 수준"></div></div>
+</header>
+
+<div class="phases" id="phases"></div>
+
+<div class="layout">
+  <div class="sim-col">
+    <div class="panel" style="padding:10px">
+      <div id="sceneWrap">
+        <iframe id="frame" sandbox="allow-scripts" title="3D 시뮬레이션"></iframe>
+        <div id="sceneBusy">장면 준비 중…</div>
+        <div id="sceneMsg" hidden></div>
+      </div>
+      <div class="hint3d" style="margin-top:6px">🖱 드래그: 회전 · 휠/두 손가락: 확대 · Shift+드래그: 이동</div>
+    </div>
+    <div class="ctrl" id="ctrl">
+      <button class="b" id="bPause" type="button">⏸ 일시정지</button>
+      <button class="b" id="bRestart" type="button">↻ 처음부터</button>
+      <span id="sliders" style="display:contents"></span>
+      <div class="chips" id="presets"></div>
+    </div>
+    <div class="readout" id="readout" hidden></div>
+  </div>
+
+  <div class="side-col">
+    <div class="tabs" role="tablist"><button type="button" id="tabSay" class="on">💬 설명</button><button type="button" id="tabCode">💻 코드</button></div>
+    <div class="panel" id="paneSay"></div>
+    <div class="panel" id="paneCode" hidden></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const CFG = {
+ "title": "인공위성은 왜 떨어지지 않을까?",
+ "subject": "물리학 · 만유인력과 인공위성의 운동",
+ "lib_href": "../../vendor/glowscript-3.2/",
+ "expert": {
+  "name": "궤도 전문가",
+  "role": "인공위성 · 천체 운동 안내",
+  "emoji": "🛰️"
+ },
+ "setup": "Web VPython 3.2\nscene.background = color.black\nscene.forward = vector(0.25, -0.45, -1)   # 카메라: 비스듬히 내려다본다 (마우스로 돌려 보세요)",
+ "loop_cond": "mag(sat.pos) > R",
+ "loop_rate": 60,
+ "params": [
+  {
+   "key": "rr",
+   "label": "궤도 반지름",
+   "unit": "R (지구 반지름의 배수)",
+   "min": 1.02,
+   "max": 7,
+   "step": 0.01,
+   "value": 2
+  },
+  {
+   "key": "v0",
+   "label": "처음 속력",
+   "unit": "km/s",
+   "min": 2,
+   "max": 9,
+   "step": 0.01,
+   "value": 5.59
+  },
+  {
+   "key": "speed",
+   "label": "시간 배속",
+   "unit": "배",
+   "min": 1,
+   "max": 12,
+   "step": 1,
+   "value": 1
+  }
+ ],
+ "presets": [
+  {
+   "id": "crash",
+   "label": "💥 너무 느리게",
+   "values": {
+    "v0": 4
+   }
+  },
+  {
+   "id": "circle",
+   "label": "⭕ 딱 맞게",
+   "values": {
+    "v0": 5.59
+   }
+  },
+  {
+   "id": "ellipse",
+   "label": "🥚 조금 빠르게",
+   "values": {
+    "v0": 6.8
+   }
+  },
+  {
+   "id": "escape",
+   "label": "🚀 아주 빠르게",
+   "values": {
+    "v0": 8.2
+   }
+  },
+  {
+   "id": "iss",
+   "label": "🛰 국제우주정거장(ISS)",
+   "values": {
+    "rr": 1.06,
+    "speed": 1
+   }
+  },
+  {
+   "id": "gps",
+   "label": "🧭 GPS 위성",
+   "values": {
+    "rr": 4.17,
+    "speed": 5
+   }
+  },
+  {
+   "id": "geo",
+   "label": "📡 정지위성",
+   "values": {
+    "rr": 6.62,
+    "speed": 10
+   }
+  }
+ ],
+ "steps": [
+  {
+   "id": "cannon",
+   "phase": "observe",
+   "title": "던진 물체는 왜 떨어질까?",
+   "say": {
+    "basic": "높은 산 위에서 공을 옆으로 던지면 땅에 떨어져요. 더 세게 던지면 더 멀리 가서 떨어지죠.\n\n그런데 **엄청나게 빠르게** 던지면 어떻게 될까요? 지구는 둥그니까 땅도 멀리 가면 아래로 휘어져요! 화면의 노란 공(위성)은 지구 위 높은 곳에서 옆으로 쏘아 올린 거예요. 어떻게 될지 먼저 예측해 보세요.",
+    "standard": "수평으로 던진 공은 던지는 속력이 클수록 멀리 날아가 떨어집니다. 그렇다면 지구 표면이 둥글다는 점까지 생각해 속력을 계속 키우면 어떻게 될까요?\n\n지구 위 높은 곳에서 위성(노란 공)을 수평으로 쏘았습니다. 결과를 먼저 예측해 보세요.",
+    "advanced": "수평 투사에서 도달 거리는 속력에 비례해 커집니다. 속력이 충분히 크면 지구 표면의 곡률 때문에 '떨어지는 동안 지구가 아래로 휘어 나가는' 효과가 무시할 수 없게 됩니다. 이것이 뉴턴의 대포알 사고 실험입니다. 높이 2R 지점에서 수평으로 쏜 위성(노란 공)의 운명을 예측해 보세요."
+   },
+   "predict": {
+    "q": {
+     "basic": "노란 공을 약 5.6 km/s(1초에 5.6 km!)로 옆으로 쏘면 어떻게 될까요?",
+     "standard": "위성을 수평으로 약 5.6 km/s로 쏘면 어떻게 될까요?",
+     "advanced": "높이 2R(지구 중심에서 거리)에서 수평으로 5.6 km/s를 줄 때 위성의 운동은?"
+    },
+    "options": [
+     {
+      "basic": "곧 지구로 떨어진다",
+      "standard": "곧 지구로 떨어진다",
+      "advanced": "지구에 충돌한다"
+     },
+     {
+      "basic": "떨어지지 않고 지구 둘레를 계속 돈다",
+      "standard": "떨어지지 않고 지구 둘레를 계속 돈다",
+      "advanced": "닫힌 궤도를 따라 지구 둘레를 계속 돈다"
+     },
+     {
+      "basic": "지구를 벗어나 우주로 날아간다",
+      "standard": "지구를 벗어나 우주로 날아간다",
+      "advanced": "지구 중력권을 벗어난다"
+     }
+    ],
+    "answer": 1,
+    "right": {
+     "basic": "맞아요! 이 위성은 '계속 떨어지고 있지만' 땅이 휘어져 있어서 땅에 닿지 못하고 지구를 빙글빙글 돌아요. 다음 단계에서 이유를 알아봐요.",
+     "standard": "맞습니다. 위성은 계속 떨어지고 있지만, 떨어지는 만큼 지구 표면도 휘어져 나가므로 지구를 돌게 됩니다.",
+     "advanced": "맞습니다. 위성은 중력에 의해 끊임없이 자유 낙하하지만 수평 속도 덕분에 지표에 닿지 않는 닫힌 궤도를 그립니다."
+    },
+    "wrong": {
+     "basic": "아쉬워요. 다음 단계에서 속력을 바꿔 가며 진짜로 어떻게 되는지 확인해 봐요.",
+     "standard": "아직 아니에요. 속력을 바꿔 가며 직접 확인해 봅시다(3단계).",
+     "advanced": "속력에 따라 세 가지 결과가 모두 가능합니다. 3단계에서 경계가 되는 속력을 찾아봅시다."
+    }
+   },
+   "sliders": [
+    "speed"
+   ],
+   "code": "G = 6.674e-11        # 만유인력 상수 (N·m²/kg²)\nM = 5.972e24         # 지구 질량 (kg)\nR = 6.371e6          # 지구 반지름 (m)\nearth = sphere(pos=vector(0, 0, 0), radius=R, color=vector(0.15, 0.4, 0.9))   # 지구\nring(pos=vector(0, 0, 0), axis=vector(0, 0, 1), radius=R*1.002, thickness=R*0.012, color=color.white)   # 적도선\nsat = sphere(pos=vector(rr*R, 0, 0), radius=0.07*R, color=color.yellow, make_trail=True, retain=2000)   # 위성(지나온 길을 남긴다)\nsat.v = vector(0, v0*1000, 0)    # 처음 속도: 지구 중심과 수직인 방향. v0는 km/s라서 ×1000 하면 m/s\nscene.range = 1.3*rr*R           # 카메라가 보여 줄 범위\ndt = 20                          # 계산하는 시간 간격 (초)\nt = 0                            # 흐른 시간 (초)",
+   "loop": "for k in range(speed):                    # 배속: 한 프레임에 여러 번 계산해 빨리 감는다\n    r = sat.pos - earth.pos               # 지구 중심에서 위성까지의 벡터\n    sat.v = sat.v - G*M*r/mag(r)**3*dt    # 중력이 지구 쪽으로 끌어당겨 속도를 바꾼다 (다음 단계에서 자세히)\n    sat.pos = sat.pos + sat.v*dt          # 바뀐 속도로 위치를 옮긴다\n    t = t + dt                            # 시간이 dt만큼 흐른다",
+   "formula": []
+  },
+  {
+   "id": "gravity",
+   "phase": "concept",
+   "title": "위성을 잡아당기는 힘: 만유인력",
+   "say": {
+    "basic": "**빨간 화살표**는 지구가 위성을 끌어당기는 힘(중력)이에요. 늘 지구 중심 쪽을 가리켜요.\n\n**노란 화살표**는 위성이 날아가는 방향(속도)이에요. 두 화살표가 서로 직각이라서, 위성은 직진하려는 성질(관성)과 끌려오는 힘 사이에서 동그랗게 휘어 돌아요. 위성이 멀어지면 빨간 화살표가 짧아지는 것도 보세요!",
+    "standard": "빨간 화살표는 만유인력, 노란 화살표는 속도입니다. 만유인력은 항상 지구 중심을 향하고, 크기는 거리의 제곱에 반비례합니다.\n\n원운동에서는 힘이 속도와 수직이라 속력은 그대로이고 방향만 바뀝니다. 타원 궤도에서 거리가 달라질 때 화살표 길이를 관찰하세요.",
+    "advanced": "질량 m인 위성이 받는 힘은 F = GMm/r²이고 항상 중심을 향하는 중력(구심력의 원천)입니다. 원 궤도에서는 F ⊥ v이므로 일을 하지 않아 운동 에너지가 보존되고, 타원 궤도에서는 거리에 따라 속력이 변하되 역학적 에너지와 각운동량이 보존됩니다. 3단계에서 타원 궤도를 확인하세요."
+   },
+   "sliders": [
+    "speed"
+   ],
+   "formula": [
+    {
+     "eq_html": "F = G M m / r<sup>2<\/sup>",
+     "text": {
+      "basic": "두 물체의 질량이 클수록, 거리가 가까울수록 서로 세게 끌어당겨요.",
+      "standard": "만유인력의 크기: 질량의 곱에 비례, 거리의 제곱에 반비례",
+      "advanced": "만유인력(중력) 법칙. G = 6.67×10^{-11} N·m²/kg², 방향은 두 물체를 잇는 직선"
+     }
+    }
+   ],
+   "misconception": {
+    "basic": "'우주에는 중력이 없어서 위성이 둥둥 떠 있다'는 오해가 많아요. 사실 ISS가 있는 높이(약 400 km)에도 중력은 땅 위의 약 90%나 돼요!",
+    "standard": "'우주에는 중력이 없다'는 오개념입니다. ISS 고도(약 400 km)에서도 중력은 지표의 약 90%이며, 그 중력이 위성을 붙잡고 있습니다.",
+    "advanced": "고도 400 km에서 g' = g(R/r)² ≈ 9.8 × (1/1.063)² ≈ 8.7 m/s²로 지표의 약 89%입니다. 우주 비행사가 '떠 있는' 것은 중력이 없어서가 아니라 정거장과 함께 자유 낙하 중이기 때문입니다(5단계에서 다시 만납니다)."
+   },
+   "code": "r0 = mag(sat.pos)                                                   # 처음 거리 (지구 중심에서)\nFarr = arrow(pos=sat.pos, color=color.red, shaftwidth=0.05*R)       # 빨간 화살표 = 중력(만유인력)\nvarr = arrow(pos=sat.pos, color=color.yellow, shaftwidth=0.05*R)    # 노란 화살표 = 속도",
+   "loop": "Farr.pos = sat.pos\nFarr.axis = norm(sat.pos)*(-0.9*R*(r0/mag(sat.pos))**2)   # 지구 중심 쪽으로. 거리의 제곱에 반비례해 가까울수록 길다\nvarr.pos = sat.pos\nvarr.axis = sat.v*(0.9*R/7000)                            # 속도 방향·크기 (7 km/s면 0.9R 길이)"
+  },
+  {
+   "id": "speed",
+   "phase": "concept",
+   "title": "처음 속력이 궤도를 정한다",
+   "say": {
+    "basic": "아래 버튼으로 처음 속력을 바꿔 보세요!\n\n💥 너무 느리면 지구로 떨어져요.\n⭕ 딱 알맞으면 동그란 원을 그리며 돌아요.\n🥚 조금 빠르면 길쭉한 타원이 돼요.\n🚀 너무 빠르면 지구를 떠나 버려요.\n\n회색 원은 '정확한 원 궤도'예요. 위성이 이 원 위를 도는지 비교해 보세요.",
+    "standard": "처음 속력에 따라 궤도가 달라집니다. 약 4.6 km/s보다 느리면 지구에 추락하고, 약 5.6 km/s에서는 원 궤도, 그보다 빠르면 타원 궤도, 약 7.9 km/s 이상이면 지구 중력을 벗어납니다.\n\n슬라이더와 버튼으로 경계가 되는 속력을 직접 찾아보세요. 회색 원은 높이 2R의 원 궤도입니다.",
+    "advanced": "중심 거리 r에서 수평으로 쏜 위성의 궤도는 v_{원} = √(GM/r)를 기준으로 갈립니다. v < v_{원}이면 처음 지점이 원지점인 타원(충분히 느리면 근지점이 지표 아래 → 추락), v = v_{원}이면 원, v_{원} < v < √2·v_{원}이면 처음 지점이 근지점인 타원, v ≥ √2·v_{원}(탈출 속도)이면 포물선·쌍곡선입니다. 위 readout의 값으로 확인하세요."
+   },
+   "sliders": [
+    "v0",
+    "speed"
+   ],
+   "presets": [
+    "crash",
+    "circle",
+    "ellipse",
+    "escape"
+   ],
+   "readout": [
+    {
+     "label": "원궤도 속력(r=2R)",
+     "expr": "Math.sqrt(398600/(2*6371))",
+     "unit": "km/s",
+     "digits": 2
+    },
+    {
+     "label": "탈출 속력(r=2R)",
+     "expr": "Math.sqrt(2*398600/(2*6371))",
+     "unit": "km/s",
+     "digits": 2
+    },
+    {
+     "label": "예상 궤도",
+     "expr": "P.v0<4.57 ? '지구에 추락' : (P.v0>=7.9 ? '지구를 벗어남' : (Math.abs(P.v0-5.59)<0.06 ? '원 궤도' : '타원 궤도'))"
+    }
+   ],
+   "formula": [
+    {
+     "eq_html": "v<sub>원<\/sub> = √(GM/r)",
+     "text": {
+      "basic": "원 궤도로 돌려면 이 속력이 딱 필요해요.",
+      "standard": "중심 거리 r에서 원 궤도를 돌기 위한 속력",
+      "advanced": "구심력 = 만유인력에서 유도(다음 단계)"
+     }
+    },
+    {
+     "eq_html": "v<sub>탈출<\/sub> = √2 · v<sub>원<\/sub>",
+     "text": {
+      "basic": "원 궤도 속력보다 약 1.4배 빠르면 지구를 떠나요.",
+      "standard": "탈출 속력은 원 궤도 속력의 √2배",
+      "advanced": "E = ½mv² − GMm/r ≥ 0 일 때 속박에서 벗어남"
+     }
+    }
+   ],
+   "misconception": {
+    "basic": "'위성은 로켓 엔진이 계속 밀어 줘서 도는 거죠?' — 아니에요! 엔진을 끈 뒤에도 중력과 처음 속도만으로 돌아요.",
+    "standard": "'위성은 연료로 계속 추진하며 돈다'는 오개념입니다. 궤도 운동은 엔진이 꺼진 뒤 중력과 관성(처음 속도)만으로 이루어집니다.",
+    "advanced": "궤도에서는 중력만 작용하는 자유 낙하 운동이라 추진이 필요 없습니다. 연료는 궤도 진입·수정과, 희박한 대기 항력(저궤도)을 보상하는 데 쓰입니다."
+   },
+   "code": "ring(pos=vector(0, 0, 0), axis=vector(0, 0, 1), radius=r0, thickness=0.01*R, color=color.gray(0.6))   # 회색 원 = 처음 높이의 원 궤도(비교용)"
+  },
+  {
+   "id": "circular",
+   "phase": "concept",
+   "title": "원 궤도의 속력과 한 바퀴 시간(주기)",
+   "say": {
+    "basic": "이제 위성은 언제나 '딱 알맞은 속력'으로 쏘아져요. **궤도 반지름** 슬라이더를 움직여 보세요.\n\n멀리 있는 위성일수록 천천히 돌고, 한 바퀴 도는 시간(주기)도 훨씬 길어져요. 지구에서 멀수록 중력이 약해져서 그렇게 빨리 돌 필요가 없거든요.",
+    "standard": "원운동을 하려면 구심력이 필요한데, 그 역할을 만유인력이 합니다. mv²/r = GMm/r²에서 v = √(GM/r)을 얻고, 한 바퀴 도는 시간 T = 2πr/v입니다.\n\n궤도 반지름을 바꾸며 속력과 주기가 어떻게 변하는지 보세요. 위성의 질량 m은 식에서 사라졌다는 점도 중요합니다.",
+    "advanced": "mv²/r = GMm/r² → v = √(GM/r), T = 2πr/v = 2π√(r³/GM). 양변을 제곱하면 T² = (4π²/GM)r³로 케플러 제3법칙 'T² ∝ r³'을 얻습니다. m이 소거되므로 궤도 속력과 주기는 위성의 질량과 무관합니다. 슬라이더로 r을 4배(2R→8R 부근)로 하면 v는 ½, T는 8배가 되는지 readout으로 확인해 보세요."
+   },
+   "sliders": [
+    "rr",
+    "speed"
+   ],
+   "readout": [
+    {
+     "label": "지표면 위 높이",
+     "expr": "((P.rr-1)*6371).toFixed(0)+' km'"
+    },
+    {
+     "label": "원궤도 속력",
+     "expr": "Math.sqrt(398600/(P.rr*6371))",
+     "unit": "km/s",
+     "digits": 2
+    },
+    {
+     "label": "한 바퀴 도는 시간 T",
+     "expr": "(function(){var T=2*PI*P.rr*6371/sqrt(398600/(P.rr*6371)); return T<7200 ? (T/60).toFixed(0)+' 분' : (T/3600).toFixed(2)+' 시간';})()"
+    }
+   ],
+   "formula": [
+    {
+     "eq_html": "m v<sup>2<\/sup>/r = G M m / r<sup>2<\/sup>",
+     "text": {
+      "basic": "돌게 만드는 힘(구심력)을 중력이 맡아요.",
+      "standard": "구심력 = 만유인력",
+      "advanced": "원운동의 운동 방정식(질량 m 소거 가능)"
+     }
+    },
+    {
+     "eq_html": "v = √(GM/r)",
+     "text": {
+      "basic": "멀수록 (r이 클수록) 느리게 돌아요.",
+      "standard": "원 궤도 속력은 r의 제곱근에 반비례",
+      "advanced": "m과 무관, v ∝ r^{-1/2}"
+     }
+    },
+    {
+     "eq_html": "T = 2πr / v = 2π√(r<sup>3<\/sup>/GM)",
+     "text": {
+      "basic": "한 바퀴 거리를 속력으로 나누면 시간이 나와요.",
+      "standard": "주기 = 둘레 ÷ 속력",
+      "advanced": "T² ∝ r³ (케플러 제3법칙)"
+     }
+    }
+   ],
+   "misconception": {
+    "basic": "'무거운 위성이 더 빨리(또는 느리게) 돌 것 같아요' — 아니에요. 같은 높이면 위성의 무게와 상관없이 같은 속력으로 돌아요.",
+    "standard": "'위성이 무거우면 궤도 속력이 달라진다'는 오개념입니다. v = √(GM/r)에는 위성의 질량이 들어 있지 않습니다(같은 궤도의 위성은 질량과 무관하게 같은 속력).",
+    "advanced": "중력도 m에 비례하고 구심력 필요량도 m에 비례해 m이 소거됩니다. 이는 관성질량과 중력질량이 같다는 사실(등가 원리)의 한 결과이기도 합니다."
+   },
+   "code": "v_circ = sqrt(G*M/mag(sat.pos))     # 원궤도 속력: 구심력 = 만유인력 → v = √(GM/r)\nsat.v = vector(0, v_circ, 0)        # 속도를 이 값으로 맞춰 다시 쏜다"
+  },
+  {
+   "id": "p-speed",
+   "phase": "problem",
+   "title": "문제 ① 속력 구하기",
+   "say": {
+    "basic": "이제 직접 계산해 볼 차례예요! 회색 원이 목표 궤도예요. 답을 쓰고 **'내 답으로 시뮬 확인'**을 누르면 위성이 **내가 쓴 속력**으로 날아가요. 정답이면 회색 원을 따라 돌 거예요.",
+    "standard": "계산 후 '내 답으로 시뮬 확인'을 눌러 보세요. 입력한 속력으로 위성을 쏘아, 회색 원 궤도를 따라 도는지 확인합니다.",
+    "advanced": "계산한 값을 입력하고 '내 답으로 시뮬 확인'으로 검증하세요. 값이 틀리면 궤도가 어떻게 달라지는지(타원·추락·이탈)도 3단계 내용과 연결해 해석해 보세요."
+   },
+   "problem": {
+    "q": {
+     "basic": "땅 가까이에서 도는 위성의 속력은 약 7.9 km/s예요. 지구 중심에서 **2배 멀리**(거리 2R) 있는 위성이 원 궤도로 돌 때 속력은 몇 km/s일까요?",
+     "standard": "지표 근처 원 궤도(r = R)의 속력(첫째 우주 속도)은 약 7.9 km/s이다. 중심 거리 r = 2R인 원 궤도 위성의 속력은 몇 km/s인가?",
+     "advanced": "중심 거리 r = 2R(R = 6.37×10^{6} m)인 원 궤도에서 위성의 속력은 몇 km/s인가? (G = 6.67×10^{-11} N·m²/kg², M = 5.97×10^{24} kg, 소수 둘째 자리까지)"
+    },
+    "unit": "km/s",
+    "answer": 5.59,
+    "tol": 0.03,
+    "hints": [
+     {
+      "basic": "거리가 2배가 되면 속력은 어떻게 변할까요? 4단계 '멀수록 느리게 돌아요'를 떠올려 보세요.",
+      "standard": "v = √(GM/r)에서 r이 2배가 되면 v는 몇 배가 될까요?",
+      "advanced": "v ∝ r^{-1/2}이므로 r을 2배로 할 때의 비 v₂/v₁을 구하세요."
+     },
+     {
+      "basic": "거리가 2배면 속력은 1/√2 ≈ 0.71배예요.",
+      "standard": "v₂ = v₁ × (1/√2) 입니다.",
+      "advanced": "v₂ = v₁/√2 = 7.9/1.414 (또는 √(GM/2R)를 직접 계산)."
+     }
+    ],
+    "solution": {
+     "basic": "① 거리가 2배가 되면 속력은 1/√2배(약 0.71배)가 돼요.\n\n② 7.9 × 0.71 ≈ **5.6 km/s**",
+     "standard": "v = √(GM/r)이므로 r이 2배가 되면 v는 1/√2배.\n\nv = 7.9 / √2 = 5.59 km/s",
+     "advanced": "v = √(GM/r) = √(6.67×10^{-11} × 5.97×10^{24} / (2 × 6.37×10^{6})) ≈ 5.59×10^{3} m/s = 5.59 km/s. (7.9/√2와 일치. 7.9 km/s는 r = R일 때의 값 √(GM/R).)"
+    },
+    "right_note": {
+     "basic": "회색 원 위를 도는지 시뮬로도 확인해 봐요!",
+     "standard": "시뮬로도 검증해 보세요.",
+     "advanced": "시뮬로 검증하고, 일부러 틀린 값을 넣어 궤도 변화도 확인해 보세요."
+    },
+    "check_code": "sat.v = vector(0, {ans}*1000, 0)    # 내가 계산한 속력(km/s)으로 쏜다",
+    "check_note": {
+     "basic": "위성이 회색 원을 따라 돌면 정답이에요! 일부러 다른 숫자를 넣으면 어떻게 되는지도 해 보세요.",
+     "standard": "위성이 회색 원 궤도를 따라 돌면 계산이 맞은 것입니다.",
+     "advanced": "위성이 회색 원(r=2R)에서 벗어나지 않으면 맞는 값입니다. 4.6 km/s 미만이면 추락, 5.6~7.9는 타원, 7.9 이상이면 이탈합니다."
+    }
+   },
+   "formula": []
+  },
+  {
+   "id": "p-period",
+   "phase": "problem",
+   "title": "문제 ② 한 바퀴 도는 시간(주기)",
+   "say": {
+    "basic": "같은 위성이 지구를 **한 바퀴 도는 데 몇 시간**이 걸릴까요? 답을 쓰고 확인을 누르면, 위성이 출발한 지점(하얀 점)에서 시작해 **내가 계산한 시간이 지났을 때** 하늘색 공이 놓여요. 정답이면 하늘색 공이 하얀 점과 만나요!",
+    "standard": "계산한 주기를 입력해 '내 답으로 시뮬 확인'을 누르면, 출발점(하얀 점)에서 그 시간만큼 흐른 뒤의 위성 위치에 하늘색 공이 놓입니다. 한 바퀴 돌았다면 출발점과 겹칩니다.",
+    "advanced": "주기를 시간 단위로 입력하고 검증하세요. 하늘색 공이 출발점과 겹치지 않는다면 어느 정도 어긋나는지로 오차(백분율)도 가늠해 보세요."
+   },
+   "problem": {
+    "q": {
+     "basic": "방금 문제의 위성(거리 2R, 속력 5.59 km/s)이 지구를 한 바퀴 도는 데 몇 시간 걸릴까요? (지구 반지름 R = 6371 km, 한 바퀴 거리 = 원 둘레)",
+     "standard": "r = 2R = 12742 km, 속력 v = 5.59 km/s인 원 궤도를 한 바퀴 도는 데 걸리는 시간(주기)은 몇 시간인가?",
+     "advanced": "중심 거리 r = 2R(R = 6371 km)인 원 궤도 위성의 주기 T를 시간 단위로 구하시오(v = 5.59 km/s 또는 T = 2π√(r³/GM) 사용, 소수 둘째 자리까지)."
+    },
+    "unit": "시간",
+    "answer": 3.98,
+    "tol": 0.03,
+    "hints": [
+     {
+      "basic": "한 바퀴 거리는 원의 둘레(2π × 반지름)예요. 반지름은 12742 km!",
+      "standard": "주기 T = (원 둘레) ÷ 속력",
+      "advanced": "T = 2πr/v. 단위는 초로 계산한 뒤 시간으로 바꾸세요."
+     },
+     {
+      "basic": "둘레 ÷ 속력으로 '초'가 나와요. 3600으로 나누면 시간!",
+      "standard": "단위를 맞추세요: km ÷ (km/s) = 초 → ÷ 3600 = 시간",
+      "advanced": "r = 1.2742×10^{7} m, v = 5.59×10^{3} m/s를 대입해 T[s]를 구하고 3600으로 나눕니다."
+     }
+    ],
+    "solution": {
+     "basic": "① 한 바퀴 거리 = 2 × 3.14 × 12742 ≈ 80,000 km\n\n② 시간 = 80,000 ÷ 5.59 ≈ 14,300초\n\n③ 14,300 ÷ 3600 ≈ **3.98시간**(약 4시간)",
+     "standard": "T = 2πr/v = 2π × 12742 km / 5.59 km/s ≈ 1.43×10^{4} s ≈ 3.98 시간",
+     "advanced": "T = 2πr/v = 2π × 1.2742×10^{7} / 5.59×10^{3} ≈ 1.432×10^{4} s = 3.98 h. 같은 결과를 T = 2π√(r³/GM)로도 구할 수 있습니다. 지표 근처(r≈R)에서는 약 84분이 됩니다."
+    },
+    "right_note": {
+     "basic": "하늘색 공이 하얀 점과 만나는지 봐요!",
+     "standard": "시뮬로도 확인해 보세요.",
+     "advanced": "시뮬에서 한 바퀴 돌았는지 확인하세요."
+    },
+    "check_code": "Tsim = {ans}*3600    # 내가 계산한 주기 (초)\nhit = False\nstart = sphere(pos=sat.pos, radius=0.04*R, color=color.white)   # 출발 지점(하얀 점)",
+    "check_loop": "if t >= Tsim and not hit:                              # 내가 계산한 시간이 지나면\n    hit = True\n    sphere(pos=sat.pos, radius=0.09*R, color=color.cyan)   # 지금 위성 위치에 하늘색 공을 놓는다 (한 바퀴 돌았다면 출발점 위!)",
+    "check_note": {
+     "basic": "위성이 한 바퀴를 돌아 하얀 점으로 돌아올 때 하늘색 공이 놓이면 정답이에요. '시간 배속'을 올리면 빨리 볼 수 있어요.",
+     "standard": "하늘색 공이 출발점(하얀 점)과 겹치면 주기가 맞습니다. 배속 슬라이더는 시뮬 확인 후에 쓰세요.",
+     "advanced": "하늘색 공과 출발점이 겹치는 정도로 주기 오차를 판단하세요. (배속 슬라이더는 이 단계에서 숨겨져 있으므로 시간이 걸립니다. 약 12초)"
+    }
+   },
+   "sliders": [
+    "speed"
+   ],
+   "formula": []
+  },
+  {
+   "id": "real",
+   "phase": "life",
+   "title": "하늘 위의 위성들: ISS · GPS · 정지위성",
+   "say": {
+    "basic": "지금까지 배운 식이 진짜 위성에도 똑같이 쓰여요! 아래 카드를 눌러 장면으로 보세요. **빨간 점**은 지구 표면의 한 곳이에요. 지구가 자전하니까 같이 움직여요.\n\n궤도가 높을수록 위성이 천천히 도는 것, 보이죠?",
+    "standard": "실제 위성은 목적에 따라 궤도가 다릅니다. 카드를 눌러 ISS·GPS·정지위성 장면을 보고, 슬라이더 옆 계산값(속력·주기)이 4단계의 식과 일치하는지 확인하세요. 빨간 점은 지구 표면의 한 지점으로, 지구 자전과 함께 움직입니다.",
+    "advanced": "ISS·GPS·정지위성의 (r, v, T)를 T = 2π√(r³/GM)로 직접 계산해 readout과 비교해 보세요. 궤도 높이는 관측 범위·신호 지연·대기 항력·방사선 환경의 절충으로 정해집니다. 빨간 점은 항성일(86164 s) 자전하는 지표 한 지점입니다."
+   },
+   "sliders": [
+    "rr",
+    "speed"
+   ],
+   "presets": [
+    "iss",
+    "gps",
+    "geo"
+   ],
+   "readout": [
+    {
+     "label": "지표면 위 높이",
+     "expr": "((P.rr-1)*6371).toFixed(0)+' km'"
+    },
+    {
+     "label": "원궤도 속력",
+     "expr": "Math.sqrt(398600/(P.rr*6371))",
+     "unit": "km/s",
+     "digits": 2
+    },
+    {
+     "label": "한 바퀴 도는 시간 T",
+     "expr": "(function(){var T=2*PI*P.rr*6371/sqrt(398600/(P.rr*6371)); return T<7200 ? (T/60).toFixed(0)+' 분' : (T/3600).toFixed(2)+' 시간';})()"
+    }
+   ],
+   "cards": [
+    {
+     "icon": "🛰",
+     "title": "국제우주정거장(ISS) — 고도 약 400 km",
+     "text": {
+      "basic": "1초에 약 7.7 km를 날아 **하루에 약 15번** 지구를 돌아요! 우주 비행사가 둥둥 떠 있는 건 중력이 없어서가 아니라, 정거장과 **함께 계속 떨어지고 있기** 때문이에요(1단계의 대포알처럼).",
+      "standard": "속력 약 7.7 km/s, 주기 약 92분으로 하루에 약 15.5바퀴 돕니다. 우주 비행사가 떠 보이는 것은 정거장과 함께 자유 낙하 중이라 겉보기 무게가 0이 되는 무중력(미소중력) 상태이기 때문입니다.",
+      "advanced": "r ≈ 6771 km → v = √(GM/r) ≈ 7.67 km/s, T ≈ 92.4분. 중력은 지표의 약 89%이지만 정거장·사람이 같은 가속도로 자유 낙하하므로 수직항력이 0 → 무중력 상태. 저궤도는 희박한 대기 항력으로 고도가 서서히 낮아져 주기적으로 고도를 올려 줍니다."
+     },
+     "preset": "iss"
+    },
+    {
+     "icon": "🧭",
+     "title": "GPS 위성 — 고도 약 20,200 km",
+     "text": {
+      "basic": "스마트폰이 내 위치를 아는 건 하늘 위 **여러 개의 GPS 위성**이 보내는 신호 덕분이에요. 이 위성들은 약 12시간에 한 바퀴를 돌아요.",
+      "standard": "GPS는 고도 약 20,200 km의 중궤도에서 주기 약 12시간으로 지구를 돕니다. 여러 위성에서 온 신호의 도착 시간 차로 수신기 위치를 계산합니다.",
+      "advanced": "r ≈ 26,570 km → v ≈ 3.87 km/s, T ≈ 11.97 h(약 반 항성일). 위성 4개 이상의 신호 지연으로 (x, y, z, 시계 오차)를 풉니다. 중력 시간 지연(일반 상대성 이론)과 속도 효과(특수 상대성 이론)도 보정합니다."
+     },
+     "preset": "gps"
+    },
+    {
+     "icon": "📡",
+     "title": "정지위성 — 고도 약 35,800 km",
+     "text": {
+      "basic": "이 위성은 지구가 한 바퀴 도는 시간(약 하루)과 똑같이 돌아서, 지구에서 보면 **하늘의 한 곳에 멈춰** 보여요. 빨간 점과 위성이 항상 같이 있죠? 날씨를 보는 기상위성과 위성 방송이 여기에 있어요.",
+      "standard": "주기가 지구 자전 주기(약 24시간)와 같고 적도 상공을 도는 위성은 지상에서 보면 정지해 있습니다. 천리안 2A호 같은 기상위성, 위성 방송·통신 위성이 정지궤도를 이용합니다.",
+      "advanced": "정지궤도 조건: 적도면, 원 궤도, T = 1 항성일(86164 s) → r = (GMT²/4π²)^{1/3} ≈ 42,164 km, 고도 ≈ 35,786 km. 모든 정지위성이 같은 고도·같은 평면에 모이는 것이 이 궤도의 특징입니다."
+     },
+     "preset": "geo"
+    }
+   ],
+   "code": "w_earth = 2*pi/86164                                                 # 지구 자전 각속도 (rad/s): 86164초에 한 바퀴\npin = sphere(pos=vector(R, 0, 0), radius=0.06*R, color=color.red)   # 지구 적도 위 한 지점(빨간 점)",
+   "loop": "pin.pos = rotate(pin.pos, angle=w_earth*dt*speed, axis=vector(0, 0, 1))   # 지구가 자전하면 빨간 점도 같이 돈다",
+   "formula": []
+  },
+  {
+   "id": "p-geo",
+   "phase": "life",
+   "title": "도전! 정지위성은 얼마나 높이 있어야 할까?",
+   "say": {
+    "basic": "위성이 하늘의 한 곳에 멈춰 보이려면 **하루(24시간)에 딱 한 바퀴** 돌아야 해요. 그러려면 얼마나 높이 있어야 할까요? 계산하고 **'내 답으로 시뮬 확인'**을 눌러 보세요. 위성이 빨간 점 위에 머물러 있으면 정답!",
+    "standard": "정지위성이 되려면 지구 자전 주기와 같은 24시간에 한 바퀴 돌아야 합니다. 4단계 식으로 높이를 구하고 시뮬로 검증하세요. 위성이 빨간 점(지표의 한 지점) 위에 계속 머물면 맞는 값입니다.",
+    "advanced": "T = 86400 s(또는 항성일)인 원 궤도의 고도를 구하고 시뮬로 검증하세요. 정확한 값은 항성일 86164 s를 쓰면 35,786 km, 24시간을 쓰면 약 35,870 km입니다(둘 다 정답 범위 안)."
+   },
+   "preset": "geo",
+   "problem": {
+    "q": {
+     "basic": "위성이 **24시간(86,400초)**에 한 바퀴 돌려면, 지표면에서 몇 km 위에 있어야 할까요? (지구 반지름 6371 km. 힌트: 먼저 '지구 중심에서의 거리' r을 구한 뒤 지구 반지름을 빼요.)",
+     "standard": "정지위성의 고도를 구하시오. (주기 24시간, G = 6.67×10^{-11}, M = 5.97×10^{24} kg, R = 6371 km) 단위는 km.",
+     "advanced": "정지궤도(적도면 원 궤도, T = 24 h)의 지표면으로부터의 고도를 구하시오. (G = 6.67×10^{-11} N·m²/kg², M = 5.97×10^{24} kg, R = 6.37×10^{6} m, 단위 km)"
+    },
+    "unit": "km",
+    "answer": 35800,
+    "tol": 0.03,
+    "hints": [
+     {
+      "basic": "4단계의 식 T = 2π√(r³/GM)을 이용해요. 양변을 제곱하면 r³ = GM T² / (4π²)!",
+      "standard": "T = 2π√(r³/GM)를 r에 대해 풀면 r³ = GM T²/(4π²). T는 초 단위(86400)로!",
+      "advanced": "r = (GMT²/4π²)^{1/3}. 고도 h = r − R."
+     },
+     {
+      "basic": "r을 구했다면(약 42,200 km) 지구 반지름 6371 km를 빼면 높이!",
+      "standard": "r ≈ 4.2×10^{7} m를 얻었다면, 고도 = r − R.",
+      "advanced": "r ≈ 4.22×10^{7} m → h ≈ 3.58×10^{7} m = 35,800 km 안팎. ISS(T = 92분)와의 비례식 r ∝ T^{2/3}으로도 검산해 보세요."
+     }
+    ],
+    "solution": {
+     "basic": "① r³ = GM T² / (4π²) 에 숫자를 넣으면 r ≈ 42,200 km\n\n② 높이 = 42,200 − 6,371 ≈ **35,800 km**\n\n지구 둘레 약 4만 km보다 훨씬 높은 곳이에요!",
+     "standard": "r = (GMT²/4π²)^{1/3} ≈ (3.98×10^{14} × 86400² / 39.5)^{1/3} ≈ 4.22×10^{7} m\n\n고도 = r − R ≈ 4.22×10^{7} − 6.37×10^{6} ≈ 3.58×10^{7} m = 35,800 km",
+     "advanced": "r = (GMT²/4π²)^{1/3} ≈ 4.22×10^{7} m, h = r − R ≈ 3.58×10^{7} m ≈ 35,800 km. 항성일(86164 s)을 쓰면 r = 42,164 km, h = 35,786 km. ISS와 비교: r ∝ T^{2/3} → 6771 × (86400/5545)^{2/3} ≈ 42,200 km로 일치."
+    },
+    "right_note": {
+     "basic": "시뮬로 확인하면 위성이 빨간 점 위에 머물 거예요!",
+     "standard": "시뮬로도 확인해 보세요.",
+     "advanced": "시뮬로 검증하세요."
+    },
+    "check_code": "sat.pos = vector(R + {ans}*1000, 0, 0)               # 내가 계산한 높이에 위성을 놓는다\nsat.v = vector(0, sqrt(G*M/mag(sat.pos)), 0)         # 그 높이의 원궤도 속력으로 쏜다",
+    "check_note": {
+     "basic": "빨간 점(지구 위의 한 곳)과 위성이 같이 움직이면 정답! 위성이 점 위에서 멈춰 있는 것처럼 보여요.",
+     "standard": "위성이 빨간 점 위에 머물면 정지위성의 높이가 맞는 것입니다. 점보다 앞서거나 뒤처지면 주기가 24시간과 다른 것입니다.",
+     "advanced": "정확한 정지궤도라면 위성이 빨간 점 바로 위에 계속 머뭅니다. 어긋나는 방향과 속도로 주기 차이의 부호도 해석해 보세요(높으면 느려서 뒤처짐)."
+    }
+   },
+   "formula": []
+  }
+ ]
+};
+const PHASES = [["observe", "👀 관찰"], ["concept", "💡 개념"], ["problem", "✏️ 문제"], ["life", "🌏 실생활"]];
+const LEVELS = [["basic", "🌱 기초"], ["standard", "📘 표준"], ["advanced", "🚀 심화"]];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sub = s => String(s).replace(/([_^])\{([^{}]*)\}/g, (m, k, t) => k === "_" ? "<sub>" + t + "</sub>" : "<sup>" + t + "</sup>");
+
+let level = "standard";
+try { const v = localStorage.getItem("vl-level"); if (LEVELS.some(l => l[0] === v)) level = v; } catch (e) {}
+let cur = 0, tab = "say", overlay = false, userSrc = null, paused = false;
+const seen = new Set([0]), P = {}, answered = {}, pickIdx = {}, hintN = {}, solShown = {}, lastAns = {};
+const lv = x => (x && typeof x === "object") ? (x[level] ?? x.standard ?? x.basic ?? "") : (x ?? "");
+const step = () => CFG.steps[cur];
+const preset = id => (CFG.presets || []).find(p => p.id === id);
+
+function resetParams(st) {
+  for (const p of CFG.params) P[p.key] = p.value;
+  const pr = st.preset && preset(st.preset);
+  if (pr) Object.assign(P, pr.values);
+}
+
+/* ---------- 프로그램 조립 (줄마다 어느 단계 코드인지 표시) ---------- */
+function fmtNum(v) { return Number.isFinite(v) ? String(v) : "0"; }
+function buildLines(upto) {
+  const L = [];
+  const add = (src, kind) => String(src).replace(/\n+$/, "").split("\n").forEach(t => L.push({ t, kind }));
+  add(CFG.setup, "sys");
+  if (CFG.params.length) {
+    add("# --- 매개변수: 아래 숫자를 바꿔 다시 실행해 보세요 ---", "sys");
+    add(CFG.params.map(p => p.key + " = " + fmtNum(P[p.key]) + (p.unit ? "   # " + p.label + " (" + p.unit + ")" : "   # " + p.label)).join("\n"), "sys");
+  }
+  const st = CFG.steps[upto], ov = overlay && st.problem ? st.problem : null;
+  const ans = s => String(s).replace(/\{ans\}/g, lastAns[upto] !== undefined ? String(lastAns[upto]) : "0");   // 학생이 입력한 답을 코드에 넣는다
+  for (let i = 0; i <= upto; i++) if (CFG.steps[i].code) add(CFG.steps[i].code, i === upto ? "cur" : "old");
+  if (ov && ov.check_code) add(ans(ov.check_code), "cur");
+  // 매 프레임 실행되는 줄은 while 루프 안에 단계 순서대로 쌓는다 (루프 뼈대는 템플릿이 만든다)
+  const loops = [];
+  for (let i = 0; i <= upto; i++) if (CFG.steps[i].loop) loops.push([CFG.steps[i].loop, i === upto ? "cur" : "old"]);
+  if (ov && ov.check_loop) loops.push([ans(ov.check_loop), "cur"]);
+  if (loops.length) {
+    add("# --- 매 순간 반복: 시간이 조금씩 흐르며 위치를 새로 계산합니다 ---", "sys");
+    add("while " + CFG.loop_cond + ":", "sys");
+    add("    rate(" + CFG.loop_rate + ")", "sys");
+    for (const [src, kind] of loops) add(src.replace(/\n+$/, "").split("\n").map(x => x.length ? "    " + x : x).join("\n"), kind);
+  }
+  return L;
+}
+const programText = L => L.map(l => l.t).join("\n");
+
+/* ---------- 장면 실행 (매번 새 iframe: 컴파일러가 한 페이지에서 한 번만 안전) ---------- */
+let token = 0, lastSrc = null, lastStatus = "idle", lastError = "", frameWidth = 0;
+function libUrl(f) { return new URL(CFG.lib_href + f, location.href).href; }
+function frameDoc(n) {
+  const S = (f) => '<scr' + 'ipt src="' + libUrl(f) + '"></scr' + 'ipt>';
+  const boot = `
+    function post(o){ o.token=${n}; parent.postMessage(o,'*'); }
+    window.addEventListener('error',function(e){ post({type:'error',msg:String(e.message||e)}); });
+    window.addEventListener('unhandledrejection',function(e){ post({type:'error',msg:String((e.reason&&e.reason.message)||e.reason)}); });
+    window.addEventListener('message',function(e){
+      var m=e.data; if(!m) return;
+      if(m.type==='pause'){ window.__paused=!!m.v; return; }
+      if(m.type!=='run') return;
+      try{
+        window.__paused=!!m.paused;
+        var r0=window.rate;
+        window.rate=async function(n){ while(window.__paused) await new Promise(function(r){setTimeout(r,60);}); return r0(n); };
+        window.__context={glowscript_container:$('#gs')};
+        var js=glowscript_compile(m.src,{lang:'vpython',version:'3.2'});
+        js=js.replace(/var scene = canvas\\(\\);/,'var scene = canvas({width:'+m.w+',height:'+m.h+'});');
+        post({type:'compiled'});
+        (0,eval)(js+'\\n;window.__main=__main__;');
+        window.__main().then(function(){ post({type:'done'}); },function(err){ post({type:'error',msg:String((err&&err.message)||err)}); });
+      }catch(err){ post({type:'error',msg:String((err&&err.message)||err)}); }
+    });
+    post({type:'ready'});`;
+  return '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="' + libUrl("jquery-ui.custom.css") + '">' +
+    '<style>html,body{margin:0;background:#000;overflow:hidden}.glowscript{margin:0!important}</style></head><body><div id="gs"></div>' +
+    S("jquery.min.js") + S("jquery-ui.custom.min.js") + S("glow.3.2.min.js") + S("RScompiler.3.2.min.js") +
+    '<scr' + 'ipt>' + boot + '</scr' + 'ipt></body></html><!--run ' + n + '-->';
+}
+let pendingRun = null;
+function runScene(src, startPaused) {
+  token++;
+  const my = token, f = $("frame");
+  lastSrc = src; lastStatus = "loading"; lastError = "";
+  $("sceneMsg").hidden = true; $("sceneBusy").hidden = false; $("sceneBusy").textContent = "장면 준비 중…";
+  paused = !!startPaused; syncPause();
+  pendingRun = { src, paused: !!startPaused, token: my };
+  frameWidth = $("sceneWrap").clientWidth;
+  f.srcdoc = frameDoc(my);
+}
+window.addEventListener("message", e => {
+  const m = e.data, f = $("frame");
+  if (!m || e.source !== f.contentWindow || m.token !== token) return;
+  if (m.type === "ready" && pendingRun && pendingRun.token === token) {
+    const w = $("sceneWrap");
+    f.contentWindow.postMessage({ type: "run", src: pendingRun.src, paused: pendingRun.paused, w: Math.max(200, w.clientWidth), h: Math.max(150, w.clientHeight) }, "*");
+    pendingRun = null;
+  } else if (m.type === "compiled") {
+    lastStatus = "running"; $("sceneBusy").hidden = true;
+  } else if (m.type === "done") {
+    if (lastStatus !== "error") lastStatus = "done"; $("sceneBusy").hidden = true;
+  } else if (m.type === "error") {
+    lastStatus = "error"; lastError = m.msg || "알 수 없는 오류"; $("sceneBusy").hidden = true;
+    const box = $("sceneMsg"); box.hidden = false; box.textContent = "코드 오류: " + lastError;
+  }
+});
+function syncPause() { $("bPause").textContent = paused ? "▶ 계속" : "⏸ 일시정지"; }
+$("bPause").onclick = () => { paused = !paused; syncPause(); const w = $("frame").contentWindow; if (w) w.postMessage({ type: "pause", v: paused }, "*"); };
+$("bRestart").onclick = () => rerun(false);
+let rerunTimer = 0;
+function rerun(startPaused, delay) {
+  clearTimeout(rerunTimer);
+  rerunTimer = setTimeout(() => {
+    const src = userSrc !== null ? userSrc : programText(buildLines(cur));
+    runScene(src, startPaused);
+  }, delay || 0);
+}
+
+/* ---------- 화면 그리기 ---------- */
+function renderPhases() {
+  const st = step(), box = $("phases");
+  box.innerHTML = "";
+  PHASES.forEach(([id, label]) => {
+    const idxs = CFG.steps.map((s, i) => s.phase === id ? i : -1).filter(i => i >= 0);
+    if (!idxs.length) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "ph" + (st.phase === id ? " on" : (idxs.every(i => seen.has(i)) ? " done" : ""));
+    b.textContent = label; b.onclick = () => go(idxs[0]);
+    box.appendChild(b);
+  });
+  const dots = document.createElement("div"); dots.className = "dots";
+  CFG.steps.forEach((s, i) => {
+    const d = document.createElement("button"); d.type = "button";
+    d.className = i === cur ? "on" : (seen.has(i) ? "seen" : ""); d.title = (i + 1) + ". " + s.title; d.setAttribute("aria-label", d.title);
+    d.onclick = () => go(i); dots.appendChild(d);
+  });
+  box.appendChild(dots);
+}
+function renderLevel() {
+  const seg = $("lvSeg"); seg.innerHTML = "";
+  LEVELS.forEach(([id, label]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = id === level ? "on" : "";
+    b.onclick = () => { level = id; try { localStorage.setItem("vl-level", id); } catch (e) {} renderLevel(); renderSay(); renderCode(); };
+    seg.appendChild(b);
+  });
+}
+function renderControls() {
+  const st = step(), sl = $("sliders"), pr = $("presets");
+  sl.innerHTML = ""; pr.innerHTML = "";
+  const editing = userSrc !== null;
+  (st.sliders || []).forEach(k => {
+    const p = CFG.params.find(q => q.key === k); if (!p || editing) return;
+    const w = document.createElement("label"); w.className = "sl";
+    const out = document.createElement("output"); const unit = p.unit ? " " + p.unit : "";
+    const inp = document.createElement("input"); inp.type = "range"; inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = P[k];
+    const show = () => { out.textContent = (+P[k]).toPrecision(4).replace(/\.?0+$/, "").replace(/e\+?(-?)0*(\d+)/, "×10^$1$2") + unit; };
+    show();
+    inp.oninput = () => { P[k] = +inp.value; show(); setPresetOn(); overlayOff(); renderReadout(); rerun(false, 250); renderCode(); };
+    w.append(document.createTextNode(p.label + " "), inp, out); sl.appendChild(w);
+  });
+  (st.presets || []).forEach(id => {
+    const p = preset(id); if (!p || editing) return;
+    const b = document.createElement("button"); b.type = "button"; b.textContent = p.label; b.dataset.id = id;
+    b.onclick = () => { for (const q of CFG.params) P[q.key] = q.value; Object.assign(P, p.values); overlayOff(); renderControls(); renderCode(); rerun(false); };
+    pr.appendChild(b);
+  });
+  setPresetOn(); renderReadout();
+}
+/* 실시간 수치: step.readout[{label, expr, unit, digits}] — expr는 P(슬라이더 값)와 Math 함수를 쓰는 JS 식. 문자열을 돌려주면 그대로 보인다 */
+function renderReadout() {
+  const box = $("readout"), list = step().readout || [];
+  box.hidden = !list.length || userSrc !== null;
+  box.innerHTML = list.map(r => {
+    let v; try { v = new Function("P", "with(Math){return (" + r.expr + ");}")(P); } catch (e) { v = NaN; }
+    const txt = typeof v === "string" ? v : (Number.isFinite(v) ? v.toFixed(r.digits ?? 2) + (r.unit ? " " + r.unit : "") : "?");
+    return '<span class="ro"><span class="rl">' + esc(r.label) + "</span> <b>" + sub(esc(txt)) + "</b></span>";
+  }).join("");
+}
+function setPresetOn() {
+  document.querySelectorAll("#presets button").forEach(b => {
+    const p = preset(b.dataset.id); if (!p) return;
+    const base = {}; for (const q of CFG.params) base[q.key] = q.value; Object.assign(base, p.values);
+    b.classList.toggle("on", CFG.params.every(q => Math.abs(P[q.key] - base[q.key]) < 1e-12));
+  });
+}
+function overlayOff() { overlay = false; }
+
+function renderSay() {
+  const st = step(), pane = $("paneSay"), who = CFG.expert || {};
+  let h = '<div class="bubble"><div class="avatar" aria-hidden="true">' + esc(who.emoji || "🧑‍🏫") + '</div><div class="say">' +
+    '<div class="who">' + esc(who.name || "선생님") + (who.role ? " · " + esc(who.role) : "") + " · " + LEVELS.find(l => l[0] === level)[1] + "</div>" +
+    "<h2>" + esc(st.title) + "</h2>" + paras(lv(st.say)) + "</div></div>";
+  if (st.predict) h += predictHtml(st);
+  if (st.formula && st.formula.length) {
+    h += '<div class="box eq"><h3>📐 핵심 식</h3>' + st.formula.map(f => (f.eq_html ? '<div class="line">' + f.eq_html + "</div>" : "") + (f.text ? '<div class="note">' + sub(esc(lv(f.text))) + "</div>" : "")).join("") + "</div>";
+  }
+  if (st.misconception) h += '<div class="box mis"><h3>⚠️ 이런 오해 조심!</h3>' + paras(lv(st.misconception)) + "</div>";
+  if (st.problem) h += problemHtml(st);
+  if (st.cards && st.cards.length) {
+    h += '<div class="box life"><h3>🌏 우리 생활 속에서</h3><div class="cards">' + st.cards.map((c, i) =>
+      '<div class="card"><h4>' + esc(c.icon || "") + " " + esc(c.title) + "</h4>" + paras(lv(c.text)) +
+      (c.preset ? '<button type="button" class="btn go" data-card="' + i + '">🔭 장면으로 보기</button>' : "") + "</div>").join("") + "</div></div>";
+  }
+  h += '<div class="nav"><button type="button" class="btn" id="bPrev"' + (cur === 0 ? " disabled" : "") + '>◀ 이전</button><span class="cnt">' + (cur + 1) + " / " + CFG.steps.length +
+    '</span><button type="button" class="btn pri" id="bNext"' + (cur === CFG.steps.length - 1 ? " disabled" : "") + ">다음 ▶</button></div>";
+  pane.innerHTML = h;
+  $("bPrev").onclick = () => go(cur - 1); $("bNext").onclick = () => go(cur + 1);
+  wirePredict(st); wireProblem(st);
+  pane.querySelectorAll("[data-card]").forEach(b => b.onclick = () => {
+    const p = preset(st.cards[+b.dataset.card].preset); if (!p) return;
+    for (const q of CFG.params) P[q.key] = q.value; Object.assign(P, p.values); overlayOff(); renderControls(); renderCode(); rerun(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+}
+function paras(t) { return String(t).split(/\n\n+/).map(x => "<p>" + sub(x) + "</p>").join(""); }
+
+function predictHtml(st) {
+  const pd = st.predict, a = answered[cur];
+  let h = '<div class="box pred"><h3>🤔 먼저 예측해 보세요</h3><div>' + sub(esc(lv(pd.q))) + '</div><div class="opts">';
+  pd.options.forEach((o, i) => {
+    let c = "";
+    if (a !== undefined) c = i === pd.answer ? "right" : (i === pickIdx[cur] ? "wrong" : "");
+    h += '<button type="button" data-opt="' + i + '" class="' + c + '"' + (a !== undefined ? " disabled" : "") + ">" + sub(esc(lv(o))) + "</button>";
+  });
+  h += "</div>";
+  if (a !== undefined) h += '<div class="fb ' + (a ? "ok" : "no") + '">' + sub(esc(lv(a ? pd.right : pd.wrong))) + "</div>";
+  else h += '<div style="margin-top:6px"><button type="button" class="btn" id="bSkipPred">예측 없이 시작 ▶</button></div>';
+  return h + "</div>";
+}
+function wirePredict(st) {
+  if (!st.predict) return;
+  document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => {
+    const i = +b.dataset.opt; pickIdx[cur] = i; answered[cur] = (i === st.predict.answer);
+    renderSay(); resume();
+  });
+  const s = $("bSkipPred"); if (s) s.onclick = () => { answered[cur] = null; pickIdx[cur] = -1; renderSay(); resume(); };
+}
+function resume() { paused = false; syncPause(); const w = $("frame").contentWindow; if (w) w.postMessage({ type: "pause", v: false }, "*"); }
+
+function problemHtml(st) {
+  const pb = st.problem, a = answered[cur], hn = hintN[cur] || 0;
+  let h = '<div class="box prob"><h3>✏️ 문제</h3><div>' + paras(lv(pb.q)) + "</div>" +
+    '<div class="ansrow"><input id="ans" inputmode="decimal" autocomplete="off" placeholder="답"> <span>' + sub(esc(pb.unit || "")) + '</span><button type="button" class="btn pri" id="bAns">확인</button>' +
+    '<button type="button" class="btn" id="bHint"' + (hn >= pb.hints.length ? " disabled" : "") + ">💡 힌트 " + hn + "/" + pb.hints.length + "</button>" +
+    (pb.check_code ? '<button type="button" class="btn" id="bCheck">🔬 내 답으로 시뮬 확인</button>' : "") +
+    '<button type="button" class="btn" id="bSol">📖 풀이</button></div><div id="probFb">';
+  for (let i = 0; i < hn; i++) h += '<div class="fb hint">💡 ' + sub(esc(lv(pb.hints[i]))) + "</div>";
+  if (a === true) h += '<div class="fb ok">✅ 정답이에요! ' + sub(esc(lv(pb.right_note || ""))) + "</div>";
+  if (a === false) h += '<div class="fb no">❌ 다시 계산해 봐요. 단위와 자릿수를 확인하고 힌트를 써 보세요.</div>';
+  if (overlay && pb.check_note) h += '<div class="fb sol">🔬 ' + sub(esc(lv(pb.check_note))) + "</div>";
+  if (solShown[cur]) h += '<div class="fb sol"><b>풀이</b>' + paras(lv(pb.solution)) + "</div>";
+  return h + "</div></div>";
+}
+function parseNum(s) { s = String(s).trim().replace(/,/g, ".").replace(/[×x]\s*10\^?/i, "e").replace(/\s+/g, ""); const v = Number(s); return Number.isFinite(v) && s !== "" ? v : NaN; }
+function wireProblem(st) {
+  if (!st.problem) return; const pb = st.problem;
+  const check = () => {
+    const v = parseNum($("ans").value);
+    if (Number.isNaN(v)) { $("probFb").insertAdjacentHTML("afterbegin", '<div class="fb no">숫자로 입력해 주세요. 예: 7.9 또는 5.97e24</div>'); return; }
+    const tol = pb.tol ?? 0.03, ok = pb.answer === 0 ? Math.abs(v) <= tol : Math.abs(v - pb.answer) <= Math.abs(pb.answer) * tol;
+    answered[cur] = ok; const keep = $("ans").value; renderSay(); $("ans").value = keep;
+  };
+  $("bAns").onclick = check; $("ans").onkeydown = e => { if (e.key === "Enter") check(); };
+  $("bHint").onclick = () => { hintN[cur] = Math.min(pb.hints.length, (hintN[cur] || 0) + 1); const k = $("ans").value; renderSay(); $("ans").value = k; };
+  $("bSol").onclick = () => { solShown[cur] = !solShown[cur]; const k = $("ans").value; renderSay(); $("ans").value = k; };
+  const c = $("bCheck"); if (c) c.onclick = () => {
+    const v = parseNum($("ans").value);
+    if (Number.isNaN(v)) { $("probFb").insertAdjacentHTML("afterbegin", '<div class="fb no">먼저 위 칸에 내 답을 숫자로 입력해 보세요. 시뮬이 내 답으로 실행됩니다.</div>'); return; }
+    lastAns[cur] = v; overlay = true;
+    const k = $("ans").value; renderSay(); $("ans").value = k; renderCode(); rerun(false);
+  };
+}
+
+function renderCode() {
+  const pane = $("paneCode");
+  if (userSrc !== null) {
+    pane.innerHTML = '<div class="codebar"><b>✏️ 고쳐 쓰는 중</b> 숫자나 식을 바꾸고 실행해 보세요.</div>' +
+      '<textarea class="code" id="ta" spellcheck="false" aria-label="VPython 코드"></textarea>' +
+      '<div class="codebar" style="margin-top:8px"><button type="button" class="btn pri" id="bRun">▶ 이 코드로 실행</button><button type="button" class="btn" id="bRevert">↩ 원래 코드로</button></div>';
+    $("ta").value = userSrc; $("ta").oninput = () => { userSrc = $("ta").value; };
+    $("ta").onkeydown = e => { if (e.key === "Tab") { e.preventDefault(); const t = e.target, s = t.selectionStart; t.value = t.value.slice(0, s) + "    " + t.value.slice(t.selectionEnd); t.selectionStart = t.selectionEnd = s + 4; userSrc = t.value; } };
+    $("bRun").onclick = () => rerun(false);
+    $("bRevert").onclick = () => { userSrc = null; renderCode(); renderControls(); rerun(false); };
+    return;
+  }
+  const L = buildLines(cur);
+  let h = '<div class="codebar"><span><span class="legend"></span> 초록 줄 = 이번 단계에서 추가된 코드</span>' +
+    '<button type="button" class="btn" id="bEdit" style="margin-left:auto">✏️ 코드 고쳐서 실행</button></div><pre class="code" aria-label="VPython 코드">';
+  L.forEach((l, i) => {
+    const m = l.t.match(/^(.*?)(#.*)$/);
+    const body = m ? esc(m[1]) + '<span class="c">' + esc(m[2]) + "</span>" : esc(l.t);
+    h += '<span class="ln ' + l.kind + '"><i>' + (i + 1) + "</i>" + body + "</span>";
+  });
+  pane.innerHTML = h + "</pre>";
+  $("bEdit").onclick = () => { userSrc = programText(L); renderCode(); renderControls(); };
+}
+
+function setTab(t) { tab = t; $("paneSay").hidden = t !== "say"; $("paneCode").hidden = t !== "code"; $("tabSay").className = t === "say" ? "on" : ""; $("tabCode").className = t === "code" ? "on" : ""; }
+$("tabSay").onclick = () => setTab("say"); $("tabCode").onclick = () => setTab("code");
+
+function go(i) {
+  if (i < 0 || i >= CFG.steps.length) return;
+  const before = programNow();
+  cur = i; seen.add(i); userSrc = null; overlay = false;
+  resetParams(step());
+  renderPhases(); renderControls(); renderSay(); renderCode();
+  const after = programNow();
+  if (after !== before || lastSrc === null) rerun(!!(step().predict && answered[cur] === undefined));
+}
+function programNow() { return programText(buildLines(cur)); }
+
+document.addEventListener("keydown", e => {
+  if (/INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ""))) return;
+  if (e.key === "ArrowRight") go(cur + 1); else if (e.key === "ArrowLeft") go(cur - 1);
+});
+let rzT = 0;
+window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { const w = $("sceneWrap").clientWidth; if (Math.abs(w - frameWidth) > 40) rerun(false); }, 500); });
+
+$("subject").textContent = CFG.subject || "";
+for (const p of CFG.params) P[p.key] = p.value;
+renderLevel();
+resetParams(step());
+renderPhases(); renderControls(); renderSay(); renderCode(); setTab("say");
+rerun(!!step().predict, 50);
+
+/* 점검용 훅 (lessoncheck.mjs) */
+window.__lesson = {
+  count: CFG.steps.length, go,
+  // 장면을 다시 실행하지 않고 글·조작부만 그린다(점검 속도용)
+  view: i => { cur = i; seen.add(i); userSrc = null; overlay = false; resetParams(step()); renderPhases(); renderControls(); renderSay(); renderCode(); },
+  setLevel: id => { level = id; renderLevel(); renderSay(); renderCode(); },
+  status: () => ({ s: lastStatus, err: lastError, cur, level }),
+  steps: () => CFG.steps.map(s => ({ id: s.id, code: !!s.code, check: !!(s.problem && s.problem.check_code), answer: s.problem ? s.problem.answer : null })),
+  // 문제 단계에서 '내 답으로 시뮬 확인'을 작성자의 정답으로 눌러 본다
+  tryCheck: () => { const a = $("ans"), b = $("bCheck"); if (!a || !b) return false; a.value = String(step().problem.answer); b.click(); return true; },
+};
+</script>
+</body>
+</html>

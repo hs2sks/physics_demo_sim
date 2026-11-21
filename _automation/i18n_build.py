@@ -60,6 +60,11 @@ print("쓴 항목 %d개 → %s" % (len(out), path))
 # 시뮬레이션별 사전: i18n/src/sim/<키>.json → i18n/sims/<키>.js (키 = 경로의 / 를 - 로, 예: optics-convex-lens)
 src_dir = os.path.join(ROOT, "i18n", "src", "sim")
 dst_dir = os.path.join(ROOT, "i18n", "sims")
+def load_common():
+    p = os.path.join(ROOT, "i18n", "src", "common-sim.json")
+    return load("i18n/src/common-sim.json") if os.path.exists(p) else {}
+
+
 if os.path.isdir(src_dir):
     os.makedirs(dst_dir, exist_ok=True)
     for fn in sorted(os.listdir(src_dir)):
@@ -70,6 +75,7 @@ if os.path.isdir(src_dir):
         for k in empty:
             problems.append("영어 비어 있음(%s): %s" % (fn[:-5], k))
         d = {k: v for k, v in d.items() if v.strip()}
+        d = dict(load_common(), **d)          # 공용 글자(🏠 홈 등) 위에 시뮬별 번역을 덮어쓴다
         with open(os.path.join(dst_dir, fn[:-5] + ".js"), "w", encoding="utf-8") as f:
             f.write("/* 자동 생성: _automation/i18n_build.py (원본: i18n/src/sim/%s). 직접 고치지 않는다. */\n" % fn)
             f.write("window.CRI && CRI.add(" + json.dumps(d, ensure_ascii=False, indent=0) + ");\nwindow.CRI && CRI.auto();\n")

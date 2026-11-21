@@ -71,17 +71,13 @@
   CRI.watch = function (root) {
     if (lang !== 'en' || !window.MutationObserver) return;
     root = root || document.documentElement;
-    var busy = false;
     var mo = new MutationObserver(function (list) {
-      if (busy) return;
-      busy = true;                       // 우리가 바꾼 글자가 다시 관찰되어 되풀이되지 않게
-      try {
-        list.forEach(function (m) {
-          if (m.type === 'characterData') walk(m.target);
-          else if (m.type === 'attributes') { var a = m.target.getAttribute(m.attributeName); if (a && HANGUL.test(a)) { var t = CRI.t(a); if (t !== a) m.target.setAttribute(m.attributeName, t); } }
-          else m.addedNodes.forEach(walk);
-        });
-      } finally { setTimeout(function () { busy = false; mo.takeRecords(); }, 0); }
+      list.forEach(function (m) {                // 들어온 변경은 빠짐없이 처리한다(건너뛰면 탭 전환 뒤 글자가 한국어로 남음)
+        if (m.type === 'characterData') walk(m.target);
+        else if (m.type === 'attributes') { var a = m.target.getAttribute(m.attributeName); if (a && HANGUL.test(a)) { var t = CRI.t(a); if (t !== a) m.target.setAttribute(m.attributeName, t); } }
+        else m.addedNodes.forEach(walk);
+      });
+      mo.takeRecords();                          // 우리가 바꾼 글자가 다시 관찰되어 되풀이되지 않게
     });
     mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   };

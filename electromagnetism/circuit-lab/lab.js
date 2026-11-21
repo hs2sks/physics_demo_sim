@@ -1826,7 +1826,7 @@ void loop() {
     const gd = document.createElement('div'); gd.className = 'fl-gd'; gd.hidden = true;
     gd.innerHTML = '<div class="fl-gb" role="dialog" aria-modal="true"><div class="fl-gh"><b id="fl-gt"></b><button data-l="ko">한국어</button><button data-l="en">English</button><button id="fl-gx">✕</button></div><div class="fl-gc" id="fl-gc"></div></div>';
     host.appendChild(gd);
-    let glang = 'ko'; try { glang = localStorage.getItem('circuitLab-lang') || 'ko'; } catch (e) { }
+    let glang = 'ko'; try { glang = localStorage.getItem('circuitLab-lang') || (window.CRI && CRI.en ? 'en' : 'ko'); } catch (e) { }
     function showGuide(l) {
       if (l) { glang = l; try { localStorage.setItem('circuitLab-lang', l); } catch (e) { } }
       gd.hidden = false; $('fl-gc').innerHTML = GUIDE[glang]; $('fl-gc').scrollTop = 0;

@@ -21,9 +21,9 @@
   CRI.add = function (map) {
     if (lang !== 'en') return;
     Object.keys(map).forEach(function (k) {
-      if (/\{N?\d\}/.test(k)) {
-        var re = new RegExp('^' + esc(k).replace(/\{(N?)\d\}/g, function (_, n) { return n ? '(\\d+(?:\\.\\d+)?)' : '(.+?)'; }) + '$');
-        pats.push({ re: re, to: map[k], w: k.replace(/\{N?\d\}/g, '').length });
+      if (/\{N?\d+\}/.test(k)) {
+        var re = new RegExp('^' + esc(k).replace(/\{(N?)\d+\}/g, function (_, n) { return n ? '(\\d+(?:\\.\\d+)?)' : '(.+?)'; }) + '$');
+        pats.push({ re: re, to: map[k], w: k.replace(/\{N?\d+\}/g, '').length });
         pats.sort(function (x, y) { return y.w - x.w; });   // 글자가 많은(구체적인) 패턴 먼저
       } else dict[k] = map[k];
     });
@@ -33,7 +33,7 @@
     if (v !== undefined) return v;
     for (var i = 0; i < pats.length; i++) {
       var m = pats[i].re.exec(k);
-      if (m) return pats[i].to.replace(/\{N?(\d)\}/g, function (_, n) { return CRI.t(m[+n + 1]); });
+      if (m) return pats[i].to.replace(/\{N?(\d+)\}/g, function (_, n) { return CRI.t(m[+n + 1]); });
     }
     return undefined;
   }

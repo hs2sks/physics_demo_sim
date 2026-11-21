@@ -18,6 +18,8 @@ cat = load("catalog.json")
 shell = load("i18n/src/shell.en.json")
 sims = load("i18n/src/sims.en.json")
 out = dict(shell)
+if os.path.exists(os.path.join(ROOT, "i18n", "src", "docs.en.json")):
+    out.update(load("i18n/src/docs.en.json"))              # 수업 자료·모션그래픽 목록의 제목·설명·태그(_automation/i18n_docs.py)
 problems = []
 
 for s in cat["sims"]:
@@ -48,6 +50,8 @@ for s in cat["sims"]:
 for k in ("lectures", "motion"):
     for x in cat[k]:
         need("교과", x["subject"]); need("단원", x["unit"])
+        for t in [x.get("title"), x.get("desc")] + list(x.get("tags") or []):
+            need("자료 " + k, t)
 for x in cat["students"]:
     need("학생 과목", x["subject"]); need("학생 단원", x.get("unit"))
 

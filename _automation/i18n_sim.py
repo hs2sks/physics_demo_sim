@@ -15,7 +15,7 @@ import glob, json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HANGUL = re.compile(r"[가-힣]")
-PH = re.compile(r"\{N?\d\}|</?[A-Z]>|<br>")        # 자리표시자와 블록 모드의 태그 표시(<A>…</A>)
+PH = re.compile(r"\{N?\d+\}|</?[A-Z]>|<br>")        # 자리표시자와 블록 모드의 태그 표시(<A>…</A>)
 
 
 def jload(p):
@@ -219,8 +219,8 @@ def check(sim):
     out = run("node", "_automation/i18n_scan.mjs", sim_path(sim), "--clicks", "120", "--port", os.environ.get("I18N_PORT", "8093"), "--keys", "150" if is_file(sim_path(sim)) else "0")
     print(out.splitlines()[0] if out.strip() else "스캔 결과 없음")
     d = jload(sim_json(sim))
-    keys = [re.sub(r"\{N\d\}", "0", k) for k in d]
-    miss = [k for k in static_keys(sim) if not any(re.sub(r"\{N\d\}", "0", k) in kk for kk in keys)]
+    keys = [re.sub(r"\{N\d+\}", "0", k) for k in d]
+    miss = [k for k in static_keys(sim) if not any(re.sub(r"\{N\d+\}", "0", k) in kk for kk in keys)]
     print("정적 검사 — 사전에 없는 화면 문구 후보 %d개" % len(miss))
     for k in miss[:15]:
         print("  " + json.dumps(k, ensure_ascii=False))

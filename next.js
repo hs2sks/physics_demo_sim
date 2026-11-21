@@ -79,8 +79,8 @@
   }
   function drawAuth() {
     var b = document.getElementById('lbtn');
-    if (ME.in) { b.innerHTML = '🚪 <span class="tx">로그아웃</span>'; b.title = ME.name + ' · 로그아웃'; b.setAttribute('aria-label', '로그아웃'); }
-    else { b.innerHTML = '🔑 <span class="tx">교사 로그인</span>'; b.title = ''; b.setAttribute('aria-label', '교사·관리자 로그인'); }
+    if (ME.in) { b.innerHTML = '🚪 <span class="tx">' + T('로그아웃') + '</span>'; b.title = ME.name + ' · ' + T('로그아웃'); b.setAttribute('aria-label', T('로그아웃')); }
+    else { b.innerHTML = '🔑 <span class="tx">' + T('교사 로그인') + '</span>'; b.title = ''; b.setAttribute('aria-label', T('교사·관리자 로그인')); }
     drawMenu(menuActive);
   }
   function loadMe() {
@@ -478,7 +478,7 @@
   loadMe();
   /* 언어 전환 버튼과 정적 글자(메뉴·푸터·검색창) */
   (function () {
-    var b = document.getElementById('lbtn');
+    var b = document.getElementById('langbtn');
     if (b) {
       b.querySelector('.tx').textContent = EN ? '한국어' : 'EN';
       b.setAttribute('aria-label', EN ? '한국어로 보기 (Switch to Korean)' : 'View in English');

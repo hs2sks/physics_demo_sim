@@ -62,6 +62,37 @@ def memory(exclude_key=None):
     return tm
 
 
+EDGE = re.compile(r"^([^0-9A-Za-z가-힣{]*)(.*?)([\s.,:;!?…·→]*)$", re.S)
+
+
+def edges(s):
+    """(앞 기호, 가운데 글, 뒤 문장부호). '▶ 시작' → ('▶ ', '시작', ''), '측정 기록:' → ('', '측정 기록', ':')"""
+    m = EDGE.match(s)
+    return m.group(1), m.group(2), m.group(3)
+
+
+def lookup(tm, core_index, key):
+    """정확히 같은 열쇠 → 없으면 앞뒤 기호·문장부호만 다른 열쇠의 영어에 그 기호를 그대로 붙여 돌려준다."""
+    if key in tm:
+        return tm[key], "exact"
+    pre, core, suf = edges(key)
+    if core and core in core_index and (pre or suf):
+        en = core_index[core]
+        if set(PH.findall(core)) == set(PH.findall(en)):
+            return pre + en + suf, "edge"
+    return None, None
+
+
+def core_index_of(tm):
+    idx = {}
+    for k, v in tm.items():
+        _, c, _ = edges(k)
+        _, ev, _ = edges(v)
+        if c and ev and c not in idx:
+            idx[c] = ev
+    return idx
+
+
 # ── 스크립트 속 한글 리터럴 ────────────────────────────────
 LIT = re.compile(r"""(['"`])((?:\\.|(?!\1).)*[가-힣](?:\\.|(?!\1).)*)\1""")
 
@@ -124,11 +155,15 @@ def prep(sim):
     for k in [k for k, v in d.items() if not v.strip() and k in common]:
         del d[k]                                              # 공용 사전이 덮어쓰므로 필요 없음
     tm = memory(exclude_key=key_of(sim))
-    filled = 0
+    idx = core_index_of(tm)
+    filled = fuzzy = 0
     for k, v in d.items():
-        if not v.strip() and k in tm and set(PH.findall(k)) == set(PH.findall(tm[k])):
-            d[k] = tm[k]
-            filled += 1
+        if not v.strip():
+            en, how = lookup(tm, idx, k)
+            if en and set(PH.findall(k)) == set(PH.findall(en)):
+                d[k] = en
+                filled += 1
+                fuzzy += how == "edge"
     jsave(sim_json(sim), d)
     todo = [k for k, v in d.items() if not v.strip()]
     tp = os.path.join(ROOT, "i18n", "todo", key_of(sim) + ".txt")
@@ -136,7 +171,7 @@ def prep(sim):
     with open(tp, "w", encoding="utf-8") as f:
         for i, k in enumerate(todo):
             f.write("%d|%s\n" % (i, k))
-    print("정적 추출로 추가 %d · 번역 메모리로 채움 %d · 사전 전체 %d · 번역할 것 %d → %s" % (added, filled, len(d), len(todo), os.path.relpath(tp, ROOT)))
+    print("정적 추출로 추가 %d · 번역 메모리로 채움 %d(기호·문장부호만 다른 것 %d) · 사전 전체 %d · 번역할 것 %d → %s" % (added, filled, fuzzy, len(d), len(todo), os.path.relpath(tp, ROOT)))
     # 번역할 목록의 번호는 '지금 비어 있는 열쇠의 순서'라 apply 가 같은 순서로 다시 센다
 
 
@@ -189,5 +224,18 @@ if __name__ == "__main__":
         check(a[1])
     elif a[0] == "tm-stats":
         print("번역 메모리 %d개" % len(memory()))
+    elif a[0] == "tm-test":                                   # 시뮬 사전을 하나씩 빼고 나머지로 채워 보는 시험(적중률)
+        ex = ed = tot = 0
+        for p in sorted(glob.glob(os.path.join(ROOT, "i18n", "src", "sim", "*.json"))):
+            k0 = os.path.basename(p)[:-5]
+            tm = memory(exclude_key=k0)
+            idx = core_index_of(tm)
+            for k, v in jload(p).items():
+                tot += 1
+                en, how = lookup(tm, idx, k)
+                if en and set(PH.findall(k)) == set(PH.findall(en)):
+                    ex += how == "exact"
+                    ed += how == "edge"
+        print("시뮬 사전 %d개 항목: 같은 열쇠로 %d(%.0f%%), 기호·문장부호만 달라서 추가로 %d(%.0f%%)" % (tot, ex, 100 * ex / tot, ed, 100 * ed / tot))
     else:
         print(__doc__)

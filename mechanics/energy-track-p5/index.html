@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>롤러코스터 트랙의 에너지 변환 (p5.js)</title>
+<!--
+category: mechanics
+slug: energy-track-p5
+icon: 🎢
+title: 롤러코스터 트랙의 에너지 변환
+desc: 트랙 위 구슬의 운동·위치·열에너지가 어떻게 바뀌는지 막대와 그래프로 보며 역학적 에너지 보존과 마찰열을 알아보는 p5.js 시뮬레이션.
+-->
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --ek: #e11d48; --ep: #2563eb; --th: #d97706; --tot: #059669;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px; line-height: 1.55;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .chip { font-size: .78em; color: var(--accent); background: #eef0ff; border-radius: 999px; padding: 2px 10px; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration: none; color: var(--sub); border: 1px solid var(--border); padding: 6px 14px; border-radius: 999px; background: var(--panel); font-size: .9em; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 10px; }
+  #stage { padding: 6px; }
+  #stage canvas { display: block; border-radius: 12px; touch-action: pan-y; max-width: 100%; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 18px; align-items: end; }
+  .controls label { display: block; font-size: .85em; color: var(--sub); margin-bottom: 2px; }
+  .controls output { color: var(--ink); font-weight: 600; }
+  .controls input[type=range], .controls select { width: 100%; }
+  .controls select { padding: 6px; border-radius: 8px; border: 1px solid var(--border); font: inherit; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: inherit; padding: 7px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .readout { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .9em; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .readout b { color: var(--ink); }
+  .k-ek { color: var(--ek); } .k-ep { color: var(--ep); } .k-th { color: var(--th); } .k-tot { color: var(--tot); }
+  h2 { font-size: 1em; margin-bottom: 6px; }
+  ol.think { padding-left: 1.3em; }
+  ol.think li { margin-bottom: 6px; }
+  .note { font-size: .85em; color: var(--sub); }
+  details summary { cursor: pointer; color: var(--accent); }
+  .miscon { border-left: 4px solid var(--th); background: #fff8ee; padding: 8px 12px; border-radius: 8px; font-size: .92em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎢 롤러코스터 트랙의 에너지 변환</h1>
+    <span class="chip">역학과 에너지 · Ⅱ. 열과 에너지</span>
+    <span class="spacer"></span>
+    <a class="home" href="../../index.html">🏠 홈</a>
+  </header>
+
+  <div class="panel" id="stage"></div>
+
+  <div class="panel">
+    <div class="readout" id="readout"></div>
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <div><label for="preset">트랙 모양</label>
+        <select id="preset">
+          <option value="hills">언덕 두 개 (롤러코스터)</option>
+          <option value="bowl">U자 골짜기</option>
+          <option value="floor">평평한 바닥 + 양쪽 벽</option>
+        </select></div>
+      <div><label for="mu">마찰 계수 μ <output id="muo"></output></label>
+        <input id="mu" type="range" min="0" max="0.3" step="0.01" value="0"></div>
+      <div><label for="mass">구슬 질량 <output id="masso"></output></label>
+        <input id="mass" type="range" min="0.5" max="2" step="0.1" value="1"></div>
+      <div><label for="ref">기준면 높이 <output id="refo"></output></label>
+        <input id="ref" type="range" min="0" max="4" step="0.1" value="0"></div>
+      <div><label for="speed">재생 속도 <output id="speedo"></output></label>
+        <input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"></div>
+      <div class="btns">
+        <button id="play" class="primary">⏸ 멈춤</button>
+        <button id="reset">↺ 처음 위치로</button>
+        <label style="display:flex;align-items:center;gap:6px;margin:0"><input id="limit" type="checkbox" checked> 에너지 한계선</label>
+      </div>
+    </div>
+    <p class="note" style="margin-top:8px">트랙 위를 눌러(또는 드래그해서) 구슬을 원하는 위치에 놓으면 그 자리에서 출발합니다. 점선은 지금의 역학적 에너지로 올라갈 수 있는 가장 높은 곳입니다.</p>
+  </div>
+
+  <div class="panel">
+    <h2>생각해 보기 (짝과 먼저 예상하고, 시뮬레이션으로 확인)</h2>
+    <ol class="think">
+      <li>마찰이 없을 때(μ=0) 구슬을 어디에 놓아도, 반대쪽에서 올라가는 높이는 출발한 높이와 어떻게 다른가요? 점선과 비교해 보세요.</li>
+      <li>질량을 2배로 하면 골짜기 바닥에서의 속력은? 에너지 막대는 어떻게 달라지나요?</li>
+      <li>기준면 높이를 올리면 위치에너지 막대와 운동에너지 막대 중 무엇이 변하고 무엇이 변하지 않나요? 합은요?</li>
+      <li>‘언덕 두 개’에서 첫 언덕 꼭대기 근처에 놓습니다. μ=0일 때와 μ=0.1일 때 오른쪽 언덕을 넘을까요? 이유를 열에너지 막대로 설명해 보세요.</li>
+      <li>‘평평한 바닥’에서 열에너지는 바닥을 지날 때만 늘어날까요, 벽을 오르내릴 때도 늘어날까요? (마찰력의 크기를 생각해 보세요.)</li>
+    </ol>
+    <div class="miscon">마찰이 있어도 에너지가 사라지는 것이 아닙니다. 줄어든 역학적 에너지(운동+위치)만큼 열에너지가 늘어서, 세 막대의 <b>합은 일정</b>합니다.</div>
+    <details style="margin-top:8px"><summary>이 시뮬레이션의 가정</summary>
+      <p class="note">구슬은 트랙에 끼워진 점으로 보고, 튀어 오르거나 구르는 운동은 무시합니다(회전 운동에너지 없음). 마찰력은 트랙이 구슬을 떠받치는 힘(수직항력, 곡선 구간의 원심 효과 포함)에 μ를 곱해 계산합니다. g=9.8 m/s², 위치에너지 mg(h−기준면)입니다. 열에너지는 마찰력이 한 일을 따로 적분해서 구하므로, 합이 일정한 것은 계산으로 확인한 결과입니다.</p>
+    </details>
+  </div>
+</div>
+
+<script id="phys">
+// ───── 물리 (화면과 분리: Node로 에너지 보존을 시험할 수 있다) ─────
+const G = 9.8, XMAX = 20;
+const gauss = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));
+const TRACKS = {
+  hills: { y: x => 0.5 + 7.5 * gauss(x, 0, 2.5) + 4.5 * gauss(x, 11, 2.0) + 8 * gauss(x, 20, 3.0), x0: 1.2 },
+  bowl:  { y: x => 0.3 + 0.07 * (x - 10) ** 2, x0: 2.0 },
+  floor: { y: x => 0.4 + 8 * gauss(x, 0, 1.2) + 8 * gauss(x, 20, 1.2), x0: 0.9 },
+};
+const H = 2e-3;
+function slope(f, x) { return (f(x + H) - f(x - H)) / (2 * H); }
+function curv2(f, x) { return (f(x + H) - 2 * f(x) + f(x - H)) / (H * H); }
+
+// 상태 s = {x, v, th}: x 가로 위치, v 트랙 따라 속력(+x 방향이 +), th 마찰이 한 일/질량(J/kg)
+function deriv(f, mu, x, v) {
+  const d = slope(f, x), c = 1 / Math.sqrt(1 + d * d), sin = d * c;
+  const k = curv2(f, x) * c * c * c;
+  const N = Math.abs(G * c + v * v * k);          // 단위 질량당 수직항력
+  const fr = mu * N * Math.tanh(v / 0.02);        // 부드럽게 만든 부호(정지 근처 떨림 방지)
+  return { dx: v * c, dv: -G * sin - fr, dth: mu * N * Math.abs(v) * Math.tanh(Math.abs(v) / 0.02), sin, N };
+}
+function step(f, mu, s, dt) {
+  const a = deriv(f, mu, s.x, s.v);
+  const b = deriv(f, mu, s.x + a.dx * dt / 2, s.v + a.dv * dt / 2);
+  const c = deriv(f, mu, s.x + b.dx * dt / 2, s.v + b.dv * dt / 2);
+  const d = deriv(f, mu, s.x + c.dx * dt, s.v + c.dv * dt);
+  s.x += dt / 6 * (a.dx + 2 * b.dx + 2 * c.dx + d.dx);
+  s.v += dt / 6 * (a.dv + 2 * b.dv + 2 * c.dv + d.dv);
+  s.th += dt / 6 * (a.dth + 2 * b.dth + 2 * c.dth + d.dth);
+  const e = deriv(f, mu, s.x, s.v);               // 정지 마찰: 경사가 마찰을 못 이기면 멈춘다
+  if (Math.abs(s.v) < 0.03 && mu > 0 && Math.abs(G * e.sin) < 0.9 * mu * e.N) s.v = 0;
+  if (s.x < 0.05 || s.x > XMAX - 0.05) { s.out = true; }
+  return s;
+}
+function energies(f, s, m, yref) {
+  const y = f(s.x), d = slope(f, s.x), c = 1 / Math.sqrt(1 + d * d);
+  const sp = s.v;                                  // 트랙 따라 속력
+  return { y, Ek: 0.5 * m * sp * sp, Ep: m * G * (y - yref), Eth: m * s.th, v: Math.abs(sp), ang: Math.atan(d), c };
+}
+if (typeof module !== 'undefined') module.exports = { TRACKS, step, energies, G };
+</script>
+
+<script src="../../vendor/p5-1.11.13/p5.min.js"></script>
+<script>
+// ───── 화면 (p5.js) ─────
+const $ = id => document.getElementById(id);
+let track = TRACKS.hills, st, playing = true, dragging = false, trace = [], t = 0;
+let L = {};            // 영역 배치
+const COL = { ek: '#e11d48', ep: '#2563eb', th: '#d97706', tot: '#059669' };
+const FONT = 'Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
+
+function params() { return { mu: +$('mu').value, m: +$('mass').value, yref: +$('ref').value, speed: +$('speed').value }; }
+function place(x) {
+  st = { x: Math.min(Math.max(x, 0.3), XMAX - 0.3), v: 0, th: 0, out: false };
+  trace = []; t = 0;
+}
+function syncLabels() {
+  const p = params();
+  $('muo').textContent = p.mu.toFixed(2); $('masso').textContent = p.m.toFixed(1) + ' kg';
+  $('refo').textContent = p.yref.toFixed(1) + ' m'; $('speedo').textContent = '×' + p.speed.toFixed(2);
+}
+function computeLayout(W) {
+  const wide = W >= 760;
+  const H = wide ? Math.round(W * 0.5) : Math.round(W * 1.3);
+  if (wide) {
+    const tw = Math.round(W * 0.6);
+    L = { W, H, track: [0, 0, tw, H], bars: [tw, 0, W - tw, Math.round(H * 0.55)], graph: [tw, Math.round(H * 0.55), W - tw, H - Math.round(H * 0.55)] };
+  } else {
+    const th = Math.round(W * 0.6), bh = Math.round(W * 0.38);
+    L = { W, H, track: [0, 0, W, th], bars: [0, th, W, bh], graph: [0, th + bh, W, H - th - bh] };
+  }
+}
+function setup() {
+  const w = Math.min($('stage').clientWidth - 12, 1100);
+  computeLayout(w);
+  const c = createCanvas(L.W, L.H); c.parent('stage');
+  textFont(FONT);
+  place(track.x0);
+  ['mu', 'mass', 'ref', 'speed'].forEach(id => $(id).addEventListener('input', () => { syncLabels(); if (id === 'mu' || id === 'mass') place(st.x); if (id === 'ref') trace = []; }));
+  $('preset').addEventListener('change', e => { track = TRACKS[e.target.value]; place(track.x0); playing = true; $('play').textContent = '⏸ 멈춤'; });
+  $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? '⏸ 멈춤' : '▶ 계속'; });
+  $('reset').addEventListener('click', () => { place(track.x0); playing = true; $('play').textContent = '⏸ 멈춤'; });
+  // 포인터(마우스·터치 공통): 트랙 영역을 누르면 그 x에 구슬을 놓는다
+  const el = c.elt;
+  const toX = e => { const r = el.getBoundingClientRect(); return (e.clientX - r.left) * (L.W / r.width); };
+  const inTrack = (px, py) => px >= L.track[0] && px <= L.track[0] + L.track[2] && py >= 0 && py <= L.track[3];
+  el.addEventListener('pointerdown', e => {
+    const r = el.getBoundingClientRect(); const py = (e.clientY - r.top) * (L.H / r.height);
+    if (!inTrack(toX(e), py)) return;
+    dragging = true; el.setPointerCapture(e.pointerId); place(invX(toX(e)));
+  });
+  el.addEventListener('pointermove', e => { if (dragging) place(invX(toX(e))); });
+  const up = () => { if (dragging) { dragging = false; playing = true; $('play').textContent = '⏸ 멈춤'; } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  syncLabels();
+  window.__p5sim = { get st() { return st; }, step, TRACKS, place, get track() { return track; }, params };
+}
+function windowResized() {
+  const w = Math.min($('stage').clientWidth - 12, 1100);
+  if (Math.abs(w - L.W) > 2) { computeLayout(w); resizeCanvas(L.W, L.H); }
+}
+
+// 세계 좌표 ↔ 화면 (트랙 영역, 가로세로 같은 축척)
+function view() {
+  const [x0, y0, w, h] = L.track, pad = 18;
+  const s = Math.min((w - 2 * pad) / XMAX, (h - 2 * pad - 20) / 9.6);
+  const ox = x0 + (w - s * XMAX) / 2, oy = y0 + h - pad - 6;   // y=−0.3 m 쯤이 아래쪽
+  return { s, X: x => ox + x * s, Y: y => oy - (y + 0.3) * s, ox, oy };
+}
+function invX(px) { const v = view(); return (px - v.ox) / v.s; }
+
+function draw() {
+  const p = params(), f = track.y;
+  if (playing && !dragging && !st.out) {
+    const dtFrame = Math.min(deltaTime / 1000, 0.05) * p.speed * 2;   // ×1 = 실제의 2배 속도로 지켜보기 좋게
+    const n = Math.max(1, Math.ceil(dtFrame / (1 / 600)));
+    for (let i = 0; i < n; i++) step(f, p.mu, st, dtFrame / n);
+    t += dtFrame;
+  }
+  const e = energies(f, st, p.m, p.yref);
+  if (frameCount % 2 === 0 && playing && !dragging) { trace.push({ t, Ek: e.Ek, Ep: e.Ep, Eth: e.Eth }); if (trace.length > 600) trace.shift(); }
+  background('#fbfcff');
+  drawTrack(f, e, p);
+  drawBars(e);
+  drawGraph();
+  readout(e, p);
+  window.__p5e = e;
+}
+
+function halo(str, x, y) {   // 트랙 선 위에서도 읽히도록 흰 테두리를 두른 글자
+  const fc = drawingContext.fillStyle;
+  stroke(255); strokeWeight(4); strokeJoin(ROUND); text(str, x, y); noStroke();
+  drawingContext.fillStyle = fc; text(str, x, y);
+}
+function drawTrack(f, e, p) {
+  const V = view();
+  noStroke(); fill('#eaf2ff');
+  rect(L.track[0], L.track[1], L.track[2], L.track[3]);
+  // 기준면
+  stroke('#94a3b8'); strokeWeight(1); drawingContext.setLineDash([6, 5]);
+  line(V.ox, V.Y(p.yref), V.ox + V.s * XMAX, V.Y(p.yref));
+  noStroke(); fill('#64748b'); textSize(12); textAlign(LEFT, BOTTOM);
+  halo('기준면 (h = 0)', V.ox + 4, V.Y(p.yref) - 3);
+  // 에너지 한계선: 지금 역학적 에너지(운동+위치)로 갈 수 있는 최고 높이
+  if ($('limit').checked) {
+    const hLim = p.yref + (e.Ek + e.Ep) / (p.m * G);
+    stroke(COL.tot); strokeWeight(1.5); drawingContext.setLineDash([2, 5]);
+    line(V.ox, V.Y(hLim), V.ox + V.s * XMAX, V.Y(hLim));
+    noStroke(); fill(COL.tot); textAlign(CENTER, BOTTOM);
+    halo('에너지 한계선', V.ox + V.s * XMAX * 0.5, V.Y(hLim) - 3);
+  }
+  drawingContext.setLineDash([]);
+  // 트랙 (바닥 채우기 + 선)
+  fill('#cbd5e1'); noStroke(); beginShape(); vertex(V.X(0), V.Y(-0.3));
+  for (let x = 0; x <= XMAX + 1e-9; x += 0.1) vertex(V.X(x), V.Y(f(x)));
+  vertex(V.X(XMAX), V.Y(-0.3)); endShape(CLOSE);
+  noFill(); stroke('#475569'); strokeWeight(3); beginShape();
+  for (let x = 0; x <= XMAX + 1e-9; x += 0.1) vertex(V.X(x), V.Y(f(x)));
+  endShape();
+  // 구슬 (트랙 위쪽 법선 방향으로 반지름만큼)
+  const r = 8 + 5 * (p.m - 0.5) / 1.5;
+  const nx = -Math.sin(e.ang), ny = Math.cos(e.ang);
+  const cx = V.X(st.x) + nx * r, cy = V.Y(e.y) - ny * r;
+  noStroke(); fill(255, 255, 255, 0); fill('#e11d48'); circle(cx, cy, 2 * r);
+  fill(255, 255, 255, 110); circle(cx - r * 0.3, cy - r * 0.3, r * 0.6);
+  // 높이 표시
+  stroke('#e11d48'); strokeWeight(1); drawingContext.setLineDash([3, 3]);
+  line(V.X(st.x), V.Y(e.y), V.X(st.x), V.Y(p.yref)); drawingContext.setLineDash([]);
+  noStroke(); fill('#334155'); textSize(12); textAlign(LEFT, CENTER);
+  halo('h = ' + (e.y - p.yref).toFixed(2) + ' m', V.X(st.x) + 6, (V.Y(e.y) + V.Y(p.yref)) / 2);
+  if (st.out) { fill('#b45309'); textSize(14); textAlign(CENTER, TOP); text('트랙 밖으로 나갔습니다. ↺ 처음 위치로', L.track[0] + L.track[2] / 2, 8); }
+}
+
+const EMAX = 140;   // 막대 눈금(J): 질량이 달라도 같은 눈금이라 질량 2배면 막대도 2배 (2 kg·7 m ≈ 137 J)
+function drawBars(e) {
+  const [x0, y0, w, h] = L.bars;
+  noStroke(); fill('#ffffff'); rect(x0, y0, w, h);
+  textSize(13); fill('#334155'); textAlign(LEFT, TOP); text('에너지 막대 (J)', x0 + 10, y0 + 8);
+  const items = [['운동', e.Ek, COL.ek], ['위치', e.Ep, COL.ep], ['열', e.Eth, COL.th], ['합', e.Ek + e.Ep + e.Eth, COL.tot]];
+  const top = y0 + 34, bot = y0 + h - 22, zero = top + (bot - top) * 0.82, scale = (zero - top) / EMAX;
+  const bw = Math.min(46, (w - 40) / 4 - 10), gap = (w - 20 - bw * 4) / 3;
+  stroke('#94a3b8'); strokeWeight(1); line(x0 + 10, zero, x0 + w - 10, zero);
+  items.forEach(([name, val, col], i) => {
+    const bx = x0 + 10 + i * (bw + gap), hh = Math.max(-(bot - zero), Math.min(val * scale, zero - top));
+    noStroke(); fill(col); if (hh >= 0) rect(bx, zero - hh, bw, hh); else rect(bx, zero, bw, -hh);
+    fill('#334155'); textSize(12); textAlign(CENTER, TOP); text(name, bx + bw / 2, bot + 4);
+    textAlign(CENTER, BOTTOM); text(val.toFixed(1), bx + bw / 2, (hh >= 0 ? zero - hh : zero) - 3);
+  });
+}
+function drawGraph() {
+  const [x0, y0, w, h] = L.graph;
+  noStroke(); fill('#ffffff'); rect(x0, y0, w, h);
+  stroke('#e2e7f0'); line(x0, y0, x0 + w, y0);
+  noStroke(); fill('#334155'); textSize(13); textAlign(LEFT, TOP); text('시간에 따른 에너지', x0 + 10, y0 + 8);
+  const gx = x0 + 12, gy = y0 + 30, gw = w - 24, gh = h - 40;
+  stroke('#e2e7f0'); noFill(); rect(gx, gy, gw, gh);
+  if (trace.length < 2) return;
+  const tmin = trace[0].t, tspan = Math.max(trace[trace.length - 1].t - tmin, 4);
+  const Y = v => gy + gh - Math.max(0, Math.min(v / EMAX, 1)) * gh;
+  [['Ek', COL.ek], ['Ep', COL.ep], ['Eth', COL.th]].forEach(([k, col]) => {
+    stroke(col); strokeWeight(2); noFill(); beginShape();
+    trace.forEach(q => vertex(gx + (q.t - tmin) / tspan * gw, Y(q[k]))); endShape();
+  });
+  stroke(COL.tot); strokeWeight(1.5); drawingContext.setLineDash([4, 3]); beginShape();
+  trace.forEach(q => vertex(gx + (q.t - tmin) / tspan * gw, Y(q.Ek + q.Ep + q.Eth))); endShape();
+  drawingContext.setLineDash([]);
+}
+function readout(e, p) {
+  const tot = e.Ek + e.Ep + e.Eth;
+  $('readout').innerHTML =
+    `<span>속력 <b>${e.v.toFixed(2)}</b> m/s</span><span>높이 <b>${(e.y - p.yref).toFixed(2)}</b> m</span>` +
+    `<span class="k-ek">운동 <b>${e.Ek.toFixed(1)}</b> J</span><span class="k-ep">위치 <b>${e.Ep.toFixed(1)}</b> J</span>` +
+    `<span class="k-th">열 <b>${e.Eth.toFixed(1)}</b> J</span><span class="k-tot">합 <b>${tot.toFixed(1)}</b> J</span>`;
+}
+</script>
+</body>
+</html>

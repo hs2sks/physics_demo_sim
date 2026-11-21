@@ -142,6 +142,7 @@ window.CRI && CRI.add({
 "🔊 음악 켬": "🔊 Music on",
 "(기본: 키마다 멈추지 않고 이어짐, 처음·끝은 서서히)|": "(Default: plays continuously across keys without stopping; start and end fade gently)",
 "Three.js가 없습니다 (content.three:true 필요)": "Three.js is not available (requires content.three: true)",
-"[장면 오류]": "[Scene error]"
+"[장면 오류]": "[Scene error]",
+"달은 매끄럽지 않았다": "The Moon Was Not Smooth"
 });
 window.CRI && CRI.auto();

@@ -3,6 +3,7 @@
 //   - 사이트 폴더를 http.server 로 띄워 둔 상태에서(python3 -m http.server 8093) ?lang=en 으로 열어,
 //     사전에 없는 한글 글자(DOM 글자·title/placeholder·캔버스 fillText)를 모은다. 숫자는 {N0},{N1}… 로 바꿔 패턴 후보로 보여 준다.
 //   - 버튼·탭 등을 눌러 보며 나중에 생기는 글자도 모은다(최대 --clicks 개).
+//   - --keys N: 방향키(→)를 N번 눌러 슬라이드 덱을 끝까지 넘긴다(수업 자료용)
 //   - --write: i18n/src/sim/<키>.json 에 빠진 항목을 "" 로 추가한다(이미 있는 번역은 그대로 둔다).
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
@@ -12,17 +13,18 @@ const require = createRequire("/home/westray/workshop/tools/browser/");
 const { chromium } = require("playwright");
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const a = process.argv.slice(2);
-const sim = a[0].replace(/\/index\.html$/, "").replace(/\/$/, "");
+const isFile = a[0].endsWith(".html") && !a[0].endsWith("/index.html");
+const sim = isFile ? a[0] : a[0].replace(/\/index\.html$/, "").replace(/\/$/, "");
 const opt = (n, d) => { const i = a.indexOf(n); return i < 0 ? d : a[i + 1]; };
 const port = opt("--port", "8093"), clicks = +opt("--clicks", "60"), write = a.includes("--write");
-const key = sim.replace(/\//g, "-");
+const key = (isFile ? sim.slice(0, -5) : sim).replace(/\//g, "-");
 
 const br = await chromium.launch();
 const page = await (await br.newContext({ viewport: { width: 1300, height: 900 }, acceptDownloads: false })).newPage();
 page.on("dialog", (d) => d.dismiss().catch(() => {}));
 const errs = [];
 page.on("pageerror", (e) => errs.push(e.message));
-await page.goto(`http://127.0.0.1:${port}/${sim}/index.html?lang=en`, { waitUntil: "load" });
+await page.goto(`http://127.0.0.1:${port}/${isFile ? sim : sim + "/index.html"}?lang=en`, { waitUntil: "load" });
 await page.waitForTimeout(1500);
 const url0 = page.url();
 const els = await page.$$("button, [role=tab], summary, .tab, input[type=checkbox], input[type=radio], select");
@@ -38,8 +40,11 @@ for (const el of els) {
     if (page.url() !== url0) await page.goto(url0, { waitUntil: "load" });
   } catch (e) { /* 눌 수 없으면 건너뜀 */ }
 }
+// 슬라이드 덱: 방향키로 끝까지 넘기며(--keys 횟수) 슬라이드마다 나중에 생기는 글자를 모은다
+const keys = +opt("--keys", "0");
+for (let i = 0; i < keys; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(120); }
 await page.waitForTimeout(800);
-const missing = await page.evaluate(() => (window.CRI ? Object.keys(CRI.missing) : null));
+const missing =await page.evaluate(() => (window.CRI ? Object.keys(CRI.missing) : null));
 const hasCore = await page.evaluate(() => !!window.CRI);
 await br.close();
 

@@ -15,7 +15,7 @@ import glob, json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HANGUL = re.compile(r"[가-힣]")
-PH = re.compile(r"\{N?\d\}")
+PH = re.compile(r"\{N?\d\}|</?[A-Z]>|<br>")        # 자리표시자와 블록 모드의 태그 표시(<A>…</A>)
 
 
 def jload(p):
@@ -30,11 +30,18 @@ def jsave(p, d):
 
 
 def key_of(sim):
-    return sim.rstrip("/").removesuffix("/index.html").replace("/", "-")
+    s = sim_path(sim)
+    return (s[:-5] if is_file(s) else s).replace("/", "-")
+
+
+def is_file(s):
+    """수업 자료처럼 파일 하나짜리 .html 인가(폴더/index.html 은 시뮬 방식)."""
+    return s.endswith(".html") and not s.endswith("/index.html")
 
 
 def sim_path(sim):
-    return sim.rstrip("/").removesuffix("/index.html")
+    s = sim.rstrip("/")
+    return s if is_file(s) else s.removesuffix("/index.html")
 
 
 def sim_json(sim):
@@ -75,6 +82,8 @@ def lookup(tm, core_index, key):
     """정확히 같은 열쇠 → 없으면 앞뒤 기호·문장부호만 다른 열쇠의 영어에 그 기호를 그대로 붙여 돌려준다."""
     if key in tm:
         return tm[key], "exact"
+    if "<" in key:                                            # 태그가 든 블록 키는 완전히 같을 때만 재사용
+        return None, None
     pre, core, suf = edges(key)
     if core and core in core_index and (pre or suf):
         en = core_index[core]
@@ -98,8 +107,9 @@ LIT = re.compile(r"""(['"`])((?:\\.|(?!\1).)*[가-힣](?:\\.|(?!\1).)*)\1""")
 
 
 def script_text(sim):
-    d = os.path.join(ROOT, sim_path(sim))
-    t = open(os.path.join(d, "index.html"), encoding="utf-8").read()
+    sp = sim_path(sim)
+    d = os.path.join(ROOT, os.path.dirname(sp) if is_file(sp) else sp)
+    t = open(os.path.join(ROOT, sp) if is_file(sp) else os.path.join(d, "index.html"), encoding="utf-8").read()
     out = re.findall(r"<script(?![^>]*\bsrc)[^>]*>(.*?)</script>", t, re.S)
     for src in re.findall(r"<script[^>]*\bsrc=[\"']([^\"']+)[\"']", t):
         if src.startswith(("http", "//", "../")) or "i18n/" in src:
@@ -143,7 +153,8 @@ def prep(sim):
     print(run("python3", "-I", "_automation/i18n_inject.py", p).strip())
     old = jload(sim_json(sim))                                # 지난번 빈 칸은 버리고 이번 스캔으로 다시 만든다
     jsave(sim_json(sim), {k: v for k, v in old.items() if v.strip()})
-    out = run("node", "_automation/i18n_scan.mjs", p, "--write", "--clicks", "120")
+    run("python3", "-I", "_automation/i18n_one.py", p)         # 사전 파일이 있어야 CRI.auto() 가 돌아 빠진 글자를 모은다
+    out = run("node", "_automation/i18n_scan.mjs", p, "--write", "--clicks", "120", "--port", os.environ.get("I18N_PORT", "8093"), "--keys", "150" if is_file(sim_path(sim)) else "0")
     print(out.splitlines()[0] if out.strip() else "스캔 결과 없음")
     d = jload(sim_json(sim))
     added = 0
@@ -151,6 +162,9 @@ def prep(sim):
         if k not in d and not any(k in e for e in d):       # 이미 있는 긴 열쇠의 일부면 건너뜀
             d[k] = ""
             added += 1
+    blocks = [k for k, v in d.items() if not v.strip() and re.search(r"<[A-Z]>", k)]      # 이번에 번역할 블록
+    for k in [k for k, v in d.items() if not v.strip() and k not in blocks and any(k in b for b in blocks)]:
+        del d[k]                                              # 그 블록 안의 조각은 따로 번역하지 않는다(블록이 번역되면 조각은 안 나온다). 남는 조각은 다음 회차에 다시 잡힌다
     common = jload(os.path.join(ROOT, "i18n", "src", "common-sim.json"))
     for k in [k for k, v in d.items() if not v.strip() and k in common]:
         del d[k]                                              # 공용 사전이 덮어쓰므로 필요 없음
@@ -202,7 +216,7 @@ def apply(sim, path):
 
 def check(sim):
     print(run("python3", "-I", "_automation/i18n_one.py", sim_path(sim)).strip())
-    out = run("node", "_automation/i18n_scan.mjs", sim_path(sim), "--clicks", "120")
+    out = run("node", "_automation/i18n_scan.mjs", sim_path(sim), "--clicks", "120", "--port", os.environ.get("I18N_PORT", "8093"), "--keys", "150" if is_file(sim_path(sim)) else "0")
     print(out.splitlines()[0] if out.strip() else "스캔 결과 없음")
     d = jload(sim_json(sim))
     keys = [re.sub(r"\{N\d\}", "0", k) for k in d]

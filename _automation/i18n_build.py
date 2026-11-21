@@ -78,6 +78,8 @@ if os.path.isdir(src_dir):
         d = dict(load_common(), **d)          # 공용 글자(🏠 홈 등) 위에 시뮬별 번역을 덮어쓴다
         with open(os.path.join(dst_dir, fn[:-5] + ".js"), "w", encoding="utf-8") as f:
             f.write("/* 자동 생성: _automation/i18n_build.py (원본: i18n/src/sim/%s). 직접 고치지 않는다. */\n" % fn)
+            if fn.startswith(("lectures-", "motion-graphic-")):      # 수업 자료·모션그래픽은 블록 모드(i18n_one.py 와 같은 규칙)
+                f.write("window.CRI && (CRI.blockMode = true);\n")
             f.write("window.CRI && CRI.add(" + json.dumps(d, ensure_ascii=False, indent=0) + ");\nwindow.CRI && CRI.auto();\n")
         print("  시뮬 사전 %s: %d개" % (fn[:-5], len(d)))
 for p in sorted(set(problems)):

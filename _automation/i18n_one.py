@@ -5,8 +5,11 @@
 import json, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sim = sys.argv[1].rstrip("/").removesuffix("/index.html")
-key = sim.replace("/", "-")
+sim = sys.argv[1].rstrip("/")
+isf = sim.endswith(".html") and not sim.endswith("/index.html")
+if not isf:
+    sim = sim.removesuffix("/index.html")
+key = (sim[:-5] if isf else sim).replace("/", "-")
 
 
 def load(p):
@@ -20,5 +23,7 @@ for k in empty:
 d = dict(load("i18n/src/common-sim.json"), **{k: v for k, v in d.items() if v.strip()})
 with open(os.path.join(ROOT, "i18n", "sims", key + ".js"), "w", encoding="utf-8") as f:
     f.write("/* 자동 생성: _automation/i18n_build.py (원본: i18n/src/sim/%s.json). 직접 고치지 않는다. */\n" % key)
+    if isf:                                    # 수업 자료·모션그래픽: 태그가 섞인 문장을 한 덩어리로 번역(core.js 블록 모드)
+        f.write("window.CRI && (CRI.blockMode = true);\n")
     f.write("window.CRI && CRI.add(" + json.dumps(d, ensure_ascii=False, indent=0) + ");\nwindow.CRI && CRI.auto();\n")
 print("%s: 사전 %d개 (빈 항목 %d)" % (key, len(d), len(empty)))

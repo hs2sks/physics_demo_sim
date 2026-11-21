@@ -9,10 +9,13 @@ MARK = "<!-- i18n -->"
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 remove = "--remove" in sys.argv
 for sim in args:
-    sim = sim.rstrip("/").removesuffix("/index.html")
-    path = os.path.join(ROOT, sim, "index.html")
-    key = sim.replace("/", "-")
-    rel = "../" * (sim.count("/") + 1)
+    sim = sim.rstrip("/")
+    isf = sim.endswith(".html") and not sim.endswith("/index.html")      # 수업 자료처럼 파일 하나짜리 HTML
+    if not isf:
+        sim = sim.removesuffix("/index.html")
+    path = os.path.join(ROOT, sim) if isf else os.path.join(ROOT, sim, "index.html")
+    key = (sim[:-5] if isf else sim).replace("/", "-")
+    rel = "../" * (sim.count("/") + (0 if isf else 1))
     with open(path, encoding="utf-8", newline="") as f:
         t = f.read()
     t = re.sub(r"<!-- i18n -->.*?<!-- /i18n -->\r?\n?", "", t, flags=re.S)

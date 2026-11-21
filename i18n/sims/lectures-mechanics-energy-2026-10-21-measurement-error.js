@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(δL/L) = {N0} % {N1}(δt/t) = {N2} % 합성 δg/g = {N3} %": "(δL/L) = {N0} % {N1}(δt/t) = {N2} % combined δg/g = {N3} %",
 "(이 장면의 오차 e = −{N0} mm : 실제 실험에서는 알 수 없다)": "(in this scene the error e = −{N0} mm: in a real experiment it cannot be known)",
 "(이론 σ/√n = {N0})": "(theory σ/√n = {N0})",

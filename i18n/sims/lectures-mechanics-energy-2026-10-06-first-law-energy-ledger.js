@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(처음 U = {N0} 단위)": "(initial U = {N0} units)",
 "{N0} atm·L ≈ {N1} J (단위 환산)": "{N0} atm·L ≈ {N1} J (unit conversion)",
 "{N0}차원 단순 모델 · 분자끼리 충돌": "{N0}-dimensional simple model · molecules collide with each other",

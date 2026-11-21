@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(참고: IUPAC 주기율표 기준)": "(Reference: IUPAC periodic table)",
 "{N0}. 음향 음성학 (Acoustic Phonetics):": "{N0}. Acoustic Phonetics:",
 "{N0}. 원자 구조의 보편성 (Semantics):": "{N0}. Universality of Atomic Structure (Semantics):",

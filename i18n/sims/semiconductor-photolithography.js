@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "{N0}단계": "Step {N0}",
 "D (결함/cm²)": "D (defects/cm²)",
 "RCA 세정(NH₄OH + H₂O₂ + 물) + 클린룸으로 D 를 낮춘다": "RCA cleaning (NH₄OH + H₂O₂ + water) + a cleanroom lower D",

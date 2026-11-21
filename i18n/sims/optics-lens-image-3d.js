@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "×{N0}",
 "({N0}D 장면의 굵은 광선 색과 같아요)": "(same as the colors of the thick rays in the {N0}D scene)",
 "(④ 탭)입니다. 파장에 따른 굴절률 차이는": "(tab ④). The dependence of the refractive index on wavelength produces",
 "(가장 또렷한 위치가 근축 초점보다 렌즈 쪽) 때문입니다. 시뮬레이션은 두께 있는 실제 렌즈를 추적합니다. 조리개를 줄여 다시 기록하면 오차가 줄어듭니다.": "(the sharpest position lies on the lens side of the paraxial focus). The simulation traces a real lens with thickness. Reduce the aperture and record again, and the error shrinks.",
@@ -409,7 +410,6 @@ window.CRI && CRI.add({
 "— 더 줄이면 오히려 흐려진다": " — stopping down further makes it blurrier",
 "수차와 회절이 비슷한": "Aberration and diffraction are similar:",
 "최적 조리개 부근": "near the optimal aperture",
-"{N0}배": "×{N0}",
 "눈금: cm (렌즈 중심 = 0)": "Scale: cm (lens center = 0)",
 "실상 (한 점)": "Real image (a point)"
 });

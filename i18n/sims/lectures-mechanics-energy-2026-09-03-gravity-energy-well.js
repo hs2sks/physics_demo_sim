@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(≈ {N0} km/s). 소설도 속편({N1}장)에서 “one-third”를 잃는다고 서술하지만 현실은 훨씬 크다": "(≈ {N0} km/s). The novel's sequel (ch. {N1}) says it loses \"one-third,\" but reality is far larger.",
 "(소설 가정 {N0}배)": "(novel's assumption ×{N0})",
 "(소설의 속편: {N0},{N1} 야드/초의 {N2}배 = {N3} km/s)": "(novel's sequel: {N0},{N1} yards/s × {N2} = {N3} km/s)",

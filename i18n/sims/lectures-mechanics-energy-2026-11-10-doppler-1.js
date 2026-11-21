@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(그림에서 v = {N0}λ)": "(in the figure, v = {N0}λ)",
 ". 다음 시간 교과서 {N0}쪽 활동의 (가)·(나)가 이 비교이다.": ". The (가) and (나) in the textbook activity on page {N0} next class make up this comparison.",
 "{N0} GHz 전파를 쏘았더니 움직이는 공에서 반사된 전파가 {N1} kHz 높았다. 공의 속력은? (c = {N2}×{N3}⁸ m/s)": "A {N0} GHz radio wave was sent out, and the reflected wave from a moving ball was {N1} kHz higher. What is the ball's speed? (c = {N2}×{N3}⁸ m/s)",

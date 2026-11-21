@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "({N0}차 위치 오차가 상쇄).": "(the error in the position of order {N0} cancels out).",
 "(d sinθ = mλ)는 N과 무관하고, 선이": "of a bright line (d sinθ = mλ) does not depend on N, and the lines become",
 "(Δλ ≤ {N0}) — 빔 폭·줄 수를 키워 보세요.": "(Δλ ≤ {N0}) — increase the beam width or the number of lines.",

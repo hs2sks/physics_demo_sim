@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(밝기는 보기 좋게 보정)": "(brightness adjusted for display)",
 "(이 수업에서는 미조사)": "(not investigated in this class)",
 "{N0}장": "Ch. {N0}",
@@ -379,6 +380,7 @@ window.CRI && CRI.add({
 "층 두께": "Layer thickness",
 "피크": "Peak",
 "화석이 간직한 빛깔": "The colors preserved in fossils",
-"📝 오개념 교정 노트": "📝 Misconception correction note"
+"📝 오개념 교정 노트": "📝 Misconception correction note",
+"교재": "Textbook"
 });
 window.CRI && CRI.auto();

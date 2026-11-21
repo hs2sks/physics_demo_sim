@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(+)는 전지 (+)쪽": "(+) terminal is connected to the battery's (+) side",
 "(레버 클릭) 값을 읽습니다. 계기 아래": " (click the lever) and read the values. Use the",
 ". 계기의": " with the part being measured. The meter's",

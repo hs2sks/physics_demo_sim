@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(Δθ→{N0}이면 {N1}에 수렴). 이 근사 덕분에 순간 속력을 v = Δs/Δt = rω 로 쓸 수 있습니다.": "(it converges to {N1} as Δθ→{N0}). Thanks to this approximation, the instantaneous speed can be written v = Δs/Δt = rω.",
 "(Δθ는 라디안)": "(Δθ in radians)",
 "(현 ≈ 호)": "(chord ≈ arc)",

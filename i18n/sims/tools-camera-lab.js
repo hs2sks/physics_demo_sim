@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"백열등에 맞춤\" → 사진이 푸르게 / K ↑ ({N0}K) → 따뜻하게": "\"Matched to incandescent light\" → photo turns bluer / K ↑ ({N0}K) → warmer",
 "(이 창을 닫으면 사라집니다. 눌러서 저장)": "(Disappears when you close this window. Tap to save)",
 "ISO {N0} · {N1}/{N2}초": "ISO {N0} · {N1}/{N2} s",

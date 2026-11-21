@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(가) 소음 제거 헤드폰이 낮은 소음에는 잘 되는데 높은 소음에는 약한 까닭을 <A>위상</A>이라는 말을 써서 설명해 보자.": "(a) Using the word <A>phase</A>, explain why noise-canceling headphones work well on low noise but weakly on high noise.",
 "(작은 소리). Q: 경로차 {N0} m = {N1} λ →": "(quiet sound). Q: Path difference {N0} m = {N1} λ →",
 "(처리 시간 τ)": "(processing time τ)",

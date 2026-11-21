@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(경로차가 λ의 정수+½배)을 찾아 보기 — 붉은 점선 위": " (path difference = integer + ½ times λ) — it lies on a red dotted line",
 "(경로차가 λ의 정수배)을 찾아 보기": " (path difference = integer times λ)",
 "— ‘시간 평균 밝기’를 켜면 줄 무늬가 고정됩니다": "— turn on “Time-averaged brightness” to freeze the fringes",

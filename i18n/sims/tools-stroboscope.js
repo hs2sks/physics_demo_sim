@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "x–t (수평 위치)": "x–t (horizontal position)",
 "x–t가 사인 곡선이 됩니다. 이웃한 마루 사이 시간이 주기 T입니다.": "x–t becomes a sine curve. The time between neighboring crests is the period T.",
 "y–t (수직 위치, 아래 = +)": "y–t (vertical position, down = +)",

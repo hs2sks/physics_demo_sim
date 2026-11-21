@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(R, V를 바꿔도 변하지 않는다 — 비율은 R의 배수 관계로만 정해진다)": "(It does not change even if R or V changes — the ratio depends only on how the resistances are multiples of R.)",
 "(R₁+R₂)={N0} Ω 와 (R₃+R₄)={N1} Ω 가 병렬": "(R₁+R₂) = {N0} Ω and (R₃+R₄) = {N1} Ω are in parallel",
 ", 전체 전류 {0} A": ", total current {0} A",

@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "쿨롱의 비틀림 저울 실험실": "Coulomb's Torsion Balance Lab",
 "이 브라우저에서는 {N0}D(WebGL)를 쓸 수 없습니다.": "This browser cannot use {N0}D (WebGL).",
 "쿨롱의 비틀림 저울 · 가상 실험실": "Coulomb's Torsion Balance · Virtual Lab",

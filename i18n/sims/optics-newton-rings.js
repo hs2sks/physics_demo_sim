@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(렌즈 아랫면),": "(the lens's lower surface),",
 "(바깥일수록 두꺼움)": "(thicker toward the outside)",
 "(밝은 고리)": "(bright ring)",

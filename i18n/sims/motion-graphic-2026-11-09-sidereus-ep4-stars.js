@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "{N0}편": "{N0} videos",
 "▶ 재생": "▶ Play",
 "❚❚ 일시정지": "❚❚ Pause",

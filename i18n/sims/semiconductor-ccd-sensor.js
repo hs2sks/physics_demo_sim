@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "{N0},{N1} 개": "{N0},{N1} e⁻",
 "{N0},{N1} 개 ({N2} %)": "{N0},{N1} e⁻ ({N2} %)",
 "CCD 이미지 센서": "CCD Image Sensor",

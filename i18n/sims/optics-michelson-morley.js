@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(거의 {N0})": "(almost {N0})",
 "(최대 {N0}개, {N1}°·{N2}°에서)": "(maximum {N0} fringes, at {N1}° and {N2}°)",
 ", 빛의 파장으로 계산하면": ", together with the wavelength of light, we can calculate",

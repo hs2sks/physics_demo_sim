@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(직렬·병렬 모두), 그러나 비": "(in both series and parallel), but the ratio",
 ", 하나가 아주 크면": ", if one of them is very large,",
 "{N0} Ω, {N1} Ω, {N2} Ω 병렬": "{N0} Ω, {N1} Ω, {N2} Ω in parallel",

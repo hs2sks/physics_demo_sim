@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "({N0}차 진자)": "(pendulum {N0})",
 "{N0}차 진자 궤적": "Pendulum {N0} trail",
 "{N0}×{N1} 크래머 공식으로 매 스텝 α₁, α₂ 계산": "α₁ and α₂ computed at every step with Cramer's rule ({N0}×{N1})",

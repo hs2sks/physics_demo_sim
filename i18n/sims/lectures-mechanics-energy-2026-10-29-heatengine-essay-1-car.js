@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"[자료{N0}]에 따르면 자동차 산업은 ___________(구체적 수치)만큼 성장했으며, 이는 ___________(어떤 산업/생활 변화)로 이어졌다.\"": "\"According to [source {N0}], the automobile industry grew by ___________ (concrete figure), and this led to ___________ (what industry/life change).\"",
 "\"그러나 도로 수송 부문은 ___________(구체적 수치)의 온실가스를 배출한다. 따라서 처음 주장처럼 ___________(주장 재확인 + 앞으로의 방향).\"": "\"However, the road transport sector emits ___________ (concrete figure) of greenhouse gases. Therefore, as claimed at the beginning, ___________ (restate the claim + future direction).\"",
 "\"기여했다\"는 서술만 하지 않고 근거 자료의 수치를 인용했는가.": "Did you cite the numbers from the source data, rather than only describing that it \"contributed\"?",

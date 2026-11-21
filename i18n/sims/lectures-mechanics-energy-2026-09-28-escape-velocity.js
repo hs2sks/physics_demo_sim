@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "({N0}배)": "({N0} times)",
 "(GM = gR² 이므로 √({N0}gR) 로도 계산)": "(since GM = gR², it can also be computed as √({N0}gR))",
 "(교과서 {N0} km/s)": "(textbook {N0} km/s)",

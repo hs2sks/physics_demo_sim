@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "({N0} nm, 레이저 {N1} nm)": "({N0} nm, laser {N1} nm)",
 "(약 {N0} nm)로 만든 것이다. 가운데 파장(초록)은 거의 사라지고, 양 끝의 빨강·파랑이 남아": "(about {N0} nm) thick. The green middle wavelength nearly vanishes, and red and blue at the ends remain",
 "(예) 전기전자공학: 위상 배열 안테나로 {N0}G 신호를 원하는 방향으로 보냄. 의공학: OCT로 망막의 단면을 촬영.": "(e.g.) Electrical engineering: phased-array antennas send {N0}G signals in a chosen direction. Biomedical engineering: OCT images cross-sections of the retina.",

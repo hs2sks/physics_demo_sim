@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(C = {N0} 단위)": "(C = {N0} unit)",
 "(예시, e = {N0} %)": "(Example, e = {N0} %)",
 ". Q₂ 를 {N0}으로 만들 수 없어 열효율 {N1} %인 열기관은 없다.": ". Because Q₂ cannot be made {N0}, no heat engine has a thermal efficiency of {N1} %.",

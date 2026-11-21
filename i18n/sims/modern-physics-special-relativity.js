@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "({N0}단계: 무대 설치 — 똑같은 두 상자와 빛시계)": "(Step {N0}: Setting the stage — two identical boxes and light clocks)",
 "(같은 장면을 순간순간 멈춰서 비교해요. 초록=지상 상자 G, 하늘=우주선 상자 R, 점선=정지했을 때의 크기)": "(Freeze the same scene at different moments to compare. Green = ground box G, sky blue = spaceship box R, dotted line = size at rest)",
 "(관찰자의 시계로) 재서 얻는 값이에요. 사진에 찍힌 모습은 빛이 도달하는 시간 차가 더해져 수축이 아니라 회전한 듯 보이기도 합니다(테렐–펜로즈 효과).": " (by the observer's clock). In a photograph, the differences in light arrival times are added, so the object may look rotated rather than contracted (Terrell–Penrose effect).",

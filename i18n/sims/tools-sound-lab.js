@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(마이크 꺼짐)": "(mic off)",
 ")이고 라이브러리가 없어, 학생이 자기 앱을 만들 때 그대로 참고할 수 있습니다. 구역마다 주석이 있습니다.": ") with no libraries, so students can use it as a reference when building their own apps. Each section has comments.",
 "{N0}~{N1} Hz 사이가 폰 스피커·마이크에서 잘 잡힙니다. 폰 한 대로 하려면 이 버튼을 쓰지 않고 별도의 스피커(또는 다른 폰)를 쓰세요.": "{N0}–{N1} Hz is picked up well by phone speakers and microphones. If you only have one phone, don't use this button; use a separate speaker (or another phone).",

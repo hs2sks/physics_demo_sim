@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(={N0}주기 완료) 짧은 소리가 울립니다. 반대 방향 통과는 소리가 없습니다 — A→B 갔다가 B→A로 돌아와 O를 지나야 {N1}주기입니다.": "(= {N0} period completed) a short tone sounds. Passing in the opposite direction is silent — you must go A→B, then come back B→A and pass O to complete {N1} period.",
 "(l = l₀ + d/{N0}, 추 지름 d는 버니어 캘리퍼스로 측정). 각도는 {N1}° 이하로 작게! 시간은": "(l = l₀ + d/{N0}; measure the bob diameter d with vernier calipers). Keep the angle small, {N1}° or less! Time it using",
 "(같은 방향으로 O점 통과)": "(passing O in the same direction)",

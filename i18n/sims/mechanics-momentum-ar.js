@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(같은 {N0}초 동안의 이동 거리라서 운동량에 비례). 오차(%) = |후 − 전| ÷ (각 수레 mΔs 크기의 합) × {N1}. 실험할 때마다 한 줄씩 쌓여요.": "(distance moved in the same {N0} s, so proportional to momentum). Error (%) = |after − before| ÷ (sum of the magnitudes of mΔs of each cart) × {N1}. One row is added each time you run an experiment.",
 "(탄성 조절)": "(adjust elasticity)",
 ", 주황 괄호는": ", the orange bracket is the one",

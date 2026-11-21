@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"마찰만 없애면 영구기관이 된다.\"": "\"Perpetual motion is possible if we just remove friction.\"",
 "\"분자 모터는 열운동만으로 돈다.\"": "\"Molecular motors run on thermal motion alone.\"",
 "\"에너지가 보존되기만 하면 가능하다.\"": "\"It is possible as long as energy is conserved.\"",

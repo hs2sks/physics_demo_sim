@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "({N0}⁻⁹ s 이내) 전자가 나온다. ✅ 입자설": " (within {N0}⁻⁹ s) electrons come out. ✅ Particle theory",
 "({N0}·{N1}·{N2}·{N3}·{N4} nm 등)이라 필터로 이 파장들만 골라 써요. 시뮬의 연속 슬라이더는 가상의 분광기예요.": "(365, 405, 436, 546, 577 nm, etc.), so filters are used to pick out just these wavelengths. The continuous slider in the simulation is a virtual spectrometer.",
 "({N0}탭에서 ⚡측정으로 기록하면 채워져요)": "(Filled in once you record with ⚡ Measure on tab {N0})",

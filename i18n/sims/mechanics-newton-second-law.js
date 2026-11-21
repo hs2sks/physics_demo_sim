@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(필요하면) 트랙 한쪽을 조금 기울여, 걸이추 없이 수레를 살짝 밀었을 때 일정한 속도로 가도록 마찰을 보정한다.": "(If needed) Tilt one end of the track slightly to compensate for friction so that the cart, given a gentle push without the hanging mass, moves at constant speed.",
 "{N0}회": "{N0} runs",
 "{N0}회 연속 측정": "{N0} consecutive measurements",

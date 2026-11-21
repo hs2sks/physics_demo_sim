@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"전하가 없는 곳에는 장도 없다\", \"화살표가 그려진 곳에만 장이 있다\"는 오해가 많다. 점전하의 장은 공간의 모든 점에서 값을 가지며, 화살표는 한 점의 값을 보기 위해 그린 표시일 뿐이다. 화살표 길이는 실제 길이가 아니라 sf × |E| 로 정한 그림의 크기이다.": "A common misconception is \"where there is no charge there is no field\" or \"the field exists only where arrows are drawn\". The field of a point charge has a value at every point in space; an arrow is just a mark drawn to show the value at one point. The arrow length is not an actual length but the drawing size set by sf × |E|.",
 "{N0} 전기장의 컴퓨터 모델링": "{N0} Computer Modeling of the Electric Field",
 "A{N0}·A{N1}에서는 캔버스를 끌어 관측점을, A{N2}에서는 반지름을 조절할 수 있다": "In A{N0} and A{N1} you can drag the canvas to move the observation point; in A{N2} you can adjust the radius",

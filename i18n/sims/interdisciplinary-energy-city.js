@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(끌어다 놓거나, 고른 뒤 지도를 누르세요)": "(drag and drop, or pick one and click the map)",
 "(누르면 이동)": "(click to go there)",
 "(미션 {N0}는 마을에 연결), 다 지었으면": "(in Mission {N0}, connect it to a village), and when you are done,",

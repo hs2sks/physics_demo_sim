@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(교과서 {N0}쪽)": "(Textbook p. {N0})",
 "(교과서 {N0}쪽). 진폭이 같으면 {N1}.": "(Textbook p. {N0}). If the amplitudes are equal, the sum is {N1}.",
 "(그림은 θ를 크게 과장했다)": "(The figure exaggerates θ)",

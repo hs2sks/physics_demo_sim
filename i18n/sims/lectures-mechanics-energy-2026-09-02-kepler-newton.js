@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "{N0}/{N1}배": "×{N0}/{N1}",
 "{N0} 브라헤 사망": "{N0} Brahe dies",
 "{N0} 제{N1}·{N2}법칙": "{N0} Laws {N1}·{N2}",

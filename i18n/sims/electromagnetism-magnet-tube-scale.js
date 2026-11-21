@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 ", {N0}장 §{N1}-{N2} 패러데이 법칙과 렌츠 법칙, §{N3}-{N4} 유도와 에너지 전달 (PDF {N5}·{N6}쪽)": ", Ch. {N0} §{N1}-{N2} Faraday's law and Lenz's law, §{N3}-{N4} Induction and energy transfers (PDF pp. {N5}, {N6})",
 ", {N0}장 §{N1} 와전류 (PDF {N2}쪽)": ", Ch. {N0} §{N1} Eddy currents (PDF p. {N2})",
 "{N0}/{N1} 느리게": "{N0}/{N1} slower",

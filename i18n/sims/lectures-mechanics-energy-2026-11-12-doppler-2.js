@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(다가갈 때 f_max, 멀어질 때 f_min)": "(approaching: f_max, receding: f_min)",
 "(음원용 {N0}, 수신용 {N1})": "(source: {N0}, receiver: {N1})",
 ". {N0}번 왕복 시간을 재서 {N1}으로 나누거나 영상으로 분석한다": ". Time {N0} round trips and divide by {N1}, or analyze with a video.",

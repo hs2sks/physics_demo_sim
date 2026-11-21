@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(보라) 알짜힘": "(purple) net force",
 "(선택) 포토게이트 · 영상 분석 도구": "(Optional) photogate · video analysis tool",
 "(아래), 장력": "(downward), tension",

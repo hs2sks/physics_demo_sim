@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 ": 광섬유(④ 탭), 직각 프리즘 반사경, 물속에서 올려다본 '스넬의 창'(약 {N0}°의 시야), 다이아몬드(굴절률 {N1}, 임계각 {N2}°)의 반짝임. 페르마로 보면 θ₁ > θc 일 때는 스넬 법칙을 만족하는 경로가 없다.": ": optical fibers (tab ④), right-angle prism reflectors, the \"Snell's window\" seen when looking up from underwater (a field of view of about {N0}°), and the sparkle of a diamond (refractive index {N1}, critical angle {N2}°). From Fermat's viewpoint, when θ₁ > θc there is no path that satisfies Snell's law.",
 ": 굴절률이 연속으로 변하는 공기층에서는 빛이 더 빠른(굴절률 작은) 쪽으로 휜다.": ": In an air layer whose refractive index changes continuously, light bends toward the faster side (smaller refractive index).",
 ": 빛이 계산하는 것이 아니다. 모든 경로의 파동이 겹치는데, 시간이 극값인 경로 근처에서만 위상이 비슷해 보강되어 관측된다.": ": Light does not calculate anything. Waves along all paths overlap, and only near the path whose time is an extremum are the phases similar enough to reinforce, so that path is what we observe.",

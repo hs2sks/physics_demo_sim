@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(A = 빛 하나의 진폭, 최대 {N0}A · 최소 {N1}) → 정수배도 반정수배도 아님 →": "(A = amplitude of one light wave, maximum {N0}A · minimum {N1}) → neither an integer nor a half-integer multiple →",
 "(경로차 {N0}λ)에 놓아 보기": "(path difference {N0}λ)",
 "(베셀 함수)이고, X가 벌어진 정도는": "(Bessel function), and how wide the X opens is determined by",

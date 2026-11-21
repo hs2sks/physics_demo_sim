@@ -308,7 +308,6 @@
       wrap.appendChild(h('div', { class: 'crumb' }, crumb));
       wrap.appendChild(h('h1', { class: 'pt', text: sUnit || sSub || (kind === 'motion' ? '모션그래픽 전체' : '수업 자료 전체') }));
       wrap.appendChild(h('p', { class: 'lead', text: kind === 'motion' ? '개념을 짧은 영상으로 정리했어요. 단원 순서대로 보면 수업 흐름과 맞아요. 누르면 오른쪽에서 바로 재생돼요.' : '교과 → 단원 → 차시 순서예요. 누르면 이 화면 안에서 열려요(↗ 는 새 탭).' }));
-      if (EN) wrap.appendChild(h('p', { class: 'lead', text: '※ 이 자료는 아직 한국어로만 제공돼요. (시뮬레이션은 영어로도 볼 수 있어요.)' }));
       var shown = 0;
       trees.forEach(function (s) {
         if (sSub && sSub !== s.name) return;

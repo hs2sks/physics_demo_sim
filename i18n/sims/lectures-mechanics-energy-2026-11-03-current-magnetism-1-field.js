@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(단위 μ{N0}I₀/{N1}πd, 거리가 대각선이어도 B는 그 선에 수직)": "(unit μ{N0}I₀/{N1}πd; even if the distance is diagonal, B is perpendicular to that line)",
 "(반지름 d)": "(radius d)",
 "(점 x={N0}d)": "(point x={N0}d)",

@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "g = ??? (행성 X)": "g = ??? (Planet X)",
 "h = d·tanθ + 눈높이. 스마트폰 각도계 앱이나 각도기를 이용하세요.": "h = d·tanθ + eye height. Use a smartphone inclinometer app or a protractor.",
 "m × 층수": "m × number of floors",

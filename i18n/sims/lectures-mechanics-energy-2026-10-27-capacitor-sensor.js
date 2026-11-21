@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(다른 구조)": "(different structure)",
 "(막대 길이는 시간의 로그 눈금)": "(stick length is log scale of time)",
 "<A>⚠ 이름이 같다</A> 대학 교재의 <B>cylindrical capacitor</B>는 <C>동축 원통</C>(오른쪽 아래 그림)으로 다른 구조다.": "<A>⚠ Same name</A> The <B>cylindrical capacitor</B> in university textbooks is a <C>coaxial cylinder</C> (figure at the bottom right), a different structure.",

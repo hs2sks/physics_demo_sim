@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "① 왜 전자인가": "① Why electrons?",
 "② TEM: 투과": "② TEM: transmission",
 "③ SEM: 주사": "③ SEM: scanning",

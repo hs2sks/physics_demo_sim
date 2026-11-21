@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(더 쓰고 싶은 내용이 있을 때)": "(when you want to write more)",
 "(표에 없는 내용을 더 쓰고 싶을 때)": "(when you want to write more than the table allows)",
 ". {N0}명이면 역할 {N1}개, {N2}명이면 아래 \"{N3}명 조\" 열처럼 합쳐서 맡습니다. 회차마다 역할을 돌리고,": ". With {N0} students: {N1} roles; with {N2} students, they are combined as in the \"{N3}-person group\" column below. Rotate roles each session,",

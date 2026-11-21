@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(+는 오른쪽)": "(+ is to the right)",
 "(가속도만 {N0}).": "(only the acceleration is {N0}).",
 "(단위는 임의 단위)": "(the unit is arbitrary)",

@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "{N0}이면 마찰 없음(이상적). 올리면 측정 g가 실제보다 작아지는 계통 오차를 체험합니다.": "{N0} means no friction (ideal). Raising it lets you experience the systematic error that makes the measured g smaller than the real value.",
 "a–sinθ (기록) · 기울기 = g": "a–sinθ (records) · slope = g",
 "g = ??? (행성 X)": "g = ??? (Planet X)",

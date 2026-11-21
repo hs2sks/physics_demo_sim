@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(방안지 눈금)와": " (graph-paper scale) and",
 "(자).": " (ruler).",
 "(자의 눈금, cm) — 자의 {N0}은 닫힌 끝": " (ruler scale, cm) — the ruler's {N0} is at the closed end",

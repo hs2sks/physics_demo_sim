@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "({N0}~{N1}자, 실명·학번은 쓰지 마세요)": "({N0}–{N1} characters; do not use your real name or student ID)",
 "(선생님이 알려 준 글자, 없으면 비워 두세요)": "(letters your teacher gave you; leave blank if none)",
 "{N0}점": "{N0} pts",

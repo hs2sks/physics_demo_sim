@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "{N0} AU (= 장반지름 a)": "{N0} AU (= semi-major axis a)",
 "T/{N0} 구간 {N1}/{N2} — 거리 {N3} AU, 속력 {N4} km/s, 이 구간 면적 {N5} AU²": "T/{N0} segment {N1}/{N2} — distance {N3} AU, speed {N4} km/s, area of this segment {N5} AU²",
 "v근일점 / v원일점": "v(perihelion) / v(aphelion)",

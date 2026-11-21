@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "{N0} mm — 더 늘어날 자리가 없다": "{N0} mm — no room left to expand",
 "{N0} K 올라갈 때 길이가 늘어나는 비율": "Rate of lengthening per {N0} K rise in temperature",
 "{N0} m² 당 새는 열: <A>{N1} W</A> (실내 → 바깥)<br>벽 {N2} m², 하루: <B>{N3} MJ</B><br>단열재·공기층이 없을 때의 <C>{N4} %</C>": "Heat leaking per {N0} m²: <A>{N1} W</A> (indoors → outside)<br>Wall {N2} m², per day: <B>{N3} MJ</B><br><C>{N4} %</C> of the case with no insulation or air layer",

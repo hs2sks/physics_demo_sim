@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"가능성이 있다는 말은 위험하다는 뜻인가요?\"": "\"Does 'there is a possibility' mean 'it is dangerous'?\"",
 "\"각 쪽이 동의하는 부분과 다른 부분은?\"": "\"Where do the sides agree, and where do they differ?\"",
 "\"그 수치의 출처는 무엇인가요?\"": "\"What is the source of that figure?\"",

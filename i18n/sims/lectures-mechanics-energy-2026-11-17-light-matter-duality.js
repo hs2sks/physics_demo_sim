@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(c = fλ 를 사용)": "(using c = fλ)",
 "(광자와 원자의 상호작용)": "(photon–atom interaction)",
 "(교육용 계산: 실제 장치는 수차 보정·시료 준비에 따라 다름)": "(classroom calculation: real instruments vary with aberration correction and sample preparation)",

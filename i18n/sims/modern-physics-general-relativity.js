@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(−ma)이 있다고 설명하죠.": " (−ma) pushing backward.",
 "(구별 안 됨!)": "(indistinguishable!)",
 "(궤도는 줄여 그림)": "(orbit not to scale)",

@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(기준의 ×<A>{N0}</A>)": "(×<A>{N0}</A> of the reference)",
 "(안쪽 벽)": "(inner wall)",
 "(이상적인 흑체, <A>T</A>는 절대온도 K)": "(ideal blackbody, <A>T</A> is absolute temperature in K)",

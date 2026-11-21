@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "<A>→</A>제{N0}법칙: W = Q_H − Q_C": "<A>→</A>Law {N0} of thermodynamics: W = Q_H − Q_C",
 "<A>↔</A>같은 열기관": "<A>↔</A>Same heat engine",
 "<A>↔</A>효율↓에도 사용": "<A>↔</A>Still used despite lower efficiency",

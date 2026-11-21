@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"열을 전부 일로\" (제{N0}종)": "\"All heat into work\" (second kind)",
 "\"열펌프 COP가 {N0}이면 에너지가 {N1}배로 생긴다.\"": "\"If a heat pump's COP is {N0}, energy is created {N1} times over.\"",
 "\"카르노 기관은 가장 실용적인 엔진이다.\"": "\"The Carnot engine is the most practical engine.\"",

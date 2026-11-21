@@ -165,6 +165,9 @@ def prep(sim):
     blocks = [k for k, v in d.items() if not v.strip() and re.search(r"<[A-Z]>", k)]      # 이번에 번역할 블록
     for k in [k for k, v in d.items() if not v.strip() and k not in blocks and any(k in b for b in blocks)]:
         del d[k]                                              # 그 블록 안의 조각은 따로 번역하지 않는다(블록이 번역되면 조각은 안 나온다). 남는 조각은 다음 회차에 다시 잡힌다
+    empties = [k for k, v in d.items() if not v.strip()]
+    for k in [k for k in empties if any(0 < len(e) - len(k) <= 3 and e.startswith(k) for e in d)]:
+        del d[k]                                              # 타자 효과가 한 글자씩 쓰는 중간 단계(접두어)는 번역하지 않는다. 완성된 문장만 번역한다
     common = jload(os.path.join(ROOT, "i18n", "src", "common-sim.json"))
     for k in [k for k, v in d.items() if not v.strip() and k in common]:
         del d[k]                                              # 공용 사전이 덮어쓰므로 필요 없음

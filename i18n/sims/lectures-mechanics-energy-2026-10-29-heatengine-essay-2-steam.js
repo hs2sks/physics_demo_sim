@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"증기기관은 보일러에서 물을 끓여 만든 수증기의 팽창으로 일을 하는 외연기관으로, 초기 열효율은 {N0}~{N1}%에 불과했다.\"": "\"A steam engine is an external-combustion engine that does work through the expansion of steam made by boiling water in a boiler; its early thermal efficiency was only {N0}–{N1}%.\"",
 "{N0}세기 후반 제임스 와트가 개량한 증기기관은 석탄을 태워 보일러의 물을 끓이고, 발생한 수증기의 압력으로 실린더 속 피스톤을 밀어 일을 하는 외연기관이다. 피스톤의 왕복 운동은 바퀴의 회전 운동으로 바뀌어 기관차를 움직인다. <A>이 과정에서 가열-팽창(일)-배기(냉각)-급수(재가열)의 순환 과정이 반복된다</A>. 열역학 제{N1}법칙에 따르면 연료 연소로 계에 가해진 열은 내부 에너지를 변화시키거나 외부에 일을 하는데, <B>초기 증기기관의 열효율은 {N2}~{N3}%에 불과했고, 이후 개량을 거쳐도 {N4}% 안팎에 머물렀다</B>.": "Steam engines improved by James Watt in the late {N0}th century burn coal to boil water in a boiler, and the pressure of the resulting steam pushes a piston inside a cylinder to do work. The back-and-forth motion of the piston is converted into the rotation of wheels, which moves the locomotive. <A>In this process, a cycle of heating, expansion (work), exhaust (cooling), and water supply (reheating) repeats</A>. According to Law {N1} of thermodynamics, heat added to the system by burning fuel either changes its internal energy or does work on the outside. <B>The thermal efficiency of early steam engines was only {N2}–{N3}%, and even after improvements it stayed around {N4}%</B>.",
 "<A>{N0}</A>P — 주장 제시": "<A>{N0}</A>P — present the claim",

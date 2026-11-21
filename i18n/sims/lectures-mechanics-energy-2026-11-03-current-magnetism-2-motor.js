@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "+ 일부는 열 (코일 저항·마찰)": "+ partly heat (coil resistance · friction)",
 "+ 전류 방향": "+ current direction",
 "- - 정류자 없음": "- - no commutator",

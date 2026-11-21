@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(Δθ → {N0}일 때 같아진다)": "(same when Δθ → {N0})",
 "(θ = {N0}° 또는 보각)": "(θ = {N0}° or its supplement)",
 "(질량 무관)": "(independent of mass)",

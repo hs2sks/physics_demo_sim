@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(전하당 선의 개수)는 전하 크기에 비례합니다 — 전하를 키워 보세요.": "(number of lines per charge) is proportional to the magnitude of the charge — try increasing the charge.",
 "{N0}D 전기장 시뮬레이션": "{N0}D Electric Field Simulation",
 "{N0}D 화면의 바닥 격자를 클릭하면 그 자리에 전하가 추가됩니다 (최대 {N1}개).": "Click the floor grid in the {N0}D view to add a charge there (up to {N1}).",

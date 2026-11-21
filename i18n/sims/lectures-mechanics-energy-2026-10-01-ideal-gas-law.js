@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "({N0} m마다 약 {N1}기압 증가 근사와 {N2} m·{N3} L 예시값은 교과서 밖 심화)": "(about {N1} atm increase per {N0} m is an approximation, and the {N2} m·{N3} L example is advanced material outside the textbook)",
 "{N0} L/K (일정)": "{N0} L/K (constant)",
 "{N0} L/개 (일정)": "{N0} L/particle (constant)",

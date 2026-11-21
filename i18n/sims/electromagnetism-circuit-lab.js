@@ -29,6 +29,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"합선\" 경고: 전류계를 병렬로 이었거나 도선이 전지 양쪽을 바로 이은 경우입니다. 스위치를 열고 확인하세요.": "“Short circuit” warning: the ammeter was connected in parallel, or a wire connects both sides of the battery directly. Open the switch and check.",
 "\"🔌 회로도 보기\"는 연결된 회로를 교과서 모양(전지 왼쪽, 부품 위쪽 가로줄, 병렬은 사다리)으로 자동 정리합니다. 브리지 회로처럼 직·병렬로 나눌 수 없으면 보드 배치 그대로 그리고 이유를 알려 줍니다.": "“🔌 Circuit diagram” automatically arranges the connected circuit into textbook form (battery on the left, parts on the upper horizontal line, parallel branches as a ladder). If it cannot be divided into series and parallel, as in a bridge circuit, it draws the board layout as it is and tells you why.",
 "(+)는 전지 (+)쪽": "(+) goes to the battery’s (+) side",

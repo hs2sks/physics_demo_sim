@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "\"전위가 {N0}이면 E={N1} 이다\" 같은 문장을 모둠 카드로 판정 → 노트(📝)로 확인": "Teams judge statements such as \"if the potential is {N0}, then E={N1}\" with cards → check with the notes (📝)",
 "'전위 = 전기장의 높이'가 <A>어디서 더 정교해지는지</A>를 순서대로 따라가 보자. 책 이름 아래 쪽수는 이 서버에 색인된 PDF 쪽 기준이다 (책마다 인쇄 쪽과 다름).": "Follow in order <A>where the idea \"potential = height of the electric field\" becomes more precise</A>. The page numbers under each book title are PDF pages indexed on this server (they differ from the printed page numbers in each book).",
 "'전위'는 눈에 안 보여서 <A>전압계</A>로 잰다": "\"Potential\" is invisible, so we measure it with a <A>voltmeter</A>",

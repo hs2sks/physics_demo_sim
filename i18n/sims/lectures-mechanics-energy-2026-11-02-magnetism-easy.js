@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "(가임 박사, {N0}년 이그노벨상).": "(Dr. Geim, {N0} Ig Nobel Prize).",
 "{N0} (임의 단위)": "{N0} (arbitrary units)",
 "{N0}개 → 자석 아님": "{N0} → not a magnet",

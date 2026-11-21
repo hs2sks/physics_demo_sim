@@ -30,6 +30,7 @@ window.CRI && CRI.add({
 "평균 g": "Average g",
 "정답 공개": "Reveal answer",
 "저장할 기록이 없습니다.": "There are no records to save.",
+"{N0}배": "{N0}×",
 "'도깨비 켬'으로 확인": "Check with \"Demon on\"",
 "-{N0} J/K (감소)": "-{N0} J/K (decrease)",
 ". 슬라이더를 {N0} %로 올려 확인하자.": ". Raise the slider to {N0} % and check.",

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>전자 한 개씩 쏘는 이중 슬릿 (p5.js)</title>
+<!--
+category: modern-physics
+slug: electron-double-slit-p5
+icon: 🔬
+title: 전자 한 개씩 쏘는 이중 슬릿
+desc: 전자를 한 개씩 쏘아도 도착한 점들이 쌓이면 간섭무늬가 되는 과정을 보고, 가속 전압·슬릿 간격·어느 슬릿인지 검출 여부에 따른 변화를 알아보는 p5.js 시뮬레이션.
+-->
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --warn: #b45309; --border: #e2e7f0; --radius: 16px;
+    --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px; line-height: 1.55;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .chip { font-size: .78em; color: var(--accent); background: #eef0ff; border-radius: 999px; padding: 2px 10px; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration: none; color: var(--sub); border: 1px solid var(--border); padding: 6px 14px; border-radius: 999px; background: var(--panel); font-size: .9em; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 10px; }
+  #stage { padding: 6px; }
+  #stage canvas { display: block; border-radius: 12px; touch-action: pan-y; max-width: 100%; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 18px; align-items: end; }
+  .controls label { display: block; font-size: .85em; color: var(--sub); margin-bottom: 2px; }
+  .controls output { color: var(--ink); font-weight: 600; }
+  .controls input[type=range], .controls select { width: 100%; }
+  .controls select { padding: 6px; border-radius: 8px; border: 1px solid var(--border); font: inherit; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; padding: 7px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .readout { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .9em; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .readout b { color: var(--ink); }
+  h2 { font-size: 1em; margin-bottom: 6px; }
+  ol.think { padding-left: 1.3em; }
+  ol.think li { margin-bottom: 6px; }
+  .note { font-size: .85em; color: var(--sub); }
+  details summary { cursor: pointer; color: var(--accent); }
+  .miscon { border-left: 4px solid var(--warn); background: #fff8ee; padding: 8px 12px; border-radius: 8px; font-size: .92em; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔬 전자 한 개씩 쏘는 이중 슬릿</h1>
+    <span class="chip">물리학 · Ⅲ. 빛과 물질</span>
+    <span class="spacer"></span>
+    <a class="home" href="../../index.html">🏠 홈</a>
+  </header>
+
+  <div class="panel" id="stage"></div>
+
+  <div class="panel"><div class="readout" id="readout"></div></div>
+
+  <div class="panel">
+    <div class="controls">
+      <div><label for="mode">실험 방식</label>
+        <select id="mode">
+          <option value="both">슬릿 두 개 모두 열기</option>
+          <option value="one">슬릿 하나만 열기</option>
+          <option value="which">슬릿 두 개 + 어느 쪽을 지났는지 검출</option>
+        </select></div>
+      <div><label for="volt">전자 가속 전압 <output id="volto"></output></label>
+        <input id="volt" type="range" min="10" max="100" step="1" value="50"></div>
+      <div><label for="gap">슬릿 간격 d <output id="gapo"></output></label>
+        <input id="gap" type="range" min="0.8" max="2" step="0.1" value="1.2"></div>
+      <div><label for="wid">슬릿 폭 a <output id="wido"></output></label>
+        <input id="wid" type="range" min="0.2" max="0.6" step="0.05" value="0.3"></div>
+      <div><label for="rate">발사 속도 <output id="rateo"></output></label>
+        <input id="rate" type="range" min="0" max="8" step="1" value="2"></div>
+      <div class="btns">
+        <button id="play" class="primary">⏸ 멈춤</button>
+        <button id="clear">🧹 화면 지우기</button>
+        <label style="display:flex;align-items:center;gap:6px;margin:0"><input id="theory" type="checkbox"> 이론 곡선</label>
+      </div>
+    </div>
+    <p class="note" style="margin-top:8px">값을 바꾸면 화면이 지워지고 새로 쏩니다. 발사 속도가 느리면 전자 한 개가 날아가는 모습을, 빠르면 쌓이는 결과를 볼 수 있습니다. 슬릿을 지나는 동안의 파동 모양은 ‘확률 파동’을 나타낸 그림이며, 크기 비율은 실제와 다릅니다.</p>
+  </div>
+
+  <div class="panel">
+    <h2>생각해 보기 (짝과 먼저 예상하고, 시뮬레이션으로 확인)</h2>
+    <ol class="think">
+      <li>전자를 한 개씩만 쏘는데도 왜 간섭무늬가 생길까요? 처음 수십 개와 수천 개가 쌓인 모습은 어떻게 다른가요?</li>
+      <li>가속 전압을 높이면 무늬 간격은 어떻게 되나요? 슬릿 간격 d를 늘리면요? 드브로이 파장 λ와 연결해 설명해 보세요.</li>
+      <li>슬릿을 하나만 열면 무늬는 어떻게 되나요? 두 슬릿을 열었을 때 밝은 곳은 ‘슬릿 하나일 때의 분포 두 개를 더한 것’과 같은가요?</li>
+      <li>어느 슬릿을 지났는지 검출하면 무늬는 어떻게 되나요? 검출하지 않을 때 “전자는 왼쪽 슬릿을 지났다”고 말할 수 있을까요?</li>
+    </ol>
+    <div class="miscon">전자는 쪼개져서 도착하지 않습니다. 화면에는 언제나 <b>점 하나</b>로 도착하고, 무늬는 많은 점이 쌓인 <b>분포</b>입니다. 한 개씩 쏘아도 무늬가 생기므로 전자끼리 부딪혀서 생긴 것도 아닙니다.</div>
+    <details style="margin-top:8px"><summary>이 시뮬레이션의 모형과 한계</summary>
+      <p class="note">전자의 파장은 상대론적 드브로이 관계 λ = hc/√(eV(eV + 2mc²))로 구하고, 슬릿에서 화면까지 거리는 0.35 m로 두었습니다(1961년 외른손의 전자 이중 슬릿 실험과 같은 규모). 도착 위치는 프라운호퍼(먼 거리) 근사의 확률분포 sinc²(πay/λD)·cos²(πdy/λD)에서 무작위로 뽑습니다. ‘검출’은 어느 쪽을 지났는지 알아내면 간섭항이 사라진다는 결과만 보여 주는 단순화입니다. 슬릿 사이 거리·전자 속도 값은 교육용으로 고른 범위이며 실제 장치의 세부 조건은 반영하지 않았습니다.</p>
+    </details>
+    <details style="margin-top:6px"><summary>교사용 메모</summary>
+      <p class="note">교육과정 연결: 2022 개정 ‘전자기와 양자’ [12전자03-01] 단일 양자 수준의 이중 슬릿 실험(입자-파동 이중성, 확률 파동의 간섭). 성취기준 해설은 정성적으로 다루도록 되어 있으므로 식은 보조로만 쓰세요. 코드·문장은 원문에서 다시 확인하세요. 짝 토의 → 예상 투표 → 시뮬레이션 확인 순서로 동료교수법에 쓰기 좋습니다.</p>
+    </details>
+  </div>
+</div>
+
+<script id="phys">
+// ───── 물리 (화면과 분리: Node로 시험할 수 있다) ─────
+const HC = 1239.84, MC2 = 511000, DIST = 0.35;   // eV·nm, eV, 슬릿~화면 거리(m)
+const lambdaM = V => HC / Math.sqrt(V * (V + 2 * MC2)) * 1e-9;       // 가속 전압 V(볼트)의 전자 파장(m)
+function pattern(mode, y, lam, d, a) {          // 화면 위치 y(m)에서 상대 세기 (최대 1)
+  const k = Math.PI / (lam * DIST), b = k * a * y, al = k * d * y;
+  const env = b === 0 ? 1 : (Math.sin(b) / b) ** 2;
+  return mode === 'both' ? env * Math.cos(al) ** 2 : env;           // 'one'·'which'는 간섭항 없음
+}
+const viewHalf = (lam, a) => 1.6 * lam * DIST / a;                   // 화면에 보여 줄 가로 범위(±m)
+function sample(mode, lam, d, a, rnd) {
+  const Y = viewHalf(lam, a);
+  for (;;) { const y = (2 * rnd() - 1) * Y; if (rnd() < pattern(mode, y, lam, d, a)) return y; }
+}
+if (typeof module !== 'undefined') module.exports = { lambdaM, pattern, viewHalf, sample, DIST };
+</script>
+
+<script src="../../vendor/p5-1.11.13/p5.min.js"></script>
+<script>
+// ───── 화면 (p5.js) ─────
+const $ = id => document.getElementById(id);
+const RATES = [1, 2, 5, 10, 30, 100, 300, 1000, 3000];     // 초당 전자 수
+const NBIN = 160, CAP = 200000;
+const FONT = 'Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
+let L = {}, hits = new Float32Array(CAP), jit = new Float32Array(CAP), nHit = 0, bins = new Array(NBIN).fill(0), flights = [], acc = 0, playing = true, pg, flash = 0;
+
+function P() {
+  const V = +$('volt').value * 1000, d = +$('gap').value * 1e-6, a = +$('wid').value * 1e-6;
+  return { mode: $('mode').value, V, d, a, lam: lambdaM(V), rate: RATES[+$('rate').value] };
+}
+function labels() {
+  const p = P();
+  $('volto').textContent = (p.V / 1000) + ' kV'; $('gapo').textContent = (p.d * 1e6).toFixed(1) + ' μm';
+  $('wido').textContent = (p.a * 1e6).toFixed(2) + ' μm'; $('rateo').textContent = '초당 ' + p.rate + '개';
+}
+function clearAll() { nHit = 0; bins.fill(0); flights = []; acc = 0; if (pg) pg.clear(); }
+function computeLayout(W) {
+  const wide = W >= 760, H = wide ? Math.round(W * 0.5) : Math.round(W * 1.3);
+  if (wide) L = { wide, W, H, u0: W * 0.05, ulen: W * 0.5, vc: H / 2, vh: H * 0.4, hx0: W * 0.64, hlen: W * 0.34 };
+  else L = { wide, W, H, u0: H * 0.06, ulen: H * 0.5, vc: W / 2, vh: W * 0.42, hy0: H * 0.6 + 18, hlen: H * 0.3 };
+}
+function xy(u, v) { return L.wide ? [L.u0 + u * L.ulen, L.vc - v * L.vh] : [L.vc + v * L.vh, L.u0 + u * L.ulen]; }
+
+function setup() {
+  const w = Math.min($('stage').clientWidth - 12, 1100);
+  computeLayout(w);
+  createCanvas(L.W, L.H).parent('stage'); textFont(FONT);
+  pg = createGraphics(L.W, L.H); pg.pixelDensity(1);
+  ['mode', 'volt', 'gap', 'wid', 'rate'].forEach(id => $(id).addEventListener('input', () => { labels(); if (id !== 'rate') clearAll(); }));
+  $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? '⏸ 멈춤' : '▶ 계속'; });
+  $('clear').addEventListener('click', clearAll);
+  labels();
+  window.__p5q = { get n() { return nHit; }, bins, P, clearAll };
+}
+function windowResized() {
+  const w = Math.min($('stage').clientWidth - 12, 1100);
+  if (Math.abs(w - L.W) > 2) { computeLayout(w); resizeCanvas(L.W, L.H); pg = createGraphics(L.W, L.H); pg.pixelDensity(1); redrawHits(); }
+}
+function redrawHits() { pg.clear(); const p = P(), Y = viewHalf(p.lam, p.a); for (let i = 0; i < nHit; i++) dot(hits[i] / Y, jit[i]); }
+const BAND = 15;           // 화면 띠의 반폭(px). 띠 방향 위치는 의미 없는 무작위 흩뿌림
+function dot(v, j) {       // 화면 띠에 도착한 점 하나
+  let [x, y] = xy(1, v); if (L.wide) x += j * BAND; else y += j * BAND;
+  pg.noStroke(); pg.fill(120, 225, 255, 190); pg.circle(x, y, 2.6);
+}
+function land(p, Y, yy) {
+  if (yy === undefined) yy = sample(p.mode, p.lam, p.d, p.a, Math.random);
+  const v = yy / Y;
+  const j = Math.random() * 2 - 1;
+  if (nHit < CAP) { hits[nHit] = yy; jit[nHit++] = j; }
+  bins[Math.min(NBIN - 1, Math.floor((v + 1) / 2 * NBIN))]++;
+  dot(v, j); if (p.mode === 'which') flash = 6;
+}
+
+function draw() {
+  const p = P(), Y = viewHalf(p.lam, p.a);
+  if (playing) {
+    const dt = Math.min(deltaTime / 1000, 0.05);
+    if (p.rate <= 10) {                                  // 느릴 때: 한 개씩 날아가는 모습
+      acc += p.rate * dt;
+      while (acc >= 1) { acc -= 1; flights.push({ t: 0, yy: sample(p.mode, p.lam, p.d, p.a, Math.random) }); }
+      flights.forEach(f => f.t += dt / 1.1);
+      flights = flights.filter(f => { if (f.t >= 1) { land(p, Y, f.yy); return false; } return true; });
+    } else { acc += p.rate * dt; while (acc >= 1) { acc -= 1; land(p, Y); } }
+  }
+  background('#0b1220');
+  drawApparatus(p);
+  image(pg, 0, 0);
+  drawFlights(p, Y);
+  drawHist(p, Y);
+  drawAxis(p, Y);
+  readout(p);
+}
+
+function drawApparatus(p) {
+  // 전자총
+  const [gx, gy] = xy(0, 0); noStroke(); fill('#94a3b8');
+  if (L.wide) rect(gx - 22, gy - 16, 22, 32, 4); else rect(gx - 16, gy - 22, 32, 22, 4);
+  fill('#cbd5e1'); textSize(12); textAlign(CENTER, CENTER);
+  if (L.wide) text('전자총', gx - 11, gy + 30); else text('전자총', gx + 44, gy - 11);
+  // 슬릿 판: 두 슬릿(그림용 간격)
+  const s = 0.55, g = 0.14, w = 0.035;
+  [[-1, -g - w], [-g + w, g - w], [g + w, 1]].forEach(([a, b]) => plate(s, a, b));
+  if (p.mode === 'one') plate(s, -g - w, -g + w);           // 한 슬릿 막기
+  // 검출기 표시
+  if (p.mode === 'which') {
+    const [dx, dy] = xy(s - 0.05, 0); noStroke(); fill(flash > 0 ? '#fbbf24' : '#f59e0b'); circle(dx, dy, 14);
+    fill('#fde68a'); textSize(11); textAlign(CENTER, CENTER);
+    const [tx, ty] = xy(s - 0.05, L.wide ? 0.32 : 0.3); text('검출기', tx, ty);
+    if (flash > 0) flash--;
+  }
+  // 화면 틀
+  const [a1, b1] = xy(1, -1), [a2, b2] = xy(1, 1);
+  noFill(); stroke('#475569'); strokeWeight(1);
+  if (L.wide) rect(a1 - BAND - 3, b2, 2 * BAND + 6, b1 - b2); else rect(a1, b1 - BAND - 3, a2 - a1, 2 * BAND + 6);
+  noStroke(); fill('#cbd5e1'); textSize(12);
+  const [sx, sy] = xy(1, 1.08); textAlign(CENTER, CENTER); text('화면', sx, L.wide ? sy - 4 : sy);
+  if (L.wide) { const [px, py] = xy(s, 1.08); text('이중 슬릿', px, py); }
+  else { const [px, py] = xy(s, -1); textAlign(LEFT, BOTTOM); text('이중 슬릿', px, py - 8); }
+}
+function plate(u, v1, v2) {
+  const [x1, y1] = xy(u, v1), [x2, y2] = xy(u, v2); stroke('#e2e8f0'); strokeWeight(5); line(x1, y1, x2, y2); noStroke();
+}
+function drawFlights(p, Y) {
+  flights.forEach(f => {
+    if (f.t < 0.4) { const u = f.t / 0.4 * 0.55; const [x, y] = xy(u, 0); fill('#7dd3fc'); noStroke(); circle(x, y, 7); }
+    else if (f.t < 0.85) {                                   // 슬릿 이후: 확률 파동(어느 슬릿인지 말할 수 없음)
+      const q = (f.t - 0.4) / 0.45, u = 0.55 + q * 0.45; noFill(); stroke(125, 211, 252, 150 * (1 - q * 0.6)); strokeWeight(1.5);
+      const [cx, cy] = xy(0.55, 0), r = (u - 0.55) * (L.wide ? L.ulen : L.ulen);
+      if (L.wide) arc(cx, cy, 2 * r, 2 * r, -1.1, 1.1); else arc(cx, cy, 2 * r, 2 * r, Math.PI / 2 - 1.1, Math.PI / 2 + 1.1);
+      noStroke();
+    } else { const [x, y] = xy(1, f.yy / Y); fill('#7dd3fc'); noStroke(); circle(x, y, 8); }
+  });
+}
+function drawHist(p, Y) {
+  const n = nHit; let maxc = Math.max(10, ...bins), pts = [], tot = 0; const M = 800;
+  if ($('theory').checked && n > 0) {
+    for (let i = 0; i <= M; i++) { const q = pattern(p.mode, (-1 + 2 * i / M) * Y, p.lam, p.d, p.a); pts.push(q); tot += q; }
+    maxc = Math.max(maxc, n * Math.max(...pts) * (M + 1) / (tot * NBIN));
+  }
+  noStroke(); fill('#fbbf24');
+  for (let i = 0; i < NBIN; i++) {
+    const v = -1 + (i + 0.5) / NBIN * 2, len = bins[i] / maxc * L.hlen * 0.95, bw = L.vh * 2 / NBIN;
+    if (L.wide) { const [, y] = xy(1, v); rect(L.hx0, y - bw / 2, len, bw); }
+    else { const [x] = xy(1, v); rect(x - bw / 2, L.hy0 + L.hlen * 0.95 - len, bw, len); }
+  }
+  // 이론 곡선: 확률분포를 지금까지의 최대 막대 높이에 맞춰 비교
+  if ($('theory').checked && n > 0) {
+    noFill(); stroke('#f472b6'); strokeWeight(2); beginShape();
+    for (let i = 0; i <= M; i++) {
+      const v = -1 + 2 * i / M, len = (n * pts[i] * (M + 1) / (tot * NBIN)) / maxc * L.hlen * 0.95;
+      if (L.wide) { const [, y] = xy(1, v); vertex(L.hx0 + len, y); } else { const [x] = xy(1, v); vertex(x, L.hy0 + L.hlen * 0.95 - len); }
+    }
+    endShape(); noStroke();
+  }
+  fill('#94a3b8'); textSize(12); textAlign(LEFT, TOP);
+  if (L.wide) text('도착한 전자 수 (칸별)', L.hx0, 8); else text('도착한 전자 수 (칸별)', 10, L.hy0 - 14);
+}
+function drawAxis(p, Y) {                                           // 화면 위 눈금: ±Y 를 μm 로
+  fill('#94a3b8'); textSize(11); noStroke();
+  [-1, -0.5, 0, 0.5, 1].forEach(t => {
+    const [x, y] = xy(1, t), um = t * Y * 1e6;
+    if (L.wide) { textAlign(LEFT, CENTER); text(um.toFixed(1) + ' μm', x + BAND + 8, y); }
+    else { textAlign(CENTER, TOP); text(um.toFixed(0) + 'μm', x, y + BAND + 8); }
+  });
+}
+function readout(p) {
+  $('readout').innerHTML =
+    `<span>드브로이 파장 λ <b>${(p.lam * 1e12).toFixed(2)}</b> pm</span>` +
+    `<span>무늬 간격 Δy = λD/d <b>${(p.lam * DIST / p.d * 1e6).toFixed(2)}</b> μm</span>` +
+    `<span>슬릿 하나의 무늬 폭 λD/a <b>${(p.lam * DIST / p.a * 1e6).toFixed(1)}</b> μm</span>` +
+    `<span>도착한 전자 <b>${nHit.toLocaleString()}</b>개</span>`;
+}
+</script>
+</body>
+</html>

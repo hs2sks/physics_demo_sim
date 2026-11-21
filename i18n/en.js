@@ -26,6 +26,7 @@ window.CRI && CRI.add({
 "모션그래픽": "Motion",
 "학생 작품": "Student Work",
 "과제 제출방": "Assignments",
+"교사 센터": "Teacher Hub",
 "코드 제출방": "Code Room",
 "클리커": "Clicker",
 "과제 목록": "Assignment list",

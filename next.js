@@ -23,14 +23,14 @@
     { k: 'motion', t: '모션그래픽', i: '🎬', h: '#/motion' },
     { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
     { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
-    { k: 'code', t: '코드 제출방', i: '💻', h: '#/code' },
-    { k: 'clicker', t: '클리커', i: '📱', h: '#/clicker' }
+    { k: 'code', t: '코드 제출방', i: '💻', h: '#/code' }   // 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
   ];
   // 내용 영역에 board 화면을 띄우는 메뉴: 좌측 항목 = [아이콘, 이름, 주소(board 경로 또는 이 사이트 경로)]
   var BOARDNAV = {
     assign: { title: '과제 제출방', items: [['📝', '과제 목록', '/assign'], ['＋', '새 과제 만들기 (교사)', '/assign/new'], ['📋', '전체 제출 갤러리', '/gallery']] },
     code: { title: '코드 제출방', items: [['💻', '자유 제출', '/code'], ['📝', '과제로 제출하기', '/assign']] },
-    clicker: { title: '클리커', items: [['📱', '수업 목록·새 수업 (교사)', '/admin/pi'], ['🧑‍🏫', '교사 가입 신청 (처음 한 번)', '/teacher/register'], ['🔐', '교사 로그인', '/teacher/login'], ['⚙️', '덱에서 클리커 켜기/끄기', 'local:clicker-on.html'], ['🔑', '관리자 화면', '/admin']] }
+    teacher: { title: '교사 센터', items: [] },   // 실제 항목은 teacherCfg() — 로그인 여부에 따라 바뀐다
+    clicker: { title: '클리커', items: [['📱', '수업 목록·새 수업 (교사)', '/admin/pi'], ['⚙️', '덱에서 클리커 켜기/끄기', 'local:clicker-on.html']] }
   };
 
   /* ── 작은 DOM 도우미 ── */
@@ -70,11 +70,32 @@
       });
   }
 
+  /* ── 교사 로그인 상태: 로그인 버튼이 같은 자리에서 로그아웃으로 바뀌고, 메인 메뉴에 교사 센터가 생긴다 ── */
+  var ME = { in: false }, menuActive = '';
+  function teacherCfg() {
+    return ME.in
+      ? { title: '교사 센터', items: [['🏠', '교사 센터', '/manage'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi']] }
+      : { title: '교사 로그인', items: [['🔐', '로그인', '/login?next=/manage'], ['🧑‍🏫', '교사 가입 신청 (처음 한 번)', '/teacher/register']] };
+  }
+  function drawAuth() {
+    var b = document.getElementById('lbtn');
+    if (ME.in) { b.innerHTML = '🚪 <span class="tx">로그아웃</span>'; b.title = ME.name + ' · 로그아웃'; b.setAttribute('aria-label', '로그아웃'); }
+    else { b.innerHTML = '🔑 <span class="tx">교사 로그인</span>'; b.title = ''; b.setAttribute('aria-label', '교사·관리자 로그인'); }
+    drawMenu(menuActive);
+  }
+  function loadMe() {
+    return fetch(BOARD + '/api/me', { credentials: 'include' }).then(function (r) { return r.json(); }).then(function (j) {
+      var was = ME.in; ME = j; drawAuth();
+      if (was !== ME.in && /^#\/(teacher|clicker)/.test(location.hash)) route();   // 로그인·로그아웃 직후 왼쪽 메뉴를 새 상태로
+    }).catch(function () { /* board가 안 열려도 셸은 그대로 */ });
+  }
+
   /* ── 메뉴·푸터 ── */
   function drawMenu(active) {
     var m = document.getElementById('menu');
     m.textContent = '';
-    MENU.forEach(function (x) {
+    menuActive = active;
+    (ME.in ? MENU.concat([{ k: 'teacher', t: '교사 센터', i: '🏠', h: '#/teacher' }]) : MENU).forEach(function (x) {
       m.appendChild(h('a', { href: x.h, class: (x.sep ? 'sep ' : '') + (x.ext ? 'ext' : ''), 'aria-current': x.k === active ? 'page' : null, text: x.i + ' ' + T(x.t) }));
     });
     var on = m.querySelector('[aria-current]');
@@ -200,10 +221,10 @@
       h('li', null, [h('div', null, [h('b', { text: '수업 중 투표 참여' }), h('span', { text: '위 상자에 코드를 넣고 별명만 정하면 돼요. 이름·학번은 필요 없어요.' })])]),
       h('li', null, [h('div', null, [h('b', { text: '과제 확인하고 제출' }), h('span', { text: '과제 제출방에서 안내된 과제를 보고, 코드 제출방에서 작성·미리보기 후 제출해요.' })])])])]);
     var teach = h('div', { class: 'panel' }, [h('h3', { text: '🧑‍🏫 선생님은 이렇게' }), h('ol', { class: 'steps' }, [
-      h('li', null, [h('div', null, [h('b', { text: '과제 만들기' }), h('span', { text: '과제 제출방의 “새 과제 만들기”에서 제목·과목·안내를 적으면 학생에게 보여요. (관리자 로그인)' }), h('a', { href: '#/assign', text: ' 과제 제출방 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '교사 계정 만들기 (처음 한 번)' }), h('span', { text: '“클리커 → 교사 가입 신청”에서 아이디·이름·비밀번호만 적어 신청하세요. 관리자가 승인하면 로그인할 수 있어요. 학생 정보·이메일은 받지 않고, 내 수업과 학생 응답은 나만 볼 수 있어요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '과제 만들기' }), h('span', { text: '과제 제출방의 “새 과제 만들기”에서 제목·과목·안내를 적으면 학생에게 보여요. (교사·관리자 로그인)' }), h('a', { href: '#/assign', text: ' 과제 제출방 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '교사 가입 신청 (처음 한 번)' }), h('span', { text: '위쪽 “🔑 교사 로그인”을 눌러 “교사 가입 신청”에서 아이디·이름·비밀번호만 적어 신청하세요. 관리자가 승인하면 같은 자리에서 로그인할 수 있어요. 학생 정보·이메일은 받지 않고, 내 수업과 학생 응답은 나만 볼 수 있어요.' }), h('a', { href: '#/teacher', text: ' 교사 로그인 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커 만들기' }), h('span', { text: '승인된 계정으로 로그인한 뒤, 상단 “클리커”에서 수업을 열고 문항을 붙여 넣어요. 수업 덱의 발문에서 바로 보내려면 이 기기에서 한 번 켜 두세요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' }), h('a', { href: BASE + 'clicker-on.html', text: ' 켜기/끄기 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '자료 관리' }), h('span', { text: '카드 순서·공개/숨김·조회수는 관리자 화면에서 바꿔요.' }), h('a', { href: BOARD + '/admin', text: ' 관리자 →' })])])])]);
+      h('li', null, [h('div', null, [h('b', { text: '자료 관리' }), h('span', { text: '카드 순서·공개/숨김·조회수는 관리자로 로그인해 교사 센터에서 바꿔요.' }), h('a', { href: '#/teacher', text: ' 교사 센터 →' })])])])]);
     var keys = h('div', { class: 'panel' }, [h('h3', { text: '⌨️ 수업 슬라이드 조작법' }), h('dl', { class: 'keys' }, [
       h('dt', null, [h('kbd', { text: '→' }), ' ', h('kbd', { text: 'Space' })]), h('dd', { text: '다음 (단계가 있으면 단계부터)' }),
       h('dt', null, [h('kbd', { text: '←' })]), h('dd', { text: '이전' }),
@@ -375,7 +396,7 @@
 
   /* ── 과제 제출방·코드 제출방·클리커: board 화면을 내용 영역에 띄운다(같은 사이트 계열이라 관리자 로그인이 그대로 유지된다) ── */
   function boardView(key, parts) {
-    var cfg = BOARDNAV[key], want = parts[1] || cfg.items[0][2];
+    var cfg = key === 'teacher' ? teacherCfg() : BOARDNAV[key], want = parts[1] || cfg.items[0][2];
     if (!cfg.items.some(function (x) { return x[2] === want; })) want = cfg.items[0][2];
     var side = cfg.items.map(function (x) { return navLink({ href: hashOf([key, x[2]]), ic: x[0], label: x[1], cur: x[2] === want }); });
     var cur = cfg.items.filter(function (x) { return x[2] === want; })[0];
@@ -440,12 +461,21 @@
     else home(false);
   }
   window.addEventListener('hashchange', route);
+  document.getElementById('lbtn').addEventListener('click', function (e) {
+    if (!ME.in) return;                       // 로그아웃 상태: 링크(#/teacher)가 로그인 화면을 연다
+    e.preventDefault();
+    fetch(BOARD + '/logout', { credentials: 'include', mode: 'no-cors' }).catch(function () {}).then(loadMe);
+  });
+  window.addEventListener('message', function (e) {       // board 의 교사 센터가 열렸다 = 방금 로그인했을 수 있다
+    if (e.origin === BOARD && e.data && e.data.crAuth) loadMe();
+  });
   window.addEventListener('message', function (e) {       // 과제 제출방의 “활동지 열기”: 이 셸의 내용 영역에서 연다
     if (e.origin !== BOARD || !e.data || typeof e.data.crOpen !== 'string') return;
     var m = /^lectures\/([\w./-]+\.html)(#([gpe]))?$/.exec(e.data.crOpen);
     var it = m && C.lectures.filter(function (x) { return x.path === m[1]; })[0];
     if (it) location.hash = hashOf(['lectures', it.subject, it.unit, it.path, m[3] || '']);
   });
+  loadMe();
   /* 언어 전환 버튼과 정적 글자(메뉴·푸터·검색창) */
   (function () {
     var b = document.getElementById('lbtn');

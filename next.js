@@ -23,7 +23,8 @@
   var BOARDNAV = {
     assign: { title: '과제 제출방', items: [['📝', '과제 목록', '/assign'], ['＋', '새 과제 만들기 (교사)', '/assign/new'], ['📋', '전체 제출 갤러리', '/gallery']] },
     code: { title: '코드 제출방', items: [['💻', '자유 제출', '/code'], ['📝', '과제로 제출하기', '/assign']] },
-    clicker: { title: '클리커', items: [['📱', '수업 목록·새 수업 (교사)', '/admin/pi'], ['🧑‍🏫', '교사 가입 신청 (처음 한 번)', '/teacher/register'], ['🔐', '교사 로그인', '/teacher/login'], ['⚙️', '덱에서 클리커 켜기/끄기', 'local:clicker-on.html'], ['🔑', '관리자 화면', '/admin']] }
+    teacher: { title: '교사 센터', items: [['🏠', '교사 센터 (로그인)', '/manage'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi'], ['🧑‍🏫', '교사 가입 신청 (처음 한 번)', '/teacher/register'], ['🚪', '로그아웃', '/logout']] },
+    clicker: { title: '클리커', items: [['📱', '수업 목록·새 수업 (교사)', '/admin/pi'], ['🧑‍🏫', '교사 가입 신청 (처음 한 번)', '/teacher/register'], ['🔐', '교사 로그인', '/login'], ['⚙️', '덱에서 클리커 켜기/끄기', 'local:clicker-on.html'], ['🔑', '관리자 화면', '/admin']] }
   };
 
   /* ── 작은 DOM 도우미 ── */

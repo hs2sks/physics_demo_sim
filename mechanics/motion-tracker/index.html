@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카메라 물체 추적 운동 분석</title>
+<!--
+category: mechanics
+slug: motion-tracker
+icon: 📹
+title: 카메라 물체 추적 운동 분석
+desc: 노트북·폰 카메라(또는 영상 파일)로 물체의 색을 찍어 추적하고, x·y 위치·속도·가속도 그래프를 그린 뒤 CSV로 저장하는 실측 분석 도구.
+-->
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --x: #2563eb; --y: #e11d48; --ok: #059669; --warn: #d97706;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px; line-height: 1.55;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .chip { font-size: .78em; color: var(--accent); background: #eef0ff; border-radius: 999px; padding: 2px 10px; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration: none; color: var(--sub); border: 1px solid var(--border); padding: 6px 14px; border-radius: 999px; background: var(--panel); font-size: .9em; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 10px; }
+  h2 { font-size: 1em; margin-bottom: 6px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 10px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  #stage { padding: 6px; }
+  #stage canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: #0e1420; touch-action: manipulation; cursor: crosshair; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  button, .btn { font: inherit; padding: 7px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; color: var(--ink); }
+  button:hover { background: #f0f3fa; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.rec { background: #e11d48; color: #fff; border-color: #e11d48; }
+  button:disabled { opacity: .45; cursor: default; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .seg label { border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: .9em; background: #fff; }
+  .seg input { display: none; }
+  .seg input:checked + span { color: var(--accent); font-weight: 700; }
+  .seg label:has(input:checked) { border-color: var(--accent); background: #eef0ff; }
+  .ctl { margin: 8px 0; }
+  .ctl label { display: block; font-size: .85em; color: var(--sub); margin-bottom: 2px; }
+  .ctl output { color: var(--ink); font-weight: 600; }
+  .ctl input[type=range], .ctl select { width: 100%; }
+  .ctl select, .ctl input[type=number] { padding: 6px; border-radius: 8px; border: 1px solid var(--border); font: inherit; }
+  .ctl input[type=number] { width: 90px; }
+  .steps { padding-left: 1.3em; font-size: .92em; }
+  .steps li { margin-bottom: 3px; }
+  .note { font-size: .85em; color: var(--sub); }
+  #msg { font-size: .9em; min-height: 1.4em; margin-top: 6px; color: var(--sub); }
+  #msg.err { color: #b91c1c; }
+  .swatch { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #0003; vertical-align: -4px; background: #ccc; }
+  .stat { font-size: .9em; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .stat b { color: var(--ink); }
+  table.fit { border-collapse: collapse; width: 100%; font-size: .88em; font-variant-numeric: tabular-nums; }
+  table.fit th, table.fit td { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: right; }
+  table.fit th:first-child, table.fit td:first-child { text-align: left; }
+  table.fit th { color: var(--sub); font-weight: 600; }
+  #graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+  #graphs .g { border: 1px solid var(--border); border-radius: 12px; padding: 4px; }
+  #graphs canvas { display: block; width: 100%; height: 230px; }
+  .legend { font-size: .82em; color: var(--sub); }
+  details summary { cursor: pointer; color: var(--accent); }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📹 카메라 물체 추적 운동 분석</h1>
+    <span class="chip">역학과 에너지 · Ⅰ. 시공간과 운동</span>
+    <span class="spacer"></span>
+    <a class="home" href="../../index.html">🏠 홈</a>
+  </header>
+
+  <div class="layout">
+    <div>
+      <div class="panel" id="stage">
+        <canvas id="view" width="640" height="360"></canvas>
+        <div class="btns">
+          <button id="camBtn" class="primary">📷 카메라 켜기</button>
+          <button id="flipBtn" title="앞면·뒷면 카메라 전환">🔄 카메라 전환</button>
+          <label class="btn" for="fileIn">🎞 영상 파일 열기</label>
+          <input type="file" id="fileIn" accept="video/*" class="hide">
+        </div>
+        <div class="btns hide" id="fileBar">
+          <button id="playBtn">▶ 재생</button>
+          <input type="range" id="seek" min="0" max="1000" value="0" style="flex:1;min-width:120px">
+          <span class="stat" id="tcur">0.00 s</span>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="화면을 누르면">
+          <label><input type="radio" name="clk" value="pick" checked><span>🎯 물체 색 찍기</span></label>
+          <label><input type="radio" name="clk" value="cal"><span>📏 길이 보정(두 점)</span></label>
+          <label><input type="radio" name="clk" value="org"><span>⊕ 원점 지정</span></label>
+        </div>
+        <div id="msg">카메라를 켜거나 영상 파일을 열어 시작하세요. 영상은 이 기기 안에서만 처리되고 어디에도 전송되지 않아요.</div>
+      </div>
+
+      <div class="panel">
+        <h2>순서</h2>
+        <ol class="steps">
+          <li>카메라를 <b>움직이지 않게 고정</b>(책 더미·거치대)하고, 폰은 가로로 두면 화면이 넓어요.</li>
+          <li><b>📏 길이 보정</b>: 화면 속 길이를 아는 두 점(예: 자의 양 끝)을 차례로 누르고 실제 길이(m)를 입력해요. 안 하면 단위가 px로 나와요.</li>
+          <li><b>🎯 물체 색 찍기</b>: 추적할 물체 가운데를 눌러요. 연두색 원이 따라오면 성공이에요. 색이 비슷한 배경이 있으면 아래 허용 범위를 줄여요.</li>
+          <li><b>⏺ 기록 시작</b> → 물체를 움직이고 → <b>⏹ 정지</b>. 아래에 그래프가 나타나고 CSV로 저장할 수 있어요.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>1. 추적 방식</h2>
+        <div class="seg">
+          <label><input type="radio" name="trk" value="color" checked><span>🎨 색으로 추적</span></label>
+          <label><input type="radio" name="trk" value="motion"><span>🏃 움직이는 물체</span></label>
+        </div>
+        <div id="colorBox">
+          <div class="note">선택한 색: <span class="swatch" id="sw"></span> <span id="swTxt">아직 없음 — 화면의 물체를 눌러 주세요</span></div>
+          <div class="ctl"><label>색상(H) 허용 범위 ± <output id="oH">14</output>°</label><input type="range" id="tolH" min="3" max="60" value="14"></div>
+          <div class="ctl"><label>진하기(S) 허용 범위 ± <output id="oS">40</output>%</label><input type="range" id="tolS" min="5" max="100" value="40"></div>
+          <div class="ctl"><label>밝기(V) 허용 범위 ± <output id="oV">40</output>%</label><input type="range" id="tolV" min="5" max="100" value="40"></div>
+        </div>
+        <div id="motionBox" class="hide">
+          <div class="note">물체를 화면 밖으로 치운 상태에서 <b>배경 저장</b>을 누르면, 그 뒤 배경과 달라진 부분(움직이는 물체)을 추적해요. 색이 정해지지 않은 물체에 쓰세요.</div>
+          <div class="btns"><button id="bgBtn">🖼 배경 저장</button></div>
+          <div class="ctl"><label>변화 민감도 (차이 <output id="oM">40</output> 이상)</label><input type="range" id="tolM" min="10" max="120" value="40"></div>
+        </div>
+        <div class="ctl"><label>최소 크기 <output id="oA">20</output> (작은 잡음 무시)</label><input type="range" id="minA" min="4" max="400" value="20"></div>
+        <label class="note"><input type="checkbox" id="showMask"> 인식된 부분을 분홍색으로 보기</label>
+      </div>
+
+      <div class="panel">
+        <h2>2. 기록</h2>
+        <div class="btns" style="margin-top:0">
+          <button id="recBtn" class="primary">⏺ 기록 시작</button>
+          <button id="autoBtn" class="hide">⏩ 처음부터 자동 분석</button>
+          <button id="clrBtn">🗑 지우기</button>
+        </div>
+        <div class="stat" id="recStat" style="margin-top:6px">기록 전</div>
+        <div class="ctl" id="calBox" style="margin-bottom:0">
+          <label>보정 길이(m)  <span id="calTxt" class="note"></span></label>
+          <input type="number" id="calLen" min="0.001" step="0.01" value="1.00"> m
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="resultPanel">
+    <h2>3. 분석 결과</h2>
+    <div class="layout" style="grid-template-columns: minmax(0,1fr) minmax(260px,1fr)">
+      <div>
+        <div class="ctl"><label>부드럽게 하기(위치를 이만큼의 점에 걸쳐 2차식으로 맞춤) <output id="oW">7</output>점</label>
+          <input type="range" id="win" min="3" max="21" step="2" value="7">
+          <div class="note">작을수록 원래 데이터에 가깝지만 가속도가 심하게 튑니다. 클수록 매끄럽지만 짧은 변화가 뭉개져요.</div></div>
+        <div class="ctl"><label>분석 구간 <output id="oR">전체</output></label>
+          <input type="range" id="rA" min="0" max="100" value="0"><input type="range" id="rB" min="0" max="100" value="100"></div>
+        <div class="btns"><button id="csvBtn" class="primary" disabled>⬇ CSV 저장</button></div>
+      </div>
+      <div>
+        <table class="fit" id="fitTbl"><thead><tr><th>구간 전체 2차식 맞춤</th><th>처음 위치</th><th>처음 속도</th><th>가속도</th><th>R²</th></tr></thead><tbody></tbody></table>
+        <div class="stat" id="sumStat" style="margin-top:6px"></div>
+      </div>
+    </div>
+    <div style="height:8px"></div>
+    <div id="graphs"></div>
+    <div class="legend" style="margin-top:6px">그래프의 점은 측정 위치(원자료), 선은 부드럽게 한 값이에요. 속도·가속도는 모두 위치에서 계산합니다(y축은 위쪽이 +).</div>
+  </div>
+
+  <div class="panel">
+    <details>
+      <summary>생각해 보기 · 측정 팁</summary>
+      <ol class="steps" style="margin-top:6px">
+        <li>공을 위로 던지면 y방향 가속도는 얼마로 나오나요? x방향은요? 방향을 나누어 보면 포물선 운동이 두 운동의 합으로 보이나요?</li>
+        <li>위치 그래프는 매끄러운데 가속도 그래프는 왜 많이 흔들릴까요? 부드럽게 하는 점 수를 바꾸며 비교해 보세요.</li>
+        <li>구간 전체 2차식 맞춤의 y 가속도를 g(9.8 m/s²)와 비교하고, 차이의 원인(길이 보정 오차·공기 저항·카메라 각도)을 찾아보세요.</li>
+        <li>물체가 카메라와 같은 평면(카메라 정면에서 같은 거리)에서 움직일 때 길이 보정이 맞아요. 카메라 쪽·먼 쪽으로 움직이면 크기가 달라져 오차가 생겨요.</li>
+        <li>빠른 물체는 영상이 번져서 위치가 흔들려요. 밝은 곳에서 찍을수록 선명해요. 다른 물체·사람이 같은 색이면 허용 범위를 줄이세요.</li>
+      </ol>
+    </details>
+  </div>
+</div>
+
+<video id="vid" playsinline muted style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
+
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const vid = $('vid'), cv = $('view'), ctx = cv.getContext('2d');
+const AW = 480; let AH = 270;               // 분석용 축소 화면 크기
+const oc = document.createElement('canvas'), octx = oc.getContext('2d', { willReadFrequently: true });
+const mc = document.createElement('canvas'), mctx = mc.getContext('2d');   // 마스크 표시용
+let maskArr = new Uint8Array(AW * AH), visArr = new Uint8Array(AW * AH), stackArr = new Int32Array(AW * AH);
+
+const S = {
+  mode: 'none',            // live | file | none
+  stream: null, facing: 'environment', token: 0,
+  target: null,            // {h,s,v}
+  bg: null,
+  click: 'pick',
+  cal: { pts: [], mpp: null },
+  origin: null,
+  rec: false, samples: [], lost: 0,
+  det: null,               // 현재 프레임 검출 {x,y,area} (영상 픽셀)
+  lastDet: null,
+  lastT: -1, fpsEMA: 0, lastWall: 0,
+  an: null,
+};
+
+function msg(t, err) { const m = $('msg'); m.textContent = t; m.className = err ? 'err' : ''; }
+function vw() { return vid.videoWidth || 640; }
+function vh() { return vid.videoHeight || 360; }
+
+/* ---------- 입력 장치 ---------- */
+function resetSource() {
+  S.token++; S.samples = []; S.lost = 0; S.rec = false; S.det = null; S.lastDet = null; S.an = null;
+  S.cal = { pts: [], mpp: null }; S.origin = null; S.bg = null; S.lastT = -1;
+  updRecUI(); renderAll();
+}
+function fitCanvas() {
+  cv.width = vw(); cv.height = vh();
+  AH = Math.max(2, Math.round(AW * vh() / vw()));
+  oc.width = AW; oc.height = AH; mc.width = AW; mc.height = AH;
+  maskArr = new Uint8Array(AW * AH); visArr = new Uint8Array(AW * AH); stackArr = new Int32Array(AW * AH);
+}
+async function startCam() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    msg('이 브라우저·주소에서는 카메라를 쓸 수 없어요. https 주소(crazyray.uk)에서 열었는지 확인하세요.', true); return;
+  }
+  stopStream();
+  try {
+    S.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: S.facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }, audio: false });
+  } catch (e) {
+    msg('카메라를 켤 수 없어요(' + e.name + '). 브라우저 주소창의 카메라 권한을 "허용"으로 바꿔 보세요.', true); return;
+  }
+  resetSource();
+  vid.removeAttribute('src'); vid.srcObject = S.stream; S.mode = 'live';
+  $('fileBar').classList.add('hide'); $('autoBtn').classList.add('hide');
+  try { await vid.play(); } catch (e) {}
+  await whenSize(); fitCanvas();
+  const st = S.stream.getVideoTracks()[0].getSettings();
+  msg('카메라 켜짐 (' + vw() + '×' + vh() + (st.frameRate ? ', ' + Math.round(st.frameRate) + 'fps' : '') + '). 추적할 물체를 눌러 색을 선택하세요.');
+  startLoop();
+}
+function whenSize() {
+  return new Promise(res => { const f = () => (vid.videoWidth ? res() : setTimeout(f, 30)); f(); });
+}
+function stopStream() {
+  if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; }
+}
+async function openFile(file) {
+  stopStream(); resetSource();
+  vid.srcObject = null; vid.src = URL.createObjectURL(file); vid.loop = false; vid.muted = true; S.mode = 'file';
+  await new Promise(res => { vid.onloadedmetadata = res; });
+  await whenSize(); fitCanvas();
+  $('fileBar').classList.remove('hide'); $('autoBtn').classList.remove('hide');
+  vid.currentTime = 0;
+  msg('영상 파일을 열었어요 (' + vid.duration.toFixed(1) + '초). 물체를 눌러 색을 고른 뒤 "처음부터 자동 분석"을 누르세요.');
+  startLoop(); stepOnce();
+}
+
+/* ---------- 프레임 루프 ---------- */
+function startLoop() {
+  const tok = S.token;
+  const loop = (now, meta) => {
+    if (tok !== S.token) return;
+    if (vid.videoWidth) frame(meta);
+    schedule();
+  };
+  const schedule = () => {
+    if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(loop);
+    else requestAnimationFrame(t => loop(t, null));
+  };
+  schedule();
+}
+function frameTime(meta) {
+  if (S.mode === 'file') return meta && meta.mediaTime != null ? meta.mediaTime : vid.currentTime;
+  if (meta && meta.captureTime) return meta.captureTime / 1000;
+  return performance.now() / 1000;
+}
+function frame(meta) {
+  const t = frameTime(meta);
+  if (t === S.lastT) return;                        // 같은 프레임 중복 처리 방지
+  const wall = performance.now();
+  if (S.lastWall) { const f = 1000 / Math.max(1, wall - S.lastWall); S.fpsEMA = S.fpsEMA ? S.fpsEMA * .9 + f * .1 : f; }
+  S.lastWall = wall; S.lastT = t;
+  S.det = detect();
+  if (S.rec) {
+    if (S.det) S.samples.push({ t, x: S.det.x, y: S.det.y });
+    else S.lost++;
+    if (S.samples.length % 4 === 0) { S.an = analyze(); renderResults(false); }
+    updRecUI();
+  }
+  if (S.det) S.lastDet = S.det;
+  $('tcur').textContent = (S.mode === 'file' ? vid.currentTime : 0).toFixed(2) + ' s';
+  if (S.mode === 'file' && !seeking) $('seek').value = Math.round(1000 * vid.currentTime / (vid.duration || 1));
+  draw();
+}
+function stepOnce() {            // 정지 상태에서 한 번 다시 검출·그리기
+  if (!vid.videoWidth) return;
+  S.det = detect(); draw();
+}
+
+/* ---------- 검출 ---------- */
+function rgb2hsv(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d) {
+    if (mx === r) h = 60 * ((((g - b) / d) % 6 + 6) % 6);
+    else if (mx === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  return [h, mx ? d / mx : 0, mx / 255];
+}
+function detect() {
+  octx.drawImage(vid, 0, 0, AW, AH);
+  const d = octx.getImageData(0, 0, AW, AH).data, n = AW * AH;
+  S.lastImg = d;
+  const mode = document.querySelector('input[name=trk]:checked').value;
+  maskArr.fill(0);
+  if (mode === 'color') {
+    if (!S.target) return null;
+    const T = S.target, tH = +$('tolH').value, tS = +$('tolS').value / 100, tV = +$('tolV').value / 100;
+    const useHue = T.s > 0.15 && T.v > 0.15;
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const v = mx / 255; if (Math.abs(v - T.v) > tV) continue;
+      const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      const s = mx ? (mx - mn) / mx : 0; if (Math.abs(s - T.s) > tS) continue;
+      if (useHue) {
+        if (s < 0.08) continue;
+        const h = rgb2hsv(r, g, b)[0]; let dh = Math.abs(h - T.h); if (dh > 180) dh = 360 - dh;
+        if (dh > tH) continue;
+      }
+      maskArr[i] = 1;
+    }
+  } else {
+    if (!S.bg) return null;
+    const bg = S.bg, th = +$('tolM').value * 3;
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      if (Math.abs(d[p] - bg[p]) + Math.abs(d[p + 1] - bg[p + 1]) + Math.abs(d[p + 2] - bg[p + 2]) > th) maskArr[i] = 1;
+    }
+  }
+  return pickBlob();
+}
+function pickBlob() {
+  const minA = +$('minA').value, vis = visArr, st = stackArr, m = maskArr;
+  vis.fill(0);
+  const blobs = [];
+  for (let i = 0; i < AW * AH; i++) {
+    if (!m[i] || vis[i]) continue;
+    let sp = 0, area = 0, sx = 0, sy = 0; st[sp++] = i; vis[i] = 1;
+    while (sp) {
+      const q = st[--sp], x = q % AW, y = (q / AW) | 0; area++; sx += x; sy += y;
+      if (x > 0 && m[q - 1] && !vis[q - 1]) { vis[q - 1] = 1; st[sp++] = q - 1; }
+      if (x < AW - 1 && m[q + 1] && !vis[q + 1]) { vis[q + 1] = 1; st[sp++] = q + 1; }
+      if (y > 0 && m[q - AW] && !vis[q - AW]) { vis[q - AW] = 1; st[sp++] = q - AW; }
+      if (y < AH - 1 && m[q + AW] && !vis[q + AW]) { vis[q + AW] = 1; st[sp++] = q + AW; }
+    }
+    if (area >= minA) blobs.push({ area, x: sx / area + 0.5, y: sy / area + 0.5 });
+  }
+  if (!blobs.length) return null;
+  let best = blobs.reduce((a, b) => (b.area > a.area ? b : a));
+  const L = S.lastDet;                                       // 직전 위치 가까이에 비슷한 덩어리가 있으면 그쪽을 이어서 추적
+  if (L && blobs.length > 1) {
+    const k = AW / vw(); let near = null, nd = 1e9;
+    for (const b of blobs) { const dd = Math.hypot(b.x - L.x * k, b.y - L.y * k); if (dd < nd) { nd = dd; near = b; } }
+    if (near && nd < 0.2 * AW && near.area >= 0.4 * best.area) best = near;
+  }
+  const s = vw() / AW;
+  return { x: best.x * s, y: best.y * s, area: best.area * s * s, count: blobs.length };
+}
+
+/* ---------- 그리기 ---------- */
+function toMeters(px) { return px * (S.cal.mpp || 1); }
+function unit() { return S.cal.mpp ? 'm' : 'px'; }
+function originPx() { return S.origin || { x: 0, y: vh() }; }
+function draw() {
+  const W = vw(), H = vh(), u = Math.max(1, W / 640);
+  ctx.drawImage(vid, 0, 0, W, H);
+  if ($('showMask').checked && S.lastImg) {
+    const im = mctx.createImageData(AW, AH);
+    for (let i = 0; i < AW * AH; i++) if (maskArr[i]) { const p = i * 4; im.data[p] = 255; im.data[p + 1] = 40; im.data[p + 2] = 180; im.data[p + 3] = 150; }
+    mctx.putImageData(im, 0, 0); ctx.drawImage(mc, 0, 0, W, H);
+  }
+  // 궤적
+  const sm = S.samples;
+  if (sm.length > 1) {
+    ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(255,220,0,.9)'; ctx.beginPath();
+    sm.forEach((p, i) => (i && p.t - sm[i - 1].t < 0.15 ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,220,0,.9)';
+    for (let i = 0; i < sm.length; i += Math.ceil(sm.length / 120)) { ctx.beginPath(); ctx.arc(sm[i].x, sm[i].y, 2.5 * u, 0, 7); ctx.fill(); }
+  }
+  // 현재 검출
+  if (S.det) {
+    const r = Math.max(8 * u, Math.sqrt(S.det.area / Math.PI) + 4 * u);
+    ctx.strokeStyle = S.rec ? '#ff3b6b' : '#34d399'; ctx.lineWidth = 3 * u;
+    ctx.beginPath(); ctx.arc(S.det.x, S.det.y, r, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(S.det.x - r - 5 * u, S.det.y); ctx.lineTo(S.det.x + r + 5 * u, S.det.y);
+    ctx.moveTo(S.det.x, S.det.y - r - 5 * u); ctx.lineTo(S.det.x, S.det.y + r + 5 * u); ctx.stroke();
+  }
+  // 속도(초록)·가속도(빨강) 화살표 — 마지막 점
+  if (S.an) arrows(u);
+  // 보정선·원점
+  const c = S.cal.pts;
+  ctx.font = (14 * u) + 'px sans-serif'; ctx.lineWidth = 2 * u;
+  if (c.length) {
+    ctx.strokeStyle = '#38bdf8'; ctx.fillStyle = '#38bdf8';
+    c.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, 5 * u, 0, 7); ctx.fill(); });
+    if (c.length === 2) {
+      ctx.beginPath(); ctx.moveTo(c[0].x, c[0].y); ctx.lineTo(c[1].x, c[1].y); ctx.stroke();
+      ctx.fillText($('calLen').value + ' m', (c[0].x + c[1].x) / 2 + 6 * u, (c[0].y + c[1].y) / 2 - 6 * u);
+    }
+  }
+  const o = originPx(); ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineWidth = 2 * u;
+  const L = 40 * u;
+  ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + L, o.y); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x, o.y - L); ctx.stroke();
+  ctx.fillText('x', o.x + L + 4 * u, o.y + 5 * u); ctx.fillText('y', o.x - 4 * u, o.y - L - 6 * u);
+  ctx.beginPath(); ctx.arc(o.x, o.y, 4 * u, 0, 7); ctx.fill();
+}
+function arrow(x, y, dx, dy, col, u) {
+  const len = Math.hypot(dx, dy); if (len < 4) return;
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3 * u;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+  const a = Math.atan2(dy, dx), h = 9 * u;
+  ctx.beginPath(); ctx.moveTo(x + dx, y + dy);
+  ctx.lineTo(x + dx - h * Math.cos(a - .4), y + dy - h * Math.sin(a - .4));
+  ctx.lineTo(x + dx - h * Math.cos(a + .4), y + dy - h * Math.sin(a + .4)); ctx.fill();
+}
+function arrows(u) {
+  const A = S.an; if (!A || !A.t.length) return;
+  const i = A.t.length - 1, mpp = S.cal.mpp || 1, p = S.samples[S.samples.length - 1];
+  if (!p || A.sel.hi !== S.samples.length - 1) return;
+  const cap = vh() * 0.3;
+  const lim = (dx, dy) => { const l = Math.hypot(dx, dy); return l > cap ? [dx * cap / l, dy * cap / l] : [dx, dy]; };
+  const vx = A.vx[i] / mpp * 0.3, vy = -A.vy[i] / mpp * 0.3;            // 0.3초 동안 이동할 거리
+  const ax = A.ax[i] / mpp * 0.03, ay = -A.ay[i] / mpp * 0.03;          // 길이만 비례
+  arrow(p.x, p.y, ...lim(vx, vy), '#34d399', u);
+  arrow(p.x, p.y, ...lim(ax, ay), '#f43f5e', u);
+}
+
+/* ---------- 분석 ---------- */
+function det3(a, b, c, d, e, f, g, h, i) { return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g); }
+function qfit(T, V, lo, hi, tc) {          // V ≈ a0 + a1·τ + a2·τ², τ = t − tc (최소제곱)
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, m0 = 0, m1 = 0, m2 = 0;
+  for (let j = lo; j <= hi; j++) {
+    const t = T[j] - tc, v = V[j], t2 = t * t;
+    s0++; s1 += t; s2 += t2; s3 += t2 * t; s4 += t2 * t2; m0 += v; m1 += t * v; m2 += t2 * v;
+  }
+  const D = det3(s0, s1, s2, s1, s2, s3, s2, s3, s4);
+  if (!isFinite(D) || Math.abs(D) < 1e-18) return null;
+  return [det3(m0, s1, s2, m1, s2, s3, m2, s3, s4) / D, det3(s0, m0, s2, s1, m1, s3, s2, m2, s4) / D, det3(s0, s1, m0, s1, s2, m1, s2, s3, m2) / D];
+}
+function analyze() {
+  const raw = S.samples; if (raw.length < 3) return null;
+  const t0 = raw[0].t, mpp = S.cal.mpp || 1, O = originPx();
+  const dur = raw[raw.length - 1].t - t0;
+  const a = +$('rA').value / 100 * dur, b = +$('rB').value / 100 * dur;
+  let lo = 0, hi = raw.length - 1;
+  while (lo < hi && raw[lo].t - t0 < a) lo++;
+  while (hi > lo && raw[hi].t - t0 > b) hi--;
+  const sub = raw.slice(lo, hi + 1), n = sub.length;
+  if (n < 3) return null;
+  const T = sub.map(r => r.t - t0), X = sub.map(r => (r.x - O.x) * mpp), Y = sub.map(r => (O.y - r.y) * mpp);
+  let w = Math.min(+$('win').value, n % 2 ? n : n - 1); if (w < 3) w = 3; if (w > n) w = n;
+  // 놓친 프레임으로 시간이 크게 끊긴 곳은 서로 다른 구간으로 나누어, 부드럽게 하기가 끊긴 곳을 넘지 않게 한다
+  const dts = []; for (let i = 1; i < n; i++) dts.push(T[i] - T[i - 1]);
+  const med = dts.slice().sort((p, q) => p - q)[dts.length >> 1] || 0.033, gap = Math.max(0.15, 4 * med);
+  const segS = new Array(n), segE = new Array(n), gapBefore = new Array(n).fill(false);
+  for (let s = 0, i = 1; i <= n; i++) if (i === n || T[i] - T[i - 1] > gap) { for (let j = s; j < i; j++) { segS[j] = s; segE[j] = i - 1; } if (i < n) gapBefore[i] = true; s = i; }
+  const out = { t: T, xr: X, yr: Y, x: [], y: [], vx: [], vy: [], ax: [], ay: [], sp: [], n, dur, sel: { lo, hi }, w, gapBefore };
+  for (let i = 0; i < n; i++) {
+    const len = segE[i] - segS[i] + 1; let ww = Math.min(w, len % 2 ? len : len - 1);
+    if (ww < 3) { out.x.push(X[i]); out.y.push(Y[i]); out.vx.push(NaN); out.vy.push(NaN); out.ax.push(NaN); out.ay.push(NaN); out.sp.push(NaN); continue; }
+    const hf = (ww - 1) >> 1;
+    let l = Math.max(segS[i], Math.min(i - hf, segE[i] - ww + 1)), h = l + ww - 1;
+    const fx = qfit(T, X, l, h, T[i]), fy = qfit(T, Y, l, h, T[i]);
+    if (!fx || !fy) { out.x.push(X[i]); out.y.push(Y[i]); out.vx.push(NaN); out.vy.push(NaN); out.ax.push(NaN); out.ay.push(NaN); out.sp.push(NaN); continue; }
+    out.x.push(fx[0]); out.y.push(fy[0]); out.vx.push(fx[1]); out.vy.push(fy[1]);
+    out.ax.push(2 * fx[2]); out.ay.push(2 * fy[2]); out.sp.push(Math.hypot(fx[1], fy[1]));
+  }
+  // 구간 전체 2차식 맞춤
+  const gf = (V) => {
+    const c = qfit(T, V, 0, n - 1, T[0]); if (!c) return null;
+    const mean = V.reduce((s, v) => s + v, 0) / n; let ssr = 0, sst = 0;
+    for (let i = 0; i < n; i++) { const tt = T[i] - T[0], p = c[0] + c[1] * tt + c[2] * tt * tt; ssr += (V[i] - p) ** 2; sst += (V[i] - mean) ** 2; }
+    return { x0: c[0], v0: c[1], a: 2 * c[2], r2: sst > 0 ? 1 - ssr / sst : NaN };
+  };
+  out.gx = gf(X); out.gy = gf(Y);
+  const spv = out.sp.filter(isFinite);
+  out.spMean = spv.length ? spv.reduce((s, v) => s + v, 0) / spv.length : NaN;
+  out.spMax = spv.length ? Math.max(...spv) : NaN;
+  return out;
+}
+
+/* ---------- 그래프 ---------- */
+const GR = [
+  { id: 'traj', title: '궤적 (x–y)', xl: 'x', yl: 'y', traj: true },
+  { id: 'sp', title: '속력–시간', k: 'sp', yl: '속력', col: '#7c3aed', un: '/s' },
+  { id: 'x', title: '위치 x–시간', k: 'x', raw: 'xr', yl: 'x', col: '#2563eb', un: '' },
+  { id: 'y', title: '위치 y–시간', k: 'y', raw: 'yr', yl: 'y', col: '#e11d48', un: '' },
+  { id: 'vx', title: '속도 vx–시간', k: 'vx', yl: 'vx', col: '#2563eb', un: '/s' },
+  { id: 'vy', title: '속도 vy–시간', k: 'vy', yl: 'vy', col: '#e11d48', un: '/s' },
+  { id: 'ax', title: '가속도 ax–시간', k: 'ax', yl: 'ax', col: '#2563eb', un: '/s²' },
+  { id: 'ay', title: '가속도 ay–시간', k: 'ay', yl: 'ay', col: '#e11d48', un: '/s²' },
+];
+function buildGraphs() {
+  $('graphs').innerHTML = GR.map(g => '<div class="g"><canvas id="g_' + g.id + '"></canvas></div>').join('');
+}
+function nice(min, max, n) {
+  if (!(max > min)) { min -= 1; max += 1; }
+  const step0 = (max - min) / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), f = step0 / mag;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, ticks = [];
+  for (let v = Math.ceil(min / step - 1e-9) * step; v <= max + 1e-9; v += step) ticks.push(+v.toFixed(12));
+  return { ticks, step, dec: Math.max(0, -Math.floor(Math.log10(step))) };
+}
+function plot(g, A) {
+  const cvs = $('g_' + g.id), dpr = window.devicePixelRatio || 1;
+  const W = cvs.clientWidth || 300, H = cvs.clientHeight || 230;
+  cvs.width = W * dpr; cvs.height = H * dpr;
+  const c = cvs.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const ml = 54, mr = 10, mt = 24, mb = 32, pw = W - ml - mr, ph = H - mt - mb;
+  c.font = '12px sans-serif'; c.fillStyle = '#1c2733'; c.textAlign = 'left'; c.fillText(g.title, 8, 15);
+  const u = unit();
+  const ylab = g.traj ? 'y (' + u + ')' : g.yl + ' (' + u + g.un + ')';
+  const xlab = g.traj ? 'x (' + u + ')' : '시간 (s)';
+  if (!A) { c.fillStyle = '#9aa7b6'; c.textAlign = 'center'; c.fillText('기록하면 여기에 그려져요', W / 2, H / 2); return; }
+  let xs, ys, rxs = null, rys = null;
+  if (g.traj) { xs = A.x; ys = A.y; rxs = A.xr; rys = A.yr; }
+  else { xs = A.t; ys = A[g.k]; if (g.raw) { rxs = A.t; rys = A[g.raw]; } }
+  const fin = a => a.filter(isFinite);
+  let xv = fin(rxs ? xs.concat(rxs) : xs), yv = fin(rys ? ys.concat(rys) : ys);
+  if (!xv.length || !yv.length) return;
+  let x0 = Math.min(...xv), x1 = Math.max(...xv), y0 = Math.min(...yv), y1 = Math.max(...yv);
+  const pad = (a, b) => { const d = (b - a) || Math.abs(a) * .1 || 1; return [a - d * .06, b + d * .06]; };
+  [x0, x1] = pad(x0, x1); [y0, y1] = pad(y0, y1);
+  if (g.traj) {                              // x:y 비율 1:1
+    const sx = pw / (x1 - x0), sy = ph / (y1 - y0), s = Math.min(sx, sy);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; x0 = cx - pw / s / 2; x1 = cx + pw / s / 2; y0 = cy - ph / s / 2; y1 = cy + ph / s / 2;
+  }
+  const X = v => ml + (v - x0) / (x1 - x0) * pw, Y = v => mt + ph - (v - y0) / (y1 - y0) * ph;
+  const tx = nice(x0, x1, Math.max(2, Math.floor(pw / 70))), ty = nice(y0, y1, Math.max(2, Math.floor(ph / 40)));
+  c.strokeStyle = '#e8ecf3'; c.lineWidth = 1; c.fillStyle = '#5a6b7d'; c.font = '11px sans-serif';
+  c.textAlign = 'center'; tx.ticks.forEach(v => { const px = X(v); c.beginPath(); c.moveTo(px, mt); c.lineTo(px, mt + ph); c.stroke(); c.fillText(v.toFixed(tx.dec), px, mt + ph + 14); });
+  c.textAlign = 'right'; ty.ticks.forEach(v => { const py = Y(v); c.beginPath(); c.moveTo(ml, py); c.lineTo(ml + pw, py); c.stroke(); c.fillText(v.toFixed(ty.dec), ml - 5, py + 4); });
+  c.strokeStyle = '#8795a6'; c.strokeRect(ml, mt, pw, ph);
+  if (!g.traj && y0 < 0 && y1 > 0) { c.strokeStyle = '#8795a6'; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(ml, Y(0)); c.lineTo(ml + pw, Y(0)); c.stroke(); c.setLineDash([]); }
+  c.save(); c.beginPath(); c.rect(ml, mt, pw, ph); c.clip();
+  const col = g.col || '#4f46e5';
+  if (rxs) { c.fillStyle = col + '66'; for (let i = 0; i < rxs.length; i++) if (isFinite(rxs[i]) && isFinite(rys[i])) { c.beginPath(); c.arc(X(rxs[i]), Y(rys[i]), 2.6, 0, 7); c.fill(); } }
+  c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); let st = false;
+  for (let i = 0; i < xs.length; i++) { if (!isFinite(xs[i]) || !isFinite(ys[i])) { st = false; continue; } if (A.gapBefore[i]) st = false; st ? c.lineTo(X(xs[i]), Y(ys[i])) : c.moveTo(X(xs[i]), Y(ys[i])); st = true; }
+  c.stroke(); c.restore();
+  c.fillStyle = '#5a6b7d'; c.font = '11px sans-serif'; c.textAlign = 'center'; c.fillText(xlab, ml + pw / 2, H - 4);
+  c.save(); c.translate(11, mt + ph / 2); c.rotate(-Math.PI / 2); c.fillText(ylab, 0, 0); c.restore();
+}
+const f3 = v => (isFinite(v) ? (Math.abs(v) >= 100 ? v.toFixed(1) : Math.abs(v) >= 1 ? v.toFixed(3) : v.toFixed(4)) : '–');
+function renderResults(graphs) {
+  const A = S.an;
+  GR.forEach(g => plot(g, A));
+  const tb = document.querySelector('#fitTbl tbody'), u = unit();
+  if (!A) { tb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#9aa7b6">기록이 3점 이상 있어야 해요</td></tr>'; $('sumStat').textContent = ''; $('csvBtn').disabled = true; return; }
+  const row = (nm, g, col) => g ? '<tr><td style="color:' + col + ';font-weight:700">' + nm + '</td><td>' + f3(g.x0) + ' ' + u + '</td><td>' + f3(g.v0) + ' ' + u + '/s</td><td><b>' + f3(g.a) + '</b> ' + u + '/s²</td><td>' + (isFinite(g.r2) ? g.r2.toFixed(4) : '–') + '</td></tr>' : '';
+  tb.innerHTML = row('x방향', A.gx, '#2563eb') + row('y방향', A.gy, '#e11d48');
+  $('sumStat').innerHTML = '구간 ' + A.dur.toFixed(2) + ' s · ' + A.n + '점 · 평균 속력 <b>' + f3(A.spMean) + '</b> ' + u + '/s · 최대 속력 <b>' + f3(A.spMax) + '</b> ' + u + '/s';
+  $('csvBtn').disabled = false;
+}
+function renderAll() { S.an = analyze(); renderResults(true); updCalUI(); if (vid.videoWidth) draw(); }
+
+/* ---------- CSV ---------- */
+function csv() {
+  const A = analyze(); if (!A) return;
+  const u = unit(), q = v => (isFinite(v) ? (+v).toFixed(6) : '');
+  const hd = ['t_s', 'x_raw_' + u, 'y_raw_' + u, 'x_' + u, 'y_' + u, 'vx_' + u + '_per_s', 'vy_' + u + '_per_s', 'speed_' + u + '_per_s', 'ax_' + u + '_per_s2', 'ay_' + u + '_per_s2'];
+  const rows = [hd.join(',')];
+  for (let i = 0; i < A.n; i++) rows.push([A.t[i], A.xr[i], A.yr[i], A.x[i], A.y[i], A.vx[i], A.vy[i], A.sp[i], A.ax[i], A.ay[i]].map(q).join(','));
+  const blob = new Blob(['﻿' + rows.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  const d = new Date(), p = k => String(k).padStart(2, '0');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'motion-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ---------- UI ---------- */
+function updRecUI() {
+  const b = $('recBtn'); b.textContent = S.rec ? '⏹ 정지' : '⏺ 기록 시작'; b.className = S.rec ? 'rec' : 'primary';
+  const n = S.samples.length;
+  $('recStat').innerHTML = S.rec || n ? '<b>' + n + '</b>점 기록 · 놓친 프레임 <b>' + S.lost + '</b> · 처리 속도 약 <b>' + Math.round(S.fpsEMA) + '</b> 프레임/초' : '기록 전 · 처리 속도 약 ' + Math.round(S.fpsEMA) + ' 프레임/초';
+}
+function updCalUI() {
+  $('calTxt').textContent = S.cal.mpp ? '(1 px = ' + (S.cal.mpp * 1000).toFixed(3) + ' mm 로 보정됨)' : '(보정 전: px 단위)';
+}
+function startRec() {
+  if (!S.det && !S.samples.length && document.querySelector('input[name=trk]:checked').value === 'color' && !S.target) {
+    msg('먼저 화면에서 추적할 물체를 눌러 색을 선택하세요.', true); return false;
+  }
+  S.rec = true; S.an = null; updRecUI(); msg('기록 중… 물체를 움직이세요.'); return true;
+}
+function stopRec() {
+  S.rec = false; updRecUI(); S.an = analyze(); renderResults(true);
+  msg(S.samples.length >= 3 ? '기록 끝. 아래 그래프에서 구간·부드럽게 하기를 조절하고 CSV로 저장하세요.' : '기록된 점이 너무 적어요. 물체가 인식되는지(원이 따라오는지) 확인하세요.', S.samples.length < 3);
+  document.getElementById('resultPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function clearData() { S.samples = []; S.lost = 0; S.an = null; S.lastDet = null; updRecUI(); renderResults(true); if (vid.videoWidth) draw(); }
+
+function canvasPt(e) {
+  const r = cv.getBoundingClientRect(), t = e.touches && e.touches[0] ? e.touches[0] : e;
+  return { x: (t.clientX - r.left) / r.width * cv.width, y: (t.clientY - r.top) / r.height * cv.height };
+}
+cv.addEventListener('click', e => {
+  if (!vid.videoWidth) return;
+  const p = canvasPt(e);
+  if (S.click === 'pick') {
+    octx.drawImage(vid, 0, 0, AW, AH);
+    const k = AW / vw(), cx = Math.round(p.x * k), cy = Math.round(p.y * k), R = 3;
+    const d = octx.getImageData(Math.max(0, cx - R), Math.max(0, cy - R), 2 * R + 1, 2 * R + 1).data;
+    let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    r /= n; g /= n; b /= n; const [h, s, v] = rgb2hsv(r, g, b);
+    S.target = { h, s, v }; S.lastDet = null;
+    document.querySelector('input[name=trk][value=color]').checked = true; syncTrk();
+    $('sw').style.background = 'rgb(' + [r, g, b].map(Math.round) + ')';
+    $('swTxt').textContent = '색상 ' + Math.round(h) + '° · 진하기 ' + Math.round(s * 100) + '% · 밝기 ' + Math.round(v * 100) + '%' + (s <= 0.15 || v <= 0.15 ? ' (무채색: 밝기로 구분)' : '');
+    stepOnce();
+    msg(S.det ? '물체를 인식했어요. 원이 엉뚱한 곳이면 허용 범위를 줄이거나 분홍색 보기로 확인하세요.' : '이 색과 비슷한 부분을 못 찾았어요. 허용 범위를 늘려 보세요.', !S.det);
+  } else if (S.click === 'cal') {
+    if (S.cal.pts.length >= 2) S.cal.pts = [];
+    S.cal.pts.push(p);
+    if (S.cal.pts.length === 2) applyCal(); else msg('보정: 두 번째 점을 눌러 주세요.');
+    renderAll();
+  } else if (S.click === 'org') {
+    S.origin = p; renderAll(); msg('원점을 지정했어요 (위쪽이 +y).');
+  }
+});
+function applyCal() {
+  const [a, b] = S.cal.pts, len = +$('calLen').value, d = Math.hypot(a.x - b.x, a.y - b.y);
+  if (d > 2 && len > 0) { S.cal.mpp = len / d; msg('길이 보정 완료: ' + d.toFixed(0) + ' px = ' + len + ' m.'); }
+}
+document.querySelectorAll('input[name=clk]').forEach(r => r.addEventListener('change', () => { S.click = r.value; if (S.click === 'cal') { S.cal.pts = []; msg('보정: 길이를 아는 두 점을 차례로 누르세요.'); } }));
+function syncTrk() {
+  const m = document.querySelector('input[name=trk]:checked').value;
+  $('colorBox').classList.toggle('hide', m !== 'color'); $('motionBox').classList.toggle('hide', m !== 'motion');
+  S.lastDet = null; if (vid.videoWidth) stepOnce();
+}
+document.querySelectorAll('input[name=trk]').forEach(r => r.addEventListener('change', syncTrk));
+[['tolH', 'oH'], ['tolS', 'oS'], ['tolV', 'oV'], ['tolM', 'oM'], ['minA', 'oA']].forEach(([a, o]) => $(a).addEventListener('input', () => { $(o).textContent = $(a).value; if (vid.videoWidth && !(S.mode === 'live' && !vid.paused) ) stepOnce(); }));
+$('showMask').addEventListener('change', () => vid.videoWidth && stepOnce());
+$('bgBtn').addEventListener('click', () => {
+  if (!vid.videoWidth) return;
+  octx.drawImage(vid, 0, 0, AW, AH); S.bg = new Uint8ClampedArray(octx.getImageData(0, 0, AW, AH).data);
+  msg('배경을 저장했어요. 이제 물체를 화면에 넣어 움직여 보세요.');
+});
+$('calLen').addEventListener('change', () => { if (S.cal.pts.length === 2) { applyCal(); renderAll(); } });
+
+$('camBtn').addEventListener('click', startCam);
+$('flipBtn').addEventListener('click', () => { S.facing = S.facing === 'environment' ? 'user' : 'environment'; startCam(); });
+$('fileIn').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
+$('recBtn').addEventListener('click', () => { if (S.rec) stopRec(); else { if (!S.samples.length || confirm('이전 기록을 지우고 새로 기록할까요?')) { S.samples = []; S.lost = 0; startRec(); } } });
+$('clrBtn').addEventListener('click', () => { S.rec = false; clearData(); msg('기록을 지웠어요.'); });
+$('csvBtn').addEventListener('click', csv);
+$('playBtn').addEventListener('click', () => { if (vid.paused) vid.play(); else vid.pause(); });
+vid.addEventListener('play', () => { $('playBtn').textContent = '⏸ 일시정지'; });
+vid.addEventListener('pause', () => { $('playBtn').textContent = '▶ 재생'; });
+let seeking = false;
+$('seek').addEventListener('input', () => { seeking = true; vid.currentTime = $('seek').value / 1000 * (vid.duration || 0); });
+vid.addEventListener('seeked', () => { seeking = false; if (S.mode === 'file' && !S.rec) { S.lastT = -1; stepOnce(); } });
+vid.addEventListener('ended', () => { if (S.mode === 'file' && S.rec) stopRec(); });
+$('autoBtn').addEventListener('click', () => {
+  if (S.mode !== 'file') return;
+  if (document.querySelector('input[name=trk]:checked').value === 'color' && !S.target) { msg('먼저 화면에서 추적할 물체를 눌러 색을 선택하세요.', true); return; }
+  S.samples = []; S.lost = 0; S.lastDet = null; S.lastT = -1;
+  vid.pause(); vid.currentTime = 0;
+  const go = () => { vid.removeEventListener('seeked', go); startRec(); vid.play(); };
+  vid.addEventListener('seeked', go);
+});
+['win', 'rA', 'rB'].forEach(id => $(id).addEventListener('input', () => {
+  if (+$('rA').value > +$('rB').value - 2) { if (id === 'rA') $('rA').value = Math.max(0, +$('rB').value - 2); else $('rB').value = Math.min(100, +$('rA').value + 2); }
+  $('oW').textContent = $('win').value; $('oR').textContent = (+$('rA').value === 0 && +$('rB').value === 100) ? '전체' : $('rA').value + '% ~ ' + $('rB').value + '%';
+  S.an = analyze(); renderResults(true);
+}));
+window.addEventListener('resize', () => renderResults(true));
+
+buildGraphs(); updRecUI(); updCalUI(); renderResults(true);
+// 테스트·확장용 훅
+window.__mt = { S, analyze, detect, qfit };
+})();
+</script>
+</body>
+</html>

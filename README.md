@@ -38,6 +38,7 @@ mechanics/                     역학
 ├── circular-motion-vector/     🔄 등속원운동 벡터 워크벤치  ✔ 완료
 ├── circular-motion-lab/        🌀 등속원운동 실험 설계(구심력 측정·보고서)  ✔ 완료
 ├── equilibrium/               ⚖️ 역학적 평형(병진·회전)  ✔ 완료
+├── motion-tracker/            📹 카메라 물체 추적 운동 분석(색·움직임 추적, x·y 속도·가속도 그래프, CSV)  ✔ 완료(실제 카메라 확인 전)
 └── momentum-ar/               🚃 충돌과 운동량 보존 AR 실험실(마커 시트·카메라 AR, 기록 타이머 테이프 비교)  ✔ 완료(실기기 확인 전)
 electromagnetism/              전자기            시뮬레이션 8개
 optics/                        광학              시뮬레이션 4개

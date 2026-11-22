@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>데이터 분석 시작하기 — 물리 시뮬레이션</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#f4f6fa; --panel:#fff; --ink:#1c2733; --sub:#5a6b7d; --accent:#1f6fd6; --ok:#1e8f4e; --border:#d7dee8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--ink); padding:20px 20px 40px; line-height:1.7; font-family:"Segoe UI","Malgun Gothic",sans-serif; }
+  .back { display:inline-block; color:var(--sub); text-decoration:none; font-size:0.9em; margin-bottom:10px; }
+  .back:hover { color:var(--accent); }
+  .flow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+  .flow span { background:#e8f0fc; border-radius:20px; padding:4px 14px; font-weight:600; font-size:0.92em; }
+  .flow i { color:var(--sub); font-style:normal; }
+  pre { background:#1c2733; color:#e8eef6; padding:12px 14px; border-radius:10px; overflow-x:auto; font-size:0.86em; line-height:1.55; margin:8px 0; }
+  code { font-family:Consolas,"D2Coding",monospace; }
+  table { border-collapse:collapse; width:100%; font-size:0.93em; }
+  th, td { border:1px solid var(--border); padding:6px 10px; text-align:left; vertical-align:top; }
+  th { background:#eef2f8; }
+  .steps td:first-child, .steps th:first-child { white-space:nowrap; }
+  .nb { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .nb .t { flex:1 1 280px; }
+  .btn { display:inline-block; padding:8px 16px; border-radius:10px; text-decoration:none; font-weight:600; font-size:0.92em; }
+  .btn.colab { background:#f9ab00; color:#1c2733; }
+  .btn.dl { background:#fff; border:1px solid var(--border); color:var(--ink); }
+  .btn:hover { filter:brightness(.95); }
+  .warn { background:#fff7e6; border:1px solid #f0d9a8; border-radius:12px; padding:12px 16px; margin:12px 0; font-size:0.93em; }
+</style>
+<link rel="stylesheet" href="../../site.css?v=12">
+</head>
+<body>
+<main class="doc">
+<a class="back" href="../index.html">← 분석 도구</a>
+<h1>📊 데이터 분석 시작하기</h1>
+<p class="sub" style="color:var(--sub)">측정한 값을 그래프와 숫자로 바꾸는 기초 방법과, 무거운 분석을 구글 Colab에서 하는 방법</p>
+
+<div class="flow">
+  <span>① 측정</span><i>→</i><span>② CSV 저장</span><i>→</i><span>③ 그래프로 보기</span><i>→</i><span>④ 모델 맞추기</span><i>→</i><span>⑤ 오차 확인</span><i>→</i><span>⑥ 해석</span>
+</div>
+
+<h2>1. 데이터는 어디서 얻나요?</h2>
+<ul>
+  <li><a href="../../mechanics/motion-tracker/index.html">카메라 물체 추적 운동 분석</a> — 물체의 위치·속도·가속도를 <b>CSV로 저장</b> (열 이름 예: <code>t_s</code>, <code>y_m</code>)</li>
+  <li><a href="../stroboscope/index.html">스트로보스코프</a> — 영상에서 위치를 찍어 x–t·v–t 그래프, CSV 저장</li>
+  <li>직접 잰 값(길이·시간 등)을 표로 적어도 됩니다. 아래 두 번째 노트북이 그런 경우입니다.</li>
+</ul>
+
+<h2>2. 기초 분석 5단계</h2>
+<div class="tw"><table class="steps">
+<tr><th>단계</th><th>무엇을 하나</th><th>왜 하나</th></tr>
+<tr><td><b>① 확인</b></td><td>줄 수·열 이름·<b>단위</b>·빈 칸을 본다</td><td>단위(px/cm/m)를 모르고 계산하면 값이 통째로 틀립니다</td></tr>
+<tr><td><b>② 그래프</b></td><td>계산 전에 점을 찍어 본다</td><td>직선인지 곡선인지, 튀는 점이 있는지 눈으로 먼저 봅니다</td></tr>
+<tr><td><b>③ 모델</b></td><td>식에 맞춘다(직선, 이차식 등)</td><td>점들을 하나의 식으로 줄이면 기울기·가속도 같은 <b>숫자 하나</b>를 얻습니다</td></tr>
+<tr><td><b>④ 오차</b></td><td>잔차(실제−모델), ± 불확실성, 기준값과의 차이(%)</td><td>"맞다/틀리다"가 아니라 "얼마나 믿을 수 있나"를 말하기 위해서입니다</td></tr>
+<tr><td><b>⑤ 해석</b></td><td>차이의 원인을 근거와 함께 쓴다</td><td>공기저항, 길이 보정, 측정 간격 등 원인을 데이터로 뒷받침합니다</td></tr>
+</table></div>
+
+<h3>가장 자주 쓰는 코드 4줄 (파이썬)</h3>
+<pre><code>import numpy as np, pandas as pd, matplotlib.pyplot as plt
+
+df = pd.read_csv('내파일.csv', encoding='utf-8-sig')   # ① 불러오기 (사이트 CSV는 utf-8-sig)
+plt.plot(df['t_s'], df['y_m'], 'o'); plt.show()          # ② 그래프
+c2, c1, c0 = np.polyfit(df['t_s'], df['y_m'], 2)         # ③ 이차식으로 맞추기 (a = 2·c2)
+res = df['y_m'] - np.polyval([c2, c1, c0], df['t_s'])    # ④ 잔차</code></pre>
+
+<h2>3. 가볍게 vs 무겁게</h2>
+<div class="tw"><table>
+<tr><th>상황</th><th>추천</th></tr>
+<tr><td>점이 몇십 개, 그래프 한두 장</td><td>사이트 도구의 그래프, 또는 구글 시트·엑셀의 추세선</td></tr>
+<tr><td>점이 많음, 이차식·직선 맞추기, 오차(±) 계산, 구간을 바꿔 가며 비교</td><td><b>Colab 노트북</b> (아래)</td></tr>
+</table></div>
+
+<h2>4. Colab 노트북</h2>
+<p>Colab은 구글이 제공하는 무료 파이썬 실행 환경입니다. 설치 없이 브라우저에서 쓰지만 <b>구글 계정으로 로그인</b>해야 합니다.</p>
+
+<div class="box nb">
+  <div class="t"><b>① 운동 추적 CSV로 g 구하기</b><br><span style="color:var(--sub);font-size:.9em">motion-tracker에서 저장한 CSV → 위치–시간 그래프 → 이차식 → g와 잔차. 가상 예시 데이터가 들어 있어 바로 연습할 수 있습니다.</span></div>
+  <a class="btn colab" href="https://colab.research.google.com/github/hs2sks/physics_demo_sim/blob/main/tools/data-analysis/notebooks/01-motion-csv.ipynb" target="_blank" rel="noopener">▶ Colab에서 열기</a>
+  <a class="btn dl" href="notebooks/01-motion-csv.ipynb" download>⬇ .ipynb 받기</a>
+</div>
+<div class="box nb">
+  <div class="t"><b>② 직선 맞추기와 오차 (단진자)</b><br><span style="color:var(--sub);font-size:.9em">길이–주기 측정값 → T²–L 직선 → 기울기로 g 구하기 → ± 불확실성. 직접 잰 값을 표에 넣어 쓰는 방식입니다.</span></div>
+  <a class="btn colab" href="https://colab.research.google.com/github/hs2sks/physics_demo_sim/blob/main/tools/data-analysis/notebooks/02-linear-fit-error.ipynb" target="_blank" rel="noopener">▶ Colab에서 열기</a>
+  <a class="btn dl" href="notebooks/02-linear-fit-error.ipynb" download>⬇ .ipynb 받기</a>
+</div>
+
+<h3>Colab 처음 쓰는 방법</h3>
+<ol style="padding-left:1.3em">
+  <li>위의 <b>Colab에서 열기</b>를 누르고 구글 계정으로 로그인합니다.</li>
+  <li>셀 왼쪽의 <b>▶</b>(또는 <code>Shift+Enter</code>)를 위에서부터 차례로 누릅니다. 처음엔 가상 예시 데이터로 돌아갑니다.</li>
+  <li>내 코드를 고치려면 <b>파일 → Drive에 사본 저장</b>을 먼저 합니다(원본은 읽기 전용).</li>
+  <li>내 CSV를 쓰려면 노트북의 <code>USE_SAMPLE = False</code>로 바꾸고 실행한 뒤, 나오는 <b>파일 선택</b> 버튼으로 올립니다.</li>
+</ol>
+
+<div class="warn">
+<b>알아 둘 점</b>
+<ul>
+  <li>Colab 열기가 안 되면 <b>⬇ .ipynb 받기</b>로 파일을 받아, Colab 첫 화면의 <b>파일 → 노트북 업로드</b>로 여세요.</li>
+  <li>그래프 글자는 영어입니다(Colab 기본 글꼴에 한글이 없어 깨집니다).</li>
+  <li>CSV의 단위가 <code>px</code>이면 g를 바로 구할 수 없습니다. motion-tracker에서 <b>길이 보정</b>을 한 뒤 저장하세요.</li>
+  <li>올린 파일은 한동안 쓰지 않으면 Colab에서 사라집니다. 결과 그림은 오른쪽 클릭으로 저장해 두세요.</li>
+  <li><b>실험 데이터만</b> 올리세요. 이름·반·번호 같은 개인정보가 든 파일은 구글 서비스에 올리지 않습니다.</li>
+</ul>
+</div>
+
+</main>
+<script src="../../site-nav.js?v=10"></script>
+</body>
+</html>

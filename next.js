@@ -187,9 +187,28 @@
     } catch (e) { /* 실패해도 열기에는 영향 없음 */ }
     var shown = (EN || src.indexOf(BOARD) === 0) ? withLang(src) : src;   // board 는 언어 설정이 따로라 항상 알려 준다
     var ifr = h('iframe', { class: 'ifr', src: shown, title: title, allow: 'fullscreen; autoplay; camera; microphone; clipboard-write', allowfullscreen: true });
-    return h('div', { class: 'fwrap' }, [h('div', { class: 'fbar' }, [h('b', { text: title }),
+    // 셸 안에서는 위쪽 메뉴의 🏠 홈이 있으므로 자료 자체의 🏠 홈 버튼은 숨긴다(링크를 누르면 셸이 iframe 안에 또 열리는 문제도 막는다)
+    function hideOwnHome() {
+      try {
+        var d = ifr.contentDocument; if (!d) return;
+        [].forEach.call(d.querySelectorAll('a'), function (a) { if (/^\s*🏠\s*(홈|Home)\s*$/i.test(a.textContent)) a.style.setProperty('display', 'none', 'important'); });
+      } catch (e) { /* board 등 다른 출처는 건드리지 않는다 */ }
+    }
+    ifr.addEventListener('load', function () { hideOwnHome(); setTimeout(hideOwnHome, 1200); });
+    // 전체 화면: 브라우저 전체 화면을 쓰고, 안 되는 기기(아이폰 등)는 셸 화면을 덮는 확대 보기로 대신한다
+    var wrap = h('div', { class: 'fwrap' });
+    var fsBtn = h('button', { class: 'btn', type: 'button', title: '전체 화면 (Esc로 나가기)', text: '⛶ 전체 화면' });
+    var exitBtn = h('button', { class: 'btn fsx', type: 'button', text: '✕ 전체 화면 나가기' });
+    function pseudoFs(on) { wrap.classList.toggle('fs', on); document.body.classList.toggle('fs-lock', on); }
+    fsBtn.addEventListener('click', function () {
+      if (ifr.requestFullscreen) { ifr.requestFullscreen().catch(function () { pseudoFs(true); }); } else { pseudoFs(true); }
+    });
+    exitBtn.addEventListener('click', function () { pseudoFs(false); });
+    wrap.addEventListener('keydown', function (e) { if (e.key === 'Escape') pseudoFs(false); });
+    [h('div', { class: 'fbar' }, [h('b', { text: title }), fsBtn,
       h('a', { class: 'btn', href: shown, target: '_blank', rel: 'noopener', text: '↗ 새 탭' }),
-      backHash ? h('a', { class: 'btn', href: backHash, text: '✕ 닫기' }) : null]), ifr]);
+      backHash ? h('a', { class: 'btn', href: backHash, text: '✕ 닫기' }) : null]), ifr, exitBtn].forEach(function (n) { wrap.appendChild(n); });
+    return wrap;
   }
   function notFound(back) { return h('div', { class: 'wrap' }, [h('div', { class: 'empty' }, ['찾을 수 없는 자료예요. ', h('a', { href: back, text: '목록으로' })])]); }
 

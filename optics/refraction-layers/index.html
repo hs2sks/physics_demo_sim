@@ -4,1210 +4,952 @@
 <!-- i18n --><script src="../../i18n/core.js"></script><script src="../../i18n/sims/optics-refraction-layers.js"></script><!-- /i18n -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>굴절 시뮬레이션 — 세 매질</title>
+<title>굴절 — 스넬과 함께 따라가는 빛의 길</title>
+<link rel="stylesheet" href="../common/og.css?v=3">
 <style>
-  :root {
-    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
-    --accent: #4f46e5; --accent2: #e11d48; --ok: #059669;
-    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  [hidden] { display: none !important; }
-  body {
-    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
-    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
-    padding: 12px; font-size: 15px;
-  }
-  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-  header h1 { font-size: 1.25em; }
-  header .spacer { flex: 1; }
-  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:6px 14px; border-radius:999px; font-size:0.9em; white-space:nowrap; background:#fff; }
-
-  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
-  .tabs button { flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 1em; }
-  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-
-  .layout { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
-  .sim-col { flex: 2 1 480px; display: flex; flex-direction: column; gap: 12px; }
-  .side-col { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
-
-  .scene-scroll { overflow-x: auto; border-radius: 12px; }
-  #sceneWrap { position: relative; width: 100%; aspect-ratio: 3/2; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #16233a, #060a12 75%); }
-  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  #hoverHint { position:absolute; left:8px; bottom:8px; color:#9fb3d9; font-size:0.78em; background:rgba(6,10,18,0.55); padding:4px 8px; border-radius:6px; pointer-events:none; }
-  #hoverHint:empty { display: none; }
-  #simError { position:absolute; left:8px; right:8px; top:8px; color:#fff; background:rgba(214,69,69,0.92); padding:6px 10px; border-radius:6px; font-size:0.82em; white-space:pre-wrap; }
-
-  /* 빠른 조작줄: 장면 바로 아래 */
-  .quickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 10px; padding: 8px 12px; background: #f1f4fb; border-radius: 12px; }
-  .quickbar .param { display: flex; align-items: center; gap: 8px; margin: 0; }
-  .quickbar .param label { display: flex; gap: 8px; margin: 0; white-space: nowrap; font-size: .9em; }
-  .quickbar .param input[type=range] { width: 170px; max-width: 38vw; }
-  .quickbar .row { margin: 0 !important; gap: 6px; }
-  .quickbar .row button { padding: 5px 12px; font-size: .86em; }
-  /* 학습 페이지(이론·실제 실험·의미·보고서) */
-  .pagenav { position: sticky; top: 0; z-index: 30; display: flex; gap: 6px; overflow-x: auto; margin: 0 -12px 14px; padding: 8px 12px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); scrollbar-width: none; }
-  .pagenav button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 10px 16px; white-space: nowrap; font-weight: 600; color: var(--sub); background: transparent; border-color: transparent; }
-  .pagenav button i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e4e8f3; font-size: .78em; }
-  .pagenav button.seen i { background: #d1fae5; color: var(--ok); }
-  .pagenav button.active { background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(79,70,229,.3); }
-  .pagenav button.active i { background: rgba(255,255,255,.25); color: #fff; }
-  .pagenav .split-btn { flex: 0 0 auto; margin-left: auto; display: none; }
-  .page { display: none; }
-  .page.active { display: block; }
-  .page h2 { font-size: 1.3em; margin-bottom: 4px; }
-  .page .lead { color: var(--sub); margin-bottom: 14px; }
-  .page .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
-  .page .card h3 { font-size: .95em; color: var(--sub); margin-bottom: 10px; }
-  .page .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
-  .page .cmp-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #fbfcff; }
-  .page .cmp-item h4 { font-size: .95em; margin-bottom: 8px; }
-  .page img { max-width: 100%; height: auto; border-radius: 10px; }
-  .page figcaption, .page .credit { font-size: .78em; color: var(--sub); line-height: 1.5; margin-top: 5px; }
-  .page .eqgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
-  .page .eqbox { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: linear-gradient(180deg, #fbfbff, #f3f5ff); }
-  .page .eqbox .eq { font-family: Georgia, serif; font-size: 1.3em; color: var(--accent); margin-bottom: 4px; }
-  .page ul.diff { padding-left: 18px; line-height: 1.75; font-size: .92em; }
-  .page ol.steps { counter-reset: s; list-style: none; display: grid; gap: 8px; }
-  .page ol.steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: .92em; line-height: 1.6; }
-  .page ol.steps li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85em; }
-  .page .work { background: #fff8e6; border: 1px solid #f0d99a; border-radius: 12px; padding: 10px 14px; }
-  .page .pane-next { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
-  #workarea { display: block; }
-  #reportPage { display: none; }
-  body[data-page="report"] #reportPage { display: block; }
-  #reportPage h2 { font-size: 1.2em; }
-  #reportPage .rfield { margin: 10px 0; }
-  #reportPage .rfield label { display: block; font-weight: 700; margin-bottom: 3px; }
-  #reportPage textarea, #reportPage input[type=text] { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 10px; font: inherit; line-height: 1.6; }
-  #reportPage textarea { min-height: 76px; resize: vertical; }
-  #reportPage .rauto { background: #f6f9fc; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; }
-  a.btnlink { display: inline-block; text-decoration: none; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: .95em; }
-  #reportPrint { display: none; }
-  @media (min-width: 1100px) {
-    .pagenav .split-btn.on { display: inline-block; }
-    body.split .workarea-wide, body.split #workarea { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(420px, 1fr); gap: 16px; align-items: start; }
-    body.split #reportPage { display: block; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
-  }
-  @media print {
-    body { background: #fff; padding: 0; }
-    header, .pagenav, #pageHost, #simView, #reportPage { display: none !important; }
-    #reportPrint { display: block !important; }
-  }
-  .scenario-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-  .scenario-picker button { flex: 1 1 30%; min-width: 120px; padding: 8px 6px; font-size: 0.86em; border-radius: 12px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
-  .scenario-picker button.active { background: #eef0ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
-
-  .param { margin-bottom: 10px; }
-  .param label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; font-size: 0.92em; }
-  .param label .val { color: var(--accent); font-variant-numeric: tabular-nums; }
-  .param input[type=range] { width: 100%; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .hint { color: var(--sub); font-size: 0.83em; margin-top: 2px; line-height: 1.5; }
-
-  button { font-size: 1em; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.warn { background: var(--accent2); border-color: var(--accent2); color: #fff; }
-  button:disabled { opacity: 0.45; cursor: not-allowed; }
-  .controls-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-
-  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.82em; color: var(--sub); margin-top: 8px; }
-  .legend:empty { display: none; }
-  .legend span { display: inline-flex; align-items: center; gap: 5px; }
-  .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-  .swatch.bar { border-radius: 2px; }
-
-  table.readout { width: 100%; border-collapse: collapse; font-size: 0.92em; }
-  table.readout td { padding: 4px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
-  table.readout td:first-child { color: var(--sub); }
-  table.readout td:last-child { text-align: right; font-weight: 700; }
-
-  details { margin-top: 6px; }
-  summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
-  .formula-body { padding: 8px 2px; line-height: 1.8; font-size: 0.92em; }
-  .formula-body .eq { font-size: 1.08em; text-align: center; margin: 6px 0; font-family: Georgia, serif; }
-  .note { border-left: 3px solid var(--accent); background: #eef0ff; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
-  .note:empty { display: none; }
-  .misconception { border-left: 3px solid var(--accent2); background: #fff0f3; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
-
-  canvas.chart { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
-
-  body.projector { font-size: 19px; }
-  body.projector button { padding: 12px 18px; }
-  body.projector .scenario-picker button { font-size: 1em; padding: 12px 8px; }
-
-  @media (max-width: 720px) {
-    body { font-size: 16px; padding: 8px; }
-    .layout { flex-direction: column; }
-    .sim-col, .side-col { flex: 1 1 100%; }
-    button { padding: 11px 14px; }
-    input[type=range] { height: 26px; }
-  }
-/* ---- 레시피 입력 extra_css ---- */
-
+  :root { --bg:#f1f6fd; --panel:#fff; --ink:#1c2a3d; --sub:#5b6d86; --accent:#1f6fd6; --warn:#d64545; --ok:#2f9e5c; --border:#cfdcf0; --radius:14px; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  [hidden] { display:none !important; }
+  body { font-family:"Segoe UI","Malgun Gothic",sans-serif; background:var(--bg); color:var(--ink); padding:12px; font-size:16px; line-height:1.65; }
+  .wrap { max-width:1100px; margin:0 auto; }
+  header { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  header h1 { font-size:1.2em; }
+  .navbtn { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:7px 13px; border-radius:9px; font-size:.85em; white-space:nowrap; background:#fff; }
+  .navbtn:hover { color:var(--accent); border-color:var(--accent); }
+  .og-wrap { --og-accent:#1f6fd6; --og-line:#cfdcf0; --og-soft:#eaf2fd; }
+  .progress { display:flex; align-items:center; margin-bottom:14px; overflow-x:auto; padding:2px 2px 6px; }
+  .pd { min-width:38px; height:38px; border-radius:50%; border:2px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:var(--sub); cursor:pointer; flex-shrink:0; background:#fff; }
+  .pd.on { background:var(--accent); border-color:var(--accent); color:#fff; transform:scale(1.08); }
+  .pd.done { background:#e3eefc; border-color:var(--accent); color:var(--accent); }
+  .pd.adv { border-style:dashed; }
+  .pl { flex:1; height:3px; background:var(--border); min-width:10px; }
+  .pl.done { background:var(--accent); }
+  .steplabel { text-align:center; font-size:.82em; color:var(--sub); margin:-6px 0 12px; }
+  .stepgrid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:14px; align-items:start; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:16px; box-shadow:0 3px 14px rgba(30,80,160,.07); margin-bottom:14px; }
+  .step-eyebrow { font-size:.85em; color:var(--accent); font-weight:700; margin-bottom:4px; }
+  .step-title { font-size:1.28em; font-weight:800; margin-bottom:10px; line-height:1.35; }
+  .tagadv { display:inline-block; font-size:.7em; background:#fff2d6; color:#8a5a00; border:1px solid #f0d390; border-radius:6px; padding:1px 7px; margin-left:6px; vertical-align:middle; }
+  .story p { margin-bottom:10px; }
+  .story b { color:var(--accent); }
+  .analogy { background:#eaf2fd; border-left:4px solid var(--accent); padding:10px 14px; border-radius:0 8px 8px 0; margin:10px 0; font-size:.96em; }
+  .sticky { position:sticky; top:8px; }
+  canvas { display:block; width:100%; background:#0c1119; border-radius:10px; touch-action:pan-y; }
+  canvas.drag { touch-action:none; cursor:grab; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0; }
+  button { font-size:.95em; padding:9px 14px; border-radius:10px; border:1px solid var(--border); background:#fff; cursor:pointer; font-weight:600; min-height:40px; color:var(--ink); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  .chip { display:inline-block; padding:7px 12px; border-radius:999px; border:1px solid var(--border); background:#fff; cursor:pointer; font-size:.88em; font-weight:600; margin:0 6px 6px 0; user-select:none; }
+  .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .grp { margin:10px 0 4px; font-weight:700; font-size:.9em; color:var(--sub); }
+  .param { margin:10px 0 4px; }
+  .param label { display:flex; justify-content:space-between; font-weight:700; margin-bottom:2px; font-size:.95em; }
+  .param label .val { color:var(--accent); font-variant-numeric:tabular-nums; }
+  .param input[type=range] { width:100%; height:28px; accent-color:var(--accent); }
+  .mrow { border:1px solid var(--border); border-radius:10px; padding:6px 10px 2px; margin:7px 0; background:#fafcff; }
+  .mrow .top { display:flex; align-items:center; gap:8px; font-weight:700; font-size:.95em; }
+  .mrow .sw { width:14px; height:14px; border-radius:4px; flex:0 0 14px; }
+  .mrow select { margin-left:auto; font-size:.85em; padding:3px 4px; border:1px solid var(--border); border-radius:6px; background:#fff; }
+  .mrow .val { margin-left:8px; color:var(--accent); font-variant-numeric:tabular-nums; min-width:3em; text-align:right; }
+  .readout { background:#f3f8ff; border:1px solid #cfdcf0; border-radius:10px; padding:9px 12px; margin-top:10px; font-size:.93em; font-variant-numeric:tabular-nums; }
+  .readout table { width:100%; border-collapse:collapse; font-size:.95em; }
+  .readout td,.readout th { border-bottom:1px solid #dbe6f6; padding:4px 5px; text-align:left; }
+  .readout th { font-weight:700; color:var(--sub); font-size:.88em; }
+  .readout .ok { color:var(--ok); font-weight:700; } .readout .bad { color:var(--warn); font-weight:700; }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:.82em; color:var(--sub); margin-top:8px; }
+  .legend i { display:inline-block; width:18px; height:4px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+  table.t { width:100%; border-collapse:collapse; font-size:.92em; margin-top:8px; }
+  table.t th,table.t td { border:1px solid var(--border); padding:6px; text-align:center; }
+  table.t th { background:#e6f0fd; }
+  .calc { font-family:Georgia,"Times New Roman",serif; background:#eef4fd; border:1px solid var(--border); border-radius:8px; padding:8px 12px; margin:8px 0; font-size:1.02em; line-height:1.8; }
+  .navrow { display:flex; justify-content:space-between; margin-top:4px; margin-bottom:16px; gap:10px; }
+  .navrow button { min-width:110px; }
+  .final-links { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .final-links a { flex:1 1 200px; text-align:center; padding:12px; border-radius:10px; border:1px solid var(--border); text-decoration:none; color:var(--ink); background:#fff; font-weight:600; }
+  .final-links a:hover { border-color:var(--accent); color:var(--accent); }
+  .note { font-size:.8em; color:var(--sub); margin-top:6px; line-height:1.5; }
+  details.more { margin:8px 0; } details.more summary { cursor:pointer; font-weight:700; font-size:.92em; color:var(--sub); }
+  @media (max-width:860px) { .stepgrid { grid-template-columns:1fr; } .sticky { position:static; } body { font-size:15.5px; } .stepgrid > .sticky { order:-1; } }
 </style>
 </head>
 <body>
-
+<div class="wrap">
 <header>
-  <a class="home" href="../../index.html">🏠 홈</a>
-  <h1>🔦 굴절 시뮬레이션 — 세 매질</h1>
-  <span class="spacer"></span>
-  <button id="projectorBtn" title="프로젝터용 큰 글씨 모드">🖥 큰 글씨 모드</button>
+  <a class="navbtn" href="../../index.html">🏠 홈</a>
+  <a class="navbtn" href="../index.html">← 광학으로</a>
+  <h1>🔦 굴절 — 빛은 어떻게 꺾일까</h1>
 </header>
-
-<nav class="pagenav" id="pageNav" hidden></nav>
-<div id="workarea">
-<div id="mainArea">
-<div id="pageHost"></div>
-<div id="simView">
-<div class="tabs" id="tabs"></div>
-
-<div class="layout">
-
-  <div class="sim-col">
-    <div class="panel">
-      <div class="scene-scroll"><div id="sceneWrap">
-        <div id="hoverHint"></div>
-        <div id="simError" hidden></div>
-      </div></div>
-      <div class="quickbar" id="quickbar" hidden></div>
-      <div class="legend" id="legend"></div>
-    </div>
-
-    <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
-      <div class="hint" id="chartHint"></div>
-    </div>
-  </div>
-
-  <div class="side-col">
-
-    <div class="panel" id="scenarioPanel">
-      <div class="scenario-picker" id="scenarioPicker"></div>
-      <div id="scenarioBody"></div>
-      <div id="customPanel"></div>
-    </div>
-
-    <div class="panel" id="readoutPanel">
-      <b id="readoutTitle"></b>
-      <table class="readout" id="readout"></table>
-      <div class="note" id="readoutNote"></div>
-    </div>
-
-    <div class="panel">
-      <details id="formulaDetails">
-        <summary>📐 관련 공식 보기</summary>
-        <div class="formula-body" id="formulaBody"></div>
-      </details>
-    </div>
-
-    <div class="panel" id="misconceptionPanel"></div>
-
-  </div>
+<div id="personaHost"></div>
+<div class="progress" id="progress"></div>
+<div class="steplabel" id="steplabel"></div>
+<div id="stepHost"></div>
+<div class="navrow">
+  <button id="prevBtn">← 이전</button>
+  <button class="primary" id="nextBtn">다음 →</button>
 </div>
-</div><!-- /simView -->
-</div><!-- /mainArea -->
-<section class="panel" id="reportPage"></section>
-</div><!-- /workarea -->
-<div id="reportPrint"></div>
-
-
+</div>
+<script src="../common/og.js?v=3"></script>
 <script>
-const WS_CONFIG = {
- "title": "굴절 시뮬레이션 — 세 매질",
- "renderer": "canvas2d",
- "scene": {
-  "aspect": "3/2",
-  "hint": "흰 점은 빛의 진행. 느린 매질(n 큼)에서 천천히 움직인다."
- },
- "legend": [
-  {
-   "label": "입사 광선",
-   "color": "#ffd166",
-   "shape": "bar"
-  },
-  {
-   "label": "굴절(투과) 광선",
-   "color": "#ff9e5e",
-   "shape": "bar"
-  },
-  {
-   "label": "반사 광선",
-   "color": "#ff6b81",
-   "shape": "bar"
+"use strict";
+/* ═══════════ 광선 추적 엔진 (순수 계산: 화면 좌표계, y는 아래로) ═══════════
+   prims: {t:'S',x0,y0,x1,y1} 선분 | {t:'A',cx,cy,r,a0,sw} 호(a0에서 sw≥0만큼, 전체 원이면 sw=2π)
+   scene: {prims, medium(x,y)→매질 번호, n:[번호별 굴절률], box:{x0,y0,x1,y1}} */
+const TAU2 = Math.PI * 2;
+function primHits(p, ox, oy, dx, dy) {
+  const out = [];
+  if (p.t === 'S') {
+    const ex = p.x1 - p.x0, ey = p.y1 - p.y0, den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) return out;
+    const t = ((p.x0 - ox) * ey - (p.y0 - oy) * ex) / den, u = ((p.x0 - ox) * dy - (p.y0 - oy) * dx) / den;
+    if (t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9) { const L = Math.hypot(ex, ey); out.push({ t, nx: ey / L, ny: -ex / L }); }
+    return out;
   }
- ],
- "tabs": [
-  {
-   "id": "basic",
-   "label": "기본: 굴절"
-  },
-  {
-   "id": "tir",
-   "label": "심화: 전반사"
-  }
- ],
- "scenarios": [
-  {
-   "id": "basic",
-   "tab": "basic",
-   "name": "세 매질에서의 굴절",
-   "desc": "위에서 아래로 매질 1, 2, 3이 놓여 있다. 굴절률과 입사각을 바꾸면 각 경계에서 빛이 꺾이는 정도와 속력이 어떻게 달라지는지 본다.",
-   "params": [
-    {
-     "key": "n1",
-     "label": "매질 1 굴절률 n₁",
-     "min": 1.0,
-     "max": 2.5,
-     "step": 0.01,
-     "value": 1.0
-    },
-    {
-     "key": "n2",
-     "label": "매질 2 굴절률 n₂",
-     "min": 1.0,
-     "max": 2.5,
-     "step": 0.01,
-     "value": 1.33
-    },
-    {
-     "key": "n3",
-     "label": "매질 3 굴절률 n₃",
-     "min": 1.0,
-     "max": 2.5,
-     "step": 0.01,
-     "value": 1.5
-    },
-    {
-     "key": "th",
-     "label": "입사각 θ₁",
-     "min": 0,
-     "max": 89,
-     "step": 1,
-     "value": 50,
-     "unit": "°"
-    }
-   ],
-   "animated": true,
-   "quick": [
-    "th"
-   ],
-   "formula": [
-    {
-     "eq_html": "n = c / v",
-     "text_html": "굴절률은 진공에서의 빛의 속력 c를 그 매질에서의 속력 v로 나눈 값이다."
-    },
-    {
-     "eq_html": "n<sub>1<\/sub>sinθ<sub>1<\/sub> = n<sub>2<\/sub>sinθ<sub>2<\/sub> = n<sub>3<\/sub>sinθ<sub>3<\/sub>",
-     "text_html": "경계를 지나도 n·sinθ 값은 일정하다. 따라서 sinθ₁/sinθ₂ = v₁/v₂ = n₂/n₁"
-    }
-   ],
-   "misconception_title": "자주 하는 오해",
-   "misconception": "‘굴절각이 클수록 굴절률이 크다’고 생각하기 쉽다. 실제로는 법선과 이루는 각이 작은 매질일수록 굴절률이 크고 빛이 느리다. 또 매질이 바뀌어도 빛의 진동수는 변하지 않고 속력과 파장이 바뀐다."
-  },
-  {
-   "id": "tir",
-   "tab": "tir",
-   "name": "전반사와 임계각",
-   "desc": "빛이 굴절률이 큰 매질에서 작은 매질로 갈 때, 입사각이 임계각보다 커지면 굴절하지 못하고 전부 반사된다. 입사각을 조금씩 키워 전반사가 시작되는 순간을 찾아보자.",
-   "params": [
-    {
-     "key": "n1",
-     "label": "매질 1 굴절률 n₁",
-     "min": 1.0,
-     "max": 2.5,
-     "step": 0.01,
-     "value": 1.0
-    },
-    {
-     "key": "n2",
-     "label": "매질 2 굴절률 n₂",
-     "min": 1.0,
-     "max": 2.5,
-     "step": 0.01,
-     "value": 1.33
-    },
-    {
-     "key": "n3",
-     "label": "매질 3 굴절률 n₃",
-     "min": 1.0,
-     "max": 2.5,
-     "step": 0.01,
-     "value": 1.5
-    },
-    {
-     "key": "th",
-     "label": "입사각 θ₁",
-     "min": 0,
-     "max": 89,
-     "step": 1,
-     "value": 50,
-     "unit": "°"
-    }
-   ],
-   "animated": true,
-   "quick": [
-    "th"
-   ],
-   "formula": [
-    {
-     "eq_html": "sinθ<sub>c<\/sub> = n<sub>2<\/sub> / n<sub>1<\/sub>  (n<sub>1<\/sub> &gt; n<sub>2<\/sub>)",
-     "text_html": "임계각 θc: 굴절각이 90°가 되는 입사각. θ &gt; θc이면 전반사."
-    },
-    {
-     "eq_html": "n<sub>1<\/sub>sinθ<sub>1<\/sub> &gt; n<sub>2<\/sub>  ⇒  전반사",
-     "text_html": "세 번째 매질까지 가는 경우, 경계 2에서는 n₂sinθ₂ = n₁sinθ₁ 과 n₃를 비교한다."
-    }
-   ],
-   "misconception_title": "자주 하는 오해",
-   "misconception": "전반사는 빛이 사라지거나 흡수되는 것이 아니라 에너지가 모두 반사되는 것이다. 또 굴절률이 작은 매질에서 큰 매질로 들어갈 때는 임계각이 없어 전반사가 일어나지 않는다. 광섬유·프리즘 반사경·다이아몬드의 반짝임이 이 현상을 이용한다."
-  },
-  {
-   "id": "fiber",
-   "tab": "tir",
-   "name": "광섬유 — 굽혀 보기",
-   "desc": "광섬유는 굴절률이 큰 코어를 굴절률이 작은 클래딩이 감싼 구조다. 코어 안의 빛은 경계에서 전반사하며 끝까지 간다. 오른쪽 끝의 노란 원을 끌어 광섬유를 굽혀 보자. (교육용으로 굴절률 차이를 크게 잡았다. 실제 통신용은 차이가 아주 작고 코어가 머리카락보다 가늘다.)",
-   "params": [
-    {
-     "key": "nco",
-     "label": "코어 굴절률 n(코어)",
-     "min": 1.3,
-     "max": 1.7,
-     "step": 0.01,
-     "value": 1.5
-    },
-    {
-     "key": "ncl",
-     "label": "클래딩 굴절률 n(클래딩)",
-     "min": 1.0,
-     "max": 1.6,
-     "step": 0.01,
-     "value": 1.3
-    },
-    {
-     "key": "bend",
-     "label": "굽힘 각도 (위 +, 아래 −)",
-     "min": -120,
-     "max": 120,
-     "step": 1,
-     "value": 0,
-     "unit": "°"
-    },
-    {
-     "key": "rad",
-     "label": "굽힘 반지름 (코어 폭의 배)",
-     "min": 2,
-     "max": 8,
-     "step": 0.5,
-     "value": 5
-    },
-    {
-     "key": "alp",
-     "label": "입사각 α (공기에서)",
-     "min": 0,
-     "max": 60,
-     "step": 1,
-     "value": 10,
-     "unit": "°"
-    }
-   ],
-   "animated": true,
-   "quick": [
-    "bend",
-    "alp"
-   ],
-   "formula": [
-    {
-     "eq_html": "sinφ ≥ n<sub>클래딩<\/sub> / n<sub>코어<\/sub>  ⇒  전반사",
-     "text_html": "코어-클래딩 경계에서 입사각 φ가 임계각 이상이면 빛은 코어 안에 갇혀 나아간다."
-    },
-    {
-     "eq_html": "NA = √(n<sub>코어<\/sub>² − n<sub>클래딩<\/sub>²) = sinα<sub>max<\/sub>",
-     "text_html": "공기에서 들어오는 빛은 입사각 α가 받아들임각 α_max 이하일 때만 전반사 조건을 만족한다."
-    }
-   ],
-   "misconception_title": "자주 하는 오해",
-   "misconception": "광섬유가 거울처럼 금속으로 빛을 반사하는 것이 아니다. 굴절률 차이만으로 전반사를 일으킨다. 또 광섬유를 아무리 굽혀도 빛이 끝까지 가는 것은 아니다. 급하게 굽히면 바깥쪽 벽에 닿는 입사각이 임계각보다 작아져 빛이 새어 나간다(굽힘 손실)."
-  }
- ],
- "common_params": null,
- "readout_title": "측정값",
- "pages": [],
- "report": null,
- "sim_label": null
-};
-</script>
-<script>
-/* ============================ 시뮬레이션 코드 (레시피 입력 sim_js) ============================ */
-
-const C0=3.00;
-function solveRef(n1,n2,n3,thDeg){
-  const a1=thDeg*Math.PI/180,s=n1*Math.sin(a1);
-  const r={a1:a1,s:s,tir1:false,tir2:false,a2:null,a3:null};
-  const s2=s/n2; if(s2>1){r.tir1=true;return r;}
-  r.a2=Math.asin(s2);
-  const s3=s/n3; if(s3>1){r.tir2=true;return r;}
-  r.a3=Math.asin(s3);return r;
-}
-function critDeg(nHi,nLo){return nLo<nHi?Math.asin(nLo/nHi)*180/Math.PI:null;}
-function deg(x){return x*180/Math.PI;}
-function clipLen(x,y,dx,dy,W,H,pad){
-  let t=1e9;
-  if(dx>1e-9)t=Math.min(t,(W-pad-x)/dx);else if(dx<-1e-9)t=Math.min(t,(pad-x)/dx);
-  if(dy>1e-9)t=Math.min(t,(H-pad-y)/dy);else if(dy<-1e-9)t=Math.min(t,(pad-y)/dy);
-  return Math.max(0,t);
-}
-function geom(P,W,H){
-  const r=solveRef(P.n1,P.n2,P.n3,P.th),S=Math.min(W/900,H/600);
-  const Y1=H*0.36,Y2=H*0.68,xa=W*0.30,d2=Y2-Y1,pad=6;
-  const sa=Math.sin(r.a1),ca=Math.cos(r.a1);
-  const g={r:r,S:S,Y1:Y1,Y2:Y2,xa:xa,segs:[],stubs:[],xb:null,xc:null,off:false};
-  let Ls=Math.min(Y1*0.85/Math.max(ca,1e-6),(xa-24)/Math.max(sa,1e-6));
-  g.start={x:xa-Ls*sa,y:Y1-Ls*ca};
-  g.segs.push({x0:g.start.x,y0:g.start.y,x1:xa,y1:Y1,n:P.n1,role:'in'});
-  if(r.tir1){
-    const L=clipLen(xa,Y1,sa,-ca,W,H,pad);
-    g.segs.push({x0:xa,y0:Y1,x1:xa+L*sa,y1:Y1-L*ca,n:P.n1,role:'ref'});
-    return g;
-  }
-  g.stubs.push({x0:xa,y0:Y1,dx:sa,dy:-ca,L:Y1*0.45});
-  const s2=Math.sin(r.a2),c2=Math.cos(r.a2);
-  let Lm=d2/c2,Lc=clipLen(xa,Y1,s2,c2,W,H,pad);
-  if(Lc<Lm){g.off=true;g.segs.push({x0:xa,y0:Y1,x1:xa+Lc*s2,y1:Y1+Lc*c2,n:P.n2,role:'t'});return g;}
-  const xb=xa+d2*Math.tan(r.a2);g.xb=xb;
-  g.segs.push({x0:xa,y0:Y1,x1:xb,y1:Y2,n:P.n2,role:'t'});
-  if(r.tir2){
-    let L2=d2/c2,Lc2=clipLen(xb,Y2,s2,-c2,W,H,pad);
-    if(Lc2<L2){g.off=true;g.segs.push({x0:xb,y0:Y2,x1:xb+Lc2*s2,y1:Y2-Lc2*c2,n:P.n2,role:'ref'});return g;}
-    const xc=xb+d2*Math.tan(r.a2);g.xc=xc;
-    g.segs.push({x0:xb,y0:Y2,x1:xc,y1:Y1,n:P.n2,role:'ref'});
-    const L=clipLen(xc,Y1,sa,-ca,W,H,pad);
-    g.segs.push({x0:xc,y0:Y1,x1:xc+L*sa,y1:Y1-L*ca,n:P.n1,role:'ref'});
-    return g;
-  }
-  g.stubs.push({x0:xb,y0:Y2,dx:s2,dy:-c2,L:d2*0.45});
-  const s3=Math.sin(r.a3),c3=Math.cos(r.a3),L3=clipLen(xb,Y2,s3,c3,W,H,pad);
-  g.segs.push({x0:xb,y0:Y2,x1:xb+L3*s3,y1:Y2+L3*c3,n:P.n3,role:'t'});
-  return g;
-}
-const COL={in:'#ffd166',t:'#ff9e5e',ref:'#ff6b81',dim:'#8ea3cf',w:'#e6edff'};
-let TAU=0,LASTK='';
-function put(ctx,s,x,y,px,col,al){ctx.font='600 '+px+'px sans-serif';ctx.fillStyle=col;ctx.textAlign=al||'left';ctx.fillText(s,x,y);}
-function drawAll(api){
-  const ctx=api.ctx,W=api.width,H=api.height,P=api.P;
-  const g=geom(P,W,H),r=g.r,S=g.S,Y1=g.Y1,Y2=g.Y2,xa=g.xa;
-  ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b1530';ctx.fillRect(0,0,W,H);
-  const ns=[P.n1,P.n2,P.n3],bands=[[0,Y1],[Y1,Y2],[Y2,H]];
-  for(let i=0;i<3;i++){
-    ctx.fillStyle='rgba(94,234,212,'+(0.04+0.16*(ns[i]-1)/1.5).toFixed(3)+')';ctx.fillRect(0,bands[i][0],W,bands[i][1]-bands[i][0]);
-    put(ctx,'매질 '+(i+1)+'   n'+['₁','₂','₃'][i]+' = '+ns[i].toFixed(2)+'   v = '+(C0/ns[i]).toFixed(2)+'×10⁸ m/s',W-12,bands[i][0]+24*S,14*S+2,'#cfe1ff','right');
-  }
-  ctx.strokeStyle='#e6edff';ctx.lineWidth=2;
-  [Y1,Y2].forEach(y=>{ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();});
-  // 법선
-  ctx.setLineDash([8,7]);ctx.strokeStyle='rgba(230,237,255,.5)';ctx.lineWidth=1.5;
-  function normal(x,ya,yb){ctx.beginPath();ctx.moveTo(x,ya);ctx.lineTo(x,yb);ctx.stroke();}
-  normal(xa,Y1*0.15,Y2);
-  if(g.xb!==null)normal(g.xb,Y1,H-8);
-  if(g.xc!==null)normal(g.xc,8,Y2);
-  ctx.setLineDash([]);
-  // 부분 반사(약하게)
-  ctx.strokeStyle='rgba(255,107,129,.35)';ctx.lineWidth=2;ctx.setLineDash([5,5]);
-  g.stubs.forEach(s=>{ctx.beginPath();ctx.moveTo(s.x0,s.y0);ctx.lineTo(s.x0+s.dx*s.L,s.y0+s.dy*s.L);ctx.stroke();});
-  ctx.setLineDash([]);
-  // 광선
-  ctx.lineWidth=4;ctx.lineCap='round';
-  g.segs.forEach(s=>{ctx.strokeStyle=COL[s.role];ctx.beginPath();ctx.moveTo(s.x0,s.y0);ctx.lineTo(s.x1,s.y1);ctx.stroke();});
-  // 각도 호와 글자
-  function arc(x,y,rad,a0,a1,col){ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,rad,a0,a1);ctx.stroke();}
-  const R=44*S+10;
-  arc(xa,Y1,R,-Math.PI/2-r.a1,-Math.PI/2,COL.in);
-  put(ctx,'θ₁ '+deg(r.a1).toFixed(1)+'°',xa-R-8,Y1-R*0.55,15*S+3,COL.in,'right');
-  if(r.tir1){put(ctx,'전반사!',xa-16,Y1+26*S+8,17*S+3,COL.ref,'right');}
-  else{
-    arc(xa,Y1,R+8,Math.PI/2-r.a2,Math.PI/2,COL.t);
-    put(ctx,'θ₂ '+deg(r.a2).toFixed(1)+'°',xa+R+14,Y1+R+12,15*S+3,COL.t);
-    if(g.xb!==null){
-      arc(g.xb,Y2,R,-Math.PI/2-r.a2,-Math.PI/2,COL.t);
-      if(r.tir2){put(ctx,'전반사!',g.xb-16,Y2+26*S+8,17*S+3,COL.ref,'right');}
-      else{arc(g.xb,Y2,R+8,Math.PI/2-r.a3,Math.PI/2,COL.t);
-        put(ctx,'θ₃ '+deg(r.a3).toFixed(1)+'°',g.xb+R+14,Y2+R+12,15*S+3,COL.t);}
-    }
-  }
-  // 광원
-  ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(g.start.x,g.start.y,6,0,6.2832);ctx.fill();
-  put(ctx,'광원',g.start.x+10,g.start.y-8,13*S+2,COL.dim);
-  put(ctx,'법선',xa+6,Y1*0.15+14,13*S+2,'rgba(230,237,255,.7)');
-  // 속력 표시 점(느린 구간에서 천천히)
-  let T=0;const tt=g.segs.map(s=>{const L=Math.hypot(s.x1-s.x0,s.y1-s.y0),v=150*S/s.n,t=L/v;T+=t;return t;});
-  if(T>0){for(let k=0;k<3;k++){
-    let u=((TAU+k*T/3)%T);
-    for(let i=0;i<g.segs.length;i++){
-      if(u<=tt[i]||i===g.segs.length-1){const s=g.segs[i],f=Math.min(1,u/tt[i]);
-        const x=s.x0+(s.x1-s.x0)*f,y=s.y0+(s.y1-s.y0)*f;
-        ctx.fillStyle='rgba(255,255,255,.18)';ctx.beginPath();ctx.arc(x,y,13,0,6.2832);ctx.fill();
-        ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,6,0,6.2832);ctx.fill();break;}
-      u-=tt[i];
-    }}}
-  if(g.off)put(ctx,'(광선이 화면 밖으로 나감)',W-12,Y1-10,13*S+2,COL.dim,'right');
-}
-function fmtA(x){return x===null?'—':deg(x).toFixed(1)+'°';}
-function report(api){
-  const P=api.P,r=solveRef(P.n1,P.n2,P.n3,P.th),adv=api.scenario.id==='tir';
-  const rows=[['입사각 θ₁ (매질 1)',P.th.toFixed(1)+'°'],['굴절각 θ₂ (매질 2)',r.tir1?'없음(전반사)':fmtA(r.a2)],['굴절각 θ₃ (매질 3)',r.tir1||r.tir2?'없음':fmtA(r.a3)],
-   ['n·sinθ (경계를 지나도 일정)',r.s.toFixed(3)],['v₁ = c/n₁','' + (C0/P.n1).toFixed(2)+' ×10⁸ m/s'],['v₂ = c/n₂',(C0/P.n2).toFixed(2)+' ×10⁸ m/s'],['v₃ = c/n₃',(C0/P.n3).toFixed(2)+' ×10⁸ m/s']];
-  if(adv){
-    const c12=critDeg(P.n1,P.n2),c23=critDeg(P.n2,P.n3);
-    rows.push(['임계각 매질1→2',c12===null?'없음(n₂ ≥ n₁)':c12.toFixed(1)+'°']);
-    rows.push(['임계각 매질2→3',c23===null?'없음(n₃ ≥ n₂)':c23.toFixed(1)+'°']);
-    rows.push(['상태',r.tir1?'경계 1에서 전반사':r.tir2?'경계 2에서 전반사':'굴절하며 통과']);
-  }
-  api.setReadout(rows);
-  let note;
-  note='경계 1(매질 1→2): '+(r.tir1?'굴절하지 못하고 전부 반사된다(전반사).':(P.n2>P.n1+1e-9?'n₂ > n₁ → 속력 감소 → 법선 쪽으로 꺾임':P.n2<P.n1-1e-9?'n₂ < n₁ → 속력 증가 → 법선에서 멀어짐':'n₁ = n₂ → 직진'));
-  if(!r.tir1)note='① '+note+'   ② 경계 2(매질 2→3): '+(r.tir2?'굴절하지 못하고 전부 반사된다(전반사). 반사된 빛은 매질 1로 되돌아 나간다.':(P.n3>P.n2+1e-9?'n₃ > n₂ → 속력 감소 → 법선 쪽으로 꺾임':P.n3<P.n2-1e-9?'n₃ < n₂ → 속력 증가 → 법선에서 멀어짐':'n₂ = n₃ → 직진'));
-  api.setNote(note);
-}
-
-/* ===== 광섬유(코어·클래딩) 굽히기 ===== */
-const FW=30,FL1=170,FL2=170,FCL=22,FBM=120;
-let FAN=true,FST=null,FDRAG=false;
-function fgeom(radw,PhDeg){
-  const R=radw*FW,Ph=PhDeg*Math.PI/180,C={x:FL1,y:R},a1=-Math.PI/2+Ph;
-  const E={x:C.x+R*Math.cos(a1),y:C.y+R*Math.sin(a1)},t={x:Math.cos(Ph),y:Math.sin(Ph)},nv={x:-Math.sin(Ph),y:Math.cos(Ph)};
-  return {R:R,Ph:Ph,C:C,E:E,t:t,nv:nv,cap:{x:E.x+FL2*t.x,y:E.y+FL2*t.y}};
-}
-function ftrace(nco,ncl,radw,PhDeg,alphaDeg){
-  const g=fgeom(radw,PhDeg),hw=FW/2,a=alphaDeg*Math.PI/180;
-  const th=Math.asin(Math.sin(a)/nco);
-  let Qp={x:0,y:0},d={x:Math.cos(th),y:Math.sin(th)};
-  const out={g:g,theta:th,segs:[],hits:[],bounces:0,status:'guided',leak:null,exit:null,firstPhi:null};
-  for(let it=0;it<800;it++){
-    let best=1e18,bh=null;
-    const cand=(t,info)=>{if(t>1e-7&&t<best){best=t;bh=info;}};
-    if(Math.abs(d.y)>1e-12){for(const sy of [1,-1]){const t=(sy*hw-Qp.y)/d.y;if(t>1e-7){const x=Qp.x+t*d.x;if(x>=-1e-9&&x<=FL1+1e-9)cand(t,{k:'A',nx:0,ny:-sy});}}}
-    if(g.Ph>1e-6){for(const rr of [[g.R+hw,-1],[g.R-hw,1]]){
-      const r=rr[0],sg=rr[1],fx=Qp.x-g.C.x,fy=Qp.y-g.C.y,b=fx*d.x+fy*d.y,c=fx*fx+fy*fy-r*r,disc=b*b-c;
-      if(disc>=0){const sq=Math.sqrt(disc);for(const t of [-b-sq,-b+sq]){if(t>1e-7){
-        const hx=Qp.x+t*d.x-g.C.x,hy=Qp.y+t*d.y-g.C.y;let rel=Math.atan2(hy,hx)+Math.PI/2;rel=((rel%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
-        if(rel<=g.Ph+1e-9||rel>=2*Math.PI-1e-9)cand(t,{k:'arc',nx:sg*hx/r,ny:sg*hy/r,r:r});}}}}}
-    const dn=d.x*g.nv.x+d.y*g.nv.y;
-    if(Math.abs(dn)>1e-12){for(const sy of [1,-1]){const px=g.E.x+sy*hw*g.nv.x,py=g.E.y+sy*hw*g.nv.y,t=((px-Qp.x)*g.nv.x+(py-Qp.y)*g.nv.y)/dn;
-      if(t>1e-7){const u=(Qp.x+t*d.x-px)*g.t.x+(Qp.y+t*d.y-py)*g.t.y;if(u>=-1e-9&&u<=FL2+1e-9)cand(t,{k:'C',nx:-sy*g.nv.x,ny:-sy*g.nv.y});}}}
-    const dt=d.x*g.t.x+d.y*g.t.y;
-    if(dt>1e-12){const t=((g.cap.x-Qp.x)*g.t.x+(g.cap.y-Qp.y)*g.t.y)/dt;if(t>1e-7){const lat=(Qp.x+t*d.x-g.cap.x)*g.nv.x+(Qp.y+t*d.y-g.cap.y)*g.nv.y;if(Math.abs(lat)<=hw+1e-9)cand(t,{k:'end',nx:-g.t.x,ny:-g.t.y});}}
-    if(d.x<-1e-12){const t=-Qp.x/d.x;if(t>1e-7&&Math.abs(Qp.y+t*d.y)<=hw+1e-9)cand(t,{k:'start',nx:1,ny:0});}
-    if(!bh){out.status='lost';break;}
-    const H={x:Qp.x+best*d.x,y:Qp.y+best*d.y};
-    out.segs.push({x0:Qp.x,y0:Qp.y,x1:H.x,y1:H.y,n:nco});
-    const dd=d.x*bh.nx+d.y*bh.ny,sinPhi=Math.min(1,Math.abs(d.x*bh.ny-d.y*bh.nx));
-    const wall=(bh.k==='A'||bh.k==='arc'||bh.k==='C');
-    if(wall&&out.firstPhi===null)out.firstPhi=Math.asin(sinPhi);
-    if(bh.k==='arc')out.hits.push({k:'arc',sinPhi:sinPhi,r:bh.r,L:Math.abs((H.x-g.C.x)*d.y-(H.y-g.C.y)*d.x)});
-    const sinT=nco*sinPhi/ncl;
-    if(sinT>=1-1e-12&&nco*sinPhi>=ncl-1e-12){ // 전반사(또는 끝면 전반사)
-      d={x:d.x-2*dd*bh.nx,y:d.y-2*dd*bh.ny};Qp=H;if(wall)out.bounces++;continue;}
-    // 굴절해서 나감
-    const tuX=d.x-dd*bh.nx,tuY=d.y-dd*bh.ny,tl=Math.hypot(tuX,tuY)||1;
-    if(wall){
-      const sp=Math.min(1,sinT),cp=Math.sqrt(1-sp*sp),rx=tuX/tl*sp-bh.nx*cp,ry=tuY/tl*sp-bh.ny*cp;
-      out.segs.push({x0:H.x,y0:H.y,x1:H.x+rx*60,y1:H.y+ry*60,n:ncl,leak:true});
-      out.status='leak';out.leak={x:H.x,y:H.y,bounce:out.bounces+1};break;
-    }
-    const so=Math.min(1,nco*sinPhi),co=Math.sqrt(1-so*so),rx=tuX/tl*so-bh.nx*co,ry=tuY/tl*so-bh.ny*co;
-    out.segs.push({x0:H.x,y0:H.y,x1:H.x+rx*150,y1:H.y+ry*150,n:1,air:true});
-    out.exit=bh.k;if(bh.k==='start')out.status='back';break;
+  const fx = ox - p.cx, fy = oy - p.cy, b = fx * dx + fy * dy, c = fx * fx + fy * fy - p.r * p.r, disc = b * b - c;
+  if (disc < 0) return out;
+  const sq = Math.sqrt(disc);
+  for (const t of [-b - sq, -b + sq]) {
+    if (t <= 1e-6) continue;
+    const hx = ox + t * dx - p.cx, hy = oy + t * dy - p.cy;
+    let rel = Math.atan2(hy, hx) - p.a0; rel = ((rel % TAU2) + TAU2) % TAU2;
+    if (p.sw >= TAU2 - 1e-9 || rel <= p.sw + 1e-9 || rel >= TAU2 - 1e-9) out.push({ t, nx: hx / p.r, ny: hy / p.r });
   }
   return out;
 }
-function fview(P,W,H){
-  const radw=P.rad,R=radw*FW;let minx=-140,maxx=FL1+FL2+10,maxy=FW,miny=-FW;
-  for(let ph=0;ph<=FBM;ph+=10){const g=fgeom(radw,ph);
-    for(let a=0;a<=ph;a+=5){const t=-Math.PI/2+a*Math.PI/180;const x=g.C.x+R*Math.cos(t),y=g.C.y+R*Math.sin(t);minx=Math.min(minx,x-FW);maxx=Math.max(maxx,x+FW);maxy=Math.max(maxy,y+FW);miny=Math.min(miny,y-FW);}
-    minx=Math.min(minx,g.cap.x-FW);maxx=Math.max(maxx,g.cap.x+FW);maxy=Math.max(maxy,g.cap.y+FW);}
-  const ext=Math.max(maxy,-miny),M=34,s=Math.min((W-2*M)/(maxx-minx),(H-2*M)/(2*ext));
-  return {s:s,ox:M-s*minx,oy:H/2};
-}
-function fiberDraw(api){
-  const ctx=api.ctx,W=api.width,H=api.height,P=api.P,S=Math.min(W/900,H/600);
-  const sgn=P.bend<0?-1:1,Pa=Math.abs(P.bend),v=fview(P,W,H),s=v.s,ox=v.ox,oy=v.oy;
-  const X=x=>ox+s*x,Y=y=>oy-s*sgn*y;
-  const g=fgeom(P.rad,Pa);
-  ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b1530';ctx.fillRect(0,0,W,H);
-  function path(){ctx.beginPath();ctx.moveTo(X(0),Y(0));ctx.lineTo(X(FL1),Y(0));
-    if(g.Ph>1e-6)ctx.arc(X(g.C.x),Y(g.C.y),g.R*s,sgn*Math.PI/2,sgn*(Math.PI/2-g.Ph),sgn>0);
-    ctx.lineTo(X(g.cap.x),Y(g.cap.y));}
-  ctx.lineCap='butt';ctx.lineJoin='round';
-  path();ctx.lineWidth=s*(FW+2*FCL);ctx.strokeStyle='rgba(94,234,212,'+(0.05+0.2*Math.max(0,P.ncl-1)/1.0).toFixed(3)+')';ctx.stroke();
-  path();ctx.lineWidth=s*FW;ctx.strokeStyle='rgba(124,196,255,'+(0.10+0.25*Math.max(0,P.nco-1)/1.0).toFixed(3)+')';ctx.stroke();
-  // 코어·클래딩 경계선
-  path();ctx.lineWidth=s*FW+2;ctx.strokeStyle='rgba(230,237,255,.55)';ctx.stroke();
-  path();ctx.lineWidth=s*FW-2;ctx.strokeStyle='#142750';ctx.stroke();
-  path();ctx.lineWidth=s*FW-2;ctx.strokeStyle='rgba(124,196,255,'+(0.10+0.25*Math.max(0,P.nco-1)/1.0).toFixed(3)+')';ctx.stroke();
-  put(ctx,'■ 클래딩  n = '+P.ncl.toFixed(2),14,28,14*S+2,'#9fe6d9');
-  put(ctx,'■ 코어  n = '+P.nco.toFixed(2),14,28+20*S+2,14*S+2,'#7cc4ff');
-  // 광선
-  function rayPts(r){return r.segs.map(q=>({x0:X(q.x0),y0:Y(q.y0),x1:X(q.x1),y1:Y(q.y1),n:q.n,leak:q.leak,air:q.air}));}
-  const rays=[];
-  if(FAN){const am=Math.asin(Math.min(1,Math.sqrt(Math.max(0,P.nco*P.nco-P.ncl*P.ncl))))*180/Math.PI;
-    [-0.9,-0.6,-0.3,0.3,0.6,0.9].forEach(f=>{const a=f*am;const r=ftrace(P.nco,P.ncl,P.rad,Pa,sgn*a);
-      ctx.lineWidth=2;ctx.strokeStyle=r.status==='leak'?'rgba(255,107,129,.55)':'rgba(94,234,212,.5)';
-      rayPts(r).forEach(q=>{ctx.beginPath();ctx.moveTo(q.x0,q.y0);ctx.lineTo(q.x1,q.y1);ctx.stroke();});
-      const ac=a*Math.PI/180;ctx.beginPath();ctx.moveTo(X(0)-90*s*Math.cos(ac),Y(0)+90*s*Math.sin(ac));ctx.lineTo(X(0),Y(0));ctx.stroke();});}
-  const main=ftrace(P.nco,P.ncl,P.rad,Pa,sgn*P.alp),mp=rayPts(main),al=P.alp*Math.PI/180;
-  ctx.lineCap='round';
-  const sx=X(0)-110*s*Math.cos(al),sy=Y(0)+110*s*Math.sin(al);
-  ctx.lineWidth=4;ctx.strokeStyle='#ffd166';ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(X(0),Y(0));ctx.stroke();
-  mp.forEach(q=>{ctx.lineWidth=4;ctx.strokeStyle=q.leak?'#ff6b81':q.air?'#ffd166':'#ff9e5e';
-    if(q.leak)ctx.setLineDash([7,6]);ctx.beginPath();ctx.moveTo(q.x0,q.y0);ctx.lineTo(q.x1,q.y1);ctx.stroke();ctx.setLineDash([]);});
-  ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(sx,sy,6,0,6.2832);ctx.fill();
-  put(ctx,'광원',sx,sy-12,13*S+2,COL.dim);
-  if(main.leak)put(ctx,'빛이 샌다! ('+main.leak.bounce+'번째 닿는 곳)',Math.min(W-14,Math.max(14,X(main.leak.x)+12)),Y(main.leak.y)-18*S-6,16*S+2,COL.ref,'left');
-  // 광자 점
-  const segsAll=[{x0:sx,y0:sy,x1:X(0),y1:Y(0),n:1}].concat(mp);let T=0;
-  const tt=segsAll.map(q=>{const t=Math.hypot(q.x1-q.x0,q.y1-q.y0)/(150*S/q.n);T+=t;return t;});
-  if(T>0){for(let k=0;k<3;k++){let u=(TAU+k*T/3)%T;
-    for(let i=0;i<segsAll.length;i++){if(u<=tt[i]||i===segsAll.length-1){const q=segsAll[i],f=Math.min(1,u/tt[i]);
-      const x=q.x0+(q.x1-q.x0)*f,y=q.y0+(q.y1-q.y0)*f;ctx.fillStyle='rgba(255,255,255,.18)';ctx.beginPath();ctx.arc(x,y,12,0,6.2832);ctx.fill();
-      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,5,0,6.2832);ctx.fill();break;}u-=tt[i];}}}
-  // 끌기 손잡이
-  const hx=X(g.cap.x),hy=Y(g.cap.y);
-  ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.fillStyle='rgba(255,209,102,.25)';ctx.beginPath();ctx.arc(hx,hy,16*S+4,0,6.2832);ctx.fill();ctx.stroke();
-  put(ctx,'끌어서 굽히기',Math.min(W-12,hx),Math.min(H-10,hy+34*S+14),14*S+2,'#ffd166','right');
-  FST={px:X(FL1),py:oy,hx:hx,hy:hy,W:W,H:H,main:main};
-}
-function fiberReport(api){
-  const P=api.P,Pa=Math.abs(P.bend),sgn=P.bend<0?-1:1,m=ftrace(P.nco,P.ncl,P.rad,Pa,sgn*P.alp);
-  const ok=P.nco>P.ncl,c=ok?Math.asin(P.ncl/P.nco)*180/Math.PI:null,NA=ok?Math.sqrt(P.nco*P.nco-P.ncl*P.ncl):null;
-  const amax=ok?(NA>=1?90:Math.asin(NA)*180/Math.PI):null;
-  let guided='—';
-  if(FAN&&ok){const am=amax>=89.9?60:amax;let k=0;const fr=[-0.9,-0.6,-0.3,0,0.3,0.6,0.9];fr.forEach(f=>{const r=ftrace(P.nco,P.ncl,P.rad,Pa,sgn*f*am);if(r.status==='guided')k++;});guided=k+' / '+fr.length;}
-  api.setReadout([['코어 안 광선 각도 θ',deg(m.theta).toFixed(1)+'°'],['벽 입사각 φ (첫 반사)',m.firstPhi===null?'—':deg(m.firstPhi).toFixed(1)+'°'],['임계각 θc = sin⁻¹(n클래딩/n코어)',ok?c.toFixed(1)+'°':'없음(코어 n이 더 커야 함)'],
-    ['받아들임각 α_max',ok?(NA>=1?'90° 이상':amax.toFixed(1)+'°'):'—'],['개구수 NA = √(n코어²−n클래딩²)',ok?NA.toFixed(3):'—'],['반사 횟수',m.bounces+'회'],
-    ['상태',m.status==='guided'?'끝까지 전달됨':m.status==='leak'?'굽힘 구간에서 새어 나감':m.status==='back'?'되돌아 나감':'—'],['받아들임각 안 광선 중 전달된 수',guided]]);
-  let note=!ok?'코어의 굴절률이 클래딩보다 커야 빛이 갇힌다(전반사 조건).':P.alp>amax?'입사각 α='+P.alp+'°가 받아들임각 '+amax.toFixed(1)+'°보다 커서, 곧게 펴도 코어-클래딩 경계에서 새어 나간다.':
-   m.status==='leak'?'굽힌 곳의 바깥쪽 벽에서 입사각 φ가 임계각 '+c.toFixed(1)+'°보다 작아져 전반사가 깨졌다. 굽힘 반지름을 키우거나 덜 굽혀 보자.':
-   Pa<1?'곧은 광섬유: 받아들임각 안으로 들어온 빛은 벽마다 전반사하며 끝까지 간다. 오른쪽 끝을 끌어서 굽혀 보자.':'굽혀도 모든 벽에서 입사각이 임계각 이상이라 빛이 끝까지 전달된다.';
-  api.setNote(note+' (실제로는 샌 뒤에도 일부 반사가 남지만 크게 줄어든다.)');
-}
-function fiberBind(api){
-  const cv=api.canvas;if(!cv||cv._fb)return;cv._fb=1;
-  function pos(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*api.width/r.width,y:(e.clientY-r.top)*api.height/r.height};}
-  cv.addEventListener('pointerdown',e=>{if(api.scenario.id!=='fiber'||!FST)return;const p=pos(e);
-    if(Math.hypot(p.x-FST.hx,p.y-FST.hy)<50){FDRAG=true;cv.setPointerCapture(e.pointerId);e.preventDefault();}});
-  cv.addEventListener('pointermove',e=>{if(!FDRAG||!FST)return;const p=pos(e);
-    const ang=Math.atan2(-(p.y-FST.py),p.x-FST.px)*180/Math.PI;let b=Math.round(2*ang);b=Math.max(-FBM,Math.min(FBM,b));if(Math.abs(b)<2)b=0;
-    api.setParam('bend',b);});
-  const end=()=>{FDRAG=false;};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
-}
-
-const PRESETS={
- basic:[['공기→물→유리',{n1:1.00,n2:1.33,n3:1.50,th:50}],['공기→유리→물',{n1:1.00,n2:1.50,n3:1.33,th:50}],['유리→물→공기',{n1:1.50,n2:1.33,n3:1.00,th:30}],['세 매질 모두 같게',{n1:1.33,n2:1.33,n3:1.33,th:50}]],
- tir:[['유리→공기→물 (경계 1에서)',{n1:1.50,n2:1.00,n3:1.33,th:50}],['유리→물→공기 (경계 2에서)',{n1:1.50,n2:1.33,n3:1.00,th:55}],['다이아몬드→공기→공기',{n1:2.42,n2:1.00,n3:1.00,th:30}]],
- fiber:[['교육용 광섬유 (코어 1.50 / 클래딩 1.30)',{nco:1.50,ncl:1.30,bend:0,rad:5,alp:10}],['통신용에 가까운 광섬유 (1.48 / 1.46)',{nco:1.48,ncl:1.46,bend:0,rad:5,alp:5}],['급하게 굽히기 (90°, 반지름 작게)',{nco:1.50,ncl:1.30,bend:90,rad:2,alp:10}]]
-};
-const DEFS={basic:{n1:1.00,n2:1.33,n3:1.50,th:50},tir:{n1:1.50,n2:1.00,n3:1.33,th:30},fiber:{nco:1.50,ncl:1.30,bend:0,rad:5,alp:10}};
-function skey(api){const P=api.P;return api.scenario.id==='fiber'?[P.nco,P.ncl,P.bend,P.rad,P.alp,FAN,'f'].join('|'):[P.n1,P.n2,P.n3,P.th,api.scenario.id].join('|');}
-function rep(api){if(api.scenario.id==='fiber')fiberReport(api);else report(api);}
-function drw(api){if(api.scenario.id==='fiber')fiberDraw(api);else drawAll(api);}
-const SIM={
- init(api){TAU=0;},
- enter(api){
-  const id=api.scenario.id,d=DEFS[id]||{};
-  Object.keys(d).forEach(k=>api.setParam(k,d[k]));
-  const box=api.custom;if(!box)return;box.innerHTML='<div style="font-weight:700;margin-bottom:6px">예시 불러오기</div>';
-  (PRESETS[id]||[]).forEach(p=>{
-    const b=document.createElement('button');b.type='button';b.textContent=p[0];b.style.cssText='display:block;width:100%;margin:4px 0;padding:8px;border-radius:8px;border:1px solid #c7d2ea;background:#fff;cursor:pointer;font:inherit';
-    b.addEventListener('click',()=>{Object.keys(p[1]).forEach(k=>api.setParam(k,p[1][k]));});
-    box.appendChild(b);});
-  if(id==='fiber'){
-    const l=document.createElement('label');l.style.cssText='display:block;margin-top:8px;cursor:pointer';
-    l.innerHTML='<input type="checkbox" '+(FAN?'checked':'')+'> 받아들임각 안의 여러 광선 함께 보기 <span style="color:#6b7aa8;font-size:12px">(청록=전달, 분홍=샘)</span>';
-    l.firstChild.addEventListener('change',e=>{FAN=e.target.checked;LASTK='';});box.appendChild(l);
-    fiberBind(api);api.canvas.style.cursor='grab';
-  }
- },
- reset(api){TAU=0;},
- update(api){LASTK=skey(api);rep(api);drw(api);},
- frame(api,dt){if(api.playing)TAU+=dt;const k=skey(api);if(k!==LASTK){LASTK=k;rep(api);}drw(api);},
- tests(){
-  const a=solveRef(1,1.33,1.5,50),b=solveRef(1,4/3,1.5,53.130102);
-  const cc=critDeg(1.5,1.0),inv=solveRef(1.5,1.33,1.0,30);
-  const t1=solveRef(1.5,1.0,1.33,50),t2=solveRef(1.5,1.33,1.0,55),t3=solveRef(1.5,1.33,1.0,40);
-  const f0=ftrace(1.5,1.3,5,0,20),f1=ftrace(1.5,1.3,5,0,55),f2=ftrace(1.5,1.3,2,90,15),f3=ftrace(1.5,1.3,8,30,10),f4=ftrace(1.5,1.0,3,150,20);
-  const NAc=Math.sqrt(1.5*1.5-1.3*1.3),amx=Math.asin(NAc)*180/Math.PI;
-  const arcs=f4.hits.filter(h=>h.k==='arc'),Lc=arcs.every(h=>Math.abs(h.L-arcs[0].L)<1e-6);
-  const fr=[-0.9,-0.5,0.5,0.9].map(f=>ftrace(1.5,1.3,5,0,f*amx).status);
-  return [
-   ['광섬유: 곧은 상태 α=20°는 끝까지 전달',f0.status==='guided'&&f0.bounces>=2&&f0.exit==='end',f0.bounces+'회 반사'],
-   ['광섬유: 받아들임각('+amx.toFixed(2)+'°) 밖 α=55°는 샘',f1.status==='leak'&&f1.leak.bounce===1,f1.status],
-   ['광섬유: 받아들임각 안 광선은 모두 전달',fr.every(x=>x==='guided'),fr.join(',')],
-   ['광섬유: 급하게(90°, R=2w) 굽히면 샘',f2.status==='leak',f2.status],
-   ['광섬유: 완만하게(30°, R=8w) 굽히면 전달',f3.status==='guided',f3.status+' '+f3.bounces],
-   ['굽힌 구간 반사에서 각운동량 |r×d| 보존',arcs.length>=2&&Lc,arcs.length+'번 반사'],
-   ['개구수 NA = √(1.5²−1.3²) = 0.748',Math.abs(NAc-0.74833)<1e-4,NAc.toFixed(4)],
-   ['스넬 법칙 n₁sinθ₁ = n₂sinθ₂ = n₃sinθ₃',Math.abs(1*Math.sin(a.a1)-1.33*Math.sin(a.a2))<1e-12&&Math.abs(1.33*Math.sin(a.a2)-1.5*Math.sin(a.a3))<1e-12,''],
-   ['공기→물 53.13° → 36.87°',Math.abs(deg(b.a2)-36.8699)<0.01,deg(b.a2).toFixed(3)],
-   ['유리→공기 임계각 41.81°',Math.abs(cc-41.8103)<0.001,cc.toFixed(4)],
-   ['임계각 바로 아래(41°)는 굴절, 위(42°)는 전반사',!solveRef(1.5,1,1,41).tir1&&solveRef(1.5,1,1,42).tir1,''],
-   ['경계 1 전반사(유리→공기 50°)',t1.tir1&&t1.a2===null,''],
-   ['경계 2 전반사(유리→물→공기 55°)',!t2.tir1&&t2.tir2,''],
-   ['유리→물→공기 40°는 모두 통과',!t3.tir1&&!t3.tir2,deg(t3.a3).toFixed(2)],
-   ['속력 v=c/n: n=1.5 → 2.00',Math.abs(C0/1.5-2)<1e-12,''],
-   ['빛의 가역성: 매질 3에서 거꾸로 입사하면 매질 1에서 원래 입사각',Math.abs(deg(Math.asin(1.5*Math.sin(a.a3)/1.0))-50)<1e-9,'']
-  ];
- }
-};
-
-</script>
-<script>
-"use strict";
-/* ============================ 공용 UI 프레임워크 (템플릿) ============================ */
-(function () {
-  const C = WS_CONFIG;
-  const $ = (id) => document.getElementById(id);
-  const P = {};
-  const ui = { tab: C.tabs[0].id, scenarioId: null, playing: false };
-  const lastScenarioOfTab = {};
-
-  function addDefaults(params) { (params || []).forEach(p => { if (!(p.key in P)) P[p.key] = p.value; }); }
-  C.scenarios.forEach(s => { addDefaults(s.params); addDefaults(s.choices); });
-  if (C.common_params) addDefaults(C.common_params.params);
-
-  function current() { return C.scenarios.find(s => s.id === ui.scenarioId); }
-  function scenariosOfTab(tab) { return C.scenarios.filter(s => s.tab === tab); }
-  function fmtVal(v, unit) {
-    if (!unit) return String(v);
-    return /^[°%′″]/.test(unit) ? v + unit : v + " " + unit;
-  }
-
-  function showError(where, e) {
-    const box = $("simError");
-    box.hidden = false;
-    box.textContent = "시뮬레이션 오류 (" + where + "): " + (e && e.message ? e.message : e);
-    console.error(e);
-  }
-  const SIMOBJ = (typeof SIM !== "undefined") ? SIM : null;
-  function call(hook, ...args) {
-    if (!SIMOBJ || typeof SIMOBJ[hook] !== "function") return undefined;
-    try { return SIMOBJ[hook](api, ...args); } catch (e) { showError(hook, e); return undefined; }
-  }
-
-  /* ---------- 렌더러 ---------- */
-  const wrap = $("sceneWrap");
-  const api = {
-    config: C, P,
-    get scenario() { return current(); },
-    get tab() { return ui.tab; },
-    get playing() { return ui.playing; },
-    setPlaying(b) { ui.playing = !!b; updatePlayButton(); },
-    boxHalf: (C.scene && C.scene.box_half) || 16,
-    sceneEl: wrap,
-    THREE: window.THREE || null,
-    scene: null, camera: null, renderer: null, controls: null,
-    canvas: null, ctx: null, width: 0, height: 0,
-    custom: $("customPanel"),
-    chart: {
-      canvas: $("chartCanvas"),
-      ctx: $("chartCanvas").getContext("2d"),
-      setHint(html) { $("chartHint").innerHTML = html; },
-    },
-    setReadout(rows) {
-      const tbl = $("readout");
-      tbl.innerHTML = "";
-      (rows || []).forEach(r => {
-        const tr = document.createElement("tr");
-        const a = document.createElement("td"); a.textContent = r[0];
-        const b = document.createElement("td"); b.textContent = r[1];
-        tr.append(a, b); tbl.appendChild(tr);
-      });
-    },
-    setNote(text) { $("readoutNote").textContent = text || ""; },
-    setStatus(text) { const el = $("wsStatus"); if (el) el.textContent = text || ""; },
-    setChoice(key, v) {
-      P[key] = v;
-      document.querySelectorAll('[data-ckey="' + key + '"] button').forEach(b => { b.className = b.dataset.val === String(v) ? "primary" : ""; });
-    },
-    goto(page) { showPage(page); },
-    setParam(key, v) {
-      P[key] = v;
-      const el = $("p_" + key); if (el) el.value = v;
-      const vEl = $("p_" + key + "_val"); if (vEl) vEl.textContent = fmtVal(v, vEl.dataset.unit);
-    },
-    refresh() { call("update"); },
-  };
-
-  function initRenderer() {
-    const sc = C.scene || {};
-    if (C.renderer === "three") {
-      if (!window.THREE) { showError("init", "Three.js를 불러오지 못했습니다 (인터넷 연결 확인)"); return false; }
-      const T = window.THREE;
-      api.scene = new T.Scene();
-      api.camera = new T.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 500);
-      const cp = sc.camera || [26, 20, 30];
-      api.camera.position.set(cp[0], cp[1], cp[2]);
-      api.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-      api.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      wrap.insertBefore(api.renderer.domElement, wrap.firstChild);
-      api.controls = new T.OrbitControls(api.camera, api.renderer.domElement);
-      api.controls.enableDamping = true;
-      api.controls.dampingFactor = 0.08;
-      api.controls.target.set(0, 0, 0);
-      api.scene.add(new T.AmbientLight(0xffffff, 0.55));
-      const dl = new T.DirectionalLight(0xffffff, 0.9);
-      dl.position.set(20, 30, 15);
-      api.scene.add(dl);
-      if (sc.grid !== false) api.scene.add(new T.GridHelper(api.boxHalf * 2, 16, 0x3a5a8a, 0x1f3352));
-      if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
+/* 광선 하나 추적 → {segs:[{x0,y0,x1,y1,m}], ev:[{type:'refract'|'tir',x,y,thI,thT,n1,n2,m1,m2}], end:{x,y,dx,dy}} */
+function traceRay(sc, ox, oy, dx, dy, maxHits) {
+  const D = sc.D || 4e-4 * ((sc.box.x1 - sc.box.x0) + (sc.box.y1 - sc.box.y0)) / 2;
+  const L0 = Math.hypot(dx, dy); dx /= L0; dy /= L0;
+  const segs = [], ev = []; let x = ox, y = oy;
+  let m = sc.medium(x + dx * D, y + dy * D);
+  maxHits = maxHits || 80;
+  for (let k = 0; k < maxHits; k++) {
+    let best = 1e18, bh = null;
+    for (const p of sc.prims) for (const h of primHits(p, x, y, dx, dy)) {
+      if (h.t >= best) continue;
+      const px = x + h.t * dx, py = y + h.t * dy;
+      const mb = sc.medium(px - dx * D, py - dy * D), ma = sc.medium(px + dx * D, py + dy * D);
+      if (mb === ma) continue;
+      best = h.t; bh = { nx: h.nx, ny: h.ny, mb, ma, px, py };
+    }
+    // 상자 경계
+    let tb = 1e18; const B = sc.box;
+    if (dx > 1e-12) tb = Math.min(tb, (B.x1 - x) / dx); else if (dx < -1e-12) tb = Math.min(tb, (B.x0 - x) / dx);
+    if (dy > 1e-12) tb = Math.min(tb, (B.y1 - y) / dy); else if (dy < -1e-12) tb = Math.min(tb, (B.y0 - y) / dy);
+    if (!bh || tb <= best) { segs.push({ x0: x, y0: y, x1: x + dx * tb, y1: y + dy * tb, m }); x += dx * tb; y += dy * tb; return { segs, ev, end: { x, y, dx, dy }, out: true }; }
+    segs.push({ x0: x, y0: y, x1: bh.px, y1: bh.py, m });
+    let nx = bh.nx, ny = bh.ny;
+    if (dx * nx + dy * ny > 0) { nx = -nx; ny = -ny; }
+    const c = -(dx * nx + dy * ny), n1 = sc.n[bh.mb], n2 = sc.n[bh.ma], r = n1 / n2, kk = 1 - r * r * (1 - c * c);
+    const thI = Math.acos(Math.min(1, c));
+    if (kk < 0) {
+      dx += 2 * c * nx; dy += 2 * c * ny;
+      ev.push({ type: 'tir', x: bh.px, y: bh.py, thI, thT: thI, n1, n2, m1: bh.mb, m2: bh.ma, nx, ny });
+      m = bh.mb;
     } else {
-      api.canvas = document.createElement("canvas");
-      if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
-      wrap.insertBefore(api.canvas, wrap.firstChild);
-      api.ctx = api.canvas.getContext("2d");
+      const ct = Math.sqrt(kk);
+      dx = r * dx + (r * c - ct) * nx; dy = r * dy + (r * c - ct) * ny;
+      const L = Math.hypot(dx, dy); dx /= L; dy /= L;
+      ev.push({ type: 'refract', x: bh.px, y: bh.py, thI, thT: Math.acos(ct), n1, n2, m1: bh.mb, m2: bh.ma, nx, ny });
+      m = bh.ma;
     }
-    window.addEventListener("resize", onResize);
-    onResize();
-    return true;
+    x = bh.px; y = bh.py;
   }
+  return { segs, ev, end: { x, y, dx, dy }, out: false };
+}
 
-  function onResize() {
-    const w = wrap.clientWidth, h = wrap.clientHeight;
-    api.width = w; api.height = h;
-    if (api.renderer) {
-      api.camera.aspect = w / h;
-      api.camera.updateProjectionMatrix();
-      api.renderer.setSize(w, h);
-    } else if (api.canvas) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      api.canvas.width = Math.round(w * dpr);
-      api.canvas.height = Math.round(h * dpr);
-      api.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (ui.scenarioId) call("update");
+/* ═══════════ 배치(layout) 만들기 — 세계 크기 1000×600 ═══════════ */
+const WW = 1000, WH = 600, BIG = 4000;
+function lineSeg(cx, cy, nx, ny, off) { // 법선 (nx,ny), 중심에서 off만큼 떨어진 긴 선분
+  const px = cx + nx * off, py = cy + ny * off, tx = -ny, ty = nx;
+  return { t: 'S', x0: px - tx * BIG, y0: py - ty * BIG, x1: px + tx * BIG, y1: py + ty * BIG };
+}
+function circ(cx, cy, r) { return { t: 'A', cx, cy, r, a0: 0, sw: TAU2 }; }
+const LAYOUTS = {
+  h: { name: '수평 경계', ks: [2, 3, 4] }, v: { name: '수직 경계', ks: [2, 3, 4] }, d: { name: '비스듬한 경계', ks: [2, 3, 4], tilt: true },
+  x: { name: '수직+수평이 만남(+)', ks: [4] }, t: { name: '수직이 수평에 닿음(T)', ks: [3] }, w: { name: '비스듬+수평이 만남', ks: [3], tilt: true },
+  prism: { name: '삼각 프리즘', ks: [2] }, lens: { name: '볼록 렌즈 모양', ks: [2] }, half: { name: '반원 블록', ks: [2] }, circle: { name: '둥근 영역(물방울·기포)', ks: [2, 3] }
+};
+function makeLayout(type, k, tilt) {
+  const cx = WW / 2, cy = WH / 2, box = { x0: 0, y0: 0, x1: WW, y1: WH };
+  let prims = [], medium;
+  const tl = (tilt || 0) * Math.PI / 180;
+  if (type === 'h' || type === 'v' || type === 'd') {
+    const ang = type === 'h' ? 0 : type === 'v' ? Math.PI / 2 : tl;       // 경계선 법선의 기울기(수평 경계=법선이 수직)
+    const nx = Math.sin(type === 'v' ? Math.PI / 2 : ang), ny = Math.cos(type === 'v' ? Math.PI / 2 : ang);
+    const bw = type === 'v' ? WW / k : type === 'h' ? WH / k : 150;
+    for (let j = 0; j < k - 1; j++) prims.push(lineSeg(cx, cy, nx, ny, (j - (k - 2) / 2) * bw));
+    medium = (x, y) => { const s = (x - cx) * nx + (y - cy) * ny; let c = 0; for (let j = 0; j < k - 1; j++) if (s > (j - (k - 2) / 2) * bw) c++; return c; };
+  } else if (type === 'x') {
+    prims = [lineSeg(cx, cy, 1, 0, 0), lineSeg(cx, cy, 0, 1, 0)];
+    medium = (x, y) => (x < cx ? 0 : 1) + (y < cy ? 0 : 2);
+  } else if (type === 't') {
+    prims = [lineSeg(cx, cy, 0, 1, 0), { t: 'S', x0: cx, y0: 0, x1: cx, y1: cy }];
+    medium = (x, y) => y > cy ? 2 : (x < cx ? 0 : 1);
+  } else if (type === 'w') {                                                  // 수평 경계 + 그 위에서 시작하는 비스듬한 경계
+    const ux = Math.sin(tl), uy = -Math.cos(tl);
+    prims = [lineSeg(cx, cy, 0, 1, 0), { t: 'S', x0: cx, y0: cy, x1: cx + ux * BIG, y1: cy + uy * BIG }];
+    medium = (x, y) => (y > cy ? 2 : ((x - cx) * Math.cos(tl) + (y - cy) * Math.sin(tl) > 0 ? 1 : 0));
+  } else if (type === 'prism') {
+    const a = { x: cx - 170, y: cy + 150 }, b = { x: cx + 170, y: cy + 150 }, c = { x: cx, y: cy - 150 };
+    const E = [[a, b], [b, c], [c, a]];
+    prims = E.map(e => ({ t: 'S', x0: e[0].x, y0: e[0].y, x1: e[1].x, y1: e[1].y }));
+    const sg = (p, q, x, y) => (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x);
+    medium = (x, y) => { const s1 = sg(a, b, x, y), s2 = sg(b, c, x, y), s3 = sg(c, a, x, y); return (s1 <= 0 && s2 <= 0 && s3 <= 0) || (s1 >= 0 && s2 >= 0 && s3 >= 0) ? 1 : 0; };
+  } else if (type === 'lens') {                                              // 두 원의 교집합
+    const R = 300, hd = 170, half = Math.acos((R - hd) / R);
+    prims = [{ t: 'A', cx: cx + (R - hd), cy, r: R, a0: Math.PI - half, sw: 2 * half }, { t: 'A', cx: cx - (R - hd), cy, r: R, a0: -half, sw: 2 * half }];
+    medium = (x, y) => (Math.hypot(x - (cx - (R - hd)), y - cy) < R && Math.hypot(x - (cx + (R - hd)), y - cy) < R) ? 1 : 0;
+  } else if (type === 'half') {
+    const R = 210, y0 = cy + 90;
+    prims = [{ t: 'S', x0: cx - R, y0, x1: cx + R, y1: y0 }, { t: 'A', cx, cy: y0, r: R, a0: Math.PI, sw: Math.PI }];
+    medium = (x, y) => (y <= y0 && Math.hypot(x - cx, y - y0) < R) ? 1 : 0;
+  } else if (type === 'circle') {
+    prims = [circ(cx, cy, 190)]; if (k === 3) prims.push(circ(cx, cy, 90));
+    medium = (x, y) => { const r = Math.hypot(x - cx, y - cy); return r < (k === 3 ? 90 : -1) ? 2 : r < 190 ? 1 : 0; };
+  }
+  return { prims, medium, box, k, type };
+}
+/* 굴절률 목록에서 필요한 개수만 쓰는 장면 */
+function makeScene(type, k, tilt, ns) { const L = makeLayout(type, k, tilt); L.n = ns; return L; }
+/* 방향(각도, 라디안, 0=오른쪽·시계방향 +)과 위치에서 광선 */
+function shoot(sc, x, y, ang, maxHits) { return traceRay(sc, x, y, Math.cos(ang), Math.sin(ang), maxHits); }
+
+/* ═══════════ 광섬유 ═══════════ */
+const FIB = { w: 28, cth: 20, Ls: 250 };
+function fiberChain(turns, R) {
+  const { w, Ls } = FIB; let x = 0, y = 0, h = 0; const pieces = [], K = turns.length;
+  for (let i = 0; i <= K; i++) {
+    const nx = x + Ls * Math.cos(h), ny = y + Ls * Math.sin(h);
+    pieces.push({ t: 'S', x0: x, y0: y, x1: nx, y1: ny, h, si: i }); x = nx; y = ny;
+    if (i < K) {
+      const f = turns[i];
+      if (Math.abs(f) < 1e-9) { continue; }
+      const s = Math.sign(f), cx = x + R * Math.sin(h) * s, cy = y - R * Math.cos(h) * s;
+      const a0 = Math.atan2(y - cy, x - cx), a1 = a0 - f;
+      pieces.push({ t: 'A', cx, cy, r: R, a0: Math.min(a0, a1), sw: Math.abs(f), ha: h, hb: h - f, bi: i });
+      x = cx + R * Math.cos(a1); y = cy + R * Math.sin(a1); h = h - f;
     }
   }
-
-  function animate() {
-    requestAnimationFrame(animate);
-    if (api.controls) api.controls.update();
-    call("frame", 1 / 60);
-    if (api.renderer) api.renderer.render(api.scene, api.camera);
-  }
-
-  /* ---------- UI ---------- */
-  function renderTabs() {
-    const box = $("tabs");
-    box.innerHTML = "";
-    box.hidden = C.tabs.length < 2;
-    C.tabs.forEach(t => {
-      const b = document.createElement("button");
-      b.textContent = t.label;
-      b.className = t.id === ui.tab ? "active" : "";
-      b.addEventListener("click", () => switchTab(t.id));
-      box.appendChild(b);
-    });
-  }
-
-  function renderPicker() {
-    const box = $("scenarioPicker");
-    const list = scenariosOfTab(ui.tab);
-    box.innerHTML = "";
-    box.hidden = list.length < 2;
-    list.forEach(s => {
-      const b = document.createElement("button");
-      b.textContent = s.name;
-      b.className = s.id === ui.scenarioId ? "active" : "";
-      b.addEventListener("click", () => selectScenario(s.id));
-      box.appendChild(b);
-    });
-  }
-
-  function sliderEl(p) {
-    const div = document.createElement("div");
-    div.className = "param";
-    const label = document.createElement("label");
-    label.textContent = p.label + " ";
-    const val = document.createElement("span");
-    val.className = "val"; val.id = "p_" + p.key + "_val"; val.dataset.unit = p.unit || "";
-    val.textContent = fmtVal(P[p.key], p.unit);
-    label.appendChild(val);
-    const inp = document.createElement("input");
-    inp.type = "range"; inp.id = "p_" + p.key;
-    inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = P[p.key];
-    inp.addEventListener("input", () => {
-      const v = parseFloat(inp.value);
-      P[p.key] = v;
-      val.textContent = fmtVal(v, p.unit);
-      call("update");
-    });
-    div.append(label, inp);
-    return div;
-  }
-
-  function choiceEl(c) {
-    const row = document.createElement("div");
-    row.className = "row"; row.style.marginBottom = "8px"; row.dataset.ckey = c.key;
-    if (c.label) { const l = document.createElement("b"); l.style.fontSize = "0.9em"; l.textContent = c.label; row.appendChild(l); }
-    c.options.forEach(o => {
-      const b = document.createElement("button");
-      b.textContent = o.label;
-      b.className = P[c.key] === o.value ? "primary" : ""; b.dataset.val = String(o.value);
-      b.addEventListener("click", () => {
-        P[c.key] = o.value;
-        row.querySelectorAll("button").forEach(x => x.className = "");
-        b.className = "primary";
-        call("update");
-      });
-      row.appendChild(b);
-    });
-    return row;
-  }
-
-  function renderControls() {
-    const s = current();
-    const body = $("scenarioBody");
-    body.innerHTML = "";
-    if (s.desc || s.section) {
-      const p = document.createElement("p");
-      p.className = "hint"; p.style.marginBottom = "10px";
-      if (s.section) { const b = document.createElement("b"); b.textContent = s.section; p.appendChild(b); if (s.desc) p.appendChild(document.createTextNode(" — ")); }
-      if (s.desc) p.appendChild(document.createTextNode(s.desc));
-      body.appendChild(p);
-    }
-    const qk = new Set(s.quick || []);
-    const qbar = $("quickbar"); qbar.innerHTML = "";
-    const place = (key, el) => (qk.has(key) ? qbar : body).appendChild(el);
-    (s.choices || []).forEach(c => place(c.key, choiceEl(c)));
-    (s.params || []).forEach(p => place(p.key, sliderEl(p)));
-    if (s.animated) {
-      const st = document.createElement("div");
-      st.className = "hint"; st.id = "wsStatus";
-      st.textContent = s.status_hint || "";
-      body.appendChild(st);
-      const row = document.createElement("div");
-      row.className = "controls-row";
-      const play = document.createElement("button");
-      play.id = "playBtn"; play.className = "primary";
-      play.addEventListener("click", () => { ui.playing = !ui.playing; updatePlayButton(); });
-      const reset = document.createElement("button");
-      reset.textContent = "↺ 리셋";
-      reset.addEventListener("click", () => { ui.playing = false; updatePlayButton(); call("reset"); call("update"); });
-      row.append(play, reset);
-      body.appendChild(row);
-      updatePlayButton();
-    }
-    const cp = C.common_params;
-    if (cp && s.use_common !== false) {
-      const hr = document.createElement("hr");
-      hr.style.cssText = "margin:10px 0;border:none;border-top:1px solid var(--border)";
-      body.appendChild(hr);
-      if (cp.title) { const b = document.createElement("b"); b.style.fontSize = "0.9em"; b.textContent = cp.title; body.appendChild(b); }
-      cp.params.forEach(p => place(p.key, sliderEl(p)));
-    }
-    qbar.hidden = !qbar.children.length;
-  }
-
-  function updatePlayButton() {
-    const b = $("playBtn");
-    if (b) b.textContent = ui.playing ? "⏸ 일시정지" : "▶ 재생";
-  }
-
-  function renderFormula() {
-    const s = current();
-    const body = $("formulaBody");
-    body.innerHTML = (s.formula || []).map(f =>
-      (f.eq_html ? `<div class="eq">${f.eq_html}</div>` : "") + (f.text_html || "")
-    ).join("");
-  }
-
-  function renderMisconception() {
-    const s = current();
-    const panel = $("misconceptionPanel");
-    panel.innerHTML = "";
-    panel.hidden = !s.misconception;
-    if (!s.misconception) return;
-    const box = document.createElement("div");
-    box.className = "misconception";
-    const b = document.createElement("b");
-    b.textContent = s.misconception_title || "💡 흔한 오개념";
-    box.append(b, document.createElement("br"), document.createTextNode(s.misconception));
-    panel.appendChild(box);
-  }
-
-  function enterScenario() {
-    ui.playing = false;
-    const s = current();
-    $("graphPanel").hidden = !s.chart;
-    $("chartHint").innerHTML = "";
-    api.custom.innerHTML = "";
-    api.setReadout([]); api.setNote("");
-    renderPicker(); renderControls(); renderFormula(); renderMisconception();
-    call("enter");
-    call("update");
-  }
-
-  function selectScenario(id) {
-    ui.scenarioId = id;
-    lastScenarioOfTab[ui.tab] = id;
-    enterScenario();
-  }
-
-  function switchTab(tab) {
-    ui.tab = tab;
-    renderTabs();
-    selectScenario(lastScenarioOfTab[tab] || scenariosOfTab(tab)[0].id);
-  }
-
-  function renderLegend() {
-    const box = $("legend");
-    (C.legend || []).forEach(l => {
-      const span = document.createElement("span");
-      const sw = document.createElement("i");
-      sw.className = "swatch" + (l.shape === "bar" ? " bar" : "");
-      sw.style.background = l.color;
-      span.append(sw, document.createTextNode(l.label));
-      box.appendChild(span);
-    });
-  }
-
-  function runSelfTests() {
-    if (!SIMOBJ || typeof SIMOBJ.tests !== "function") { console.log("물리 검증 항목 없음"); return; }
-    let results = [];
-    try { results = SIMOBJ.tests() || []; } catch (e) { showError("tests", e); return; }
-    console.log("=== " + C.title + " 물리 검증 ===");
-    let pass = 0;
-    for (const [name, ok, detail] of results) {
-      console.log(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? " — " + detail : ""}`);
-      if (ok) pass++;
-    }
-    console.log(pass === results.length ? "모든 검증 통과" : "일부 검증 실패 — 콘솔 확인 필요");
-    window.__wsSelfTest = { pass, total: results.length };
-  }
-
-
-  /* ---------- 학습 페이지 · 보고서 (선택) ---------- */
-  const PAGES = C.pages || [];
-  const REPORT = C.report || null;
-  const pageIds = [];
-  let curPage = "sim";
-  function showPage(id) {
-    if (!pageIds.includes(id)) id = "sim";
-    curPage = id; document.body.dataset.page = id;
-    document.querySelectorAll("#pageHost .page").forEach(el => el.classList.toggle("active", el.dataset.page === id));
-    $("simView").style.display = id === "sim" ? "" : "none";
-    document.querySelectorAll("#pageNav button[data-page]").forEach(b => { b.classList.toggle("active", b.dataset.page === id); if (b.dataset.page === id) b.classList.add("seen"); });
-    if (id === "sim") onResize();
-    if (id === "report" || document.body.classList.contains("split")) refreshReport();
-    try { history.replaceState(null, "", "#" + id); } catch (e) {}
-    window.scrollTo({ top: 0 });
-  }
-  function setSplit(on) {
-    if (on && window.innerWidth < 1100) { alert("분할뷰는 화면 가로 1100px 이상에서 쓸 수 있어요."); return; }
-    document.body.classList.toggle("split", on);
-    const b = $("splitBtn"); if (b) b.textContent = on ? "◫ 분할뷰 끄기" : "◫ 보고서 나란히 쓰기";
-    if (on) { if (curPage === "report") showPage("sim"); refreshReport(); }
-    onResize();
-  }
-  function buildPages() {
-    if (!PAGES.length && !REPORT) { pageIds.push("sim"); return; }
-    const nav = $("pageNav"); nav.hidden = false;
-    const order = [];
-    PAGES.filter(p => p.position !== "after").forEach(p => order.push(p));
-    order.push({ id: "sim", label: C.sim_label || "🕹 시뮬레이션" });
-    PAGES.filter(p => p.position === "after").forEach(p => order.push(p));
-    if (REPORT) order.push({ id: "report", label: REPORT.label || "📝 보고서" });
-    order.forEach((p, i) => {
-      pageIds.push(p.id);
-      const b = document.createElement("button"); b.dataset.page = p.id;
-      b.innerHTML = "<i>" + (i + 1) + "</i>" + p.label;
-      b.addEventListener("click", () => showPage(p.id));
-      nav.appendChild(b);
-      if (p.id !== "sim" && p.id !== "report") {
-        const sec = document.createElement("section"); sec.className = "page"; sec.dataset.page = p.id; sec.innerHTML = p.html || "";
-        $("pageHost").appendChild(sec);
+  return { pieces, end: { x, y, h } };
+}
+function fiberScene(turns, R) {
+  const { w, cth } = FIB, ch = fiberChain(turns, R), pcs = ch.pieces, prims = [];
+  const dist = (px, py) => {
+    let best = 1e18;
+    for (const p of pcs) {
+      if (p.t === 'S') {
+        const ex = p.x1 - p.x0, ey = p.y1 - p.y0, L = Math.hypot(ex, ey), u = ((px - p.x0) * ex + (py - p.y0) * ey) / L;
+        if (u < -1e-9 || u > L + 1e-9) continue;
+        best = Math.min(best, Math.abs(((px - p.x0) * -ey + (py - p.y0) * ex) / L));
+      } else {
+        const hx = px - p.cx, hy = py - p.cy; let rel = Math.atan2(hy, hx) - p.a0; rel = ((rel % TAU2) + TAU2) % TAU2;
+        if (rel <= p.sw + 1e-9 || rel >= TAU2 - 1e-9) best = Math.min(best, Math.abs(Math.hypot(hx, hy) - p.r));
       }
-    });
-    if (REPORT) {
-      const sb = document.createElement("button"); sb.className = "split-btn on"; sb.id = "splitBtn"; sb.textContent = "◫ 보고서 나란히 쓰기";
-      sb.addEventListener("click", () => setSplit(!document.body.classList.contains("split")));
-      nav.appendChild(sb);
-      buildReport();
     }
-    document.body.addEventListener("click", (ev) => {
-      const t = ev.target.closest("[data-go]"); if (!t) return;
-      ev.preventDefault(); const g = t.dataset.go;
-      if (g === "split") setSplit(true); else showPage(g);
-    });
-    window.addEventListener("resize", () => { if (window.innerWidth < 1100 && document.body.classList.contains("split")) setSplit(false); });
-    const h = (location.hash || "").slice(1);
-    showPage(pageIds.includes(h) ? h : order[0].id);
+    return best;
+  };
+  for (const p of pcs) for (const off of [w / 2, -w / 2, w / 2 + cth, -(w / 2 + cth)]) {
+    if (p.t === 'S') { const ex = p.x1 - p.x0, ey = p.y1 - p.y0, L = Math.hypot(ex, ey), nx = -ey / L, ny = ex / L; prims.push({ t: 'S', x0: p.x0 + nx * off, y0: p.y0 + ny * off, x1: p.x1 + nx * off, y1: p.y1 + ny * off }); }
+    else { prims.push({ t: 'A', cx: p.cx, cy: p.cy, r: p.r + off, a0: p.a0, sw: p.sw }); }
   }
-  /* 보고서: 입력칸은 이 브라우저(localStorage)에만 저장. 이름·학번 칸은 두지 않는다. */
-  const REP_KEY = "wsreport:" + (C.title || "sim");
-  function repFields() { return (REPORT.sections || []).map(s => s.id); }
-  function buildReport() {
-    const R = REPORT, root = $("reportPage");
-    let h = "<h2>" + (R.title || "📝 실험보고서") + "</h2>" + (R.intro ? '<p class="hint">' + R.intro + "</p>" : "");
-    h += '<div class="rfield"><label>자동으로 들어오는 결과</label><div class="rauto" id="reportAuto">시뮬레이션에서 측정하면 여기에 나타나요.</div></div>';
-    (R.sections || []).forEach(sec => {
-      h += '<div class="rfield"><label for="rf_' + sec.id + '">' + sec.label + '</label><textarea id="rf_' + sec.id + '" placeholder="' + (sec.placeholder || "").replace(/"/g, "&quot;") + '"></textarea></div>';
-    });
-    h += '<div class="controls-row">' + (R.template_href ? '<a class="btnlink" href="' + R.template_href + '" download="' + (R.template_name || "") + '">⬇ 한글(.hwpx) 양식 받기</a>' : "") +
-      '<button class="primary" id="repPrint">🖨 인쇄 / PDF</button><button id="repHtml">⬇ HTML 저장</button><button id="repClear">초안 지우기</button></div>';
-    root.innerHTML = h;
-    try { const o = JSON.parse(localStorage.getItem(REP_KEY) || "null"); if (o) repFields().forEach(k => { if (typeof o[k] === "string") $("rf_" + k).value = o[k]; }); } catch (e) {}
-    repFields().forEach(k => $("rf_" + k).addEventListener("input", () => {
-      const o = {}; repFields().forEach(x => o[x] = $("rf_" + x).value);
-      try { localStorage.setItem(REP_KEY, JSON.stringify(o)); } catch (e) {}
-    }));
-    $("repPrint").addEventListener("click", () => { $("reportPrint").innerHTML = reportDoc(); window.print(); });
-    $("repHtml").addEventListener("click", () => {
-      const doc = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>' + (R.title || "보고서") + '</title></head><body>' + reportDoc() + "</body></html>";
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([doc], { type: "text/html" })); a.download = (R.file_name || "report") + ".html"; a.click(); URL.revokeObjectURL(a.href);
-    });
-    $("repClear").addEventListener("click", () => { if (confirm("쓴 내용을 모두 지울까요?")) { repFields().forEach(k => $("rf_" + k).value = ""); try { localStorage.removeItem(REP_KEY); } catch (e) {} } });
-    window.addEventListener("afterprint", () => { $("reportPrint").innerHTML = ""; });
+  // 끝면(공기와의 경계)
+  const f = pcs[0], e = ch.end, cw = w / 2 + cth;
+  prims.push({ t: 'S', x0: 0 + 0, y0: -cw, x1: 0, y1: cw });
+  prims.push({ t: 'S', x0: e.x - Math.sin(e.h) * cw, y0: e.y + Math.cos(e.h) * cw, x1: e.x + Math.sin(e.h) * cw, y1: e.y - Math.cos(e.h) * cw });
+  const medium = (x, y) => { const d = dist(x, y); return d <= w / 2 ? 2 : d <= w / 2 + cth ? 1 : 0; };
+  return { prims, medium, n: [1, 1, 1], pcs, ch, D: 0.02, box: { x0: -6000, y0: -6000, x1: 6000, y1: 6000 } };
+}
+/* 광섬유에 광선 투입: 입사각 alpha(라디안, 위쪽 +) */
+function fiberRun(turns, R, nco, ncl, alpha) {
+  const sc = fiberScene(turns, R); sc.n = [1, ncl, nco];
+  const r = traceRay(sc, -140 * Math.cos(alpha), 140 * Math.sin(alpha), Math.cos(alpha), -Math.sin(alpha), 600);
+  // 상태: 코어→클래딩 굴절이 처음 일어난 위치
+  let status = 'guided', leak = null, bounces = 0;
+  for (const e of r.ev) {
+    if (e.type === 'tir') bounces++;
+    if (e.type === 'refract' && e.m1 === 2 && e.m2 === 1 && leak === null) { status = 'leak'; leak = e; }
   }
-  const escH = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-  function reportDoc() {
-    const R = REPORT;
-    return '<style>body{font-family:"Malgun Gothic",sans-serif;line-height:1.7}h2{border-bottom:1px solid #999;margin-top:1.1em}table{border-collapse:collapse}th,td{border:1px solid #999;padding:3px 8px}</style><h1>' + escH(R.title || "보고서") +
-      '</h1><p>반 · 번호 · 이름: ________________</p>' + '<h2>결과</h2>' + ($("reportAuto").innerHTML) +
-      (R.sections || []).map(s => "<h2>" + s.label + "</h2><p>" + (escH($("rf_" + s.id).value).replace(/\n/g, "<br>") || "&nbsp;") + "</p>").join("");
+  return { sc, r, status, leak, bounces };
+}
+/* ═══════════ 다이아몬드(2차원 단면, 브릴리언트 컷) ═══════════ */
+function gemPoly(S, crown, pav, table, rot) {   // S: 허리 반폭(px)
+  const tc = Math.tan(crown * Math.PI / 180), tp = Math.tan(pav * Math.PI / 180);
+  const pts = [[-table * S, -(1 - table) * S * tc], [table * S, -(1 - table) * S * tc], [S, 0], [0, S * tp], [-S, 0]];
+  const c = Math.cos(rot), s = Math.sin(rot);
+  return pts.map(p => ({ x: p[0] * c - p[1] * s, y: p[0] * s + p[1] * c }));
+}
+function gemScene(poly, n, box) {
+  const m = poly.length, prims = [];
+  for (let i = 0; i < m; i++) { const a = poly[i], b = poly[(i + 1) % m]; prims.push({ t: 'S', x0: a.x, y0: a.y, x1: b.x, y1: b.y }); }
+  const medium = (x, y) => { let pos = 0, neg = 0; for (let i = 0; i < m; i++) { const a = poly[i], b = poly[(i + 1) % m], s = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x); if (s > 0) pos++; else neg++; } return (pos === 0 || neg === 0) ? 1 : 0; };
+  return { prims, medium, n: [1, n], box, D: (box.x1 - box.x0) * 1e-4 };
+}
+/* 위에서 tilt만큼 기울어 내려오는 평행광 여러 개를 쏘아, 위쪽(보는 사람 쪽)으로 되돌아 나오는 비율 */
+function gemBright(poly, n, S, tiltDeg, count) {
+  const box = { x0: -6 * S, y0: -6 * S, x1: 6 * S, y1: 6 * S }, sc = gemScene(poly, n, box), t = tiltDeg * Math.PI / 180;
+  const dx = Math.sin(t), dy = Math.cos(t); let entered = 0, up = 0; const rays = [];
+  for (let i = 0; i < count; i++) {
+    const off = (i / (count - 1) - 0.5) * 2.2 * S;   // 광선의 출발점: 진행 방향에 수직인 직선 위의 점
+    const px = off * dy - dx * 4 * S, py = -off * dx - dy * 4 * S;
+    const r = traceRay(sc, px, py, dx, dy, 40);
+    const hit = r.ev.length > 0; if (hit) entered++;
+    const up_ = hit && r.end.dy < -0.05;
+    if (up_) up++;
+    rays.push({ r, hit, up: up_ });
   }
-  function refreshReport() {
-    if (!REPORT) return;
-    const html = call("reportAuto");
-    if (typeof html === "string") $("reportAuto").innerHTML = html;
+  return { entered, up, frac: entered ? up / entered : 0, rays, sc };
+}
+/* 점이 광섬유의 어느 조각 위에 있는지: {k:'S'|'A', i:직선 번호 또는 굽힘 번호} */
+function fiberLocate(pcs, px, py) {
+  let best = 1e18, res = null;
+  for (const p of pcs) {
+    let d = 1e18;
+    if (p.t === 'S') { const ex = p.x1 - p.x0, ey = p.y1 - p.y0, L = Math.hypot(ex, ey), u = ((px - p.x0) * ex + (py - p.y0) * ey) / L; if (u < -1e-6 || u > L + 1e-6) continue; d = Math.abs(((px - p.x0) * -ey + (py - p.y0) * ex) / L); }
+    else { const hx = px - p.cx, hy = py - p.cy; let rel = Math.atan2(hy, hx) - p.a0; rel = ((rel % TAU2) + TAU2) % TAU2; if (!(rel <= p.sw + 1e-6 || rel >= TAU2 - 1e-6)) continue; d = Math.abs(Math.hypot(hx, hy) - p.r); }
+    if (d < best) { best = d; res = p.t === 'S' ? { k: 'S', i: p.si } : { k: 'A', i: p.bi }; }
   }
-  api.report = { refresh: refreshReport };
+  return res;
+}
 
-  /* ---------- 시작 ---------- */
-  if (C.scene && C.scene.min_width) wrap.style.minWidth = C.scene.min_width + "px";
-  $("readoutTitle").textContent = C.readout_title || "측정값";
-  $("hoverHint").textContent = (C.scene && C.scene.hint != null) ? C.scene.hint
-    : (C.renderer === "three" ? "마우스 드래그: 회전 · 휠: 확대/축소" : "");
-  $("projectorBtn").addEventListener("click", () => document.body.classList.toggle("projector"));
-  renderLegend();
-  if (!SIMOBJ) showError("load", "sim_js에 SIM 객체가 정의되지 않았습니다");
-  if (initRenderer()) {
-    call("init");
-    renderTabs();
-    switchTab(ui.tab);
-    animate();
+
+/* ═══════════ 공통 도우미 ═══════════ */
+const $ = (id) => document.getElementById(id);
+const rad = (d) => d * Math.PI / 180, deg = (r) => r * 180 / Math.PI;
+const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const CIRC = ["①", "②", "③", "④"], MCOL = ["#58a6ff", "#5eead4", "#ffb454", "#d291ff"];
+const C_LIGHT = 3.00;   // 진공에서 빛의 속력 (×10⁸ m/s)
+const MATS = [["공기", 1.00], ["물", 1.33], ["식용유", 1.47], ["유리", 1.52], ["사파이어", 1.77], ["다이아몬드", 2.42]];
+function fit(cv, ratio) {
+  const r = dpr(), w = Math.max(240, cv.clientWidth), h = Math.round(w * ratio);
+  cv.style.height = h + "px";
+  if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
+  const ctx = cv.getContext("2d"); ctx.setTransform(r, 0, 0, r, 0, 0); return { ctx, W: w, H: h, r };
+}
+function txt(ctx, s, x, y, px, col, al) { ctx.font = "600 " + px + "px 'Malgun Gothic','Noto Sans KR',sans-serif"; ctx.fillStyle = col; ctx.textAlign = al || "left"; ctx.fillText(s, x, y); }
+function arrowHead(ctx, x0, y0, x1, y1, col, lw, hs) {
+  const a = Math.atan2(y1 - y0, x1 - x0); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - hs * Math.cos(a - 0.4), y1 - hs * Math.sin(a - 0.4)); ctx.lineTo(x1 - hs * Math.cos(a + 0.4), y1 - hs * Math.sin(a + 0.4)); ctx.closePath(); ctx.fill();
+}
+/* 각 표시: (x,y)에서 방향 a1과 a2 사이의 짧은 호 */
+function angArc(ctx, x, y, a1, a2, r, col, lw) {
+  let d = ((a2 - a1 + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  ctx.strokeStyle = col; ctx.lineWidth = lw || 2.2; ctx.beginPath(); ctx.arc(x, y, r, a1, a1 + d, d < 0); ctx.stroke();
+  return a1 + d / 2;
+}
+let loop = 0, loopFn = null, T = 0, lastT = 0;
+function stopLoop() { if (loop) cancelAnimationFrame(loop); loop = 0; loopFn = null; }
+function startLoop(fn) {
+  stopLoop(); loopFn = fn; lastT = performance.now();
+  const tick = (now) => { const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; if (!REDUCED) T += dt; if (loopFn) loopFn(dt); loop = requestAnimationFrame(tick); };
+  loop = requestAnimationFrame(tick);
+}
+function pointerWorld(cv, e, W, H) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+/* 슬라이더 한 줄 */
+function rangeRow(host, id, label, min, max, step, val, fmt, onchange) {
+  const d = document.createElement("div"); d.className = "param";
+  d.innerHTML = '<label for="' + id + '"><span>' + label + '</span><span class="val" id="' + id + 'v"></span></label><input type="range" id="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '">';
+  host.appendChild(d);
+  const inp = d.querySelector("input"), v = d.querySelector(".val");
+  const upd = () => { v.textContent = fmt(+inp.value); };
+  inp.addEventListener("input", () => { upd(); onchange(+inp.value); }); upd();
+  return { inp, set(x) { inp.value = x; upd(); }, get() { return +inp.value; } };
+}
+function chipRow(host, items, cur, onpick) {
+  const box = document.createElement("div"); const els = [];
+  items.forEach(([key, label]) => {
+    const c = document.createElement("span"); c.className = "chip" + (key === cur ? " on" : ""); c.textContent = label; c.setAttribute("role", "button"); c.tabIndex = 0;
+    const go = () => { els.forEach(e => e.classList.remove("on")); c.classList.add("on"); onpick(key); };
+    c.onclick = go; c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    els.push(c); box.appendChild(c);
+  });
+  host.appendChild(box);
+  return { set(key) { els.forEach((e, i) => e.classList.toggle("on", items[i][0] === key)); } };
+}
+function addGroup(host, title) { const g = document.createElement("div"); g.className = "grp"; g.textContent = title; host.appendChild(g); return g; }
+
+/* ═══════════ 안내 인물 ═══════════ */
+OG.PEOPLE.snell = { name: "빌레브로르트 스넬", years: "1580–1626", role: "네덜란드의 수학자", img: "people/snell.jpg" };
+OG.PEOPLE.tyndall = { name: "존 틴들", years: "1820–1893", role: "영국의 물리학자", img: "people/tyndall.jpg" };
+OG.CREDITS["people/snell"] = "초상: J. Marci·J. van Colster 판화 〈Willibrordus Snellius〉(Wikimedia Commons, 퍼블릭 도메인)";
+OG.CREDITS["people/tyndall"] = "사진: H. R. Barraud 촬영 〈John Tyndall〉 1880년대(Wikimedia Commons, 퍼블릭 도메인)";
+const guide = OG.persona($("personaHost"), { who: "snell", lines: [""] });
+const SCRIPT = {
+  1: { who: "snell", lines: [
+    "안녕하세요, 저는 네덜란드의 수학자 <b>빌레브로르트 스넬</b>입니다. 물에 담근 막대가 꺾여 보이는 것을 누구나 한 번쯤 보았지요? 저는 그 꺾이는 정도에 <b>규칙</b>이 있는지 찾아보았습니다.",
+    "빛은 매질마다 속력이 다릅니다. 진공에서의 속력 c를 그 매질에서의 속력 v로 나눈 값을 <b>굴절률 n = c / v</b>라 합니다. 물은 약 1.33, 유리는 약 1.5. 굴절률이 클수록 빛이 <b>느립니다</b>.",
+    "빛이 비스듬히 경계를 지나면 파면의 한쪽이 먼저 느려지거나 빨라지면서 방향이 꺾입니다. 오른쪽에서 <b>물결선(파면)</b>의 간격과 방향을 보세요. 속력이 바뀌어도 <b>진동수는 그대로</b>이고 파장이 바뀝니다.",
+    "각의 크기가 아니라 <b>사인(sin) 값의 비</b>가 일정합니다. 이것이 굴절의 법칙이지요. 저는 1621년에 이 규칙을 알아냈고, 사인으로 정리해 책에 처음 실은 사람은 데카르트입니다. 슬라이더로 직접 확인해 보세요."
+  ] },
+  2: { who: "snell", lines: [
+    "먼저 매질이 <b>두 개</b>인 가장 간단한 경우입니다. 위의 매질 ①에서 아래의 매질 ②로 빛을 비춥니다. 입사각 θ₁은 경계에 수직인 점선, <b>법선</b>과 이루는 각입니다.",
+    "②의 굴절률 n₂를 n₁보다 크게 해 보세요. 빛이 느려지는 쪽이라 <b>법선 쪽으로</b> 꺾입니다. 반대로 n₂를 작게 하면 법선에서 <b>멀어집니다</b>.",
+    "n₁이 n₂보다 클 때 입사각을 계속 키워 보세요. 어느 순간 빛이 아래로 나가지 못하고 모두 <b>되돌아옵니다</b>. 이것이 <b>전반사</b>인데, 뒤의 심화 단계에서 자세히 알아봅니다."
+  ] },
+  3: { who: "snell", lines: [
+    "이번에는 매질이 <b>세 개</b>입니다. 빛은 경계를 두 번 지나며 두 번 꺾입니다. 층이 서로 평행하면 첫 경계의 굴절각이 그대로 다음 경계의 입사각이 되지요.",
+    "재미있는 사실이 있습니다. 모든 층에서 <b>n sinθ</b> 값이 같습니다. 그래서 맨 아래 굴절각 θ₃는 가운데 층의 굴절률 n₂와 <b>상관이 없습니다</b>. n₂만 바꿔 보며 확인해 보세요!",
+    "다만 가운데 층에서 전반사가 일어나면 빛이 아래층까지 가지 못합니다. 두 번째 경계에서 <b>전반사</b>가 일어나는 조건도 찾아보세요."
+  ] },
+  4: { who: "snell", lines: [
+    "이제 매질을 마음대로 배치해 봅시다. 경계가 수평이면 앞에서처럼 각이 이어지지만, <b>수직이나 비스듬한 경계</b>에서는 법선의 방향이 달라 같은 빛도 전혀 다르게 꺾입니다.",
+    "배치와 매질의 수를 고르고, 광원(●)과 방향 손잡이(○)를 끌어서 빛을 비춰 보세요. 프리즘·렌즈 같은 모양에서는 <b>광선 묶음</b>을 켜 보면 좋습니다.",
+    "비결은 하나입니다. 경계를 지날 때마다 <b>그 지점의 법선</b>을 기준으로 입사각을 새로 재는 것. 이것만 지키면 어떤 모양의 매질도 풀 수 있습니다."
+  ] },
+  5: { who: "tyndall", lines: [
+    "저는 영국의 물리학자 <b>존 틴들</b>입니다. 1850년대 왕립연구소에서, 휘어져 떨어지는 물줄기 속으로 빛을 비추어 보였지요. 빛은 물줄기 밖으로 새지 않고 <b>휘어진 물줄기를 따라</b> 갔습니다. (제네바의 콜라동이 먼저 보인 실험을 되풀이한 것입니다.)",
+    "비밀은 <b>전반사</b>입니다. 굴절률이 큰 물질 속의 빛이 굴절률이 작은 쪽 경계에 닿을 때, 입사각이 <b>임계각</b> θc보다 크면 굴절하지 못하고 전부 반사됩니다. sin θc = n₂ / n₁ 입니다.",
+    "오늘날의 광섬유는 굴절률이 큰 <b>코어</b>를 작은 <b>클래딩</b>이 감싼 구조입니다. 번호가 붙은 둥근 손잡이를 끌어 광섬유를 <b>여러 번 굽혀</b> 보세요. 너무 급하게 굽히면 바깥쪽 벽의 입사각이 임계각보다 작아져 빛이 <b>샙니다</b>.",
+    "들어오는 각에도 한계가 있습니다. 공기에서 들어오는 빛의 입사각이 <b>받아들임각</b>보다 크면 굽히지 않아도 샙니다. 입사각 슬라이더로 그 경계를 찾아보세요."
+  ] },
+  6: { who: "newton", lines: [
+    "저는 아이작 뉴턴입니다. 다이아몬드는 왜 그토록 반짝일까요? 제가 《광학》(1704)에서 눈여겨본 것은 다이아몬드가 빛을 <b>유난히 크게 꺾는다</b>는 점입니다. 굴절률이 약 2.42로 보석 가운데서도 큰 편이지요.",
+    "굴절률이 크면 임계각이 작습니다. sin θc = 1/2.42 이니 θc ≈ <b>24°</b>. 유리(약 41°)보다 훨씬 작지요. 그래서 다이아몬드 속에서는 많은 방향의 빛이 <b>전반사</b>되어 위로 되돌아 나옵니다.",
+    "보석을 깎는 방법(컷)도 중요합니다. <b>아랫면 경사각</b>을 바꿔 보며 ‘위로 되돌아 나오는 빛의 비율’을 보세요. 다이아몬드는 약 40.75° 근처에서 가장 밝고, 유리는 같은 모양으로 깎아도 훨씬 어둡습니다.",
+    "또 하나, 굴절률은 색(파장)마다 조금씩 달라서 빛이 <b>색으로 갈라집니다</b>(분산). 다이아몬드는 이 차이도 커서 무지갯빛 ‘불꽃’이 일어납니다. <b>색 분산 보기</b>를 켜 보세요."
+  ] },
+  7: { who: "snell", lines: [
+    "오늘 우리가 함께 본 것을 정리합시다. 굴절의 규칙은 하나였습니다. <b>n₁ sinθ₁ = n₂ sinθ₂</b>. 매질이 몇 개이든, 경계가 어떤 모양이든 경계마다 이 규칙을 적용하면 됩니다.",
+    "굴절률이 큰 쪽에서 작은 쪽으로 갈 때 임계각을 넘으면 <b>전반사</b>가 일어납니다. 광섬유와 다이아몬드의 반짝임이 모두 이 한 가지 현상에서 나왔습니다."
+  ] }
+};
+function say(step) { const s = SCRIPT[step]; guide.set(s.lines, 0, s.who); }
+
+/* ═══════════ STEP 1 · 굴절 법칙 (파면 그림) ═══════════ */
+function renderStep1() {
+  return `<div class="stepgrid">
+  <div class="card story">
+    <div class="step-eyebrow">STEP 1 / 7 · 굴절의 법칙</div>
+    <div class="step-title">🔦 빛은 왜 꺾일까?</div>
+    <p>빛이 한 매질에서 다른 매질로 비스듬히 들어갈 때 진행 방향이 꺾이는 현상을 <b>굴절</b>이라고 합니다.</p>
+    <div class="analogy">🛒 아스팔트 길에서 잔디밭으로 비스듬히 들어가는 수레를 떠올려 보세요. 한쪽 바퀴가 먼저 잔디(느린 곳)에 닿아 느려지면 수레가 그쪽으로 휘어집니다. 파면의 한쪽이 먼저 느려지는 것과 같습니다.</div>
+    <p><b>굴절률</b> — 진공에서 빛의 속력 c를 그 매질에서의 속력 v로 나눈 값</p>
+    <div class="calc">n = c / v &nbsp;&nbsp;(n ≥ 1, 클수록 빛이 느리다)</div>
+    <p><b>굴절 법칙(스넬의 법칙)</b> — 두 매질의 경계에서</p>
+    <div class="calc">n₁ sinθ₁ = n₂ sinθ₂<br>sinθ₁ / sinθ₂ = v₁ / v₂ = λ₁ / λ₂ = n₂ / n₁</div>
+    <p>입사각 θ₁과 굴절각 θ₂를 재면 <b>속력</b>도 구할 수 있습니다. &nbsp;v₂ = v₁ · sinθ₂ / sinθ₁</p>
+    <table class="t"><tr><th>매질</th><th>굴절률 n</th><th>빛의 속력 (×10⁸ m/s)</th></tr>
+      <tr><td>진공</td><td>1.00</td><td>3.00</td></tr><tr><td>공기</td><td>1.0003</td><td>≈ 3.00</td></tr><tr><td>물</td><td>1.33</td><td>2.26</td></tr>
+      <tr><td>유리</td><td>약 1.5</td><td>약 2.0</td></tr><tr><td>다이아몬드</td><td>2.42</td><td>1.24</td></tr></table>
+    <div class="note">굴절률은 빛의 색(파장)에 따라 조금씩 다릅니다. 표는 대표값입니다.</div>
+  </div>
+  <div class="sticky"><div class="card">
+    <canvas id="cv1"></canvas>
+    <div id="ctl1"></div>
+    <div class="readout" id="out1"></div>
+    <div class="legend"><span><i style="background:#7cc4ff"></i>매질 1의 파면</span><span><i style="background:#ffb454"></i>매질 2의 파면</span></div>
+  </div></div></div>`;
+}
+function initStep1() {
+  const cv = $("cv1"), ctl = $("ctl1"); const P = { n1: 1.00, n2: 1.50, th: 50 };
+  const out = $("out1");
+  rangeRow(ctl, "w-n1", "매질 1의 굴절률 n₁", 1, 2.4, 0.01, P.n1, v => v.toFixed(2), v => { P.n1 = v; });
+  rangeRow(ctl, "w-n2", "매질 2의 굴절률 n₂", 1, 2.4, 0.01, P.n2, v => v.toFixed(2), v => { P.n2 = v; });
+  rangeRow(ctl, "w-th", "입사각 θ₁", 0, 85, 1, P.th, v => v + "°", v => { P.th = v; });
+  function draw() {
+    const { ctx, W, H } = fit(cv, 0.8), S = W / 1040, cx = W / 2, cy = H / 2, a1 = rad(P.th);
+    const s2 = P.n1 * Math.sin(a1) / P.n2, a2 = s2 > 1 ? null : Math.asin(s2);
+    ctx.fillStyle = "#0c1119"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(88,166,255," + (0.05 + 0.2 * (P.n1 - 1) / 1.4).toFixed(3) + ")"; ctx.fillRect(0, 0, W, cy);
+    ctx.fillStyle = "rgba(255,180,84," + (0.05 + 0.2 * (P.n2 - 1) / 1.4).toFixed(3) + ")"; ctx.fillRect(0, cy, W, H - cy);
+    const lam0 = 130 * S, c0 = 90 * S;
+    function fronts(n, a, y0, y1, col) {
+      const lam = lam0 / n, v = c0 / n, dx = Math.sin(a), dy = Math.cos(a), ex = Math.cos(a), ey = -Math.sin(a);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, y1 - y0); ctx.clip(); ctx.strokeStyle = col; ctx.lineWidth = 3 * S + 0.5;
+      const ph = (v * T) % lam;
+      for (let m = -60; m <= 60; m++) { const q = m * lam + ph; if (Math.abs(q) > 1300 * S) continue; const qx = cx + q * dx, qy = cy + q * dy; ctx.beginPath(); ctx.moveTo(qx - ex * 1600, qy - ey * 1600); ctx.lineTo(qx + ex * 1600, qy + ey * 1600); ctx.stroke(); }
+      ctx.restore();
+    }
+    fronts(P.n1, a1, 0, cy, "rgba(124,196,255,.85)"); if (a2 !== null) fronts(P.n2, a2, cy, H, "rgba(255,180,84,.9)");
+    ctx.strokeStyle = "#e6edff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+    ctx.setLineDash([9 * S, 7 * S]); ctx.strokeStyle = "rgba(230,237,255,.55)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, 30 * S); ctx.lineTo(cx, H - 30 * S); ctx.stroke(); ctx.setLineDash([]);
+    const L = 250 * S;
+    arrowHead(ctx, cx - L * Math.sin(a1), cy - L * Math.cos(a1), cx, cy, "#7cc4ff", 4, 13 * S + 4);
+    if (a2 !== null) arrowHead(ctx, cx, cy, cx + L * Math.sin(a2), cy + L * Math.cos(a2), "#ffb454", 4, 13 * S + 4);
+    angArc(ctx, cx, cy, -Math.PI / 2 - a1, -Math.PI / 2, 80 * S, "#7cc4ff");
+    txt(ctx, "θ₁ " + P.th.toFixed(0) + "°", cx - 100 * S, cy - 92 * S, 17 * S + 3, "#7cc4ff", "right");
+    if (a2 !== null) { angArc(ctx, cx, cy, Math.PI / 2 - a2, Math.PI / 2, 100 * S, "#ffb454"); txt(ctx, "θ₂ " + deg(a2).toFixed(1) + "°", cx + 120 * S, cy + 128 * S, 17 * S + 3, "#ffb454"); }
+    else txt(ctx, "굴절하지 못하고 모두 반사(전반사)", cx, cy + 120 * S, 17 * S + 3, "#ff6b81", "center");
+    txt(ctx, "매질 1  n₁ = " + P.n1.toFixed(2), 16, 30 * S + 6, 16 * S + 3, "#7cc4ff"); txt(ctx, "매질 2  n₂ = " + P.n2.toFixed(2), 16, H - 18, 16 * S + 3, "#ffb454");
+    txt(ctx, "법선", cx + 10, 50 * S + 6, 14 * S + 2, "rgba(230,237,255,.7)");
+    const v1 = C_LIGHT / P.n1, v2 = C_LIGHT / P.n2;
+    out.innerHTML = a2 === null ? '<span class="bad">전반사: n₁ sinθ₁ &gt; n₂ 이므로 굴절각이 없습니다. (STEP 2에서 다룹니다)</span>' :
+      "v₁ = c/n₁ = <b>" + v1.toFixed(2) + "</b>, v₂ = c/n₂ = <b>" + v2.toFixed(2) + "</b> (×10⁸ m/s)<br>sinθ₁/sinθ₂ = <b>" + (Math.sin(a1) / Math.sin(a2 || 1e-9)).toFixed(2) + "</b>, v₁/v₂ = <b>" + (v1 / v2).toFixed(2) + "</b>, n₂/n₁ = <b>" + (P.n2 / P.n1).toFixed(2) + "</b><br>" +
+      (P.n2 > P.n1 + 1e-9 ? "속력 감소 · 파장 짧아짐 → 법선 쪽으로 꺾임" : P.n2 < P.n1 - 1e-9 ? "속력 증가 · 파장 길어짐 → 법선에서 멀어짐" : "굴절률이 같아 직진") + " (진동수 f는 그대로)";
   }
-  buildPages();
-  runSelfTests();
-})();
+  redraw = draw; startLoop(draw);
+}
+
+/* ═══════════ 실험실(STEP 2~4) 공통 ═══════════ */
+const FREE_DEF = {
+  h: { x: 80, y: 70, a: 28, beam: 0 }, v: { x: 60, y: 150, a: 15, beam: 0 }, d: { x: 60, y: 90, a: 22, beam: 0 }, x: { x: 60, y: 120, a: 25, beam: 0 },
+  t: { x: 60, y: 90, a: 22, beam: 0 }, w: { x: 60, y: 150, a: 12, beam: 0 }, prism: { x: 60, y: 330, a: 0, beam: 1 }, lens: { x: 60, y: 300, a: 0, beam: 1 },
+  half: { x: 60, y: 300, a: 0, beam: 1 }, circle: { x: 60, y: 300, a: 0, beam: 1 }
+};
+function eventText(e, i) {
+  const a = CIRC[e.m1], b = CIRC[e.m2];
+  if (e.type === "tir") { const c = e.n2 < e.n1 ? deg(Math.asin(e.n2 / e.n1)) : null; return "<span class='bad'>전반사</span> " + a + "→" + b + " 입사각 " + deg(e.thI).toFixed(1) + "°" + (c !== null ? " (임계각 " + c.toFixed(1) + "°)" : ""); }
+  const dirTxt = Math.abs(e.n1 - e.n2) < 1e-9 ? "직진" : e.thT < e.thI ? "법선 쪽" : "법선에서 멀어짐";
+  return a + "→" + b + " &nbsp;입사 " + deg(e.thI).toFixed(1) + "° → 굴절 <b>" + deg(e.thT).toFixed(1) + "°</b> <span style='color:#5b6d86'>(" + dirTxt + ")</span>";
+}
+function renderLab(eyebrow, title, intro) {
+  return `<div class="stepgrid">
+  <div class="card"><div class="step-eyebrow">${eyebrow}</div><div class="step-title">${title}</div><div class="story">${intro}</div><div id="labCtl"></div><div id="labMis"></div></div>
+  <div class="sticky"><div class="card"><canvas id="cv"></canvas>
+    <div class="legend"><span><i style="background:#ffd166"></i>빛의 경로</span><span><i style="background:#ff8fa3"></i>전반사로 되돌아온 빛</span><span>점선=법선, ○=입사각·굴절각</span></div>
+    <div class="readout" id="labOut"></div></div></div></div>`;
+}
+function initLab(o) {
+  const cv = $("cv"), ctl = $("labCtl"), outEl = $("labOut");
+  const st = { layout: o.layout, k: o.k, tilt: 25, ns: o.ns.slice(), th: o.th || 40, src: { x: 80, y: 70 }, aim: rad(28), beam: false };
+  const used = { layouts: {}, maxk: o.k };
+  let sc = null, res = null, rays = [], dirty = true, bg = null, bgKey = "", drag = null, view = { W: 600, H: 360, s: 0.6 };
+  let mis = null;
+  if (o.missions) mis = OG.missions($("labMis"), o.missions, { title: "해 보기", onDone: (m, all) => guide.say("<b>" + m.react + "</b>" + (all ? " 모두 해냈군요! 다음 단계로 가 볼까요?" : "")) });
+  const nBox = document.createElement("div"), kBox = document.createElement("div"), tiltBox = document.createElement("div");
+  let sl = {};
+  function applyDefaults() { const d = FREE_DEF[st.layout]; st.src = { x: d.x, y: d.y }; st.aim = rad(d.a); st.beam = !!d.beam; if (sl.ang) sl.ang.set(Math.round(d.a)); if (beamChip) beamChip.classList.toggle("on", st.beam); }
+  let beamChip = null;
+  if (o.free) {
+    addGroup(ctl, "① 매질의 배치(모양)");
+    chipRow(ctl, Object.keys(LAYOUTS).map(k => [k, LAYOUTS[k].name]), st.layout, key => { st.layout = key; const ks = LAYOUTS[key].ks; if (ks.indexOf(st.k) < 0) st.k = ks[0]; used.layouts[key] = 1; renderK(); renderTilt(); renderN(); applyDefaults(); changed(); });
+    addGroup(ctl, "② 매질의 개수"); ctl.appendChild(kBox);
+    ctl.appendChild(tiltBox);
+  }
+  addGroup(ctl, o.free ? "③ 매질의 굴절률" : "매질의 굴절률"); ctl.appendChild(nBox);
+  addGroup(ctl, "빛 조절");
+  if (o.free) {
+    sl.ang = rangeRow(ctl, "lab-ang", "광선 방향 (오른쪽 0°, 아래쪽 +)", -180, 180, 1, 28, v => v + "°", v => { st.aim = rad(v); changed(); });
+    beamChip = document.createElement("span"); beamChip.className = "chip"; beamChip.textContent = "광선 묶음(평행광 5개)"; beamChip.setAttribute("role", "button"); beamChip.tabIndex = 0;
+    const tg = () => { st.beam = !st.beam; beamChip.classList.toggle("on", st.beam); changed(); }; beamChip.onclick = tg; beamChip.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tg(); } };
+    ctl.appendChild(beamChip);
+    const rb = document.createElement("button"); rb.textContent = "광원 처음 위치로"; rb.style.marginLeft = "6px"; rb.onclick = () => { applyDefaults(); changed(); }; ctl.appendChild(rb);
+    const hint = document.createElement("div"); hint.className = "note"; hint.textContent = "그림 위의 ●(광원)과 ○(방향 손잡이)를 끌어서 옮길 수 있습니다."; ctl.appendChild(hint);
+    cv.classList.add("drag");
+  } else {
+    sl.th = rangeRow(ctl, "lab-th", "입사각 θ₁", 0, 85, 1, st.th, v => v + "°", v => { st.th = v; changed(); });
+  }
+  function renderK() {
+    kBox.innerHTML = ""; const ks = LAYOUTS[st.layout].ks;
+    if (ks.length === 1) { const d = document.createElement("div"); d.className = "note"; d.textContent = "이 배치는 매질이 " + ks[0] + "개입니다."; kBox.appendChild(d); return; }
+    chipRow(kBox, ks.map(k => [k, k + "개"]), st.k, key => { st.k = +key; used.maxk = Math.max(used.maxk, st.k); renderN(); changed(); });
+  }
+  function renderTilt() {
+    tiltBox.innerHTML = ""; if (!LAYOUTS[st.layout].tilt) return;
+    rangeRow(tiltBox, "lab-tilt", "경계의 기울기", 5, 70, 1, st.tilt, v => v + "°", v => { st.tilt = v; changed(); });
+  }
+  function renderN() {
+    nBox.innerHTML = "";
+    for (let i = 0; i < st.k; i++) {
+      const row = document.createElement("div"); row.className = "mrow";
+      row.innerHTML = '<div class="top"><span class="sw" style="background:' + MCOL[i] + '"></span>' + CIRC[i] + ' 매질 ' + (i + 1) + '<select aria-label="재료 고르기"><option value="">직접 정하기</option>' + MATS.map(m => '<option value="' + m[1] + '">' + m[0] + " " + m[1].toFixed(2) + "</option>").join("") + '</select><span class="val"></span></div><input type="range" min="1" max="2.5" step="0.01" aria-label="굴절률">';
+      const inp = row.querySelector("input"), sel = row.querySelector("select"), val = row.querySelector(".val");
+      inp.value = st.ns[i]; const upd = () => { val.textContent = "n=" + (+inp.value).toFixed(2); const m = MATS.filter(x => Math.abs(x[1] - +inp.value) < 0.004)[0]; sel.value = m ? String(m[1]) : ""; }; upd();
+      inp.addEventListener("input", () => { st.ns[i] = +inp.value; upd(); changed(); });
+      sel.addEventListener("change", () => { if (sel.value) { inp.value = sel.value; st.ns[i] = +sel.value; upd(); changed(); } });
+      nBox.appendChild(row);
+    }
+  }
+  if (o.free) { renderK(); renderTilt(); }
+  renderN();
+  function changed() { dirty = true; }
+  /* 광선 계산 */
+  function build() {
+    sc = makeScene(st.layout, st.k, st.tilt, st.ns.slice(0, st.k)); let sx, sy, dx, dy;
+    if (!o.free) { const y1 = WH / st.k, a = rad(st.th), L = Math.min(y1 * 0.92 / Math.max(Math.cos(a), 0.05), 420); sx = WW / 2 - L * Math.sin(a); sy = y1 - L * Math.cos(a); dx = Math.sin(a); dy = Math.cos(a); }
+    else { sx = st.src.x; sy = st.src.y; dx = Math.cos(st.aim); dy = Math.sin(st.aim); }
+    rays = [{ x: sx, y: sy, dx, dy, main: true }];
+    if (o.free && st.beam) for (const k of [-2, -1, 1, 2]) rays.push({ x: sx - dy * k * 26, y: sy + dx * k * 26, dx, dy, main: false });
+    rays.forEach(r => { r.res = traceRay(sc, r.x, r.y, r.dx, r.dy, 60); });
+    res = rays[0].res; bgKey = "";
+    check(); renderOut();
+  }
+  let prevMid = null;
+  function check() {
+    if (!mis) return; const ev = res.ev, L = st.layout;
+    if (o.id === 2) {
+      const e = ev[0]; if (e && e.type === "refract") { if (e.n2 > e.n1 + 0.05 && e.thT < e.thI) mis.done("a"); if (e.n2 < e.n1 - 0.05 && e.thT > e.thI) mis.done("b"); }
+      if (ev.some(e => e.type === "tir")) mis.done("c");
+    } else if (o.id === 3) {
+      const r = ev.filter(e => e.type === "refract");
+      if (r.length === 2 && Math.abs(st.ns[0] - st.ns[1]) > 0.1 && Math.abs(st.ns[1] - st.ns[2]) > 0.1 && st.th >= 20) mis.done("a");
+      const th3 = r.length === 2 ? r[1].thT : null;
+      if (th3 !== null) { const key = [st.th, st.ns[0], st.ns[2]].join("|"); if (prevMid && prevMid.key === key && Math.abs(prevMid.n2 - st.ns[1]) >= 0.15 && Math.abs(prevMid.th3 - th3) < 1e-6) mis.done("b"); if (!prevMid || prevMid.key !== key || Math.abs(prevMid.n2 - st.ns[1]) >= 0.15) prevMid = { key, n2: st.ns[1], th3 }; }
+      if (ev.length >= 2 && ev[0].type === "refract" && ev[1].type === "tir") mis.done("c");
+    } else if (o.id === 4) {
+      if (used.layouts.v) mis.done("a"); if (used.layouts.d) mis.done("b");
+      if (used.layouts.prism || used.layouts.lens || used.layouts.circle || used.layouts.half) mis.done("c");
+      if (st.k === 4) mis.done("d");
+    }
+  }
+  function renderOut() {
+    const ev = res.ev.filter(e => e.type === "tir" || Math.abs(e.n1 - e.n2) > 1e-9);
+    let h = "";
+    if (o.free) h += "<b>광선 ①의 경로</b> (" + res.ev.length + "번 경계에 닿음)<br>";
+    if (!ev.length) h += "<span style='color:#5b6d86'>광선이 경계를 지나지 않습니다. 방향이나 위치를 바꿔 보세요.</span>";
+    else {
+      h += "<table>" + ev.slice(0, 8).map((e, i) => "<tr><td style='width:2.2em;color:#5b6d86'>" + (i + 1) + "</td><td>" + eventText(e, i) + "</td></tr>").join("") + "</table>";
+      if (ev.length > 8) h += "<div class='note'>… 이후 " + (ev.length - 8) + "번 더 (생략)</div>";
+      if (!o.free && res.ev.length) { const r = res.ev.filter(e => e.type === "refract"); h += "<div class='note'>n·sinθ : " + r.map(e => (e.n1 * Math.sin(e.thI)).toFixed(3)).join(" → ") + " (경계를 지나도 일정)</div>"; }
+    }
+    if (!o.free) h += "<div class='note'>빛의 속력 v = c/n : " + st.ns.slice(0, st.k).map((n, i) => CIRC[i] + " " + (C_LIGHT / n).toFixed(2)).join(" , ") + " (×10⁸ m/s)</div>";
+    outEl.innerHTML = h;
+  }
+  /* 그리기 */
+  function makeBg(W, H, r) {
+    const c = document.createElement("canvas"); c.width = Math.round(W * r); c.height = Math.round(H * r); const x = c.getContext("2d"); x.scale(r, r);
+    const cell = 5, cols = Math.ceil(W / cell), rows = Math.ceil(H / cell), s = W / WW, sum = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, n: 0 }));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const wx = (i + 0.5) * cell / s, wy = (j + 0.5) * cell / s, m = sc.medium(wx, wy), n = sc.n[m]; if (n === undefined) continue;
+      x.fillStyle = hexA(MCOL[m], 0.07 + 0.30 * (n - 1) / 1.5); x.fillRect(i * cell, j * cell, cell + 0.6, cell + 0.6);
+      const q = sum[m]; q.x += wx; q.y += wy; q.n++;
+    }
+    const lab = [];
+    for (let m = 0; m < st.k; m++) {
+      const q = sum[m]; if (!q.n) continue; const mx = q.x / q.n, my = q.y / q.n; let bx = mx, by = my, bd = 1e9;
+      for (let t = 0; t < 400; t++) { const px = (Math.random() * WW), py = Math.random() * WH; if (sc.medium(px, py) === m) { const d = Math.hypot(px - mx, py - my); if (d < bd) { bd = d; bx = px; by = py; } } }
+      if (sc.medium(mx, my) === m) { bx = mx; by = my; }
+      lab.push({ m, x: bx, y: by });
+    }
+    return { c, lab };
+  }
+  function hexA(h, a) { const n = parseInt(h.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a.toFixed(3) + ")"; }
+  function draw() {
+    if (dirty) { dirty = false; build(); }
+    const { ctx, W, H, r } = fit(cv, WH / WW); const s = W / WW; view = { W, H, s };
+    const key = [st.layout, st.k, st.tilt, st.ns.slice(0, st.k).join(","), W, H].join("|");
+    if (!bg || bg.key !== key) { bg = makeBg(W, H, r); bg.key = key; }
+    ctx.fillStyle = "#0c1119"; ctx.fillRect(0, 0, W, H); ctx.drawImage(bg.c, 0, 0, W, H);
+    bg.lab.forEach(l => txt(ctx, CIRC[l.m] + " n=" + st.ns[l.m].toFixed(2), l.x * s, l.y * s, 15 * s + 3, MCOL[l.m], "center"));
+    // 경계선
+    ctx.strokeStyle = "rgba(230,237,255,.55)"; ctx.lineWidth = 1.5;
+    sc.prims.forEach(p => { ctx.beginPath(); if (p.t === "S") { ctx.moveTo(p.x0 * s, p.y0 * s); ctx.lineTo(p.x1 * s, p.y1 * s); } else ctx.arc(p.cx * s, p.cy * s, p.r * s, p.a0, p.a0 + p.sw); ctx.stroke(); });
+    // 광선
+    rays.forEach(r2 => {
+      const main = r2.main; ctx.lineCap = "round"; ctx.lineWidth = main ? 3.6 : 2.2;
+      r2.res.segs.forEach((g, i) => { const back = i > 0 && r2.res.ev[i - 1] && r2.res.ev[i - 1].type === "tir"; ctx.strokeStyle = back ? (main ? "#ff8fa3" : "rgba(255,143,163,.7)") : (main ? "#ffd166" : "rgba(255,209,102,.7)"); ctx.beginPath(); ctx.moveTo(g.x0 * s, g.y0 * s); ctx.lineTo(g.x1 * s, g.y1 * s); ctx.stroke(); });
+    });
+    // 법선·각도 표시 (주 광선)
+    const meaningful = res.ev.map((e, i) => ({ e, i })).filter(q => q.e.type === "tir" || Math.abs(q.e.n1 - q.e.n2) > 1e-9);
+    meaningful.slice(0, o.free ? 4 : 3).forEach(q => {
+      const e = q.e, i = q.i, g0 = res.segs[i], g1 = res.segs[i + 1]; if (!g1) return;
+      const ex = e.x * s, ey = e.y * s, nn = Math.atan2(e.ny, e.nx), din = Math.atan2(g0.y1 - g0.y0, g0.x1 - g0.x0), dout = Math.atan2(g1.y1 - g1.y0, g1.x1 - g1.x0);
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = "rgba(230,237,255,.6)"; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(ex - Math.cos(nn) * 70 * s, ey - Math.sin(nn) * 70 * s); ctx.lineTo(ex + Math.cos(nn) * 70 * s, ey + Math.sin(nn) * 70 * s); ctx.stroke(); ctx.setLineDash([]);
+      const rr = (o.free ? 26 : 34) * s + 6;
+      const m1 = angArc(ctx, ex, ey, nn, din + Math.PI, rr, "#ffd166", 2.2);
+      const second = e.type === "tir" ? nn : nn + Math.PI, m2 = angArc(ctx, ex, ey, second, dout, rr + 8, e.type === "tir" ? "#ff8fa3" : "#ff9e5e", 2.2);
+      txt(ctx, deg(e.thI).toFixed(0) + "°", ex + Math.cos(m1) * (rr + 16 * s + 6), ey + Math.sin(m1) * (rr + 16 * s + 6) + 4, 13 * s + 3, "#ffd166", "center");
+      if (e.type === "refract") txt(ctx, deg(e.thT).toFixed(0) + "°", ex + Math.cos(m2) * (rr + 24 * s + 6), ey + Math.sin(m2) * (rr + 24 * s + 6) + 4, 13 * s + 3, "#ff9e5e", "center");
+    });
+    // 광자 점(느린 매질에서 천천히)
+    const segs = res.segs; let tot = 0; const tt = segs.map(g => { const t = Math.hypot(g.x1 - g.x0, g.y1 - g.y0) / (120 / sc.n[g.m]); tot += t; return t; });
+    if (tot > 0) for (let k = 0; k < 3; k++) { let u = (T + k * tot / 3) % tot; for (let i = 0; i < segs.length; i++) { if (u <= tt[i] || i === segs.length - 1) { const g = segs[i], f = Math.min(1, u / tt[i]); const x = (g.x0 + (g.x1 - g.x0) * f) * s, y = (g.y0 + (g.y1 - g.y0) * f) * s; ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.beginPath(); ctx.arc(x, y, 11, 0, 6.2832); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.2832); ctx.fill(); break; } u -= tt[i]; } }
+    // 광원
+    const sr = rays[0]; ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(sr.x * s, sr.y * s, 8, 0, 6.2832); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    if (o.free) { const ax = sr.x * s + sr.dx * 64, ay = sr.y * s + sr.dy * 64; ctx.strokeStyle = "rgba(255,209,102,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sr.x * s, sr.y * s); ctx.lineTo(ax, ay); ctx.stroke(); ctx.fillStyle = "rgba(255,209,102,.25)"; ctx.beginPath(); ctx.arc(ax, ay, 11, 0, 6.2832); ctx.fill(); ctx.strokeStyle = "#ffd166"; ctx.stroke(); }
+    else txt(ctx, "광원", sr.x * s + 12, sr.y * s - 8, 13 * s + 3, "#9fb3d1");
+  }
+  /* 끌기(자유 배치) */
+  if (o.free) {
+    cv.addEventListener("pointerdown", (e) => {
+      const p = pointerWorld(cv, e, view.W, view.H), s = view.s, sr = rays[0], ax = sr.x * s + sr.dx * 64, ay = sr.y * s + sr.dy * 64;
+      if (Math.hypot(p.x - ax, p.y - ay) < 26) drag = "aim"; else if (Math.hypot(p.x - sr.x * s, p.y - sr.y * s) < 24) drag = "src"; else return;
+      cv.setPointerCapture(e.pointerId); e.preventDefault();
+    });
+    cv.addEventListener("pointermove", (e) => {
+      if (!drag) return; const p = pointerWorld(cv, e, view.W, view.H), s = view.s;
+      if (drag === "src") { st.src = { x: Math.max(8, Math.min(WW - 8, p.x / s)), y: Math.max(8, Math.min(WH - 8, p.y / s)) }; }
+      else { const sr = rays[0]; st.aim = Math.atan2(p.y - sr.y * s, p.x - sr.x * s); let dd = Math.round(deg(st.aim)); sl.ang.set(dd); }
+      changed();
+    });
+    const end = () => { drag = null; }; cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  }
+  redraw = () => { bg = null; changed(); draw(); };
+  startLoop(draw);
+}
+const LAB_LEGEND = "";
+
+function renderStep2() {
+  return renderLab("STEP 2 / 7 · 매질이 2개일 때", "🧪 두 매질의 경계에서 꺾이는 빛",
+    "<p>위쪽 매질 ①에서 아래쪽 매질 ②로 빛이 들어갑니다. 굴절률과 입사각을 바꾸며 <b>굴절각</b>과 <b>속력</b>이 어떻게 변하는지 봅니다.</p>");
+}
+function initStep2() {
+  initLab({ id: 2, layout: "h", k: 2, ns: [1.00, 1.50], th: 40, free: false, missions: [
+    { id: "a", text: "n₂를 n₁보다 크게 해서, 빛이 <b>법선 쪽으로</b> 꺾이는 것을 확인하기", react: "그렇습니다! 느린 매질로 들어가면 법선 쪽으로 꺾입니다." },
+    { id: "b", text: "n₂를 n₁보다 작게 해서, 빛이 <b>법선에서 멀어지는</b> 것을 확인하기", react: "맞습니다! 빠른 매질로 나가면 법선에서 멀어집니다." },
+    { id: "c", text: "입사각을 키워 빛이 모두 되돌아오는 <b>전반사</b>를 찾아보기 (힌트: n₁ > n₂)", react: "바로 그것이 전반사입니다. 심화 단계에서 다시 만납니다." }] });
+}
+function renderStep3() {
+  return renderLab("STEP 3 / 7 · 매질이 3개일 때", "🧪 세 층을 지나며 두 번 꺾이는 빛",
+    "<p>평행한 세 매질 ①②③을 차례로 지나는 빛입니다. 경계를 지날 때마다 <b>n sinθ</b>가 어떻게 이어지는지 읽기값을 살펴보세요.</p>");
+}
+function initStep3() {
+  initLab({ id: 3, layout: "h", k: 3, ns: [1.00, 1.33, 1.50], th: 45, free: false, missions: [
+    { id: "a", text: "세 매질의 굴절률을 모두 다르게 해서, 빛이 <b>두 번 꺾이게</b> 하기 (입사각 20° 이상)", react: "경계를 지날 때마다 한 번씩 꺾였네요." },
+    { id: "b", text: "②의 n₂만 바꿔 보며 맨 아래 굴절각(③)이 <b>그대로</b>임을 확인하기", react: "n₁ sinθ₁ = n₃ sinθ₃ — 가운데 층은 최종 방향에 영향을 주지 않습니다." },
+    { id: "c", text: "첫 경계는 통과하지만 <b>두 번째 경계에서 전반사</b>가 일어나게 만들기", react: "가운데 층에 갇혀 되돌아오는 빛이 보이지요? 이런 층이 광섬유의 원리와 이어집니다." }] });
+}
+function renderStep4() {
+  return renderLab("STEP 4 / 7 · 매질이 여러 개일 때", "🧪 매질의 배치와 모양을 골라 빛 비추기",
+    "<p>매질의 <b>배치(수평·수직·비스듬한 경계, 프리즘, 렌즈 …)</b>와 <b>개수</b>, 각 매질의 <b>굴절률</b>을 정하고 빛을 비춰 봅니다. 경계를 지날 때마다 그 지점의 법선을 기준으로 다시 꺾입니다.</p>");
+}
+function initStep4() {
+  initLab({ id: 4, layout: "h", k: 2, ns: [1.00, 1.33, 1.52, 2.42], free: true, missions: [
+    { id: "a", text: "<b>수직</b> 경계 배치로 바꿔 빛을 비춰 보기", react: "수직 경계에서는 법선이 수평 방향입니다. 같은 광선도 꺾이는 쪽이 달라지지요." },
+    { id: "b", text: "<b>비스듬한</b> 경계 배치로 바꾸고 기울기를 조절해 보기", react: "경계가 기울면 법선도 같이 기웁니다. 입사각이 그만큼 달라지지요." },
+    { id: "c", text: "<b>프리즘·렌즈·둥근 영역</b> 중 하나를 골라 광선 묶음을 비춰 보기", react: "곡면이나 모서리에서는 위치마다 법선이 다르기 때문에 광선들이 모이거나 갈라집니다." },
+    { id: "d", text: "매질의 개수를 <b>4개</b>로 늘려 보기", react: "경계가 많아져도 방법은 같습니다. 경계마다 새로 재면 됩니다." }] });
+}
+
+/* ═══════════ STEP 5 · 심화 — 광섬유 ═══════════ */
+function renderStep5() {
+  return `<div class="stepgrid">
+  <div class="card"><div class="step-eyebrow">STEP 5 / 7 · 심화 ★ 전반사의 활용</div><div class="step-title">🧵 광섬유 — 휘어져도 빛이 갇히는 이유 <span class="tagadv">심화</span></div>
+    <div class="story">
+      <p>굴절률이 큰 <b>코어</b>를 굴절률이 작은 <b>클래딩</b>이 감쌉니다. 코어 안의 빛이 경계에 닿는 입사각 φ가 <b>임계각</b>보다 크면 전반사되어 코어 안에 갇힙니다.</p>
+      <div class="calc">sin θc = n<sub>클래딩</sub> / n<sub>코어</sub> &nbsp;&nbsp;⇒&nbsp; φ ≥ θc 이면 전반사<br>NA = √(n<sub>코어</sub>² − n<sub>클래딩</sub>²) = sin α<sub>max</sub></div>
+      <p class="note">NA는 개구수, α<sub>max</sub>는 공기에서 들어오는 빛이 갇힐 수 있는 최대 입사각(받아들임각)입니다. 교육용으로 굴절률 차이를 크게 잡았습니다. 실제 통신용 광섬유는 차이가 아주 작고 코어가 머리카락보다 가늘어서, 훨씬 작은 반지름으로 굽혀도 샙니다.</p>
+    </div>
+    <div id="labCtl"></div><div id="labMis"></div></div>
+  <div class="sticky"><div class="card"><canvas id="cv" class="drag"></canvas>
+    <div class="legend"><span><i style="background:#ffd166"></i>공기 속 빛</span><span><i style="background:#ff9e5e"></i>코어 속 빛</span><span><i style="background:#ff6b81"></i>새어 나간 빛</span><span>청록=갇혀 전달된 광선, 분홍=샌 광선</span></div>
+    <div class="readout" id="labOut"></div></div></div></div>`;
+}
+function initStep5() {
+  const cv = $("cv"), ctl = $("labCtl"), outEl = $("labOut");
+  const st = { nco: 1.50, ncl: 1.30, Rw: 4, alpha: 10, turnsDeg: [55, -55, 55, -55], fan: true };
+  let runs = null, dirty = true, view = null, target = null, frozen = false, drag = null, cur = { W: 600, H: 360 };
+  const mis = OG.missions($("labMis"), [
+    { id: "a", text: "굽히지 않은 채 입사각을 키워 빛이 <b>새는 순간</b>(받아들임각)을 찾아보기", react: "공기에서 들어오는 빛은 받아들임각보다 크게 기울면 코어-클래딩 경계에서 새 버립니다." },
+    { id: "b", text: "<b>두 곳 이상</b>(각 20° 이상) 굽혀도 빛이 끝까지 전달되게 만들기", react: "굽힘 반지름이 충분히 크면 여러 번 굽혀도 빛이 갇혀 있습니다." },
+    { id: "c", text: "너무 급하게 굽혀서 <b>굽힌 곳에서 빛이 새게</b> 만들기", react: "굽힘 손실입니다. 바깥쪽 벽의 입사각이 임계각보다 작아졌기 때문이지요." }
+  ], { title: "해 보기", onDone: (m, all) => guide.say("<b>" + m.react + "</b>" + (all ? " 모두 해냈군요! 다음은 다이아몬드입니다." : "")) });
+  addGroup(ctl, "광섬유의 재료와 모양");
+  rangeRow(ctl, "f-nco", "코어 굴절률 n(코어)", 1.3, 1.8, 0.01, st.nco, v => v.toFixed(2), v => { st.nco = v; ch(); });
+  rangeRow(ctl, "f-ncl", "클래딩 굴절률 n(클래딩)", 1.0, 1.6, 0.01, st.ncl, v => v.toFixed(2), v => { st.ncl = v; ch(); });
+  rangeRow(ctl, "f-R", "굽힘 반지름 (코어 폭의 배)", 1.5, 8, 0.5, st.Rw, v => v.toFixed(1) + "배", v => { st.Rw = v; ch(); });
+  rangeRow(ctl, "f-a", "공기에서 들어오는 입사각 α", 0, 60, 1, st.alpha, v => v + "°", v => { st.alpha = v; ch(); });
+  addGroup(ctl, "굽히기 — 번호 손잡이(①~④)를 끌거나 아래 슬라이더 사용");
+  const sliders = [];
+  const det = document.createElement("details"); det.className = "more"; det.open = false; det.innerHTML = "<summary>굽힘 각도 슬라이더 (위 +, 아래 −)</summary>"; const dbox = document.createElement("div"); det.appendChild(dbox);
+  for (let i = 0; i < 4; i++) sliders.push(rangeRow(dbox, "f-t" + i, "굽힘 " + (i + 1) + "의 각도", -100, 100, 1, st.turnsDeg[i], v => v + "°", v => { st.turnsDeg[i] = v; ch(); }));
+  const pre = { "곧게": [0, 0, 0, 0], "S자": [60, -60, 0, 0], "지그재그": [45, -45, 45, -45], "한쪽으로 계속(코일)": [50, 50, 50, 50] };
+  chipRow(ctl, Object.keys(pre).map(k => [k, k]), "", key => { st.turnsDeg = pre[key].slice(); syncSliders(); ch(); });
+  ctl.appendChild(det);
+  const fanChip = document.createElement("span"); fanChip.className = "chip on"; fanChip.textContent = "받아들임각 안의 광선 여러 개 함께 보기"; fanChip.setAttribute("role", "button"); fanChip.tabIndex = 0;
+  const tgf = () => { st.fan = !st.fan; fanChip.classList.toggle("on", st.fan); ch(); }; fanChip.onclick = tgf; fanChip.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tgf(); } };
+  ctl.appendChild(fanChip);
+  function syncSliders() { sliders.forEach((s, i) => s.set(Math.round(st.turnsDeg[i]))); }
+  let touched = false; function ch() { dirty = true; touched = true; }
+  const NAv = () => st.nco > st.ncl ? Math.sqrt(st.nco * st.nco - st.ncl * st.ncl) : null;
+  const amaxDeg = () => { const n = NAv(); return n === null ? 0 : n >= 1 ? 90 : deg(Math.asin(n)); };
+  function compute() {
+    const turns = st.turnsDeg.map(rad), R = st.Rw * FIB.w, am = amaxDeg() >= 89.9 ? 60 : amaxDeg();
+    const main = fiberRun(turns, R, st.nco, st.ncl, rad(st.alpha));
+    const fan = []; if (st.fan) [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9].forEach(f => { if (f !== 0 || true) fan.push({ a: f * am, run: fiberRun(turns, R, st.nco, st.ncl, rad(f * am)) }); });
+    runs = { main, fan, turns, R, am };
+    const m = main, nz = turns.filter(t => Math.abs(t) > 1e-6).length;
+    if (touched) {
+    if (turns.every(t => Math.abs(t) < 1e-6) && m.status === "leak") mis.done("a");
+    if (turns.filter(t => Math.abs(t) >= rad(20)).length >= 2 && m.status === "guided" && st.nco > st.ncl) mis.done("b");
+    if (m.status === "leak" && nz > 0 && st.alpha < am) { const w = fiberLocate(m.sc.pcs, m.leak.x, m.leak.y); if (w && w.k === "A") mis.done("c"); }
+    }
+    target = null; outEl.innerHTML = readout();
+  }
+  function readout() {
+    const { main, fan } = runs, ok = st.nco > st.ncl, thc = ok ? deg(Math.asin(st.ncl / st.nco)) : null, NA = NAv();
+    const wallEv = main.r.ev.filter(e => e.m1 === 2)[0];
+    let stat;
+    if (!ok) stat = "<span class='bad'>코어의 굴절률이 클래딩보다 커야 빛이 갇힙니다</span>";
+    else if (main.status === "guided") stat = "<span class='ok'>끝까지 전달됨</span> (전반사 " + main.bounces + "회)";
+    else { const w = fiberLocate(main.sc.pcs, main.leak.x, main.leak.y); stat = "<span class='bad'>" + (main.bounces + 1) + "번째로 벽에 닿는 곳에서 샘</span> — " + (w ? (w.k === "A" ? "굽힘 " + (w.i + 1) + " 구간" : "곧은 구간") : "") + (st.alpha > runs.am ? " (입사각이 받아들임각보다 큼)" : ""); }
+    let k = 0, tot = fan.length; fan.forEach(f => { if (f.run.status === "guided") k++; });
+    return "<table><tr><td>임계각 θc = sin⁻¹(n클래딩/n코어)</td><td><b>" + (ok ? thc.toFixed(1) + "°" : "—") + "</b></td></tr>" +
+      "<tr><td>개구수 NA / 받아들임각 α<sub>max</sub></td><td><b>" + (ok ? NA.toFixed(3) + " / " + (NA >= 1 ? "90° 이상" : deg(Math.asin(NA)).toFixed(1) + "°") : "—") + "</b></td></tr>" +
+      "<tr><td>코어 안 광선 각도 θ / 벽 입사각 φ(첫 반사)</td><td><b>" + deg(Math.asin(Math.sin(rad(st.alpha)) / st.nco)).toFixed(1) + "° / " + (wallEv ? deg(wallEv.thI).toFixed(1) + "°" : "—") + "</b></td></tr>" +
+      "<tr><td>입사각 α = " + st.alpha + "° 광선의 상태</td><td>" + stat + "</td></tr>" +
+      (tot ? "<tr><td>받아들임각 안의 광선 " + tot + "개 중 전달된 수</td><td><b>" + k + " / " + tot + "</b></td></tr>" : "") + "</table>";
+  }
+  function bbox(R) {
+    const pts = [], pcs = runs.main.sc.pcs; const a = rad(st.alpha); pts.push([-140 * Math.cos(a), 140 * Math.sin(a)]);
+    pcs.forEach(p => { if (p.t === "S") { pts.push([p.x0, p.y0], [p.x1, p.y1]); } else { for (let q = 0; q <= 12; q++) { const t = p.a0 + p.sw * q / 12; pts.push([p.cx + p.r * Math.cos(t), p.cy + p.r * Math.sin(t)]); } } });
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; pts.forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+    const m = FIB.w / 2 + FIB.cth + 24; return { x0: x0 - m, x1: x1 + m, y0: y0 - m, y1: y1 + m };
+  }
+  function draw() {
+    if (dirty) { dirty = false; compute(); }
+    const { ctx, W, H } = fit(cv, 0.62); cur = { W, H };
+    const b = bbox(runs.R), bw = b.x1 - b.x0, bh = b.y1 - b.y0, s = Math.min(W / bw, H / bh, 1.6);
+    const tv = { s, ox: (W - s * bw) / 2 - s * b.x0, oy: (H - s * bh) / 2 - s * b.y0 };
+    if (!view) view = tv; else if (!frozen) { ["s", "ox", "oy"].forEach(k => { view[k] += (tv[k] - view[k]) * 0.25; }); }
+    const X = (x) => view.ox + view.s * x, Y = (y) => view.oy + view.s * y, s2 = view.s;
+    ctx.fillStyle = "#0c1119"; ctx.fillRect(0, 0, W, H);
+    const pcs = runs.main.sc.pcs, w = FIB.w, cth = FIB.cth;
+    function path(p) { ctx.beginPath(); if (p.t === "S") { ctx.moveTo(X(p.x0), Y(p.y0)); ctx.lineTo(X(p.x1), Y(p.y1)); } else ctx.arc(X(p.cx), Y(p.cy), p.r * s2, p.a0, p.a0 + p.sw); }
+    ctx.lineCap = "butt";
+    const ca = (0.06 + 0.2 * Math.max(0, st.ncl - 1)).toFixed(3), co = (0.12 + 0.3 * Math.max(0, st.nco - 1)).toFixed(3);
+    pcs.forEach(p => { path(p); ctx.lineWidth = s2 * (w + 2 * cth); ctx.strokeStyle = "rgba(94,234,212," + ca + ")"; ctx.stroke(); });
+    pcs.forEach(p => { path(p); ctx.lineWidth = s2 * w + 2; ctx.strokeStyle = "rgba(230,237,255,.55)"; ctx.stroke(); });
+    pcs.forEach(p => { path(p); ctx.lineWidth = s2 * w - 1; ctx.strokeStyle = "#101c33"; ctx.stroke(); });
+    pcs.forEach(p => { path(p); ctx.lineWidth = s2 * w - 1; ctx.strokeStyle = "rgba(124,196,255," + co + ")"; ctx.stroke(); });
+    txt(ctx, "■ 클래딩 n = " + st.ncl.toFixed(2), 12, 24, 14, "#9fe6d9"); txt(ctx, "■ 코어 n = " + st.nco.toFixed(2), 12, 44, 14, "#7cc4ff");
+    // 광선
+    ctx.lineCap = "round";
+    function drawRun(run, lw, alpha, tint) {
+      run.r.segs.forEach(g => { const col = tint || (g.m === 0 ? "#ffd166" : g.m === 2 ? "#ff9e5e" : "#ff6b81"); ctx.globalAlpha = alpha; ctx.strokeStyle = col; ctx.lineWidth = lw; if (g.m === 1) ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(X(g.x0), Y(g.y0)); ctx.lineTo(X(g.x1), Y(g.y1)); ctx.stroke(); ctx.setLineDash([]); });
+      ctx.globalAlpha = 1;
+    }
+    runs.fan.forEach(f => drawRun(f.run, 1.6, 0.55, f.run.status === "leak" ? "#ff6b81" : "#5eead4"));
+    drawRun(runs.main, 3.4, 1, null);
+    const a0 = rad(st.alpha), sx = X(-140 * Math.cos(a0)), sy = Y(140 * Math.sin(a0));
+    ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 6.2832); ctx.fill(); txt(ctx, "광원", sx, sy - 12, 13, "#9fb3d1", "center");
+    if (runs.main.leak) { const L = runs.main.leak; ctx.strokeStyle = "#ff6b81"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X(L.x), Y(L.y), 15, 0, 6.2832); ctx.stroke(); txt(ctx, "빛이 샌다!", Math.min(W - 14, Math.max(60, X(L.x))), Y(L.y) - 22, 15, "#ff6b81", "center"); }
+    // 광자 점
+    const segs = runs.main.r.segs, nOf = [1, st.ncl, st.nco]; let tot = 0; const tt = segs.map(g => { const t = Math.hypot(g.x1 - g.x0, g.y1 - g.y0) / (170 / nOf[g.m]); tot += t; return t; });
+    if (tot > 0) for (let k = 0; k < 3; k++) { let u = (T + k * tot / 3) % tot; for (let i = 0; i < segs.length; i++) { if (u <= tt[i] || i === segs.length - 1) { const g = segs[i], f = Math.min(1, u / Math.max(tt[i], 1e-9)); const x = X(g.x0 + (g.x1 - g.x0) * f), y = Y(g.y0 + (g.y1 - g.y0) * f); ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.beginPath(); ctx.arc(x, y, 11, 0, 6.2832); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.2832); ctx.fill(); break; } u -= tt[i]; } }
+    // 손잡이
+    const Sp = pcs.filter(p => p.t === "S");
+    for (let i = 0; i < 4; i++) { const p = Sp[i + 1]; const mx = X((p.x0 + p.x1) / 2), my = Y((p.y0 + p.y1) / 2); const act = Math.abs(st.turnsDeg[i]) > 0.5;
+      ctx.fillStyle = act ? "rgba(255,209,102,.95)" : "rgba(255,255,255,.88)"; ctx.strokeStyle = "#1f6fd6"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(mx, my, 15, 0, 6.2832); ctx.fill(); ctx.stroke(); txt(ctx, String(i + 1), mx, my + 5, 14, "#10264a", "center"); }
+  }
+  function handles() { const Sp = runs.main.sc.pcs.filter(p => p.t === "S"); return [0, 1, 2, 3].map(i => { const p = Sp[i + 1]; return { x: view.ox + view.s * (p.x0 + p.x1) / 2, y: view.oy + view.s * (p.y0 + p.y1) / 2 }; }); }
+  cv.addEventListener("pointerdown", (e) => {
+    const p = pointerWorld(cv, e, cur.W, cur.H), hs = handles(); let best = -1, bd = 30;
+    hs.forEach((h, i) => { const d = Math.hypot(h.x - p.x, h.y - p.y); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) return; const Sp = runs.main.sc.pcs.filter(q => q.t === "S"), hd = Sp[best].h;
+    drag = { i: best, t0: st.turnsDeg[best], gx: (p.x - view.ox) / view.s, gy: (p.y - view.oy) / view.s, ux: Math.sin(hd), uy: -Math.cos(hd) }; frozen = true; cv.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!drag) return; const p = pointerWorld(cv, e, cur.W, cur.H), wx = (p.x - view.ox) / view.s, wy = (p.y - view.oy) / view.s;
+    const d = (wx - drag.gx) * drag.ux + (wy - drag.gy) * drag.uy; let t = drag.t0 + deg(d / 230); t = Math.max(-100, Math.min(100, Math.round(t)));
+    st.turnsDeg[drag.i] = t; sliders[drag.i].set(t); ch();
+  });
+  const end = () => { drag = null; frozen = false; }; cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  redraw = () => { dirty = true; draw(); }; startLoop(draw);
+}
+
+/* ═══════════ STEP 6 · 심화 — 다이아몬드 ═══════════ */
+const GEMS = { diamond: { name: "다이아몬드", n: 2.42, dn: 0.044 }, cz: { name: "큐빅 지르코니아", n: 2.15, dn: 0.060 }, glass: { name: "유리", n: 1.52, dn: 0.008 }, water: { name: "물(얼음 같은 투명체)", n: 1.33, dn: 0.006 } };
+function renderStep6() {
+  return `<div class="stepgrid">
+  <div class="card"><div class="step-eyebrow">STEP 6 / 7 · 심화 ★ 전반사가 만드는 반짝임</div><div class="step-title">💎 다이아몬드는 왜 밝게 빛날까? <span class="tagadv">심화</span></div>
+    <div class="story">
+      <p>보석을 위에서 본 단면입니다. 위에서 들어온 빛이 <b>아랫면에서 전반사</b>를 거듭해 다시 <b>위로 나오면</b> 보는 사람 눈에 밝게 들어옵니다. 아랫면으로 새어 나가면 어두워집니다.</p>
+      <div class="calc">sin θc = 1 / n &nbsp;&nbsp;다이아몬드 n = 2.42 → θc ≈ 24.4°<br>유리 n = 1.52 → θc ≈ 41.1°</div>
+      <p class="note">단면 모델(2차원)로, 위쪽 면(관·크라운 경사각 34.5°, 윗면 폭 53%)과 아랫면(파빌리온) 경사각을 바꿀 수 있습니다. 굴절률과 분산 값은 대표값을 쓴 교육용 근사입니다.</p>
+    </div>
+    <div id="labCtl"></div><div id="labMis"></div></div>
+  <div class="sticky"><div class="card"><canvas id="cv"></canvas>
+    <div class="legend"><span><i style="background:#fff3b0"></i>위로 되돌아 나온 빛(밝게 보임)</span><span><i style="background:#ff6b81"></i>아래·옆으로 새어 나간 빛</span></div>
+    <div class="readout" id="labOut"></div></div></div></div>`;
+}
+function initStep6() {
+  const cv = $("cv"), ctl = $("labCtl"), outEl = $("labOut");
+  const st = { pav: 40.75, tilt: 0, B: "glass", disp: false }; let calc = null, dirty = true, movedPav = false, tiltMoves = 0, lastTilt = 0;
+  const mis = OG.missions($("labMis"), [
+    { id: "a", text: "<b>아랫면 경사각</b>을 바꿔 다이아몬드가 가장 밝아지는 각(40° 근처)을 찾아보기", react: "맞습니다. 약 40.75°는 다이아몬드를 깎는 이상적인 각으로 알려져 있습니다. 너무 얕으면 아래로 새고, 너무 가파르면 반대쪽 면으로 새지요." },
+    { id: "b", text: "<b>색 분산 보기</b>를 켜서 빛이 무지갯빛으로 갈라지는 것을 보기", react: "굴절률이 색마다 달라서 갈라집니다. 다이아몬드는 이 차이가 커서 ‘불꽃’이 눈에 띕니다." },
+    { id: "c", text: "<b>빛이 들어오는 기울기</b>를 여러 번 바꿔서 다이아몬드와 유리를 비교하기", react: "다이아몬드는 여러 방향에서 들어온 빛도 대부분 위로 돌려보냅니다. 그래서 움직일 때마다 반짝이지요." }
+  ], { title: "해 보기", onDone: (m, all) => guide.say("<b>" + m.react + "</b>" + (all ? " 모두 해냈군요! 마지막으로 정리해 볼까요?" : "")) });
+  addGroup(ctl, "보석의 모양과 빛");
+  rangeRow(ctl, "g-pav", "아랫면(파빌리온) 경사각", 28, 55, 0.25, st.pav, v => v.toFixed(2) + "°", v => { st.pav = v; movedPav = true; dirty = true; });
+  rangeRow(ctl, "g-tilt", "빛이 들어오는 기울기", -40, 40, 1, st.tilt, v => v + "°", v => { st.tilt = v; if (Math.abs(v - lastTilt) >= 8) { tiltMoves++; lastTilt = v; if (tiltMoves >= 3) mis.done("c"); } dirty = true; });
+  addGroup(ctl, "오른쪽 보석의 재료 (왼쪽은 다이아몬드)");
+  chipRow(ctl, Object.keys(GEMS).map(k => [k, GEMS[k].name.split("(")[0]]), st.B, key => { st.B = key; dirty = true; });
+  const dc = document.createElement("span"); dc.className = "chip"; dc.textContent = "🌈 색 분산 보기"; dc.setAttribute("role", "button"); dc.tabIndex = 0;
+  const tg = () => { st.disp = !st.disp; dc.classList.toggle("on", st.disp); if (st.disp) mis.done("b"); dirty = true; }; dc.onclick = tg; dc.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tg(); } };
+  ctl.appendChild(dc);
+  const rb = document.createElement("button"); rb.textContent = "이상적인 각(40.75°)으로"; rb.onclick = () => { const i = $("g-pav"); i.value = 40.75; i.dispatchEvent(new Event("input")); }; ctl.appendChild(rb);
+  const COLS = ["rgba(255,90,90,.75)", "rgba(90,255,120,.75)", "rgba(110,150,255,.8)"];
+  function metrics(n) { let tot = 0, c = 0; const poly = gemPoly(100, 34.5, st.pav, 0.53, 0); for (let t = -40; t <= 40; t += 8) { const g = gemBright(poly, n, 100, t, 21); if (g.entered) { tot += g.frac; c++; } } return c ? tot / c : 0; }
+  function compute() {
+    const S = 100, poly = gemPoly(S, 34.5, st.pav, 0.53, 0), ids = ["diamond", st.B];
+    calc = ids.map(id => { const g = GEMS[id], cur = gemBright(poly, g.n, S, st.tilt, 21); const cols = st.disp ? [g.n - g.dn / 2, g.n, g.n + g.dn / 2].map(n => gemBright(poly, n, S, st.tilt, 21)) : null; return { id, g, cur, cols, avg: metrics(g.n), poly }; });
+    if (movedPav && Math.abs(st.pav - 40.75) <= 1.5) mis.done("a");
+    const A = calc[0], B = calc[1];
+    outEl.innerHTML = "<table><tr><th></th><th>" + A.g.name + "</th><th>" + B.g.name + "</th></tr>" +
+      "<tr><td>굴절률 n / 임계각 θc</td><td>" + A.g.n.toFixed(2) + " / " + deg(Math.asin(1 / A.g.n)).toFixed(1) + "°</td><td>" + B.g.n.toFixed(2) + " / " + deg(Math.asin(1 / B.g.n)).toFixed(1) + "°</td></tr>" +
+      "<tr><td>지금 방향에서 위로 되돌아온 빛</td><td><b>" + Math.round(A.cur.frac * 100) + "%</b></td><td><b>" + Math.round(B.cur.frac * 100) + "%</b></td></tr>" +
+      "<tr><td>여러 방향(−40°~40°) 평균</td><td><b>" + Math.round(A.avg * 100) + "%</b></td><td><b>" + Math.round(B.avg * 100) + "%</b></td></tr></table>" +
+      "<div class='note'>빛이 보석에 들어간 광선 중 위로 다시 나온 광선의 비율입니다(광선 21개, 부분 반사는 생략한 모형).</div>";
+  }
+  function drawGem(ctx, c, cx, cy, S, scale, title) {
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale); ctx.beginPath(); ctx.rect(-2.05 * S, -1.7 * S, 4.1 * S, 3.2 * S); ctx.clip();
+    const sg = (g, col, lw, comp) => { g.rays.forEach(q => { if (!q.hit) return; const segs = q.r.segs; ctx.strokeStyle = col || (q.up ? "rgba(255,243,176,.9)" : "rgba(255,107,129,.85)"); ctx.lineWidth = lw; ctx.globalCompositeOperation = comp || "source-over"; ctx.beginPath(); segs.forEach((s2, i) => { if (i === 0) ctx.moveTo(s2.x0, s2.y0); ctx.lineTo(s2.x1, s2.y1); }); ctx.stroke(); }); ctx.globalCompositeOperation = "source-over"; };
+    // 들어가지 않은 광선(회색)
+    c.cur.rays.forEach(q => { if (q.hit) return; ctx.strokeStyle = "rgba(160,180,210,.35)"; ctx.lineWidth = 1; ctx.beginPath(); q.r.segs.forEach((s2, i) => { if (i === 0) ctx.moveTo(s2.x0, s2.y0); ctx.lineTo(s2.x1, s2.y1); }); ctx.stroke(); });
+    const p = c.poly; ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.fillStyle = "rgba(160,220,255," + (0.08 + 0.14 * (c.g.n - 1) / 1.4).toFixed(3) + ")"; ctx.fill();
+    if (c.cols) { c.cols.forEach((g, k) => sg(g, COLS[k], 1.8, "lighter")); } else sg(c.cur, null, 1.7);
+    ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.strokeStyle = "rgba(230,237,255,.85)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+  function draw() {
+    if (dirty) { dirty = false; compute(); }
+    const { ctx, W, H } = fit(cv, 0.72); ctx.fillStyle = "#0c1119"; ctx.fillRect(0, 0, W, H);
+    const S = 100, scale = Math.min(W * 0.115, H * 0.27) / S;
+    [0, 1].forEach(k => {
+      const c = calc[k], cx = W * (k ? 0.75 : 0.25), cy = H * 0.5;
+      ctx.save(); ctx.beginPath(); ctx.rect(k ? W / 2 : 0, 0, W / 2, H); ctx.clip();
+      drawGem(ctx, c, cx, cy, S, scale);
+      txt(ctx, c.g.name + "  n=" + c.g.n.toFixed(2), cx, 22, 15, "#e6edff", "center");
+      txt(ctx, "위로 되돌아온 빛 " + Math.round(c.cur.frac * 100) + "%", cx, H - 14, 15, c.cur.frac > 0.7 ? "#ffe98a" : "#ff8fa3", "center");
+      ctx.restore();
+    });
+    ctx.strokeStyle = "rgba(230,237,255,.25)"; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(W / 2, 8); ctx.lineTo(W / 2, H - 8); ctx.stroke(); ctx.setLineDash([]);
+    txt(ctx, "👁 보는 사람", W / 2 - 4, 44, 12, "#9fb3d1", "right");
+  }
+  redraw = () => { dirty = true; draw(); }; startLoop(draw);
+}
+
+/* ═══════════ STEP 7 · 정리 ═══════════ */
+function renderStep7() {
+  return `<div class="stepgrid">
+  <div class="card story"><div class="step-eyebrow">STEP 7 / 7 · 정리</div><div class="step-title">✅ 오늘 배운 것</div>
+    <div class="calc">n = c / v<br>n₁ sinθ₁ = n₂ sinθ₂ &nbsp;(경계마다)<br>sin θc = n₂ / n₁ &nbsp;(n₁ > n₂, 전반사 조건)</div>
+    <p>① <b>굴절</b>: 굴절률이 큰 쪽(느린 쪽)으로 들어가면 법선 쪽으로, 작은 쪽으로 나가면 법선에서 멀어지게 꺾입니다. 진동수는 그대로이고 속력과 파장이 바뀝니다.</p>
+    <p>② <b>여러 매질</b>: 경계마다 그 지점의 법선을 기준으로 입사각을 새로 재면 됩니다. 평행한 층이라면 모든 층에서 n sinθ가 같습니다.</p>
+    <p>③ <b>전반사</b>: 굴절률이 큰 쪽에서 작은 쪽으로 임계각보다 크게 비추면 전부 반사됩니다. 광섬유는 이것으로 빛을 가두고, 다이아몬드는 이것으로 빛을 위로 돌려보내 반짝입니다.</p>
+    <div class="final-links"><a href="../fermat-least-time/index.html">⏱ 페르마의 최소 시간 원리로 굴절 다시 보기</a><a href="../index.html">← 광학 목록으로</a></div>
+    <button id="btnRestart" style="margin-top:12px">처음부터 다시 보기</button>
+  </div>
+  <div class="card story"><div class="step-title">📜 굴절을 둘러싼 이야기</div>
+    <table class="t"><tr><th style="width:5.5em">연도</th><th>일</th></tr>
+      <tr><td>1621</td><td>스넬이 굴절 법칙을 발견(생전에는 발표하지 않음)</td></tr>
+      <tr><td>1637</td><td>데카르트가 사인(sin) 형태로 책에 발표</td></tr>
+      <tr><td>1662</td><td>페르마가 ‘빛은 가장 짧은 시간이 걸리는 길로 간다’는 원리로 법칙을 설명</td></tr>
+      <tr><td>1704</td><td>뉴턴이 《광학》에서 다이아몬드의 큰 굴절 능력에 주목</td></tr>
+      <tr><td>1850년대</td><td>틴들이 물줄기를 따라 휘는 빛을 시연</td></tr>
+      <tr><td>1966</td><td>찰스 카오가 순수한 유리 섬유로 통신이 가능하다고 제안 → 2009년 노벨 물리학상</td></tr></table>
+    <div class="note">이 시뮬레이션의 인물 대사는 역사 기록을 바탕으로 재구성한 설명입니다. 연도는 대표적인 설명을 따랐으며 학자에 따라 다를 수 있습니다.</div>
+  </div></div>`;
+}
+function initStep7() { $("btnRestart").onclick = () => goStep(1); }
+
+/* ═══════════ 진행 / 디스패치 ═══════════ */
+const STEPS = [null,
+  ["굴절의 법칙", renderStep1, initStep1], ["매질 2개", renderStep2, initStep2], ["매질 3개", renderStep3, initStep3], ["여러 매질·여러 모양", renderStep4, initStep4],
+  ["심화: 광섬유", renderStep5, initStep5], ["심화: 다이아몬드", renderStep6, initStep6], ["정리", renderStep7, initStep7]];
+const STEP_COUNT = 7; let step = 1, redraw = null;
+function renderProgress() {
+  const el = $("progress"); el.innerHTML = "";
+  for (let i = 1; i <= STEP_COUNT; i++) {
+    const d = document.createElement("div"); d.className = "pd" + (i === step ? " on" : i < step ? " done" : "") + (i === 5 || i === 6 ? " adv" : ""); d.textContent = i < step ? "✓" : i;
+    d.setAttribute("role", "button"); d.setAttribute("aria-label", i + "단계 " + STEPS[i][0]); d.tabIndex = 0; d.onclick = () => goStep(i); d.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goStep(i); } }; el.appendChild(d);
+    if (i < STEP_COUNT) { const l = document.createElement("div"); l.className = "pl" + (i < step ? " done" : ""); el.appendChild(l); }
+  }
+  $("steplabel").textContent = step + " / " + STEP_COUNT + " · " + STEPS[step][0];
+}
+function goStep(n) {
+  step = Math.max(1, Math.min(STEP_COUNT, n)); stopLoop(); redraw = null;
+  renderProgress(); $("stepHost").innerHTML = STEPS[step][1](); STEPS[step][2](); say(step);
+  $("prevBtn").disabled = step === 1; $("nextBtn").disabled = step === STEP_COUNT;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("prevBtn").onclick = () => goStep(step - 1); $("nextBtn").onclick = () => goStep(step + 1);
+window.addEventListener("resize", () => { if (redraw) redraw(); });
+goStep(1);
 </script>
-
 </body>
 </html>
-<!--claude-meta
-category: 광학
-slug: refraction-layers
-icon: 🔦
-title: 굴절 시뮬레이션 — 세 매질
-desc: 매질 3개의 굴절률을 바꾸며 입사각·굴절각·빛의 속력을 확인하고, 심화로 전반사와 임계각까지 살펴보는 시뮬레이션
--->

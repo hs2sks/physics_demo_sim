@@ -74,7 +74,7 @@
   var ME = { in: false }, menuActive = '';
   function teacherCfg() {
     return ME.in
-      ? { title: '교사 센터', items: [['🏠', '교사 센터', '/manage'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi']] }
+      ? { title: '교사 센터', items: [['🏠', '교사 센터', '/manage'], ['📥', '과제 제출', '/assign/submissions'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi']] }
       : { title: '교사 로그인', items: [['🔐', '로그인', '/login?next=/manage'], ['🧑‍🏫', '교사 가입 신청 (처음 한 번)', '/teacher/register']] };
   }
   function drawAuth() {

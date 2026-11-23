@@ -363,6 +363,73 @@ const WS_CONFIG = {
    ],
    "misconception_title": "자주 하는 오해",
    "misconception": "전반사는 빛이 사라지거나 흡수되는 것이 아니라 에너지가 모두 반사되는 것이다. 또 굴절률이 작은 매질에서 큰 매질로 들어갈 때는 임계각이 없어 전반사가 일어나지 않는다. 광섬유·프리즘 반사경·다이아몬드의 반짝임이 이 현상을 이용한다."
+  },
+  {
+   "id": "fiber",
+   "tab": "tir",
+   "name": "광섬유 — 굽혀 보기",
+   "desc": "광섬유는 굴절률이 큰 코어를 굴절률이 작은 클래딩이 감싼 구조다. 코어 안의 빛은 경계에서 전반사하며 끝까지 간다. 오른쪽 끝의 노란 원을 끌어 광섬유를 굽혀 보자. (교육용으로 굴절률 차이를 크게 잡았다. 실제 통신용은 차이가 아주 작고 코어가 머리카락보다 가늘다.)",
+   "params": [
+    {
+     "key": "nco",
+     "label": "코어 굴절률 n(코어)",
+     "min": 1.3,
+     "max": 1.7,
+     "step": 0.01,
+     "value": 1.5
+    },
+    {
+     "key": "ncl",
+     "label": "클래딩 굴절률 n(클래딩)",
+     "min": 1.0,
+     "max": 1.6,
+     "step": 0.01,
+     "value": 1.3
+    },
+    {
+     "key": "bend",
+     "label": "굽힘 각도 (위 +, 아래 −)",
+     "min": -120,
+     "max": 120,
+     "step": 1,
+     "value": 0,
+     "unit": "°"
+    },
+    {
+     "key": "rad",
+     "label": "굽힘 반지름 (코어 폭의 배)",
+     "min": 2,
+     "max": 8,
+     "step": 0.5,
+     "value": 5
+    },
+    {
+     "key": "alp",
+     "label": "입사각 α (공기에서)",
+     "min": 0,
+     "max": 60,
+     "step": 1,
+     "value": 10,
+     "unit": "°"
+    }
+   ],
+   "animated": true,
+   "quick": [
+    "bend",
+    "alp"
+   ],
+   "formula": [
+    {
+     "eq_html": "sinφ ≥ n<sub>클래딩<\/sub> / n<sub>코어<\/sub>  ⇒  전반사",
+     "text_html": "코어-클래딩 경계에서 입사각 φ가 임계각 이상이면 빛은 코어 안에 갇혀 나아간다."
+    },
+    {
+     "eq_html": "NA = √(n<sub>코어<\/sub>² − n<sub>클래딩<\/sub>²) = sinα<sub>max<\/sub>",
+     "text_html": "공기에서 들어오는 빛은 입사각 α가 받아들임각 α_max 이하일 때만 전반사 조건을 만족한다."
+    }
+   ],
+   "misconception_title": "자주 하는 오해",
+   "misconception": "광섬유가 거울처럼 금속으로 빛을 반사하는 것이 아니다. 굴절률 차이만으로 전반사를 일으킨다. 또 광섬유를 아무리 굽혀도 빛이 끝까지 가는 것은 아니다. 급하게 굽히면 바깥쪽 벽에 닿는 입사각이 임계각보다 작아져 빛이 새어 나간다(굽힘 손실)."
   }
  ],
  "common_params": null,
@@ -503,29 +570,184 @@ function report(api){
   if(!r.tir1)note='① '+note+'   ② 경계 2(매질 2→3): '+(r.tir2?'굴절하지 못하고 전부 반사된다(전반사). 반사된 빛은 매질 1로 되돌아 나간다.':(P.n3>P.n2+1e-9?'n₃ > n₂ → 속력 감소 → 법선 쪽으로 꺾임':P.n3<P.n2-1e-9?'n₃ < n₂ → 속력 증가 → 법선에서 멀어짐':'n₂ = n₃ → 직진'));
   api.setNote(note);
 }
+
+/* ===== 광섬유(코어·클래딩) 굽히기 ===== */
+const FW=30,FL1=170,FL2=170,FCL=22,FBM=120;
+let FAN=true,FST=null,FDRAG=false;
+function fgeom(radw,PhDeg){
+  const R=radw*FW,Ph=PhDeg*Math.PI/180,C={x:FL1,y:R},a1=-Math.PI/2+Ph;
+  const E={x:C.x+R*Math.cos(a1),y:C.y+R*Math.sin(a1)},t={x:Math.cos(Ph),y:Math.sin(Ph)},nv={x:-Math.sin(Ph),y:Math.cos(Ph)};
+  return {R:R,Ph:Ph,C:C,E:E,t:t,nv:nv,cap:{x:E.x+FL2*t.x,y:E.y+FL2*t.y}};
+}
+function ftrace(nco,ncl,radw,PhDeg,alphaDeg){
+  const g=fgeom(radw,PhDeg),hw=FW/2,a=alphaDeg*Math.PI/180;
+  const th=Math.asin(Math.sin(a)/nco);
+  let Qp={x:0,y:0},d={x:Math.cos(th),y:Math.sin(th)};
+  const out={g:g,theta:th,segs:[],hits:[],bounces:0,status:'guided',leak:null,exit:null,firstPhi:null};
+  for(let it=0;it<800;it++){
+    let best=1e18,bh=null;
+    const cand=(t,info)=>{if(t>1e-7&&t<best){best=t;bh=info;}};
+    if(Math.abs(d.y)>1e-12){for(const sy of [1,-1]){const t=(sy*hw-Qp.y)/d.y;if(t>1e-7){const x=Qp.x+t*d.x;if(x>=-1e-9&&x<=FL1+1e-9)cand(t,{k:'A',nx:0,ny:-sy});}}}
+    if(g.Ph>1e-6){for(const rr of [[g.R+hw,-1],[g.R-hw,1]]){
+      const r=rr[0],sg=rr[1],fx=Qp.x-g.C.x,fy=Qp.y-g.C.y,b=fx*d.x+fy*d.y,c=fx*fx+fy*fy-r*r,disc=b*b-c;
+      if(disc>=0){const sq=Math.sqrt(disc);for(const t of [-b-sq,-b+sq]){if(t>1e-7){
+        const hx=Qp.x+t*d.x-g.C.x,hy=Qp.y+t*d.y-g.C.y;let rel=Math.atan2(hy,hx)+Math.PI/2;rel=((rel%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+        if(rel<=g.Ph+1e-9||rel>=2*Math.PI-1e-9)cand(t,{k:'arc',nx:sg*hx/r,ny:sg*hy/r,r:r});}}}}}
+    const dn=d.x*g.nv.x+d.y*g.nv.y;
+    if(Math.abs(dn)>1e-12){for(const sy of [1,-1]){const px=g.E.x+sy*hw*g.nv.x,py=g.E.y+sy*hw*g.nv.y,t=((px-Qp.x)*g.nv.x+(py-Qp.y)*g.nv.y)/dn;
+      if(t>1e-7){const u=(Qp.x+t*d.x-px)*g.t.x+(Qp.y+t*d.y-py)*g.t.y;if(u>=-1e-9&&u<=FL2+1e-9)cand(t,{k:'C',nx:-sy*g.nv.x,ny:-sy*g.nv.y});}}}
+    const dt=d.x*g.t.x+d.y*g.t.y;
+    if(dt>1e-12){const t=((g.cap.x-Qp.x)*g.t.x+(g.cap.y-Qp.y)*g.t.y)/dt;if(t>1e-7){const lat=(Qp.x+t*d.x-g.cap.x)*g.nv.x+(Qp.y+t*d.y-g.cap.y)*g.nv.y;if(Math.abs(lat)<=hw+1e-9)cand(t,{k:'end',nx:-g.t.x,ny:-g.t.y});}}
+    if(d.x<-1e-12){const t=-Qp.x/d.x;if(t>1e-7&&Math.abs(Qp.y+t*d.y)<=hw+1e-9)cand(t,{k:'start',nx:1,ny:0});}
+    if(!bh){out.status='lost';break;}
+    const H={x:Qp.x+best*d.x,y:Qp.y+best*d.y};
+    out.segs.push({x0:Qp.x,y0:Qp.y,x1:H.x,y1:H.y,n:nco});
+    const dd=d.x*bh.nx+d.y*bh.ny,sinPhi=Math.min(1,Math.abs(d.x*bh.ny-d.y*bh.nx));
+    const wall=(bh.k==='A'||bh.k==='arc'||bh.k==='C');
+    if(wall&&out.firstPhi===null)out.firstPhi=Math.asin(sinPhi);
+    if(bh.k==='arc')out.hits.push({k:'arc',sinPhi:sinPhi,r:bh.r,L:Math.abs((H.x-g.C.x)*d.y-(H.y-g.C.y)*d.x)});
+    const sinT=nco*sinPhi/ncl;
+    if(sinT>=1-1e-12&&nco*sinPhi>=ncl-1e-12){ // 전반사(또는 끝면 전반사)
+      d={x:d.x-2*dd*bh.nx,y:d.y-2*dd*bh.ny};Qp=H;if(wall)out.bounces++;continue;}
+    // 굴절해서 나감
+    const tuX=d.x-dd*bh.nx,tuY=d.y-dd*bh.ny,tl=Math.hypot(tuX,tuY)||1;
+    if(wall){
+      const sp=Math.min(1,sinT),cp=Math.sqrt(1-sp*sp),rx=tuX/tl*sp-bh.nx*cp,ry=tuY/tl*sp-bh.ny*cp;
+      out.segs.push({x0:H.x,y0:H.y,x1:H.x+rx*60,y1:H.y+ry*60,n:ncl,leak:true});
+      out.status='leak';out.leak={x:H.x,y:H.y,bounce:out.bounces+1};break;
+    }
+    const so=Math.min(1,nco*sinPhi),co=Math.sqrt(1-so*so),rx=tuX/tl*so-bh.nx*co,ry=tuY/tl*so-bh.ny*co;
+    out.segs.push({x0:H.x,y0:H.y,x1:H.x+rx*150,y1:H.y+ry*150,n:1,air:true});
+    out.exit=bh.k;if(bh.k==='start')out.status='back';break;
+  }
+  return out;
+}
+function fview(P,W,H){
+  const radw=P.rad,R=radw*FW;let minx=-140,maxx=FL1+FL2+10,maxy=FW,miny=-FW;
+  for(let ph=0;ph<=FBM;ph+=10){const g=fgeom(radw,ph);
+    for(let a=0;a<=ph;a+=5){const t=-Math.PI/2+a*Math.PI/180;const x=g.C.x+R*Math.cos(t),y=g.C.y+R*Math.sin(t);minx=Math.min(minx,x-FW);maxx=Math.max(maxx,x+FW);maxy=Math.max(maxy,y+FW);miny=Math.min(miny,y-FW);}
+    minx=Math.min(minx,g.cap.x-FW);maxx=Math.max(maxx,g.cap.x+FW);maxy=Math.max(maxy,g.cap.y+FW);}
+  const ext=Math.max(maxy,-miny),M=34,s=Math.min((W-2*M)/(maxx-minx),(H-2*M)/(2*ext));
+  return {s:s,ox:M-s*minx,oy:H/2};
+}
+function fiberDraw(api){
+  const ctx=api.ctx,W=api.width,H=api.height,P=api.P,S=Math.min(W/900,H/600);
+  const sgn=P.bend<0?-1:1,Pa=Math.abs(P.bend),v=fview(P,W,H),s=v.s,ox=v.ox,oy=v.oy;
+  const X=x=>ox+s*x,Y=y=>oy-s*sgn*y;
+  const g=fgeom(P.rad,Pa);
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b1530';ctx.fillRect(0,0,W,H);
+  function path(){ctx.beginPath();ctx.moveTo(X(0),Y(0));ctx.lineTo(X(FL1),Y(0));
+    if(g.Ph>1e-6)ctx.arc(X(g.C.x),Y(g.C.y),g.R*s,sgn*Math.PI/2,sgn*(Math.PI/2-g.Ph),sgn>0);
+    ctx.lineTo(X(g.cap.x),Y(g.cap.y));}
+  ctx.lineCap='butt';ctx.lineJoin='round';
+  path();ctx.lineWidth=s*(FW+2*FCL);ctx.strokeStyle='rgba(94,234,212,'+(0.05+0.2*Math.max(0,P.ncl-1)/1.0).toFixed(3)+')';ctx.stroke();
+  path();ctx.lineWidth=s*FW;ctx.strokeStyle='rgba(124,196,255,'+(0.10+0.25*Math.max(0,P.nco-1)/1.0).toFixed(3)+')';ctx.stroke();
+  // 코어·클래딩 경계선
+  path();ctx.lineWidth=s*FW+2;ctx.strokeStyle='rgba(230,237,255,.55)';ctx.stroke();
+  path();ctx.lineWidth=s*FW-2;ctx.strokeStyle='#142750';ctx.stroke();
+  path();ctx.lineWidth=s*FW-2;ctx.strokeStyle='rgba(124,196,255,'+(0.10+0.25*Math.max(0,P.nco-1)/1.0).toFixed(3)+')';ctx.stroke();
+  put(ctx,'■ 클래딩  n = '+P.ncl.toFixed(2),14,28,14*S+2,'#9fe6d9');
+  put(ctx,'■ 코어  n = '+P.nco.toFixed(2),14,28+20*S+2,14*S+2,'#7cc4ff');
+  // 광선
+  function rayPts(r){return r.segs.map(q=>({x0:X(q.x0),y0:Y(q.y0),x1:X(q.x1),y1:Y(q.y1),n:q.n,leak:q.leak,air:q.air}));}
+  const rays=[];
+  if(FAN){const am=Math.asin(Math.min(1,Math.sqrt(Math.max(0,P.nco*P.nco-P.ncl*P.ncl))))*180/Math.PI;
+    [-0.9,-0.6,-0.3,0.3,0.6,0.9].forEach(f=>{const a=f*am;const r=ftrace(P.nco,P.ncl,P.rad,Pa,sgn*a);
+      ctx.lineWidth=2;ctx.strokeStyle=r.status==='leak'?'rgba(255,107,129,.55)':'rgba(94,234,212,.5)';
+      rayPts(r).forEach(q=>{ctx.beginPath();ctx.moveTo(q.x0,q.y0);ctx.lineTo(q.x1,q.y1);ctx.stroke();});
+      const ac=a*Math.PI/180;ctx.beginPath();ctx.moveTo(X(0)-90*s*Math.cos(ac),Y(0)+90*s*Math.sin(ac));ctx.lineTo(X(0),Y(0));ctx.stroke();});}
+  const main=ftrace(P.nco,P.ncl,P.rad,Pa,sgn*P.alp),mp=rayPts(main),al=P.alp*Math.PI/180;
+  ctx.lineCap='round';
+  const sx=X(0)-110*s*Math.cos(al),sy=Y(0)+110*s*Math.sin(al);
+  ctx.lineWidth=4;ctx.strokeStyle='#ffd166';ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(X(0),Y(0));ctx.stroke();
+  mp.forEach(q=>{ctx.lineWidth=4;ctx.strokeStyle=q.leak?'#ff6b81':q.air?'#ffd166':'#ff9e5e';
+    if(q.leak)ctx.setLineDash([7,6]);ctx.beginPath();ctx.moveTo(q.x0,q.y0);ctx.lineTo(q.x1,q.y1);ctx.stroke();ctx.setLineDash([]);});
+  ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(sx,sy,6,0,6.2832);ctx.fill();
+  put(ctx,'광원',sx,sy-12,13*S+2,COL.dim);
+  if(main.leak)put(ctx,'빛이 샌다! ('+main.leak.bounce+'번째 닿는 곳)',Math.min(W-14,Math.max(14,X(main.leak.x)+12)),Y(main.leak.y)-18*S-6,16*S+2,COL.ref,'left');
+  // 광자 점
+  const segsAll=[{x0:sx,y0:sy,x1:X(0),y1:Y(0),n:1}].concat(mp);let T=0;
+  const tt=segsAll.map(q=>{const t=Math.hypot(q.x1-q.x0,q.y1-q.y0)/(150*S/q.n);T+=t;return t;});
+  if(T>0){for(let k=0;k<3;k++){let u=(TAU+k*T/3)%T;
+    for(let i=0;i<segsAll.length;i++){if(u<=tt[i]||i===segsAll.length-1){const q=segsAll[i],f=Math.min(1,u/tt[i]);
+      const x=q.x0+(q.x1-q.x0)*f,y=q.y0+(q.y1-q.y0)*f;ctx.fillStyle='rgba(255,255,255,.18)';ctx.beginPath();ctx.arc(x,y,12,0,6.2832);ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,5,0,6.2832);ctx.fill();break;}u-=tt[i];}}}
+  // 끌기 손잡이
+  const hx=X(g.cap.x),hy=Y(g.cap.y);
+  ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.fillStyle='rgba(255,209,102,.25)';ctx.beginPath();ctx.arc(hx,hy,16*S+4,0,6.2832);ctx.fill();ctx.stroke();
+  put(ctx,'끌어서 굽히기',Math.min(W-12,hx),Math.min(H-10,hy+34*S+14),14*S+2,'#ffd166','right');
+  FST={px:X(FL1),py:oy,hx:hx,hy:hy,W:W,H:H,main:main};
+}
+function fiberReport(api){
+  const P=api.P,Pa=Math.abs(P.bend),sgn=P.bend<0?-1:1,m=ftrace(P.nco,P.ncl,P.rad,Pa,sgn*P.alp);
+  const ok=P.nco>P.ncl,c=ok?Math.asin(P.ncl/P.nco)*180/Math.PI:null,NA=ok?Math.sqrt(P.nco*P.nco-P.ncl*P.ncl):null;
+  const amax=ok?(NA>=1?90:Math.asin(NA)*180/Math.PI):null;
+  let guided='—';
+  if(FAN&&ok){const am=amax>=89.9?60:amax;let k=0;const fr=[-0.9,-0.6,-0.3,0,0.3,0.6,0.9];fr.forEach(f=>{const r=ftrace(P.nco,P.ncl,P.rad,Pa,sgn*f*am);if(r.status==='guided')k++;});guided=k+' / '+fr.length;}
+  api.setReadout([['코어 안 광선 각도 θ',deg(m.theta).toFixed(1)+'°'],['벽 입사각 φ (첫 반사)',m.firstPhi===null?'—':deg(m.firstPhi).toFixed(1)+'°'],['임계각 θc = sin⁻¹(n클래딩/n코어)',ok?c.toFixed(1)+'°':'없음(코어 n이 더 커야 함)'],
+    ['받아들임각 α_max',ok?(NA>=1?'90° 이상':amax.toFixed(1)+'°'):'—'],['개구수 NA = √(n코어²−n클래딩²)',ok?NA.toFixed(3):'—'],['반사 횟수',m.bounces+'회'],
+    ['상태',m.status==='guided'?'끝까지 전달됨':m.status==='leak'?'굽힘 구간에서 새어 나감':m.status==='back'?'되돌아 나감':'—'],['받아들임각 안 광선 중 전달된 수',guided]]);
+  let note=!ok?'코어의 굴절률이 클래딩보다 커야 빛이 갇힌다(전반사 조건).':P.alp>amax?'입사각 α='+P.alp+'°가 받아들임각 '+amax.toFixed(1)+'°보다 커서, 곧게 펴도 코어-클래딩 경계에서 새어 나간다.':
+   m.status==='leak'?'굽힌 곳의 바깥쪽 벽에서 입사각 φ가 임계각 '+c.toFixed(1)+'°보다 작아져 전반사가 깨졌다. 굽힘 반지름을 키우거나 덜 굽혀 보자.':
+   Pa<1?'곧은 광섬유: 받아들임각 안으로 들어온 빛은 벽마다 전반사하며 끝까지 간다. 오른쪽 끝을 끌어서 굽혀 보자.':'굽혀도 모든 벽에서 입사각이 임계각 이상이라 빛이 끝까지 전달된다.';
+  api.setNote(note+' (실제로는 샌 뒤에도 일부 반사가 남지만 크게 줄어든다.)');
+}
+function fiberBind(api){
+  const cv=api.canvas;if(!cv||cv._fb)return;cv._fb=1;
+  function pos(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*api.width/r.width,y:(e.clientY-r.top)*api.height/r.height};}
+  cv.addEventListener('pointerdown',e=>{if(api.scenario.id!=='fiber'||!FST)return;const p=pos(e);
+    if(Math.hypot(p.x-FST.hx,p.y-FST.hy)<50){FDRAG=true;cv.setPointerCapture(e.pointerId);e.preventDefault();}});
+  cv.addEventListener('pointermove',e=>{if(!FDRAG||!FST)return;const p=pos(e);
+    const ang=Math.atan2(-(p.y-FST.py),p.x-FST.px)*180/Math.PI;let b=Math.round(2*ang);b=Math.max(-FBM,Math.min(FBM,b));if(Math.abs(b)<2)b=0;
+    api.setParam('bend',b);});
+  const end=()=>{FDRAG=false;};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+}
+
 const PRESETS={
- basic:[['공기→물→유리',[1.00,1.33,1.50,50]],['공기→유리→물',[1.00,1.50,1.33,50]],['유리→물→공기',[1.50,1.33,1.00,30]],['세 매질 모두 같게',[1.33,1.33,1.33,50]]],
- tir:[['유리→공기→물 (경계 1에서)',[1.50,1.00,1.33,50]],['유리→물→공기 (경계 2에서)',[1.50,1.33,1.00,55]],['다이아몬드→공기→공기',[2.42,1.00,1.00,30]]]
+ basic:[['공기→물→유리',{n1:1.00,n2:1.33,n3:1.50,th:50}],['공기→유리→물',{n1:1.00,n2:1.50,n3:1.33,th:50}],['유리→물→공기',{n1:1.50,n2:1.33,n3:1.00,th:30}],['세 매질 모두 같게',{n1:1.33,n2:1.33,n3:1.33,th:50}]],
+ tir:[['유리→공기→물 (경계 1에서)',{n1:1.50,n2:1.00,n3:1.33,th:50}],['유리→물→공기 (경계 2에서)',{n1:1.50,n2:1.33,n3:1.00,th:55}],['다이아몬드→공기→공기',{n1:2.42,n2:1.00,n3:1.00,th:30}]],
+ fiber:[['교육용 광섬유 (코어 1.50 / 클래딩 1.30)',{nco:1.50,ncl:1.30,bend:0,rad:5,alp:10}],['통신용에 가까운 광섬유 (1.48 / 1.46)',{nco:1.48,ncl:1.46,bend:0,rad:5,alp:5}],['급하게 굽히기 (90°, 반지름 작게)',{nco:1.50,ncl:1.30,bend:90,rad:2,alp:10}]]
 };
+const DEFS={basic:{n1:1.00,n2:1.33,n3:1.50,th:50},tir:{n1:1.50,n2:1.00,n3:1.33,th:30},fiber:{nco:1.50,ncl:1.30,bend:0,rad:5,alp:10}};
+function skey(api){const P=api.P;return api.scenario.id==='fiber'?[P.nco,P.ncl,P.bend,P.rad,P.alp,FAN,'f'].join('|'):[P.n1,P.n2,P.n3,P.th,api.scenario.id].join('|');}
+function rep(api){if(api.scenario.id==='fiber')fiberReport(api);else report(api);}
+function drw(api){if(api.scenario.id==='fiber')fiberDraw(api);else drawAll(api);}
 const SIM={
  init(api){TAU=0;},
  enter(api){
-  const d=api.scenario.id==='tir'?[1.50,1.00,1.33,30]:[1.00,1.33,1.50,50];
-  api.setParam('n1',d[0]);api.setParam('n2',d[1]);api.setParam('n3',d[2]);api.setParam('th',d[3]);
+  const id=api.scenario.id,d=DEFS[id]||{};
+  Object.keys(d).forEach(k=>api.setParam(k,d[k]));
   const box=api.custom;if(!box)return;box.innerHTML='<div style="font-weight:700;margin-bottom:6px">예시 불러오기</div>';
-  (PRESETS[api.scenario.id]||[]).forEach(p=>{
+  (PRESETS[id]||[]).forEach(p=>{
     const b=document.createElement('button');b.type='button';b.textContent=p[0];b.style.cssText='display:block;width:100%;margin:4px 0;padding:8px;border-radius:8px;border:1px solid #c7d2ea;background:#fff;cursor:pointer;font:inherit';
-    b.addEventListener('click',()=>{const v=p[1];api.setParam('n1',v[0]);api.setParam('n2',v[1]);api.setParam('n3',v[2]);api.setParam('th',v[3]);});
+    b.addEventListener('click',()=>{Object.keys(p[1]).forEach(k=>api.setParam(k,p[1][k]));});
     box.appendChild(b);});
+  if(id==='fiber'){
+    const l=document.createElement('label');l.style.cssText='display:block;margin-top:8px;cursor:pointer';
+    l.innerHTML='<input type="checkbox" '+(FAN?'checked':'')+'> 받아들임각 안의 여러 광선 함께 보기 <span style="color:#6b7aa8;font-size:12px">(청록=전달, 분홍=샘)</span>';
+    l.firstChild.addEventListener('change',e=>{FAN=e.target.checked;LASTK='';});box.appendChild(l);
+    fiberBind(api);api.canvas.style.cursor='grab';
+  }
  },
  reset(api){TAU=0;},
- update(api){LASTK=[api.P.n1,api.P.n2,api.P.n3,api.P.th,api.scenario.id].join('|');report(api);drawAll(api);},
- frame(api,dt){if(api.playing)TAU+=dt;const k=[api.P.n1,api.P.n2,api.P.n3,api.P.th,api.scenario.id].join('|');if(k!==LASTK){LASTK=k;report(api);}drawAll(api);},
+ update(api){LASTK=skey(api);rep(api);drw(api);},
+ frame(api,dt){if(api.playing)TAU+=dt;const k=skey(api);if(k!==LASTK){LASTK=k;rep(api);}drw(api);},
  tests(){
   const a=solveRef(1,1.33,1.5,50),b=solveRef(1,4/3,1.5,53.130102);
   const cc=critDeg(1.5,1.0),inv=solveRef(1.5,1.33,1.0,30);
   const t1=solveRef(1.5,1.0,1.33,50),t2=solveRef(1.5,1.33,1.0,55),t3=solveRef(1.5,1.33,1.0,40);
+  const f0=ftrace(1.5,1.3,5,0,20),f1=ftrace(1.5,1.3,5,0,55),f2=ftrace(1.5,1.3,2,90,15),f3=ftrace(1.5,1.3,8,30,10),f4=ftrace(1.5,1.0,3,150,20);
+  const NAc=Math.sqrt(1.5*1.5-1.3*1.3),amx=Math.asin(NAc)*180/Math.PI;
+  const arcs=f4.hits.filter(h=>h.k==='arc'),Lc=arcs.every(h=>Math.abs(h.L-arcs[0].L)<1e-6);
+  const fr=[-0.9,-0.5,0.5,0.9].map(f=>ftrace(1.5,1.3,5,0,f*amx).status);
   return [
+   ['광섬유: 곧은 상태 α=20°는 끝까지 전달',f0.status==='guided'&&f0.bounces>=2&&f0.exit==='end',f0.bounces+'회 반사'],
+   ['광섬유: 받아들임각('+amx.toFixed(2)+'°) 밖 α=55°는 샘',f1.status==='leak'&&f1.leak.bounce===1,f1.status],
+   ['광섬유: 받아들임각 안 광선은 모두 전달',fr.every(x=>x==='guided'),fr.join(',')],
+   ['광섬유: 급하게(90°, R=2w) 굽히면 샘',f2.status==='leak',f2.status],
+   ['광섬유: 완만하게(30°, R=8w) 굽히면 전달',f3.status==='guided',f3.status+' '+f3.bounces],
+   ['굽힌 구간 반사에서 각운동량 |r×d| 보존',arcs.length>=2&&Lc,arcs.length+'번 반사'],
+   ['개구수 NA = √(1.5²−1.3²) = 0.748',Math.abs(NAc-0.74833)<1e-4,NAc.toFixed(4)],
    ['스넬 법칙 n₁sinθ₁ = n₂sinθ₂ = n₃sinθ₃',Math.abs(1*Math.sin(a.a1)-1.33*Math.sin(a.a2))<1e-12&&Math.abs(1.33*Math.sin(a.a2)-1.5*Math.sin(a.a3))<1e-12,''],
    ['공기→물 53.13° → 36.87°',Math.abs(deg(b.a2)-36.8699)<0.01,deg(b.a2).toFixed(3)],
    ['유리→공기 임계각 41.81°',Math.abs(cc-41.8103)<0.001,cc.toFixed(4)],

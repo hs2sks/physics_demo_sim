@@ -72,9 +72,19 @@
 
   /* ── 교사 로그인 상태: 로그인 버튼이 같은 자리에서 로그아웃으로 바뀌고, 메인 메뉴에 교사 센터가 생긴다 ── */
   var ME = { in: false }, menuActive = '';
+  /* 교사 센터 본문 카드와 같은 항목을 왼쪽 메뉴에도 둔다(교사 센터 본문 카드는 board /manage 의 teacher_hub.manage 가 그린다 — 바꾸면 함께 고친다) */
+  function teacherItems() {
+    var it = [['🏠', '교사 센터', '/manage'], ['📥', '과제 제출', '/assign/submissions'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi'],
+              ['📚', '논문 검색', '/admin/papers'], ['🧮', '울프람 알파', '/admin/wolfram']];
+    if (ME.kind === 'admin' || ME.legacy) it.push(['🌊', '도플러 활동지', '/admin/doppler'], ['🔌', '회로·아두이노 실험', '/admin/circuits']);
+    if (ME.kind === 'admin') it.push(['🗂', '과제 제출방 관리', '/assign'], ['💻', '코드 제출방', '/code'], ['✅', '제출물 승인', '/admin/submissions'], ['⭐', '상호 평가 결과', '/admin/reviews'],
+      ['↕️', '카드 순서', '/admin/order'], ['👁', '수업 자료 공개/숨김', '/admin/lectures'], ['🎬', '모션그래픽 공개/숨김', '/admin/motion'], ['📊', '조회수', '/admin/clicks'],
+      ['👥', '교사 계정', '/admin/teachers'], ['🛠', '관리자 홈', '/admin']);
+    return it;
+  }
   function teacherCfg() {
     return ME.in
-      ? { title: '교사 센터', items: [['🏠', '교사 센터', '/manage'], ['📥', '과제 제출', '/assign/submissions'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi']] }
+      ? { title: '교사 센터', items: teacherItems() }
       : { title: '교사 로그인', items: [['🔐', '로그인', '/login?next=/manage'], ['🧑‍🏫', '교사 가입 신청 (처음 한 번)', '/teacher/register']] };
   }
   function drawAuth() {

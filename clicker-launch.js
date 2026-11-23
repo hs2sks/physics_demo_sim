@@ -9,6 +9,8 @@
  */
 (function () {
   'use strict';
+  // 2026-11-23: 덱 발문 → 클리커 버튼은 잠시 끈다(수업 덱 질문은 클리커 문항 붙여넣기로 쓰고, 수업 자료 연동 분할뷰로 함께 본다). 다시 켜려면 이 줄을 지운다.
+  return;
   var BOARD = 'https://board.crazyray.uk';
   var VKEY = 'pi_view';
   try { if (localStorage.getItem('pi_teacher') !== '1') return; } catch (e) { return; }

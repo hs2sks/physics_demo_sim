@@ -30,7 +30,7 @@
     assign: { title: '과제 제출방', items: [['📝', '과제 목록', '/assign'], ['＋', '새 과제 만들기 (교사)', '/assign/new'], ['📋', '전체 제출 갤러리', '/gallery']] },
     code: { title: '코드 제출방', items: [['💻', '자유 제출', '/code'], ['📝', '과제로 제출하기', '/assign']] },
     teacher: { title: '교사 센터', items: [] },   // 실제 항목은 teacherCfg() — 로그인 여부에 따라 바뀐다
-    clicker: { title: '클리커', items: [['📱', '수업 목록·새 수업 (교사)', '/admin/pi'], ['⚙️', '덱에서 클리커 켜기/끄기', 'local:clicker-on.html']] }
+    clicker: { title: '클리커', items: [['📱', '수업 목록·새 수업 (교사)', '/admin/pi']] }
   };
 
   /* ── 작은 DOM 도우미 ── */
@@ -242,7 +242,7 @@
     var teach = h('div', { class: 'panel' }, [h('h3', { text: '🧑‍🏫 선생님은 이렇게' }), h('ol', { class: 'steps' }, [
       h('li', null, [h('div', null, [h('b', { text: '과제 만들기' }), h('span', { text: '과제 제출방의 “새 과제 만들기”에서 제목·과목·안내를 적으면 학생에게 보여요. (교사·관리자 로그인)' }), h('a', { href: '#/assign', text: ' 과제 제출방 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '교사 가입 신청 (처음 한 번)' }), h('span', { text: '위쪽 “🔑 교사 로그인”을 눌러 “교사 가입 신청”에서 아이디·이름·비밀번호만 적어 신청하세요. 관리자가 승인하면 같은 자리에서 로그인할 수 있어요. 학생 정보·이메일은 받지 않고, 내 수업과 학생 응답은 나만 볼 수 있어요.' }), h('a', { href: '#/teacher', text: ' 교사 로그인 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커 만들기' }), h('span', { text: '승인된 계정으로 로그인한 뒤, 상단 “클리커”에서 수업을 열고 문항을 붙여 넣어요. 수업 덱의 발문에서 바로 보내려면 이 기기에서 한 번 켜 두세요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' }), h('a', { href: BASE + 'clicker-on.html', text: ' 켜기/끄기 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커 만들기' }), h('span', { text: '승인된 계정으로 로그인한 뒤, 상단 “클리커”에서 수업을 열고 문항을 붙여 넣어요. 수업 자료를 연동하면 투영 창이 수업 자료와 클리커 화면의 분할뷰로 열려요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '자료 관리' }), h('span', { text: '카드 순서·공개/숨김·조회수는 관리자로 로그인해 교사 센터에서 바꿔요.' }), h('a', { href: '#/teacher', text: ' 교사 센터 →' })])])])]);
     var keys = h('div', { class: 'panel' }, [h('h3', { text: '⌨️ 수업 슬라이드 조작법' }), h('dl', { class: 'keys' }, [
       h('dt', null, [h('kbd', { text: '→' }), ' ', h('kbd', { text: 'Space' })]), h('dd', { text: '다음 (단계가 있으면 단계부터)' }),

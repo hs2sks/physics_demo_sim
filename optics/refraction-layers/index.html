@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<!-- i18n --><script src="../../i18n/core.js"></script><script src="../../i18n/sims/optics-refraction-layers.js"></script><!-- /i18n -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>굴절 시뮬레이션 — 세 매질</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --accent2: #e11d48; --ok: #059669;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px;
+  }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:6px 14px; border-radius:999px; font-size:0.9em; white-space:nowrap; background:#fff; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 1em; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .layout { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+  .sim-col { flex: 2 1 480px; display: flex; flex-direction: column; gap: 12px; }
+  .side-col { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
+
+  .scene-scroll { overflow-x: auto; border-radius: 12px; }
+  #sceneWrap { position: relative; width: 100%; aspect-ratio: 3/2; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #16233a, #060a12 75%); }
+  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hoverHint { position:absolute; left:8px; bottom:8px; color:#9fb3d9; font-size:0.78em; background:rgba(6,10,18,0.55); padding:4px 8px; border-radius:6px; pointer-events:none; }
+  #hoverHint:empty { display: none; }
+  #simError { position:absolute; left:8px; right:8px; top:8px; color:#fff; background:rgba(214,69,69,0.92); padding:6px 10px; border-radius:6px; font-size:0.82em; white-space:pre-wrap; }
+
+  /* 빠른 조작줄: 장면 바로 아래 */
+  .quickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 10px; padding: 8px 12px; background: #f1f4fb; border-radius: 12px; }
+  .quickbar .param { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .quickbar .param label { display: flex; gap: 8px; margin: 0; white-space: nowrap; font-size: .9em; }
+  .quickbar .param input[type=range] { width: 170px; max-width: 38vw; }
+  .quickbar .row { margin: 0 !important; gap: 6px; }
+  .quickbar .row button { padding: 5px 12px; font-size: .86em; }
+  /* 학습 페이지(이론·실제 실험·의미·보고서) */
+  .pagenav { position: sticky; top: 0; z-index: 30; display: flex; gap: 6px; overflow-x: auto; margin: 0 -12px 14px; padding: 8px 12px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  .pagenav button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 10px 16px; white-space: nowrap; font-weight: 600; color: var(--sub); background: transparent; border-color: transparent; }
+  .pagenav button i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e4e8f3; font-size: .78em; }
+  .pagenav button.seen i { background: #d1fae5; color: var(--ok); }
+  .pagenav button.active { background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(79,70,229,.3); }
+  .pagenav button.active i { background: rgba(255,255,255,.25); color: #fff; }
+  .pagenav .split-btn { flex: 0 0 auto; margin-left: auto; display: none; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page h2 { font-size: 1.3em; margin-bottom: 4px; }
+  .page .lead { color: var(--sub); margin-bottom: 14px; }
+  .page .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .page .card h3 { font-size: .95em; color: var(--sub); margin-bottom: 10px; }
+  .page .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .page .cmp-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #fbfcff; }
+  .page .cmp-item h4 { font-size: .95em; margin-bottom: 8px; }
+  .page img { max-width: 100%; height: auto; border-radius: 10px; }
+  .page figcaption, .page .credit { font-size: .78em; color: var(--sub); line-height: 1.5; margin-top: 5px; }
+  .page .eqgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .page .eqbox { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: linear-gradient(180deg, #fbfbff, #f3f5ff); }
+  .page .eqbox .eq { font-family: Georgia, serif; font-size: 1.3em; color: var(--accent); margin-bottom: 4px; }
+  .page ul.diff { padding-left: 18px; line-height: 1.75; font-size: .92em; }
+  .page ol.steps { counter-reset: s; list-style: none; display: grid; gap: 8px; }
+  .page ol.steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: .92em; line-height: 1.6; }
+  .page ol.steps li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85em; }
+  .page .work { background: #fff8e6; border: 1px solid #f0d99a; border-radius: 12px; padding: 10px 14px; }
+  .page .pane-next { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
+  #workarea { display: block; }
+  #reportPage { display: none; }
+  body[data-page="report"] #reportPage { display: block; }
+  #reportPage h2 { font-size: 1.2em; }
+  #reportPage .rfield { margin: 10px 0; }
+  #reportPage .rfield label { display: block; font-weight: 700; margin-bottom: 3px; }
+  #reportPage textarea, #reportPage input[type=text] { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 10px; font: inherit; line-height: 1.6; }
+  #reportPage textarea { min-height: 76px; resize: vertical; }
+  #reportPage .rauto { background: #f6f9fc; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; }
+  a.btnlink { display: inline-block; text-decoration: none; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: .95em; }
+  #reportPrint { display: none; }
+  @media (min-width: 1100px) {
+    .pagenav .split-btn.on { display: inline-block; }
+    body.split .workarea-wide, body.split #workarea { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(420px, 1fr); gap: 16px; align-items: start; }
+    body.split #reportPage { display: block; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    header, .pagenav, #pageHost, #simView, #reportPage { display: none !important; }
+    #reportPrint { display: block !important; }
+  }
+  .scenario-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .scenario-picker button { flex: 1 1 30%; min-width: 120px; padding: 8px 6px; font-size: 0.86em; border-radius: 12px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  .scenario-picker button.active { background: #eef0ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  .param { margin-bottom: 10px; }
+  .param label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; font-size: 0.92em; }
+  .param label .val { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .param input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--sub); font-size: 0.83em; margin-top: 2px; line-height: 1.5; }
+
+  button { font-size: 1em; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.warn { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .controls-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.82em; color: var(--sub); margin-top: 8px; }
+  .legend:empty { display: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .swatch.bar { border-radius: 2px; }
+
+  table.readout { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+  table.readout td { padding: 4px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  table.readout td:first-child { color: var(--sub); }
+  table.readout td:last-child { text-align: right; font-weight: 700; }
+
+  details { margin-top: 6px; }
+  summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+  .formula-body { padding: 8px 2px; line-height: 1.8; font-size: 0.92em; }
+  .formula-body .eq { font-size: 1.08em; text-align: center; margin: 6px 0; font-family: Georgia, serif; }
+  .note { border-left: 3px solid var(--accent); background: #eef0ff; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+  .note:empty { display: none; }
+  .misconception { border-left: 3px solid var(--accent2); background: #fff0f3; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+
+  canvas.chart { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+
+  body.projector { font-size: 19px; }
+  body.projector button { padding: 12px 18px; }
+  body.projector .scenario-picker button { font-size: 1em; padding: 12px 8px; }
+
+  @media (max-width: 720px) {
+    body { font-size: 16px; padding: 8px; }
+    .layout { flex-direction: column; }
+    .sim-col, .side-col { flex: 1 1 100%; }
+    button { padding: 11px 14px; }
+    input[type=range] { height: 26px; }
+  }
+/* ---- 레시피 입력 extra_css ---- */
+
+</style>
+</head>
+<body>
+
+<header>
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <h1>🔦 굴절 시뮬레이션 — 세 매질</h1>
+  <span class="spacer"></span>
+  <button id="projectorBtn" title="프로젝터용 큰 글씨 모드">🖥 큰 글씨 모드</button>
+</header>
+
+<nav class="pagenav" id="pageNav" hidden></nav>
+<div id="workarea">
+<div id="mainArea">
+<div id="pageHost"></div>
+<div id="simView">
+<div class="tabs" id="tabs"></div>
+
+<div class="layout">
+
+  <div class="sim-col">
+    <div class="panel">
+      <div class="scene-scroll"><div id="sceneWrap">
+        <div id="hoverHint"></div>
+        <div id="simError" hidden></div>
+      </div></div>
+      <div class="quickbar" id="quickbar" hidden></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="panel" id="graphPanel" hidden>
+      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <div class="hint" id="chartHint"></div>
+    </div>
+  </div>
+
+  <div class="side-col">
+
+    <div class="panel" id="scenarioPanel">
+      <div class="scenario-picker" id="scenarioPicker"></div>
+      <div id="scenarioBody"></div>
+      <div id="customPanel"></div>
+    </div>
+
+    <div class="panel" id="readoutPanel">
+      <b id="readoutTitle"></b>
+      <table class="readout" id="readout"></table>
+      <div class="note" id="readoutNote"></div>
+    </div>
+
+    <div class="panel">
+      <details id="formulaDetails">
+        <summary>📐 관련 공식 보기</summary>
+        <div class="formula-body" id="formulaBody"></div>
+      </details>
+    </div>
+
+    <div class="panel" id="misconceptionPanel"></div>
+
+  </div>
+</div>
+</div><!-- /simView -->
+</div><!-- /mainArea -->
+<section class="panel" id="reportPage"></section>
+</div><!-- /workarea -->
+<div id="reportPrint"></div>
+
+
+<script>
+const WS_CONFIG = {
+ "title": "굴절 시뮬레이션 — 세 매질",
+ "renderer": "canvas2d",
+ "scene": {
+  "aspect": "3/2",
+  "hint": "흰 점은 빛의 진행. 느린 매질(n 큼)에서 천천히 움직인다."
+ },
+ "legend": [
+  {
+   "label": "입사 광선",
+   "color": "#ffd166",
+   "shape": "bar"
+  },
+  {
+   "label": "굴절(투과) 광선",
+   "color": "#ff9e5e",
+   "shape": "bar"
+  },
+  {
+   "label": "반사 광선",
+   "color": "#ff6b81",
+   "shape": "bar"
+  }
+ ],
+ "tabs": [
+  {
+   "id": "basic",
+   "label": "기본: 굴절"
+  },
+  {
+   "id": "tir",
+   "label": "심화: 전반사"
+  }
+ ],
+ "scenarios": [
+  {
+   "id": "basic",
+   "tab": "basic",
+   "name": "세 매질에서의 굴절",
+   "desc": "위에서 아래로 매질 1, 2, 3이 놓여 있다. 굴절률과 입사각을 바꾸면 각 경계에서 빛이 꺾이는 정도와 속력이 어떻게 달라지는지 본다.",
+   "params": [
+    {
+     "key": "n1",
+     "label": "매질 1 굴절률 n₁",
+     "min": 1.0,
+     "max": 2.5,
+     "step": 0.01,
+     "value": 1.0
+    },
+    {
+     "key": "n2",
+     "label": "매질 2 굴절률 n₂",
+     "min": 1.0,
+     "max": 2.5,
+     "step": 0.01,
+     "value": 1.33
+    },
+    {
+     "key": "n3",
+     "label": "매질 3 굴절률 n₃",
+     "min": 1.0,
+     "max": 2.5,
+     "step": 0.01,
+     "value": 1.5
+    },
+    {
+     "key": "th",
+     "label": "입사각 θ₁",
+     "min": 0,
+     "max": 89,
+     "step": 1,
+     "value": 50,
+     "unit": "°"
+    }
+   ],
+   "animated": true,
+   "quick": [
+    "th"
+   ],
+   "formula": [
+    {
+     "eq_html": "n = c / v",
+     "text_html": "굴절률은 진공에서의 빛의 속력 c를 그 매질에서의 속력 v로 나눈 값이다."
+    },
+    {
+     "eq_html": "n<sub>1<\/sub>sinθ<sub>1<\/sub> = n<sub>2<\/sub>sinθ<sub>2<\/sub> = n<sub>3<\/sub>sinθ<sub>3<\/sub>",
+     "text_html": "경계를 지나도 n·sinθ 값은 일정하다. 따라서 sinθ₁/sinθ₂ = v₁/v₂ = n₂/n₁"
+    }
+   ],
+   "misconception_title": "자주 하는 오해",
+   "misconception": "‘굴절각이 클수록 굴절률이 크다’고 생각하기 쉽다. 실제로는 법선과 이루는 각이 작은 매질일수록 굴절률이 크고 빛이 느리다. 또 매질이 바뀌어도 빛의 진동수는 변하지 않고 속력과 파장이 바뀐다."
+  },
+  {
+   "id": "tir",
+   "tab": "tir",
+   "name": "전반사와 임계각",
+   "desc": "빛이 굴절률이 큰 매질에서 작은 매질로 갈 때, 입사각이 임계각보다 커지면 굴절하지 못하고 전부 반사된다. 입사각을 조금씩 키워 전반사가 시작되는 순간을 찾아보자.",
+   "params": [
+    {
+     "key": "n1",
+     "label": "매질 1 굴절률 n₁",
+     "min": 1.0,
+     "max": 2.5,
+     "step": 0.01,
+     "value": 1.0
+    },
+    {
+     "key": "n2",
+     "label": "매질 2 굴절률 n₂",
+     "min": 1.0,
+     "max": 2.5,
+     "step": 0.01,
+     "value": 1.33
+    },
+    {
+     "key": "n3",
+     "label": "매질 3 굴절률 n₃",
+     "min": 1.0,
+     "max": 2.5,
+     "step": 0.01,
+     "value": 1.5
+    },
+    {
+     "key": "th",
+     "label": "입사각 θ₁",
+     "min": 0,
+     "max": 89,
+     "step": 1,
+     "value": 50,
+     "unit": "°"
+    }
+   ],
+   "animated": true,
+   "quick": [
+    "th"
+   ],
+   "formula": [
+    {
+     "eq_html": "sinθ<sub>c<\/sub> = n<sub>2<\/sub> / n<sub>1<\/sub>  (n<sub>1<\/sub> &gt; n<sub>2<\/sub>)",
+     "text_html": "임계각 θc: 굴절각이 90°가 되는 입사각. θ &gt; θc이면 전반사."
+    },
+    {
+     "eq_html": "n<sub>1<\/sub>sinθ<sub>1<\/sub> &gt; n<sub>2<\/sub>  ⇒  전반사",
+     "text_html": "세 번째 매질까지 가는 경우, 경계 2에서는 n₂sinθ₂ = n₁sinθ₁ 과 n₃를 비교한다."
+    }
+   ],
+   "misconception_title": "자주 하는 오해",
+   "misconception": "전반사는 빛이 사라지거나 흡수되는 것이 아니라 에너지가 모두 반사되는 것이다. 또 굴절률이 작은 매질에서 큰 매질로 들어갈 때는 임계각이 없어 전반사가 일어나지 않는다. 광섬유·프리즘 반사경·다이아몬드의 반짝임이 이 현상을 이용한다."
+  }
+ ],
+ "common_params": null,
+ "readout_title": "측정값",
+ "pages": [],
+ "report": null,
+ "sim_label": null
+};
+</script>
+<script>
+/* ============================ 시뮬레이션 코드 (레시피 입력 sim_js) ============================ */
+
+const C0=3.00;
+function solveRef(n1,n2,n3,thDeg){
+  const a1=thDeg*Math.PI/180,s=n1*Math.sin(a1);
+  const r={a1:a1,s:s,tir1:false,tir2:false,a2:null,a3:null};
+  const s2=s/n2; if(s2>1){r.tir1=true;return r;}
+  r.a2=Math.asin(s2);
+  const s3=s/n3; if(s3>1){r.tir2=true;return r;}
+  r.a3=Math.asin(s3);return r;
+}
+function critDeg(nHi,nLo){return nLo<nHi?Math.asin(nLo/nHi)*180/Math.PI:null;}
+function deg(x){return x*180/Math.PI;}
+function clipLen(x,y,dx,dy,W,H,pad){
+  let t=1e9;
+  if(dx>1e-9)t=Math.min(t,(W-pad-x)/dx);else if(dx<-1e-9)t=Math.min(t,(pad-x)/dx);
+  if(dy>1e-9)t=Math.min(t,(H-pad-y)/dy);else if(dy<-1e-9)t=Math.min(t,(pad-y)/dy);
+  return Math.max(0,t);
+}
+function geom(P,W,H){
+  const r=solveRef(P.n1,P.n2,P.n3,P.th),S=Math.min(W/900,H/600);
+  const Y1=H*0.36,Y2=H*0.68,xa=W*0.30,d2=Y2-Y1,pad=6;
+  const sa=Math.sin(r.a1),ca=Math.cos(r.a1);
+  const g={r:r,S:S,Y1:Y1,Y2:Y2,xa:xa,segs:[],stubs:[],xb:null,xc:null,off:false};
+  let Ls=Math.min(Y1*0.85/Math.max(ca,1e-6),(xa-24)/Math.max(sa,1e-6));
+  g.start={x:xa-Ls*sa,y:Y1-Ls*ca};
+  g.segs.push({x0:g.start.x,y0:g.start.y,x1:xa,y1:Y1,n:P.n1,role:'in'});
+  if(r.tir1){
+    const L=clipLen(xa,Y1,sa,-ca,W,H,pad);
+    g.segs.push({x0:xa,y0:Y1,x1:xa+L*sa,y1:Y1-L*ca,n:P.n1,role:'ref'});
+    return g;
+  }
+  g.stubs.push({x0:xa,y0:Y1,dx:sa,dy:-ca,L:Y1*0.45});
+  const s2=Math.sin(r.a2),c2=Math.cos(r.a2);
+  let Lm=d2/c2,Lc=clipLen(xa,Y1,s2,c2,W,H,pad);
+  if(Lc<Lm){g.off=true;g.segs.push({x0:xa,y0:Y1,x1:xa+Lc*s2,y1:Y1+Lc*c2,n:P.n2,role:'t'});return g;}
+  const xb=xa+d2*Math.tan(r.a2);g.xb=xb;
+  g.segs.push({x0:xa,y0:Y1,x1:xb,y1:Y2,n:P.n2,role:'t'});
+  if(r.tir2){
+    let L2=d2/c2,Lc2=clipLen(xb,Y2,s2,-c2,W,H,pad);
+    if(Lc2<L2){g.off=true;g.segs.push({x0:xb,y0:Y2,x1:xb+Lc2*s2,y1:Y2-Lc2*c2,n:P.n2,role:'ref'});return g;}
+    const xc=xb+d2*Math.tan(r.a2);g.xc=xc;
+    g.segs.push({x0:xb,y0:Y2,x1:xc,y1:Y1,n:P.n2,role:'ref'});
+    const L=clipLen(xc,Y1,sa,-ca,W,H,pad);
+    g.segs.push({x0:xc,y0:Y1,x1:xc+L*sa,y1:Y1-L*ca,n:P.n1,role:'ref'});
+    return g;
+  }
+  g.stubs.push({x0:xb,y0:Y2,dx:s2,dy:-c2,L:d2*0.45});
+  const s3=Math.sin(r.a3),c3=Math.cos(r.a3),L3=clipLen(xb,Y2,s3,c3,W,H,pad);
+  g.segs.push({x0:xb,y0:Y2,x1:xb+L3*s3,y1:Y2+L3*c3,n:P.n3,role:'t'});
+  return g;
+}
+const COL={in:'#ffd166',t:'#ff9e5e',ref:'#ff6b81',dim:'#8ea3cf',w:'#e6edff'};
+let TAU=0,LASTK='';
+function put(ctx,s,x,y,px,col,al){ctx.font='600 '+px+'px sans-serif';ctx.fillStyle=col;ctx.textAlign=al||'left';ctx.fillText(s,x,y);}
+function drawAll(api){
+  const ctx=api.ctx,W=api.width,H=api.height,P=api.P;
+  const g=geom(P,W,H),r=g.r,S=g.S,Y1=g.Y1,Y2=g.Y2,xa=g.xa;
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b1530';ctx.fillRect(0,0,W,H);
+  const ns=[P.n1,P.n2,P.n3],bands=[[0,Y1],[Y1,Y2],[Y2,H]];
+  for(let i=0;i<3;i++){
+    ctx.fillStyle='rgba(94,234,212,'+(0.04+0.16*(ns[i]-1)/1.5).toFixed(3)+')';ctx.fillRect(0,bands[i][0],W,bands[i][1]-bands[i][0]);
+    put(ctx,'매질 '+(i+1)+'   n'+['₁','₂','₃'][i]+' = '+ns[i].toFixed(2)+'   v = '+(C0/ns[i]).toFixed(2)+'×10⁸ m/s',W-12,bands[i][0]+24*S,14*S+2,'#cfe1ff','right');
+  }
+  ctx.strokeStyle='#e6edff';ctx.lineWidth=2;
+  [Y1,Y2].forEach(y=>{ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();});
+  // 법선
+  ctx.setLineDash([8,7]);ctx.strokeStyle='rgba(230,237,255,.5)';ctx.lineWidth=1.5;
+  function normal(x,ya,yb){ctx.beginPath();ctx.moveTo(x,ya);ctx.lineTo(x,yb);ctx.stroke();}
+  normal(xa,Y1*0.15,Y2);
+  if(g.xb!==null)normal(g.xb,Y1,H-8);
+  if(g.xc!==null)normal(g.xc,8,Y2);
+  ctx.setLineDash([]);
+  // 부분 반사(약하게)
+  ctx.strokeStyle='rgba(255,107,129,.35)';ctx.lineWidth=2;ctx.setLineDash([5,5]);
+  g.stubs.forEach(s=>{ctx.beginPath();ctx.moveTo(s.x0,s.y0);ctx.lineTo(s.x0+s.dx*s.L,s.y0+s.dy*s.L);ctx.stroke();});
+  ctx.setLineDash([]);
+  // 광선
+  ctx.lineWidth=4;ctx.lineCap='round';
+  g.segs.forEach(s=>{ctx.strokeStyle=COL[s.role];ctx.beginPath();ctx.moveTo(s.x0,s.y0);ctx.lineTo(s.x1,s.y1);ctx.stroke();});
+  // 각도 호와 글자
+  function arc(x,y,rad,a0,a1,col){ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,rad,a0,a1);ctx.stroke();}
+  const R=44*S+10;
+  arc(xa,Y1,R,-Math.PI/2-r.a1,-Math.PI/2,COL.in);
+  put(ctx,'θ₁ '+deg(r.a1).toFixed(1)+'°',xa-R-8,Y1-R*0.55,15*S+3,COL.in,'right');
+  if(r.tir1){put(ctx,'전반사!',xa-16,Y1+26*S+8,17*S+3,COL.ref,'right');}
+  else{
+    arc(xa,Y1,R+8,Math.PI/2-r.a2,Math.PI/2,COL.t);
+    put(ctx,'θ₂ '+deg(r.a2).toFixed(1)+'°',xa+R+14,Y1+R+12,15*S+3,COL.t);
+    if(g.xb!==null){
+      arc(g.xb,Y2,R,-Math.PI/2-r.a2,-Math.PI/2,COL.t);
+      if(r.tir2){put(ctx,'전반사!',g.xb-16,Y2+26*S+8,17*S+3,COL.ref,'right');}
+      else{arc(g.xb,Y2,R+8,Math.PI/2-r.a3,Math.PI/2,COL.t);
+        put(ctx,'θ₃ '+deg(r.a3).toFixed(1)+'°',g.xb+R+14,Y2+R+12,15*S+3,COL.t);}
+    }
+  }
+  // 광원
+  ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(g.start.x,g.start.y,6,0,6.2832);ctx.fill();
+  put(ctx,'광원',g.start.x+10,g.start.y-8,13*S+2,COL.dim);
+  put(ctx,'법선',xa+6,Y1*0.15+14,13*S+2,'rgba(230,237,255,.7)');
+  // 속력 표시 점(느린 구간에서 천천히)
+  let T=0;const tt=g.segs.map(s=>{const L=Math.hypot(s.x1-s.x0,s.y1-s.y0),v=150*S/s.n,t=L/v;T+=t;return t;});
+  if(T>0){for(let k=0;k<3;k++){
+    let u=((TAU+k*T/3)%T);
+    for(let i=0;i<g.segs.length;i++){
+      if(u<=tt[i]||i===g.segs.length-1){const s=g.segs[i],f=Math.min(1,u/tt[i]);
+        const x=s.x0+(s.x1-s.x0)*f,y=s.y0+(s.y1-s.y0)*f;
+        ctx.fillStyle='rgba(255,255,255,.18)';ctx.beginPath();ctx.arc(x,y,13,0,6.2832);ctx.fill();
+        ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,6,0,6.2832);ctx.fill();break;}
+      u-=tt[i];
+    }}}
+  if(g.off)put(ctx,'(광선이 화면 밖으로 나감)',W-12,Y1-10,13*S+2,COL.dim,'right');
+}
+function fmtA(x){return x===null?'—':deg(x).toFixed(1)+'°';}
+function report(api){
+  const P=api.P,r=solveRef(P.n1,P.n2,P.n3,P.th),adv=api.scenario.id==='tir';
+  const rows=[['입사각 θ₁ (매질 1)',P.th.toFixed(1)+'°'],['굴절각 θ₂ (매질 2)',r.tir1?'없음(전반사)':fmtA(r.a2)],['굴절각 θ₃ (매질 3)',r.tir1||r.tir2?'없음':fmtA(r.a3)],
+   ['n·sinθ (경계를 지나도 일정)',r.s.toFixed(3)],['v₁ = c/n₁','' + (C0/P.n1).toFixed(2)+' ×10⁸ m/s'],['v₂ = c/n₂',(C0/P.n2).toFixed(2)+' ×10⁸ m/s'],['v₃ = c/n₃',(C0/P.n3).toFixed(2)+' ×10⁸ m/s']];
+  if(adv){
+    const c12=critDeg(P.n1,P.n2),c23=critDeg(P.n2,P.n3);
+    rows.push(['임계각 매질1→2',c12===null?'없음(n₂ ≥ n₁)':c12.toFixed(1)+'°']);
+    rows.push(['임계각 매질2→3',c23===null?'없음(n₃ ≥ n₂)':c23.toFixed(1)+'°']);
+    rows.push(['상태',r.tir1?'경계 1에서 전반사':r.tir2?'경계 2에서 전반사':'굴절하며 통과']);
+  }
+  api.setReadout(rows);
+  let note;
+  note='경계 1(매질 1→2): '+(r.tir1?'굴절하지 못하고 전부 반사된다(전반사).':(P.n2>P.n1+1e-9?'n₂ > n₁ → 속력 감소 → 법선 쪽으로 꺾임':P.n2<P.n1-1e-9?'n₂ < n₁ → 속력 증가 → 법선에서 멀어짐':'n₁ = n₂ → 직진'));
+  if(!r.tir1)note='① '+note+'   ② 경계 2(매질 2→3): '+(r.tir2?'굴절하지 못하고 전부 반사된다(전반사). 반사된 빛은 매질 1로 되돌아 나간다.':(P.n3>P.n2+1e-9?'n₃ > n₂ → 속력 감소 → 법선 쪽으로 꺾임':P.n3<P.n2-1e-9?'n₃ < n₂ → 속력 증가 → 법선에서 멀어짐':'n₂ = n₃ → 직진'));
+  api.setNote(note);
+}
+const PRESETS={
+ basic:[['공기→물→유리',[1.00,1.33,1.50,50]],['공기→유리→물',[1.00,1.50,1.33,50]],['유리→물→공기',[1.50,1.33,1.00,30]],['세 매질 모두 같게',[1.33,1.33,1.33,50]]],
+ tir:[['유리→공기→물 (경계 1에서)',[1.50,1.00,1.33,50]],['유리→물→공기 (경계 2에서)',[1.50,1.33,1.00,55]],['다이아몬드→공기→공기',[2.42,1.00,1.00,30]]]
+};
+const SIM={
+ init(api){TAU=0;},
+ enter(api){
+  const d=api.scenario.id==='tir'?[1.50,1.00,1.33,30]:[1.00,1.33,1.50,50];
+  api.setParam('n1',d[0]);api.setParam('n2',d[1]);api.setParam('n3',d[2]);api.setParam('th',d[3]);
+  const box=api.custom;if(!box)return;box.innerHTML='<div style="font-weight:700;margin-bottom:6px">예시 불러오기</div>';
+  (PRESETS[api.scenario.id]||[]).forEach(p=>{
+    const b=document.createElement('button');b.type='button';b.textContent=p[0];b.style.cssText='display:block;width:100%;margin:4px 0;padding:8px;border-radius:8px;border:1px solid #c7d2ea;background:#fff;cursor:pointer;font:inherit';
+    b.addEventListener('click',()=>{const v=p[1];api.setParam('n1',v[0]);api.setParam('n2',v[1]);api.setParam('n3',v[2]);api.setParam('th',v[3]);});
+    box.appendChild(b);});
+ },
+ reset(api){TAU=0;},
+ update(api){LASTK=[api.P.n1,api.P.n2,api.P.n3,api.P.th,api.scenario.id].join('|');report(api);drawAll(api);},
+ frame(api,dt){if(api.playing)TAU+=dt;const k=[api.P.n1,api.P.n2,api.P.n3,api.P.th,api.scenario.id].join('|');if(k!==LASTK){LASTK=k;report(api);}drawAll(api);},
+ tests(){
+  const a=solveRef(1,1.33,1.5,50),b=solveRef(1,4/3,1.5,53.130102);
+  const cc=critDeg(1.5,1.0),inv=solveRef(1.5,1.33,1.0,30);
+  const t1=solveRef(1.5,1.0,1.33,50),t2=solveRef(1.5,1.33,1.0,55),t3=solveRef(1.5,1.33,1.0,40);
+  return [
+   ['스넬 법칙 n₁sinθ₁ = n₂sinθ₂ = n₃sinθ₃',Math.abs(1*Math.sin(a.a1)-1.33*Math.sin(a.a2))<1e-12&&Math.abs(1.33*Math.sin(a.a2)-1.5*Math.sin(a.a3))<1e-12,''],
+   ['공기→물 53.13° → 36.87°',Math.abs(deg(b.a2)-36.8699)<0.01,deg(b.a2).toFixed(3)],
+   ['유리→공기 임계각 41.81°',Math.abs(cc-41.8103)<0.001,cc.toFixed(4)],
+   ['임계각 바로 아래(41°)는 굴절, 위(42°)는 전반사',!solveRef(1.5,1,1,41).tir1&&solveRef(1.5,1,1,42).tir1,''],
+   ['경계 1 전반사(유리→공기 50°)',t1.tir1&&t1.a2===null,''],
+   ['경계 2 전반사(유리→물→공기 55°)',!t2.tir1&&t2.tir2,''],
+   ['유리→물→공기 40°는 모두 통과',!t3.tir1&&!t3.tir2,deg(t3.a3).toFixed(2)],
+   ['속력 v=c/n: n=1.5 → 2.00',Math.abs(C0/1.5-2)<1e-12,''],
+   ['빛의 가역성: 매질 3에서 거꾸로 입사하면 매질 1에서 원래 입사각',Math.abs(deg(Math.asin(1.5*Math.sin(a.a3)/1.0))-50)<1e-9,'']
+  ];
+ }
+};
+
+</script>
+<script>
+"use strict";
+/* ============================ 공용 UI 프레임워크 (템플릿) ============================ */
+(function () {
+  const C = WS_CONFIG;
+  const $ = (id) => document.getElementById(id);
+  const P = {};
+  const ui = { tab: C.tabs[0].id, scenarioId: null, playing: false };
+  const lastScenarioOfTab = {};
+
+  function addDefaults(params) { (params || []).forEach(p => { if (!(p.key in P)) P[p.key] = p.value; }); }
+  C.scenarios.forEach(s => { addDefaults(s.params); addDefaults(s.choices); });
+  if (C.common_params) addDefaults(C.common_params.params);
+
+  function current() { return C.scenarios.find(s => s.id === ui.scenarioId); }
+  function scenariosOfTab(tab) { return C.scenarios.filter(s => s.tab === tab); }
+  function fmtVal(v, unit) {
+    if (!unit) return String(v);
+    return /^[°%′″]/.test(unit) ? v + unit : v + " " + unit;
+  }
+
+  function showError(where, e) {
+    const box = $("simError");
+    box.hidden = false;
+    box.textContent = "시뮬레이션 오류 (" + where + "): " + (e && e.message ? e.message : e);
+    console.error(e);
+  }
+  const SIMOBJ = (typeof SIM !== "undefined") ? SIM : null;
+  function call(hook, ...args) {
+    if (!SIMOBJ || typeof SIMOBJ[hook] !== "function") return undefined;
+    try { return SIMOBJ[hook](api, ...args); } catch (e) { showError(hook, e); return undefined; }
+  }
+
+  /* ---------- 렌더러 ---------- */
+  const wrap = $("sceneWrap");
+  const api = {
+    config: C, P,
+    get scenario() { return current(); },
+    get tab() { return ui.tab; },
+    get playing() { return ui.playing; },
+    setPlaying(b) { ui.playing = !!b; updatePlayButton(); },
+    boxHalf: (C.scene && C.scene.box_half) || 16,
+    sceneEl: wrap,
+    THREE: window.THREE || null,
+    scene: null, camera: null, renderer: null, controls: null,
+    canvas: null, ctx: null, width: 0, height: 0,
+    custom: $("customPanel"),
+    chart: {
+      canvas: $("chartCanvas"),
+      ctx: $("chartCanvas").getContext("2d"),
+      setHint(html) { $("chartHint").innerHTML = html; },
+    },
+    setReadout(rows) {
+      const tbl = $("readout");
+      tbl.innerHTML = "";
+      (rows || []).forEach(r => {
+        const tr = document.createElement("tr");
+        const a = document.createElement("td"); a.textContent = r[0];
+        const b = document.createElement("td"); b.textContent = r[1];
+        tr.append(a, b); tbl.appendChild(tr);
+      });
+    },
+    setNote(text) { $("readoutNote").textContent = text || ""; },
+    setStatus(text) { const el = $("wsStatus"); if (el) el.textContent = text || ""; },
+    setChoice(key, v) {
+      P[key] = v;
+      document.querySelectorAll('[data-ckey="' + key + '"] button').forEach(b => { b.className = b.dataset.val === String(v) ? "primary" : ""; });
+    },
+    goto(page) { showPage(page); },
+    setParam(key, v) {
+      P[key] = v;
+      const el = $("p_" + key); if (el) el.value = v;
+      const vEl = $("p_" + key + "_val"); if (vEl) vEl.textContent = fmtVal(v, vEl.dataset.unit);
+    },
+    refresh() { call("update"); },
+  };
+
+  function initRenderer() {
+    const sc = C.scene || {};
+    if (C.renderer === "three") {
+      if (!window.THREE) { showError("init", "Three.js를 불러오지 못했습니다 (인터넷 연결 확인)"); return false; }
+      const T = window.THREE;
+      api.scene = new T.Scene();
+      api.camera = new T.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 500);
+      const cp = sc.camera || [26, 20, 30];
+      api.camera.position.set(cp[0], cp[1], cp[2]);
+      api.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+      api.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      wrap.insertBefore(api.renderer.domElement, wrap.firstChild);
+      api.controls = new T.OrbitControls(api.camera, api.renderer.domElement);
+      api.controls.enableDamping = true;
+      api.controls.dampingFactor = 0.08;
+      api.controls.target.set(0, 0, 0);
+      api.scene.add(new T.AmbientLight(0xffffff, 0.55));
+      const dl = new T.DirectionalLight(0xffffff, 0.9);
+      dl.position.set(20, 30, 15);
+      api.scene.add(dl);
+      if (sc.grid !== false) api.scene.add(new T.GridHelper(api.boxHalf * 2, 16, 0x3a5a8a, 0x1f3352));
+      if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
+    } else {
+      api.canvas = document.createElement("canvas");
+      if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
+      wrap.insertBefore(api.canvas, wrap.firstChild);
+      api.ctx = api.canvas.getContext("2d");
+    }
+    window.addEventListener("resize", onResize);
+    onResize();
+    return true;
+  }
+
+  function onResize() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    api.width = w; api.height = h;
+    if (api.renderer) {
+      api.camera.aspect = w / h;
+      api.camera.updateProjectionMatrix();
+      api.renderer.setSize(w, h);
+    } else if (api.canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      api.canvas.width = Math.round(w * dpr);
+      api.canvas.height = Math.round(h * dpr);
+      api.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (ui.scenarioId) call("update");
+    }
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    if (api.controls) api.controls.update();
+    call("frame", 1 / 60);
+    if (api.renderer) api.renderer.render(api.scene, api.camera);
+  }
+
+  /* ---------- UI ---------- */
+  function renderTabs() {
+    const box = $("tabs");
+    box.innerHTML = "";
+    box.hidden = C.tabs.length < 2;
+    C.tabs.forEach(t => {
+      const b = document.createElement("button");
+      b.textContent = t.label;
+      b.className = t.id === ui.tab ? "active" : "";
+      b.addEventListener("click", () => switchTab(t.id));
+      box.appendChild(b);
+    });
+  }
+
+  function renderPicker() {
+    const box = $("scenarioPicker");
+    const list = scenariosOfTab(ui.tab);
+    box.innerHTML = "";
+    box.hidden = list.length < 2;
+    list.forEach(s => {
+      const b = document.createElement("button");
+      b.textContent = s.name;
+      b.className = s.id === ui.scenarioId ? "active" : "";
+      b.addEventListener("click", () => selectScenario(s.id));
+      box.appendChild(b);
+    });
+  }
+
+  function sliderEl(p) {
+    const div = document.createElement("div");
+    div.className = "param";
+    const label = document.createElement("label");
+    label.textContent = p.label + " ";
+    const val = document.createElement("span");
+    val.className = "val"; val.id = "p_" + p.key + "_val"; val.dataset.unit = p.unit || "";
+    val.textContent = fmtVal(P[p.key], p.unit);
+    label.appendChild(val);
+    const inp = document.createElement("input");
+    inp.type = "range"; inp.id = "p_" + p.key;
+    inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = P[p.key];
+    inp.addEventListener("input", () => {
+      const v = parseFloat(inp.value);
+      P[p.key] = v;
+      val.textContent = fmtVal(v, p.unit);
+      call("update");
+    });
+    div.append(label, inp);
+    return div;
+  }
+
+  function choiceEl(c) {
+    const row = document.createElement("div");
+    row.className = "row"; row.style.marginBottom = "8px"; row.dataset.ckey = c.key;
+    if (c.label) { const l = document.createElement("b"); l.style.fontSize = "0.9em"; l.textContent = c.label; row.appendChild(l); }
+    c.options.forEach(o => {
+      const b = document.createElement("button");
+      b.textContent = o.label;
+      b.className = P[c.key] === o.value ? "primary" : ""; b.dataset.val = String(o.value);
+      b.addEventListener("click", () => {
+        P[c.key] = o.value;
+        row.querySelectorAll("button").forEach(x => x.className = "");
+        b.className = "primary";
+        call("update");
+      });
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  function renderControls() {
+    const s = current();
+    const body = $("scenarioBody");
+    body.innerHTML = "";
+    if (s.desc || s.section) {
+      const p = document.createElement("p");
+      p.className = "hint"; p.style.marginBottom = "10px";
+      if (s.section) { const b = document.createElement("b"); b.textContent = s.section; p.appendChild(b); if (s.desc) p.appendChild(document.createTextNode(" — ")); }
+      if (s.desc) p.appendChild(document.createTextNode(s.desc));
+      body.appendChild(p);
+    }
+    const qk = new Set(s.quick || []);
+    const qbar = $("quickbar"); qbar.innerHTML = "";
+    const place = (key, el) => (qk.has(key) ? qbar : body).appendChild(el);
+    (s.choices || []).forEach(c => place(c.key, choiceEl(c)));
+    (s.params || []).forEach(p => place(p.key, sliderEl(p)));
+    if (s.animated) {
+      const st = document.createElement("div");
+      st.className = "hint"; st.id = "wsStatus";
+      st.textContent = s.status_hint || "";
+      body.appendChild(st);
+      const row = document.createElement("div");
+      row.className = "controls-row";
+      const play = document.createElement("button");
+      play.id = "playBtn"; play.className = "primary";
+      play.addEventListener("click", () => { ui.playing = !ui.playing; updatePlayButton(); });
+      const reset = document.createElement("button");
+      reset.textContent = "↺ 리셋";
+      reset.addEventListener("click", () => { ui.playing = false; updatePlayButton(); call("reset"); call("update"); });
+      row.append(play, reset);
+      body.appendChild(row);
+      updatePlayButton();
+    }
+    const cp = C.common_params;
+    if (cp && s.use_common !== false) {
+      const hr = document.createElement("hr");
+      hr.style.cssText = "margin:10px 0;border:none;border-top:1px solid var(--border)";
+      body.appendChild(hr);
+      if (cp.title) { const b = document.createElement("b"); b.style.fontSize = "0.9em"; b.textContent = cp.title; body.appendChild(b); }
+      cp.params.forEach(p => place(p.key, sliderEl(p)));
+    }
+    qbar.hidden = !qbar.children.length;
+  }
+
+  function updatePlayButton() {
+    const b = $("playBtn");
+    if (b) b.textContent = ui.playing ? "⏸ 일시정지" : "▶ 재생";
+  }
+
+  function renderFormula() {
+    const s = current();
+    const body = $("formulaBody");
+    body.innerHTML = (s.formula || []).map(f =>
+      (f.eq_html ? `<div class="eq">${f.eq_html}</div>` : "") + (f.text_html || "")
+    ).join("");
+  }
+
+  function renderMisconception() {
+    const s = current();
+    const panel = $("misconceptionPanel");
+    panel.innerHTML = "";
+    panel.hidden = !s.misconception;
+    if (!s.misconception) return;
+    const box = document.createElement("div");
+    box.className = "misconception";
+    const b = document.createElement("b");
+    b.textContent = s.misconception_title || "💡 흔한 오개념";
+    box.append(b, document.createElement("br"), document.createTextNode(s.misconception));
+    panel.appendChild(box);
+  }
+
+  function enterScenario() {
+    ui.playing = false;
+    const s = current();
+    $("graphPanel").hidden = !s.chart;
+    $("chartHint").innerHTML = "";
+    api.custom.innerHTML = "";
+    api.setReadout([]); api.setNote("");
+    renderPicker(); renderControls(); renderFormula(); renderMisconception();
+    call("enter");
+    call("update");
+  }
+
+  function selectScenario(id) {
+    ui.scenarioId = id;
+    lastScenarioOfTab[ui.tab] = id;
+    enterScenario();
+  }
+
+  function switchTab(tab) {
+    ui.tab = tab;
+    renderTabs();
+    selectScenario(lastScenarioOfTab[tab] || scenariosOfTab(tab)[0].id);
+  }
+
+  function renderLegend() {
+    const box = $("legend");
+    (C.legend || []).forEach(l => {
+      const span = document.createElement("span");
+      const sw = document.createElement("i");
+      sw.className = "swatch" + (l.shape === "bar" ? " bar" : "");
+      sw.style.background = l.color;
+      span.append(sw, document.createTextNode(l.label));
+      box.appendChild(span);
+    });
+  }
+
+  function runSelfTests() {
+    if (!SIMOBJ || typeof SIMOBJ.tests !== "function") { console.log("물리 검증 항목 없음"); return; }
+    let results = [];
+    try { results = SIMOBJ.tests() || []; } catch (e) { showError("tests", e); return; }
+    console.log("=== " + C.title + " 물리 검증 ===");
+    let pass = 0;
+    for (const [name, ok, detail] of results) {
+      console.log(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? " — " + detail : ""}`);
+      if (ok) pass++;
+    }
+    console.log(pass === results.length ? "모든 검증 통과" : "일부 검증 실패 — 콘솔 확인 필요");
+    window.__wsSelfTest = { pass, total: results.length };
+  }
+
+
+  /* ---------- 학습 페이지 · 보고서 (선택) ---------- */
+  const PAGES = C.pages || [];
+  const REPORT = C.report || null;
+  const pageIds = [];
+  let curPage = "sim";
+  function showPage(id) {
+    if (!pageIds.includes(id)) id = "sim";
+    curPage = id; document.body.dataset.page = id;
+    document.querySelectorAll("#pageHost .page").forEach(el => el.classList.toggle("active", el.dataset.page === id));
+    $("simView").style.display = id === "sim" ? "" : "none";
+    document.querySelectorAll("#pageNav button[data-page]").forEach(b => { b.classList.toggle("active", b.dataset.page === id); if (b.dataset.page === id) b.classList.add("seen"); });
+    if (id === "sim") onResize();
+    if (id === "report" || document.body.classList.contains("split")) refreshReport();
+    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+    window.scrollTo({ top: 0 });
+  }
+  function setSplit(on) {
+    if (on && window.innerWidth < 1100) { alert("분할뷰는 화면 가로 1100px 이상에서 쓸 수 있어요."); return; }
+    document.body.classList.toggle("split", on);
+    const b = $("splitBtn"); if (b) b.textContent = on ? "◫ 분할뷰 끄기" : "◫ 보고서 나란히 쓰기";
+    if (on) { if (curPage === "report") showPage("sim"); refreshReport(); }
+    onResize();
+  }
+  function buildPages() {
+    if (!PAGES.length && !REPORT) { pageIds.push("sim"); return; }
+    const nav = $("pageNav"); nav.hidden = false;
+    const order = [];
+    PAGES.filter(p => p.position !== "after").forEach(p => order.push(p));
+    order.push({ id: "sim", label: C.sim_label || "🕹 시뮬레이션" });
+    PAGES.filter(p => p.position === "after").forEach(p => order.push(p));
+    if (REPORT) order.push({ id: "report", label: REPORT.label || "📝 보고서" });
+    order.forEach((p, i) => {
+      pageIds.push(p.id);
+      const b = document.createElement("button"); b.dataset.page = p.id;
+      b.innerHTML = "<i>" + (i + 1) + "</i>" + p.label;
+      b.addEventListener("click", () => showPage(p.id));
+      nav.appendChild(b);
+      if (p.id !== "sim" && p.id !== "report") {
+        const sec = document.createElement("section"); sec.className = "page"; sec.dataset.page = p.id; sec.innerHTML = p.html || "";
+        $("pageHost").appendChild(sec);
+      }
+    });
+    if (REPORT) {
+      const sb = document.createElement("button"); sb.className = "split-btn on"; sb.id = "splitBtn"; sb.textContent = "◫ 보고서 나란히 쓰기";
+      sb.addEventListener("click", () => setSplit(!document.body.classList.contains("split")));
+      nav.appendChild(sb);
+      buildReport();
+    }
+    document.body.addEventListener("click", (ev) => {
+      const t = ev.target.closest("[data-go]"); if (!t) return;
+      ev.preventDefault(); const g = t.dataset.go;
+      if (g === "split") setSplit(true); else showPage(g);
+    });
+    window.addEventListener("resize", () => { if (window.innerWidth < 1100 && document.body.classList.contains("split")) setSplit(false); });
+    const h = (location.hash || "").slice(1);
+    showPage(pageIds.includes(h) ? h : order[0].id);
+  }
+  /* 보고서: 입력칸은 이 브라우저(localStorage)에만 저장. 이름·학번 칸은 두지 않는다. */
+  const REP_KEY = "wsreport:" + (C.title || "sim");
+  function repFields() { return (REPORT.sections || []).map(s => s.id); }
+  function buildReport() {
+    const R = REPORT, root = $("reportPage");
+    let h = "<h2>" + (R.title || "📝 실험보고서") + "</h2>" + (R.intro ? '<p class="hint">' + R.intro + "</p>" : "");
+    h += '<div class="rfield"><label>자동으로 들어오는 결과</label><div class="rauto" id="reportAuto">시뮬레이션에서 측정하면 여기에 나타나요.</div></div>';
+    (R.sections || []).forEach(sec => {
+      h += '<div class="rfield"><label for="rf_' + sec.id + '">' + sec.label + '</label><textarea id="rf_' + sec.id + '" placeholder="' + (sec.placeholder || "").replace(/"/g, "&quot;") + '"></textarea></div>';
+    });
+    h += '<div class="controls-row">' + (R.template_href ? '<a class="btnlink" href="' + R.template_href + '" download="' + (R.template_name || "") + '">⬇ 한글(.hwpx) 양식 받기</a>' : "") +
+      '<button class="primary" id="repPrint">🖨 인쇄 / PDF</button><button id="repHtml">⬇ HTML 저장</button><button id="repClear">초안 지우기</button></div>';
+    root.innerHTML = h;
+    try { const o = JSON.parse(localStorage.getItem(REP_KEY) || "null"); if (o) repFields().forEach(k => { if (typeof o[k] === "string") $("rf_" + k).value = o[k]; }); } catch (e) {}
+    repFields().forEach(k => $("rf_" + k).addEventListener("input", () => {
+      const o = {}; repFields().forEach(x => o[x] = $("rf_" + x).value);
+      try { localStorage.setItem(REP_KEY, JSON.stringify(o)); } catch (e) {}
+    }));
+    $("repPrint").addEventListener("click", () => { $("reportPrint").innerHTML = reportDoc(); window.print(); });
+    $("repHtml").addEventListener("click", () => {
+      const doc = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>' + (R.title || "보고서") + '</title></head><body>' + reportDoc() + "</body></html>";
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([doc], { type: "text/html" })); a.download = (R.file_name || "report") + ".html"; a.click(); URL.revokeObjectURL(a.href);
+    });
+    $("repClear").addEventListener("click", () => { if (confirm("쓴 내용을 모두 지울까요?")) { repFields().forEach(k => $("rf_" + k).value = ""); try { localStorage.removeItem(REP_KEY); } catch (e) {} } });
+    window.addEventListener("afterprint", () => { $("reportPrint").innerHTML = ""; });
+  }
+  const escH = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  function reportDoc() {
+    const R = REPORT;
+    return '<style>body{font-family:"Malgun Gothic",sans-serif;line-height:1.7}h2{border-bottom:1px solid #999;margin-top:1.1em}table{border-collapse:collapse}th,td{border:1px solid #999;padding:3px 8px}</style><h1>' + escH(R.title || "보고서") +
+      '</h1><p>반 · 번호 · 이름: ________________</p>' + '<h2>결과</h2>' + ($("reportAuto").innerHTML) +
+      (R.sections || []).map(s => "<h2>" + s.label + "</h2><p>" + (escH($("rf_" + s.id).value).replace(/\n/g, "<br>") || "&nbsp;") + "</p>").join("");
+  }
+  function refreshReport() {
+    if (!REPORT) return;
+    const html = call("reportAuto");
+    if (typeof html === "string") $("reportAuto").innerHTML = html;
+  }
+  api.report = { refresh: refreshReport };
+
+  /* ---------- 시작 ---------- */
+  if (C.scene && C.scene.min_width) wrap.style.minWidth = C.scene.min_width + "px";
+  $("readoutTitle").textContent = C.readout_title || "측정값";
+  $("hoverHint").textContent = (C.scene && C.scene.hint != null) ? C.scene.hint
+    : (C.renderer === "three" ? "마우스 드래그: 회전 · 휠: 확대/축소" : "");
+  $("projectorBtn").addEventListener("click", () => document.body.classList.toggle("projector"));
+  renderLegend();
+  if (!SIMOBJ) showError("load", "sim_js에 SIM 객체가 정의되지 않았습니다");
+  if (initRenderer()) {
+    call("init");
+    renderTabs();
+    switchTab(ui.tab);
+    animate();
+  }
+  buildPages();
+  runSelfTests();
+})();
+</script>
+
+</body>
+</html>
+<!--claude-meta
+category: 광학
+slug: refraction-layers
+icon: 🔦
+title: 굴절 시뮬레이션 — 세 매질
+desc: 매질 3개의 굴절률을 바꾸며 입사각·굴절각·빛의 속력을 확인하고, 심화로 전반사와 임계각까지 살펴보는 시뮬레이션
+-->

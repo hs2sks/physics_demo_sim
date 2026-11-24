@@ -725,6 +725,8 @@ window.CRI && CRI.add({
 "조절: 매질 배치·개수·굴절률, 광원 위치·방향, 광섬유 굽힘 · 관찰: 굴절각, 빛의 속력, 전반사, 위로 되돌아오는 빛": "Adjust: layout, number and refractive indices of media, light source position and direction, fiber bends · Observe: refraction angles, speed of light, total internal reflection, light returning upward",
 "E = hf − W₀ · 문턱진동수·정지전압": "E = hf − W₀ · threshold frequency and stopping voltage",
 "조절: 진동수·빛의 세기·금속(일함수)·외부 전압 · 관찰: 광전자 방출 여부와 정지전압": "Adjust: frequency, light intensity, metal (work function), applied voltage · Observe: whether photoelectrons are emitted, and the stopping voltage",
+"특수 상대성이론 3D 픽셀 탐구 — 수능 유형으로 점검 3D 픽셀": "Special Relativity 3D Pixel Exploration — Check with CSAT-Style Items",
+"동시성·시간 팽창·길이 수축을 지상/우주선 관측자 눈으로 3D 픽셀 장면에서 확인하고, 기출 유형을 바꾼 12문항으로 이해도를 점검": "See simultaneity, time dilation and length contraction through the eyes of a ground observer and a spaceship observer in a 3D pixel scene, then check your understanding with 12 items based on past exam types",
 "특수 상대성이론": "Special Relativity",
 "광시계·동시성·뮤온·우주여행 · 6단계 학습 가이드": "Light clock, simultaneity, muons, space travel · 6-step learning guide",
 "조절: 속력 v/c·기차 속력·뮤온 고도·가속도 · 관찰: 시간 지연, 동시성의 어긋남, 길이 수축": "Adjust: speed v/c, train speed, muon altitude, acceleration · Observe: time dilation, the mismatch of simultaneity, length contraction",

@@ -660,6 +660,62 @@ $('inScale').oninput = e => { ar.scale = +e.target.value; };
 $('inFk').oninput = e => { ar.fk = +e.target.value; };
 window.__ar = ar;
 
+/* ── WebXR: 안드로이드 평면 AR(immersive-ar) · 헤드셋 VR(immersive-vr). 지원하는 기기에서만 버튼이 나타난다 ───── */
+const xr = { session: null, kind: null, hit: null, ref: null, placed: false, reticle: null, saved: null };
+function xrBtn(id, label, title) { const b = document.createElement('button'); b.id = id; b.textContent = label; b.title = title; b.hidden = true; $('btnMarker').before(b); return b; }
+const btnXrAr = xrBtn('btnXrAr', '🕶 평면 AR', '안드로이드 크롬 등: 바닥·책상 평면을 찾아 3D 장면을 올려 놓습니다');
+const btnXrVr = xrBtn('btnXrVr', '🥽 VR', 'VR 헤드셋 브라우저: 장면 속에 들어가 봅니다');
+xr.reticle = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+xr.reticle.matrixAutoUpdate = false; xr.reticle.visible = false; scene.add(xr.reticle);
+const _xp = new THREE.Vector3(), _xq = new THREE.Quaternion(), _xs = new THREE.Vector3(), _xy = new THREE.Quaternion();
+function xrPlace(matrixArray) {   // 평면 위 한 점에 놓는다(장면의 y축=위, 기차가 달리는 x축은 사용자 오른쪽 방향)
+  new THREE.Matrix4().fromArray(matrixArray).decompose(_xp, _xq, _xs);
+  _xy.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0); spose.p.copy(_xp); spose.q.copy(_xq);
+  world.matrixAutoUpdate = false; world.matrix.compose(spose.p, _xq.clone().multiply(_xy), new THREE.Vector3(1, 1, 1).multiplyScalar(xr.scale)).multiply(new THREE.Matrix4().makeTranslation(-ST.camx, 0, 0)); world.matrixWorldNeedsUpdate = true;
+}
+xr.scale = 0.06;
+function xrStep(ts, frame) {
+  const dt = Math.min(0.05, (ts - (xrStep.last || ts)) / 1000); xrStep.last = ts;
+  if (ST.play) { ST.t += dt * ST.rate; if (ST.t > ST.tr1) ST.t = ST.tr0; }
+  updateScene();
+  if (xr.kind === 'ar') {
+    if (xr.hit && frame) {
+      const hits = frame.getHitTestResults(xr.hit), ref = renderer.xr.getReferenceSpace();
+      if (hits.length && !xr.placed) { const pose = hits[0].getPose(ref); if (pose) { xr.reticle.visible = true; xr.reticle.matrix.fromArray(pose.transform.matrix); } } else if (!xr.placed) xr.reticle.visible = false;
+    }
+    if (xr.placed) xrPlace(xr.placedM);
+  } else if (xr.kind === 'vr') { world.matrixAutoUpdate = true; world.position.set(-ST.camx, 0, -4); world.scale.setScalar(1); }
+  renderer.render(scene, camera);
+}
+async function startXR(kind) {
+  const mode = kind === 'ar' ? 'immersive-ar' : 'immersive-vr';
+  try {
+    const opts = kind === 'ar' ? { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor'] } : { optionalFeatures: ['local-floor'] };
+    const s = await navigator.xr.requestSession(mode, opts);
+    xr.session = s; xr.kind = kind; xr.placed = false; xr.hit = null; xr.saved = { bg: scene.background, fog: scene.fog, mode: ST.mode };
+    if (ar.on) stopMarkerAR();
+    renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType(kind === 'ar' ? 'local' : 'local-floor'); await renderer.xr.setSession(s);
+    ST.mode = kind === 'ar' ? 'xrar' : 'vr'; controls.enabled = false;
+    if (kind === 'ar') { scene.background = null; scene.fog = null; world.visible = false; const v = await s.requestReferenceSpace('viewer'); xr.hit = await s.requestHitTestSource({ space: v });
+      s.addEventListener('select', () => { if (!xr.placed && xr.reticle.visible) { xr.placedM = xr.reticle.matrix.elements.slice(); xr.placed = true; world.visible = true; xr.reticle.visible = false; } else if (xr.placed) { ST.play = !ST.play; } }); }
+    else { scene.fog = new THREE.Fog(0x0b1230, 28, 70); s.addEventListener('select', () => { ST.play = !ST.play; }); }
+    s.addEventListener('end', endXR); renderer.setAnimationLoop(xrStep);
+  } catch (e) { arMsg(kind === 'ar' ? '이 기기에서는 평면 AR을 시작하지 못했어요. 아래 마커 AR이나 3D 화면을 써 보세요.' : '이 기기에서는 VR을 시작하지 못했어요. 3D 화면이나 마커 AR을 써 보세요.', 'err'); }
+}
+function endXR() {
+  renderer.setAnimationLoop(null); renderer.xr.enabled = false; xr.reticle.visible = false; xr.hit = null; xr.session = null;
+  scene.background = xr.saved.bg; scene.fog = xr.saved.fog; ST.mode = 'screen'; controls.enabled = true;
+  world.matrixAutoUpdate = true; world.matrix.identity(); world.position.set(0, 0, 0); world.scale.setScalar(1); world.quaternion.identity(); world.visible = true;
+  xr.kind = null; setCam('home'); resizeGL();
+}
+btnXrAr.onclick = () => xr.session ? xr.session.end() : startXR('ar');
+btnXrVr.onclick = () => xr.session ? xr.session.end() : startXR('vr');
+if (navigator.xr && navigator.xr.isSessionSupported) {
+  navigator.xr.isSessionSupported('immersive-ar').then(ok => { btnXrAr.hidden = !ok; }).catch(() => {});
+  navigator.xr.isSessionSupported('immersive-vr').then(ok => { btnXrVr.hidden = !ok; }).catch(() => {});
+}
+window.__xr = xr;
+
 const cxf = () => (ST.panelOpen && window.innerWidth > 860 && ST.mode === 'screen' ? 0.33 : 0.5);   // 옆 패널이 열리면 라벨 한계를 왼쪽 67%로
 const SC = 1, proj = P3;   // 라벨 좌표는 3D 점을 덧그림 좌표로 투영해 쓴다
 let cv, cx;
@@ -803,6 +859,7 @@ function resetRange(keep) {
 function sync() { for (const id of ['vsl']) $(id).value = ST.v; document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === ST.view)); updateReadout(); }
 function frame(ts) {
   if (!frame.last) frame.last = ts; const dt = Math.min(0.05, (ts - frame.last) / 1000); frame.last = ts;
+  if (ST.mode === 'vr' || ST.mode === 'xrar') { requestAnimationFrame(frame); return; }
   if (ST.play && ST.tab === 'sim') { ST.t += dt * ST.rate; if (ST.t > ST.tr1) { ST.t = ST.tr0; } }
   if (ST.tab === 'sim' && cv) {
     if (ST.mode === 'marker') detectFrame(ts);

@@ -483,6 +483,11 @@ window.CRI && CRI.add({
 "옳음 — L/γ = L/(5/3) = 0.6L.": "Correct — L/γ = L/(5/3) = 0.6L.",
 "옳음 — 지상에서 우주선 길이는 0.6L₀ < L_T.": "Correct — On the ground the spaceship length is 0.6L₀ < L_T.",
 "옳음 — Δt = γT_μ.": "Correct — Δt = γT_μ.",
-"옳지 않음 — 정거장의 고유 길이 L 은 지상에서 잰 값. 우주선에서는 L/γ = 0.8L 이고, 이동 시간은 0.8L/0.6c(고유 시간).": "Incorrect — The proper length L of the stations is the value measured on the ground. In the spaceship it is L/γ = 0.8L, and the travel time is 0.8L/0.6c (the proper time)."
+"옳지 않음 — 정거장의 고유 길이 L 은 지상에서 잰 값. 우주선에서는 L/γ = 0.8L 이고, 이동 시간은 0.8L/0.6c(고유 시간).": "Incorrect — The proper length L of the stations is the value measured on the ground. In the spaceship it is L/γ = 0.8L, and the travel time is 0.8L/0.6c (the proper time).",
+"📘 설명·점검 펼치기": "📘 Show explanation & check",
+"📘 설명": "📘 Explanation",
+"🧠 오개념 ○/✕": "🧠 Misconceptions ○/✕",
+"📏 기록": "📏 Records",
+"패널 접기": "Collapse panel"
 });
 window.CRI && CRI.auto();

@@ -1,6 +1,13 @@
 /* 자동 생성: _automation/i18n_build.py (원본: i18n/src/*.json). 직접 고치지 않는다. */
 window.CRI && CRI.add({
 "본문으로 건너뛰기": "Skip to content",
+"🔬 실험 · 동아리": "🔬 Labs · Club",
+"수업·동아리 실험 안내 · 입장 코드 필요": "Class and club lab guides · entry code required",
+"태양전지 효율 측정": "Measuring solar cell efficiency",
+"멀티미터·아두이노로 I–V 곡선과 효율 측정 · 광원·날씨 기록 안내": "Measure the I–V curve and efficiency with a multimeter or Arduino · light source and weather log guide",
+"LED로 알아보는 광자 에너지": "Photon energy with LEDs",
+"LED 문턱 전압과 색(파장)으로 플랑크 상수 추정 · 정의에 따른 오차 비교": "Estimate Planck’s constant from LED threshold voltage and color (wavelength) · compare errors between definitions",
+"🔒 입장 코드 →": "🔒 Entry code →",
 "CrazyRay 홈": "CrazyRay home",
 "주 메뉴": "Main menu",
 "검색 (/ 키)": "Search (/ key)",

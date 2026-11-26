@@ -273,6 +273,11 @@
       tile('💻', '코드 제출방', 'HTML·CSS·JS 작성하고 바로 미리보기', '#/code', '열기'),
       tile('📱', '클리커', '수업 중 학생 폰으로 투표·단답을 받는 도구 (교사)', '#/clicker', '열기')]);
 
+    function lab(ic, t, d, slug) { return tile(ic, t, d, BOARD + '/lab/' + slug, '🔒 입장 코드'); }
+    var labs = h('div', { class: 'tiles' }, [
+      lab('☀️', '태양전지 효율 측정', '멀티미터·아두이노로 I–V 곡선과 효율 측정 · 광원·날씨 기록 안내', 'solar-cell'),
+      lab('💡', 'LED로 알아보는 광자 에너지', 'LED 문턱 전압과 색(파장)으로 플랑크 상수 추정 · 정의에 따른 오차 비교', 'led-planck')]);
+
     var tips = h('div', { class: 'panel' }, [h('h3', { text: '💡 알아 두면 좋아요' }), h('ul', { style: 'margin:0;padding-left:1.2em;color:var(--sub)' }, [
       h('li', { text: '맨 위 메뉴와 왼쪽 메뉴는 그대로 있고, 오른쪽 내용만 바뀌어요. 왼쪽 위 « 버튼으로 왼쪽 메뉴를 줄이거나 펼 수 있어요.' }),
       h('li', { text: '길을 잃으면 홈이나 🔎 검색(/ 키)을 쓰세요. 자료 위의 ↗ 는 새 탭으로 열어요.' }),
@@ -280,6 +285,7 @@
       h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요. 사이트가 열리지 않을 때는 맨 아래 “백업 주소”를 쓰세요.' })])]);
 
     setView([h('div', { class: 'wrap' }, [hero,
+      h('h2', { class: 'st', style: 'flex-wrap:wrap' }, ['🔬 실험 · 동아리', h('small', { text: '수업·동아리 실험 안내 · 입장 코드 필요' })]), labs,
       h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [steps, teach, keys]),
       h('h2', { class: 'st' }, ['메뉴 한눈에', h('small', { text: '위 메뉴와 같은 순서예요' })]), tiles,
       h('h2', { class: 'st' }), tips])], 'home', '');

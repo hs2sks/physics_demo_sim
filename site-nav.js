@@ -4,7 +4,8 @@
   var root = new URL('.', document.currentScript.src).pathname;
   var path = location.pathname;
   var rel = path.indexOf(root) === 0 ? path.slice(root.length) : path;
-  var SIM = ['mechanics', 'electromagnetism', 'optics', 'modern-physics', 'thermodynamics', 'semiconductor', 'interdisciplinary', 'tools'];
+  var SIM = ['mechanics', 'electromagnetism', 'optics', 'modern-physics', 'thermodynamics', 'semiconductor', 'interdisciplinary', 'tools',
+    'integrated-science', 'chemistry', 'biology', 'earth-science', 'math'];
   var top = rel.split('/')[0];
   var ITEMS = [
     { label: '홈', href: 'index.html', on: rel === '' || rel === 'index.html' },

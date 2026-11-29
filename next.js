@@ -398,16 +398,21 @@
     var fld = !grp && C.fields.filter(function (f) { return f.key === gk; })[0];   // 옛 분야 주소(#/sims/optics)도 연다
     var s0 = open && C.sims.filter(function (x) { return x.href === open; })[0];
     var cur = s0 ? s0.group : gk;
-    function inGroup(g) { return C.sims.filter(function (s) { return s.group === g.key; }); }
-    function under(s, u) { return s.unit === u || s.unit.indexOf(u + ' · ') === 0; }   // u: '과목' 또는 '과목 · 단원'
+    // 자료 하나가 두 과목에 보일 수 있다: unit(대표) + also(함께 보일 과목·단원)
+    function unitsOf(s) { return [s.unit].concat(s.also || []).filter(Boolean); }
+    function mine(g, s) { return unitsOf(s).filter(function (u) { var n = u.split(' · ')[0]; return (u === s.unit && s.group === g.key) || g.courses.some(function (c) { return c.name === n; }); }); }
+    function inGroup(g) { return C.sims.filter(function (s) { return s.group === g.key || mine(g, s).length; }); }
+    function match(s, u) { return unitsOf(s).filter(function (x) { return x === u || x.indexOf(u + ' · ') === 0; })[0]; }   // u: '과목' 또는 '과목 · 단원'
+    function under(s, u) { return !!match(s, u); }
     // 분류표(sim-groups.json)의 과목·단원에, 자료에만 적힌 과목·단원을 더한다. 단원도 자료도 없는 과목은 숨긴다.
     function coursesOf(g) {
       var items = inGroup(g), out = g.courses.map(function (c) { return { name: c.name, units: c.units.slice() }; });
       items.forEach(function (s) {
-        var p = s.unit.split(' · '), c = out.filter(function (x) { return x.name === p[0]; })[0];
-        if (!p[0]) return;
-        if (!c) out.push(c = { name: p[0], units: [] });
-        if (p[1] && c.units.indexOf(p[1]) < 0) c.units.push(p[1]);
+        mine(g, s).forEach(function (u) {
+          var p = u.split(' · '), c = out.filter(function (x) { return x.name === p[0]; })[0];
+          if (!c) out.push(c = { name: p[0], units: [] });
+          if (p[1] && c.units.indexOf(p[1]) < 0) c.units.push(p[1]);
+        });
       });
       return out.filter(function (c) { return c.units.length || items.some(function (s) { return under(s, c.name); }); });
     }
@@ -417,7 +422,7 @@
     function path(u) { return u.split(' · ').map(T).join(' · '); }
 
     var list = grp ? inGroup(grp) : fld ? C.sims.filter(function (s) { return s.field === fld.key; }) : C.sims;
-    var shown = (uf ? list.filter(function (s) { return under(s, uf); }) : list).slice().sort(function (x, y) { return at(x.unit) - at(y.unit); });
+    var shown = (uf ? list.filter(function (s) { return under(s, uf); }) : list).slice().sort(function (x, y) { return at(uf ? match(x, uf) : x.unit) - at(uf ? match(y, uf) : y.unit); });
 
     var side = [navLink({ href: hashOf(['sims']), ic: '☰', label: '전체', n: C.sims.length, cur: !gk && !open })];
     C.groups.forEach(function (g) {
@@ -448,7 +453,7 @@
       wrap.appendChild(h('h1', { class: 'pt', text: uf ? path(uf) : top ? top.icon + ' ' + T(topName) : '🧪 시뮬레이션 전체' }));
       wrap.appendChild(h('p', { class: 'lead', text: '설치 없이 브라우저에서 실행돼요. 왼쪽에서 교과 → 과목 → 단원을 고르고, 카드를 누르면 오른쪽에서 바로 열려요.' }));
       var units = [];
-      list.forEach(function (s) { if (s.unit && units.indexOf(s.unit) < 0) units.push(s.unit); });
+      list.forEach(function (s) { (grp ? mine(grp, s) : unitsOf(s)).forEach(function (u) { if (units.indexOf(u) < 0) units.push(u); }); });
       units.sort(function (x, y) { return at(x) - at(y); });
       if (units.length > 1) {
         var chips = h('div', { class: 'filters' }, [h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!uf), text: '모든 단원', onclick: function () { location.hash = hashOf(['sims', gk]); } })]);
@@ -456,8 +461,9 @@
         wrap.appendChild(chips);
       }
       wrap.appendChild(h('div', { class: 'grid' }, shown.map(function (s) {
-        var p = s.unit ? s.unit.split(' · ') : [];
-        return card({ href: hashOf(['sims', gk, uf, s.href]), title: s.title, desc: s.desc, icon: s.icon, thumb: s.thumb ? BASE + s.thumb : '', pills: [p[0] ? [p[0], 'a'] : null, s.wip ? ['준비 중', 'w'] : null, p[1] ? [p[1]] : null].filter(Boolean) });
+        var at1 = uf ? match(s, uf) : s.unit, p = at1 ? at1.split(' · ') : [];
+        var more = unitsOf(s).filter(function (u) { return u !== at1; }).map(function (u) { return ['+ ' + T(u.split(' · ')[0]), 'a']; });
+        return card({ href: hashOf(['sims', gk, uf, s.href]), title: s.title, desc: s.desc, icon: s.icon, thumb: s.thumb ? BASE + s.thumb : '', pills: [p[0] ? [p[0], 'a'] : null, s.wip ? ['준비 중', 'w'] : null, p[1] ? [p[1]] : null].filter(Boolean).concat(more) });
       })));
       if (!shown.length) wrap.appendChild(h('div', { class: 'empty', text: '여기에 넣을 시뮬레이션은 준비 중이에요.' }));
       main = wrap;
@@ -514,7 +520,7 @@
     function both(a) { return a.concat(EN ? a.map(T) : []).join(' ').toLowerCase(); }   // 영어 보기에서는 한국어·영어 둘 다 검색된다
     C.lectures.forEach(function (x) { idx.push({ t: '수업', title: x.title, sub: T(x.subject) + ' · ' + T(x.unit), href: openHash(x), q: both([x.title, x.desc, x.unit, x.subject].concat(x.tags || [])) }); });
     C.motion.forEach(function (x) { idx.push({ t: '영상', title: x.title, sub: T(x.subject) + ' · ' + T(x.unit), href: openHash(x), q: both([x.title, x.desc, x.unit, x.subject].concat(x.tags || [])) }); });
-    C.sims.concat(C.moved || []).forEach(function (x) { idx.push({ t: '시뮬', title: T(x.title), sub: T(x.desc), href: openHash(x), q: both([x.title, x.desc, x.unit, x.try].concat(x.kw || [])) }); });
+    C.sims.concat(C.moved || []).forEach(function (x) { idx.push({ t: '시뮬', title: T(x.title), sub: T(x.desc), href: openHash(x), q: both([x.title, x.desc, x.unit, x.try].concat(x.also || [], x.kw || [])) }); });
   }
   function runSearch() {
     var q = document.getElementById('sq').value.trim().toLowerCase(), box = document.getElementById('sres');

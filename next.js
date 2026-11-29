@@ -22,6 +22,7 @@
     { k: 'sims', t: '시뮬레이션', i: '🧪', h: '#/sims' },
     { k: 'motion', t: '모션그래픽', i: '🎬', h: '#/motion' },
     { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
+    { k: 'labs', t: '실험 · 동아리', i: '🔬', h: '#/labs' },
     { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
     { k: 'code', t: '코드 제출방', i: '💻', h: '#/code' }   // 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
   ];
@@ -76,7 +77,8 @@
   function teacherItems() {
     var it = [['🏠', '교사 센터', '/manage'], ['📥', '과제 제출', '/assign/submissions'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi'],
               ['📚', '논문 검색', '/admin/papers'], ['🧮', '울프람 알파', '/admin/wolfram']];
-    if (ME.kind === 'admin' || ME.legacy) it.push(['🌊', '도플러 활동지', '/admin/doppler'], ['🔌', '회로·아두이노 실험', '/admin/circuits']);
+    if ((ME.kind === 'admin' || ME.legacy) && !ME.ds_merged) it.push(['🌊', '도플러 활동지', '/admin/doppler']);   // board 가 새 버전이면 '과제 제출'에 합쳐져 있다
+    if (ME.kind === 'admin' || ME.legacy) it.push(['🔌', '회로·아두이노 실험', '/admin/circuits']);
     if (ME.kind === 'admin') it.push(['🗂', '과제 제출방 관리', '/assign'], ['💻', '코드 제출방', '/code'], ['✅', '제출물 승인', '/admin/submissions'], ['⭐', '상호 평가 결과', '/admin/reviews'],
       ['↕️', '카드 순서', '/admin/order'], ['👁', '수업 자료 공개/숨김', '/admin/lectures'], ['🎬', '모션그래픽 공개/숨김', '/admin/motion'], ['📊', '조회수', '/admin/clicks'],
       ['👥', '교사 계정', '/admin/teachers'], ['🛠', '관리자 홈', '/admin']);
@@ -222,6 +224,20 @@
   }
   function notFound(back) { return h('div', { class: 'wrap' }, [h('div', { class: 'empty' }, ['찾을 수 없는 자료예요. ', h('a', { href: back, text: '목록으로' })])]); }
 
+  function tile(ic, t, d, href, em) { return h('a', { class: 'tile', href: href }, [h('div', { class: 'ic', text: ic }), h('b', { text: t }), h('span', { text: d }), h('em', { text: em + ' →' })]); }
+
+  /* ── 실험 · 동아리: 홈의 묶음과 상단 메뉴 화면이 같은 목록을 쓴다. 실험 카드를 추가하면 여기에 적는다 ── */
+  function labTiles() {
+    function lab(ic, t, d, slug) { return tile(ic, t, d, BOARD + '/lab/' + slug, '🔒 입장 코드'); }
+    return h('div', { class: 'tiles' }, [
+      lab('☀️', '태양전지 효율 측정', '멀티미터·아두이노로 I–V 곡선과 효율 측정 · 광원·날씨 기록 안내', 'solar-cell'),
+      lab('💡', 'LED로 알아보는 광자 에너지', 'LED 문턱 전압과 색(파장)으로 플랑크 상수 추정 · 정의에 따른 오차 비교', 'led-planck')]);
+  }
+  function labsView() {
+    setView([h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🔬 실험 · 동아리' }),
+      h('p', { class: 'lead', text: '수업·동아리 실험 안내 · 입장 코드 필요' }), labTiles()])], 'labs', '실험 · 동아리');
+  }
+
   /* ── 홈: 사용 안내 ── */
   function home(focusJoin) {
     var st = C.stats;
@@ -251,7 +267,7 @@
       h('li', null, [h('div', null, [h('b', { text: '과제 확인하고 제출' }), h('span', { text: '과제 제출방에서 안내된 과제를 보고, 코드 제출방에서 작성·미리보기 후 제출해요.' })])])])]);
     var teach = h('div', { class: 'panel' }, [h('h3', { text: '🧑‍🏫 선생님은 이렇게' }), h('ol', { class: 'steps' }, [
       h('li', null, [h('div', null, [h('b', { text: '과제 만들기' }), h('span', { text: '과제 제출방의 “새 과제 만들기”에서 제목·과목·안내를 적으면 학생에게 보여요. (교사·관리자 로그인)' }), h('a', { href: '#/assign', text: ' 과제 제출방 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '교사 가입 신청 (처음 한 번)' }), h('span', { text: '위쪽 “🔑 교사 로그인”을 눌러 “교사 가입 신청”에서 아이디·이름·비밀번호만 적어 신청하세요. 관리자가 승인하면 같은 자리에서 로그인할 수 있어요. 학생 정보·이메일은 받지 않고, 내 수업과 학생 응답은 나만 볼 수 있어요.' }), h('a', { href: '#/teacher', text: ' 교사 로그인 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '교사 가입 신청 (처음 한 번)' }), h('span', { text: '위쪽 “🔑 교사 로그인”을 눌러 “교사 가입 신청”에서 아이디·이름·비밀번호를 적고(학교·담당 과목은 선택) 신청하세요. 관리자가 승인하면 같은 자리에서 로그인할 수 있어요. 학생 정보·이메일은 받지 않고, 내 수업과 학생 응답은 나만 볼 수 있어요.' }), h('a', { href: '#/teacher', text: ' 교사 로그인 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커 만들기' }), h('span', { text: '승인된 계정으로 로그인한 뒤, 상단 “클리커”에서 수업을 열고 문항을 붙여 넣어요. 수업 자료를 연동하면 투영 창이 수업 자료와 클리커 화면의 분할뷰로 열려요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '자료 관리' }), h('span', { text: '카드 순서·공개/숨김·조회수는 관리자로 로그인해 교사 센터에서 바꿔요.' }), h('a', { href: '#/teacher', text: ' 교사 센터 →' })])])])]);
     var keys = h('div', { class: 'panel' }, [h('h3', { text: '⌨️ 수업 슬라이드 조작법' }), h('dl', { class: 'keys' }, [
@@ -263,20 +279,15 @@
       h('dt', null, [h('kbd', { text: '?' })]), h('dd', { text: '조작법 전체 보기' })]),
       h('p', { class: 'lead', text: '폰·태블릿에서는 세로로 스크롤하며 보고, 하단 버튼으로 넘겨요.' })]);
 
-    function tile(ic, t, d, href, em) { return h('a', { class: 'tile', href: href }, [h('div', { class: 'ic', text: ic }), h('b', { text: t }), h('span', { text: d }), h('em', { text: em + ' →' })]); }
     var tiles = h('div', { class: 'tiles' }, [
       tile('📚', '수업 자료', '교과 → 단원 → 차시 순서로 정리한 수업 슬라이드', '#/lectures', st.lectures + '개'),
       tile('🧪', '시뮬레이션', '분야별 인터랙티브 시뮬레이션과 분석 도구', '#/sims', st.sims + '개'),
       tile('🎬', '모션그래픽', '개념을 짧은 영상으로 복습', '#/motion', st.motion + '개'),
       tile('🎓', '학생 작품', '학생이 직접 만든 시뮬레이션 갤러리', '#/students', '둘러보기'),
+      tile('🔬', '실험 · 동아리', '수업·동아리 실험 안내 · 입장 코드 필요', '#/labs', '열기'),
       tile('📝', '과제 제출방', '안내된 과제 모아 보기 · 교사는 과제 만들기', '#/assign', '열기'),
       tile('💻', '코드 제출방', 'HTML·CSS·JS 작성하고 바로 미리보기', '#/code', '열기'),
       tile('📱', '클리커', '수업 중 학생 폰으로 투표·단답을 받는 도구 (교사)', '#/clicker', '열기')]);
-
-    function lab(ic, t, d, slug) { return tile(ic, t, d, BOARD + '/lab/' + slug, '🔒 입장 코드'); }
-    var labs = h('div', { class: 'tiles' }, [
-      lab('☀️', '태양전지 효율 측정', '멀티미터·아두이노로 I–V 곡선과 효율 측정 · 광원·날씨 기록 안내', 'solar-cell'),
-      lab('💡', 'LED로 알아보는 광자 에너지', 'LED 문턱 전압과 색(파장)으로 플랑크 상수 추정 · 정의에 따른 오차 비교', 'led-planck')]);
 
     var tips = h('div', { class: 'panel' }, [h('h3', { text: '💡 알아 두면 좋아요' }), h('ul', { style: 'margin:0;padding-left:1.2em;color:var(--sub)' }, [
       h('li', { text: '맨 위 메뉴와 왼쪽 메뉴는 그대로 있고, 오른쪽 내용만 바뀌어요. 왼쪽 위 « 버튼으로 왼쪽 메뉴를 줄이거나 펼 수 있어요.' }),
@@ -285,7 +296,7 @@
       h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요. 사이트가 열리지 않을 때는 맨 아래 “백업 주소”를 쓰세요.' })])]);
 
     setView([h('div', { class: 'wrap' }, [hero,
-      h('h2', { class: 'st', style: 'flex-wrap:wrap' }, ['🔬 실험 · 동아리', h('small', { text: '수업·동아리 실험 안내 · 입장 코드 필요' })]), labs,
+      h('h2', { class: 'st', style: 'flex-wrap:wrap' }, ['🔬 실험 · 동아리', h('small', { text: '수업·동아리 실험 안내 · 입장 코드 필요' })]), labTiles(),
       h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [steps, teach, keys]),
       h('h2', { class: 'st' }, ['메뉴 한눈에', h('small', { text: '위 메뉴와 같은 순서예요' })]), tiles,
       h('h2', { class: 'st' }), tips])], 'home', '');
@@ -490,6 +501,7 @@
     if (k === 'lectures' || k === 'motion') lecturesView(parts, k);
     else if (k === 'sims') simsView(parts);
     else if (k === 'students') studentsView(parts);
+    else if (k === 'labs') labsView();
     else if (BOARDNAV[k]) boardView(k, parts);
     else if (k === 'join') home(true);
     else home(false);

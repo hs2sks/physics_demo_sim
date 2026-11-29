@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<!-- i18n --><script src="../../i18n/core.js"></script><script src="../../i18n/sims/tools-microbit-lab.js"></script><!-- /i18n -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>마이크로비트 실험실</title>
+<style>
+  :root { --bg: #f4f6fa; --panel: #fff; --ink: #1c2733; --sub: #5a6b7d; --accent: #1f6fd6; --ok: #1e8f4e; --bad: #c0392b; --border: #d7dee8; --radius: 10px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body { font-family: "Segoe UI", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--ink); padding: 12px; font-size: 15px; }
+  header, .bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  .spacer { flex: 1; }
+  a.home { text-decoration: none; color: var(--sub); border: 1px solid var(--border); background: #fff; padding: 6px 12px; border-radius: 8px; font-size: .9em; white-space: nowrap; }
+  button, select { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--ink); cursor: pointer; }
+  button.primary, button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #exsel { font-weight: 700; border: 2px solid var(--accent); max-width: 100%; }
+  .note { background: #eef5ff; border: 1px solid #c7dbf5; border-radius: var(--radius); padding: 9px 12px; margin-bottom: 10px; line-height: 1.6; }
+  .note div + div { margin-top: 2px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 12px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 12px; }
+  .card h2 { font-size: 1em; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card h2 button { font-size: .85em; padding: 4px 10px; font-weight: 400; }
+  .st { font-size: .9em; font-weight: 700; color: var(--ok); }
+  .st.bad { color: var(--bad); }
+  .ed { display: flex; background: #1e2430; border-radius: 8px; overflow: hidden; height: 400px; font: 14px/1.55 ui-monospace, Consolas, monospace; }
+  .ed pre { color: #6b7688; text-align: right; padding: 10px 8px; user-select: none; overflow: hidden; font: inherit; min-width: 40px; }
+  .ed textarea { flex: 1; min-width: 0; background: transparent; color: #e6edf3; border: 0; outline: 0; resize: none; padding: 10px; font: inherit; white-space: pre; overflow: auto; tab-size: 4; }
+  #serial { background: #10151d; color: #b9f6ca; font: 13px/1.5 ui-monospace, Consolas, monospace; height: 150px; overflow: auto; padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; }
+  #graph { width: 100%; height: 240px; display: block; }
+  #simbox { position: relative; border: 2px solid transparent; border-radius: 12px; background: #fff; }
+  #simbox.call { border-color: var(--accent); animation: call 1s ease-in-out 3; }
+  @keyframes call { 50% { box-shadow: 0 0 0 8px rgba(31, 111, 214, .25); } }
+  #sim { width: 100%; height: 330px; border: 0; display: block; }
+  .rig label { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .rig label span:first-child { min-width: 7.5em; }
+  .rig input[type=range] { flex: 1; min-width: 80px; }
+  .rig output { min-width: 5em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .rig .btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
+  #sent { font-size: .85em; color: var(--sub); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .small { font-size: .85em; color: var(--sub); line-height: 1.6; }
+  #mc { width: 100%; height: calc(100vh - 270px); min-height: 560px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+  details summary { cursor: pointer; font-weight: 700; }
+  details ol { margin: 8px 0 0 20px; line-height: 1.7; }
+  body.projector { font-size: 19px; }
+  body.projector .ed, body.projector #serial { font-size: 18px; }
+  /* 좁은 화면: 코드 → 마이크로비트 → 실험 장치 → 출력 → 그래프 순서 */
+  @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); gap: 0; } .cols > div { display: contents; } .o2 { order: 2; } .o3 { order: 3; } .o4 { order: 4; } .o5 { order: 5; } .o6 { order: 6; } .ed { height: 320px; } }
+  noscript { display: block; padding: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <h1>📟 마이크로비트 실험실</h1>
+  <span class="spacer"></span>
+  <a class="home" href="../../electromagnetism/arduino-lab/index.html">🤖 아두이노 가상 실험실</a>
+  <button id="projectorBtn" title="프로젝터용 큰 글씨 모드">🖥 큰 글씨 모드</button>
+</header>
+
+<div class="bar">
+  <button id="tab-py" class="on">🐍 파이썬</button>
+  <button id="tab-bl">🧩 블록</button>
+  <select id="exsel" aria-label="실험 고르기"></select>
+</div>
+<div class="note"><div><b>📖 원리</b> <span id="principle"></span></div><div><b>🔍 해 보기</b> <span id="tip"></span></div></div>
+
+<section id="view-py" class="cols">
+  <div>
+    <div class="card">
+      <h2><span>🐍 파이썬 코드 (main.py)</span><button id="run" class="primary">▶ 실행</button><button id="stop">■ 정지</button><button id="restore">↺ 예제 코드로</button><button id="down">⬇ 내려받기</button><span id="status" class="st" role="status"></span></h2>
+      <div class="ed"><pre id="gutter" aria-hidden="true">1</pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="파이썬 코드"></textarea></div>
+    </div>
+    <div class="card o4">
+      <h2><span>🖨 시리얼 출력 (print)</span><button id="sclear">지우기</button></h2>
+      <pre id="serial" data-no-i18n></pre>
+    </div>
+    <div class="card o5">
+      <h2><span>📈 그래프</span><button id="gcopy">📋 표 복사</button><button id="gclear">지우기</button><span id="gst" class="st"></span></h2>
+      <canvas id="graph"></canvas>
+      <p class="small">print에 “숫자,숫자” 한 줄을 내보내면 점이 찍혀요. 첫 줄에 “가로축,세로축” 이름을 print하면 축 이름이 됩니다.</p>
+    </div>
+  </div>
+  <div>
+    <div class="card o2">
+      <h2>📟 가상 마이크로비트</h2>
+      <div id="simbox"><iframe id="sim" src="sim/simulator.html" title="가상 마이크로비트" allow="autoplay"></iframe></div>
+      <p class="small">처음 한 번은 그림 가운데의 ▶를 눌러 시작해요. A·B 단추는 그림에서 직접 누를 수 있어요.</p>
+    </div>
+    <div class="card rig o3">
+      <h2>🧪 가상 실험 장치</h2>
+      <div id="rig"></div>
+      <div id="sent"></div>
+      <p class="small">실제 측정값이 아니라 물리 법칙으로 계산한 이론값을 센서에 넣어 줍니다. 실제 보드는 잡음과 오차가 더 커요.</p>
+    </div>
+    <div class="card o6">
+      <details><summary>🔌 실제 마이크로비트(V2)에 넣기</summary>
+        <ol>
+          <li>⬇ 내려받기로 main.py 파일을 저장합니다.</li>
+          <li><a href="https://python.microbit.org" target="_blank" rel="noopener">python.microbit.org</a>를 열고 그 파일을 불러옵니다.</li>
+          <li>USB로 보드를 연결하고 “Send to micro:bit”를 누릅니다.</li>
+        </ol>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section id="view-bl" hidden>
+  <div class="card" id="mcintro">
+    <h2>🧩 블록 코딩 (Microsoft MakeCode)</h2>
+    <p class="small">블록 화면은 외부 사이트(makecode.microbit.org)를 이 자리에 불러옵니다. 이름·학번 같은 개인정보는 넣지 마세요.</p>
+    <p class="small">블록 화면의 마이크로비트는 MakeCode의 것이라 가상 실험 장치와 이어지지 않아요. 센서 값은 그 그림에서 직접 바꾸고, 자동 실험은 파이썬 화면에서 해 보세요.</p>
+    <button id="mcopen" class="primary" style="margin-top:8px">🧩 블록 편집기 열기</button>
+  </div>
+  <div id="mcwrap" hidden>
+    <div class="bar"><button id="mcload">📥 고른 실험의 블록 불러오기</button><span id="mcst" class="st"></span></div>
+    <iframe id="mc" title="MakeCode 블록 편집기" allow="usb; autoplay; clipboard-write"></iframe>
+  </div>
+</section>
+
+<noscript>이 실험실은 JavaScript가 필요합니다.</noscript>
+<script src="lab.js?v=1"></script>
+</body>
+</html>
+<!--claude-meta
+category: 분석 도구
+slug: microbit-lab
+icon: 📟
+title: 마이크로비트 실험실
+desc: 설치 없이 가상 마이크로비트에 파이썬 코드를 넣어 실행하고, 기울기·자유 낙하·단진자·냉각·빛의 거리 실험을 가상 장치로 확인합니다. 블록 코딩(MakeCode)도 열 수 있습니다.
+-->

@@ -234,6 +234,10 @@ window.CRI && CRI.add({
 "학생 작품 →": "Student Work →",
 "🔌 회로 가상 실험실": "🔌 Virtual Circuit Lab",
 "🤖 아두이노 가상 실험실": "🤖 Virtual Arduino Lab",
+"마이크로비트 실험실": "micro:bit Lab",
+"📟 마이크로비트 실험실": "📟 micro:bit Lab",
+"회로·아두이노·마이크로비트 실험실과 코드 작성방": "Circuit, Arduino and micro:bit labs, and the Code Room",
+"회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 마이크로비트 실험실은 파이썬이나 블록으로 센서 실험을 해요. 모두 예제부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.": "In the circuit lab, connect parts and measure voltage and current; in the Arduino lab, wire sensors and run code; in the micro:bit lab, run sensor experiments with Python or blocks. Start from the examples. The Code Room previews HTML, CSS and JS instantly.",
 "열효율": "Thermal Efficiency",
 "교과서 52~57쪽 · 열의 방향성과 열기관의 열효율을 시뮬레이션으로 이해하기": "Textbook pp. 52–57 · Understanding the directionality of heat and the thermal efficiency of heat engines through simulation",
 "열역학 제2법칙": "Second Law of Thermodynamics",
@@ -837,5 +841,7 @@ window.CRI && CRI.add({
 "조절: 음원 주파수·관 길이·두 음의 차·움직이는 속력 · 관찰: 스펙트럼·공명 곡선·맥놀이·도플러 주파수 변화 그래프": "Adjust: source frequency, tube length, difference of two tones, moving speed · Observe: spectrum, resonance curve, beats, graph of Doppler frequency shift",
 "스피커 간섭·맥놀이 실험": "Speaker Interference & Beats Experiment",
 "스테레오 스피커의 왼쪽·오른쪽에서 같은 소리(또는 반대 위상)를 내고, 진동수가 다른 두 소리로 맥놀이를 만드는 소리 발생기. 소리가 작아질 자리 예상 계산 포함": "A sound generator that plays the same sound (or opposite phase) from the left and right stereo speakers, and makes beats from two different frequencies. Includes a calculation predicting where the sound gets quiet",
-"조절: 진동수·왼/오 스피커·반대 위상·스피커 간격과 거리 · 관찰: 걷는 자리에 따른 큰 소리·작은 소리, 맥놀이 횟수": "Adjust: frequency, left/right speaker, opposite phase, speaker spacing and distance · Observe: loud and quiet spots as you walk, number of beats"
+"조절: 진동수·왼/오 스피커·반대 위상·스피커 간격과 거리 · 관찰: 걷는 자리에 따른 큰 소리·작은 소리, 맥놀이 횟수": "Adjust: frequency, left/right speaker, opposite phase, speaker spacing and distance · Observe: loud and quiet spots as you walk, number of beats",
+"설치 없이 가상 마이크로비트에 파이썬 코드를 넣어 실행하고, 가상 실험 장치가 넣어 주는 센서 값으로 물리 실험을 합니다. 블록 코딩(MakeCode)도 열 수 있어요.": "Run Python on a virtual micro:bit without installing anything, and do physics experiments with sensor values fed by a virtual apparatus. You can also open block coding (MakeCode).",
+"조절: 파이썬 코드·블록, 실험 장치의 각도·높이·길이 · 관찰: LED 25개, 시리얼 출력, 그래프 · 도전: 기울기·자유 낙하·단진자·냉각·빛의 거리 실험": "Adjust: Python code or blocks; angle, height and length on the apparatus · Observe: 25 LEDs, serial output, graph · Challenge: tilt, free fall, pendulum, cooling and light–distance experiments"
 });

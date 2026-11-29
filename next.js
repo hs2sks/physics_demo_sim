@@ -26,12 +26,13 @@
     { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
     { k: 'library', t: '교사 자료실', i: '🧰', h: '#/library', need: 'library' }   // need: board /api/me 가 알려 주는 기능이 있을 때만 보인다
   ];   // 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
-  var CIRCUIT = 'electromagnetism/circuit-lab/index.html', ARDUINO = 'electromagnetism/arduino-lab/index.html';
-  var LABPAGES = {}; LABPAGES[CIRCUIT] = 'circuit'; LABPAGES[ARDUINO] = 'arduino';   // 시뮬레이션 목록 대신 '실험·코딩'에서 연다
+  var CIRCUIT = 'electromagnetism/circuit-lab/index.html', ARDUINO = 'electromagnetism/arduino-lab/index.html', MICROBIT = 'tools/microbit-lab/index.html';
+  var LABPAGES = {}; LABPAGES[CIRCUIT] = 'circuit'; LABPAGES[ARDUINO] = 'arduino'; LABPAGES[MICROBIT] = 'microbit';   // 시뮬레이션 목록 대신 '실험·코딩'에서 연다
   // '실험·코딩' 왼쪽 목록. local: 이 사이트의 자료, board: 과제방 화면, 둘 다 없으면 셸이 그린다
   var MAKE = [
     { id: 'circuit', ic: '🔌', t: '회로 가상 실험실', local: CIRCUIT },
     { id: 'arduino', ic: '🤖', t: '아두이노 가상 실험실', local: ARDUINO },
+    { id: 'microbit', ic: '📟', t: '마이크로비트 실험실', local: MICROBIT },
     { id: 'code', ic: '💻', t: '코드 작성방', board: '/code' },
     { id: 'labs', ic: '🔬', t: '실험 · 동아리' }
   ];
@@ -211,7 +212,7 @@
       if (u.origin === location.origin) navigator.sendBeacon(BOARD + '/api/click', u.pathname);
     } catch (e) { /* 실패해도 열기에는 영향 없음 */ }
     var shown = (EN || src.indexOf(BOARD) === 0) ? withLang(src) : src;   // board 는 언어 설정이 따로라 항상 알려 준다
-    var ifr = h('iframe', { class: 'ifr', src: shown, title: title, allow: 'fullscreen; autoplay; camera; microphone; clipboard-write', allowfullscreen: true });
+    var ifr = h('iframe', { class: 'ifr', src: shown, title: title, allow: 'fullscreen; autoplay; camera; microphone; clipboard-write' + (src.indexOf(MICROBIT) >= 0 ? '; usb' : ''), allowfullscreen: true });
     // 셸 안에서는 위쪽 메뉴의 🏠 홈이 있으므로 자료 자체의 🏠 홈 버튼은 숨긴다(링크를 누르면 셸이 iframe 안에 또 열리는 문제도 막는다)
     function hideOwnHome() {
       try {
@@ -292,14 +293,14 @@
       h('li', null, [h('div', null, [h('b', { text: '📚 수업 자료' }), h('span', { text: '교과 → 단원 → 차시 순으로 수업 슬라이드를 찾아요. 오른쪽에서 바로 열리고 “⛶ 전체 화면”으로 크게 볼 수 있어요. 복습할 때는 발문에 먼저 답해 본 뒤 넘겨 보세요.' }), h('a', { href: '#/lectures', text: ' 수업 자료 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🧪 시뮬레이션' }), h('span', { text: '역학·전자기·파동·현대물리처럼 분야를 골라요. 조건을 하나만 바꿔 결과를 예상한 뒤 확인하면 좋아요. 분석 도구에는 카메라·소리 측정 도구가 있어요.' }), h('a', { href: '#/sims', text: ' 시뮬레이션 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎬 모션그래픽' }), h('span', { text: '한 개념을 짧은 영상으로 정리했어요. 수업 전에 미리 보거나 시험 전에 복습할 때 쓰세요. 아래 재생 바로 원하는 장면을 다시 볼 수 있어요.' }), h('a', { href: '#/motion', text: ' 모션그래픽 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '🛠 실험·코딩' }), h('span', { text: '회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 두 곳 모두 위쪽 “예제”부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.' }), h('a', { href: '#/make', text: ' 실험·코딩 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '🛠 실험·코딩' }), h('span', { text: '회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 마이크로비트 실험실은 파이썬이나 블록으로 센서 실험을 해요. 모두 예제부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.' }), h('a', { href: '#/make', text: ' 실험·코딩 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎓 학생 작품' }), h('span', { text: '학생들이 만든 웹 작품을 둘러보고 직접 실행해 보세요.' }), h('a', { href: '#/students', text: ' 학생 작품 →' })])])])]);
 
     var tiles = h('div', { class: 'tiles' }, [
       tile('📚', '수업 자료', '교과 → 단원 → 차시 순서로 정리한 수업 슬라이드', '#/lectures', st.lectures + '개'),
       tile('🧪', '시뮬레이션', '분야별 인터랙티브 시뮬레이션과 분석 도구', '#/sims', st.sims + '개'),
       tile('🎬', '모션그래픽', '개념을 짧은 영상으로 복습', '#/motion', st.motion + '개'),
-      tile('🛠', '실험·코딩', '회로·아두이노 가상 실험실과 코드 작성방', '#/make', '열기'),
+      tile('🛠', '실험·코딩', '회로·아두이노·마이크로비트 실험실과 코드 작성방', '#/make', '열기'),
       tile('📝', '과제 제출방', '안내된 과제 모아 보기 · 교사는 과제 만들기', '#/assign', '열기'),
       tile('🎓', '학생 작품', '학생이 직접 만든 시뮬레이션 갤러리', '#/students', '둘러보기'),
       ME.library ? tile('🧰', '교사 자료실', '교사용 프로그램 안내 · 내려받기는 승인된 교사', '#/library', '열기') : null,

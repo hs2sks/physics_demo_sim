@@ -17,7 +17,6 @@
   }
 
   var MENU = [
-    { k: 'home', t: '홈', i: '🏠', h: '#/' },
     { k: 'lectures', t: '수업 자료', i: '📚', h: '#/lectures' },
     { k: 'sims', t: '시뮬레이션', i: '🧪', h: '#/sims' },
     { k: 'motion', t: '모션그래픽', i: '🎬', h: '#/motion' },
@@ -25,7 +24,7 @@
     { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
     { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
     { k: 'library', t: '교사 자료실', i: '🧰', h: '#/library', need: 'library' }   // need: board /api/me 가 알려 주는 기능이 있을 때만 보인다
-  ];   // 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
+  ];   // 홈은 메뉴 항목 없이 왼쪽 위 로고로 간다. 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
   var CIRCUIT = 'electromagnetism/circuit-lab/index.html', ARDUINO = 'electromagnetism/arduino-lab/index.html', MICROBIT = 'tools/microbit-lab/index.html';
   var LABPAGES = {}; LABPAGES[CIRCUIT] = 'circuit'; LABPAGES[ARDUINO] = 'arduino'; LABPAGES[MICROBIT] = 'microbit';   // 시뮬레이션 목록 대신 '실험·코딩'에서 연다
   // '실험·코딩' 왼쪽 목록. local: 이 사이트의 자료, board: 과제방 화면, 둘 다 없으면 셸이 그린다
@@ -108,8 +107,7 @@
   }
   function loadMe() {
     return fetch(BOARD + '/api/me', { credentials: 'include' }).then(function (r) { return r.json(); }).then(function (j) {
-      var was = ME.in, lib = !!ME.library; ME = j; drawAuth();
-      if (lib !== !!ME.library && /^(#\/?)?$/.test(location.hash)) route();   // 홈의 '메뉴 한눈에'에도 자료실을 넣는다
+      var was = ME.in; ME = j; drawAuth();
       if (was !== ME.in && /^#\/(teacher|clicker)/.test(location.hash)) route();   // 로그인·로그아웃 직후 왼쪽 메뉴를 새 상태로
     }).catch(function () { /* board가 안 열려도 셸은 그대로 */ });
   }
@@ -123,6 +121,8 @@
     (ME.in ? menu.concat([{ k: 'teacher', t: '교사 센터', i: '🏠', h: '#/teacher' }]) : menu).forEach(function (x) {
       m.appendChild(h('a', { href: x.h, class: (x.sep ? 'sep ' : '') + (x.ext ? 'ext' : ''), 'aria-current': x.k === active ? 'page' : null, text: x.i + ' ' + T(x.t) }));
     });
+    var logo = document.querySelector('#top .logo');
+    if (active === 'home') logo.setAttribute('aria-current', 'page'); else logo.removeAttribute('aria-current');
     var on = m.querySelector('[aria-current]');
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
@@ -213,7 +213,7 @@
     } catch (e) { /* 실패해도 열기에는 영향 없음 */ }
     var shown = (EN || src.indexOf(BOARD) === 0) ? withLang(src) : src;   // board 는 언어 설정이 따로라 항상 알려 준다
     var ifr = h('iframe', { class: 'ifr', src: shown, title: title, allow: 'fullscreen; autoplay; camera; microphone; clipboard-write' + (src.indexOf(MICROBIT) >= 0 ? '; usb' : ''), allowfullscreen: true });
-    // 셸 안에서는 위쪽 메뉴의 🏠 홈이 있으므로 자료 자체의 🏠 홈 버튼은 숨긴다(링크를 누르면 셸이 iframe 안에 또 열리는 문제도 막는다)
+    // 셸 안에서는 위쪽 로고가 홈이므로 자료 자체의 🏠 홈 버튼은 숨긴다(링크를 누르면 셸이 iframe 안에 또 열리는 문제도 막는다)
     function hideOwnHome() {
       try {
         var d = ifr.contentDocument; if (!d) return;
@@ -287,7 +287,7 @@
     var teach = h('div', { class: 'panel' }, [h('h3', { text: '🧑‍🏫 선생님은 이렇게' }), h('ol', { class: 'steps' }, [
       h('li', null, [h('div', null, [h('b', { text: '과제 만들기' }), h('span', { text: '과제 제출방의 “새 과제 만들기”에서 제목·과목·안내를 적으면 학생에게 보여요. (교사·관리자 로그인)' }), h('a', { href: '#/assign', text: ' 과제 제출방 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '교사 가입 신청 (처음 한 번)' }), h('span', { text: '위쪽 “🔑 교사 로그인”을 눌러 “교사 가입 신청”에서 아이디·이름·비밀번호를 적고(학교·담당 과목은 선택) 신청하세요. 관리자가 승인하면 같은 자리에서 로그인할 수 있어요. 학생 정보·이메일은 받지 않고, 내 수업과 학생 응답은 나만 볼 수 있어요.' }), h('a', { href: '#/teacher', text: ' 교사 로그인 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커 만들기' }), h('span', { text: '승인된 계정으로 로그인한 뒤, 상단 “클리커”에서 수업을 열고 문항을 붙여 넣어요. 수업 자료를 연동하면 투영 창이 수업 자료와 클리커 화면의 분할뷰로 열려요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커 만들기' }), h('span', { text: '승인된 계정으로 로그인한 뒤, “교사 센터”의 “클리커”에서 수업을 열고 문항을 붙여 넣어요. 수업 자료를 연동하면 투영 창이 수업 자료와 클리커 화면의 분할뷰로 열려요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '자료 관리' }), h('span', { text: '카드 순서·공개/숨김·조회수는 관리자로 로그인해 교사 센터에서 바꿔요.' }), h('a', { href: '#/teacher', text: ' 교사 센터 →' })])])])]);
     var guide = h('div', { class: 'panel' }, [h('h3', { text: '🧭 메뉴별 활용법' }), h('ol', { class: 'steps' }, [
       h('li', null, [h('div', null, [h('b', { text: '📚 수업 자료' }), h('span', { text: '교과 → 단원 → 차시 순으로 수업 슬라이드를 찾아요. 오른쪽에서 바로 열리고 “⛶ 전체 화면”으로 크게 볼 수 있어요. 복습할 때는 발문에 먼저 답해 본 뒤 넘겨 보세요.' }), h('a', { href: '#/lectures', text: ' 수업 자료 →' })])]),
@@ -296,25 +296,14 @@
       h('li', null, [h('div', null, [h('b', { text: '🛠 실험·코딩' }), h('span', { text: '회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 마이크로비트 실험실은 파이썬이나 블록으로 센서 실험을 해요. 모두 예제부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.' }), h('a', { href: '#/make', text: ' 실험·코딩 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎓 학생 작품' }), h('span', { text: '학생들이 만든 웹 작품을 둘러보고 직접 실행해 보세요.' }), h('a', { href: '#/students', text: ' 학생 작품 →' })])])])]);
 
-    var tiles = h('div', { class: 'tiles' }, [
-      tile('📚', '수업 자료', '교과 → 단원 → 차시 순서로 정리한 수업 슬라이드', '#/lectures', st.lectures + '개'),
-      tile('🧪', '시뮬레이션', '교과·단원별 인터랙티브 시뮬레이션과 분석 도구', '#/sims', st.sims + '개'),
-      tile('🎬', '모션그래픽', '개념을 짧은 영상으로 복습', '#/motion', st.motion + '개'),
-      tile('🛠', '실험·코딩', '회로·아두이노·마이크로비트 실험실과 코드 작성방', '#/make', '열기'),
-      tile('📝', '과제 제출방', '안내된 과제 모아 보기 · 교사는 과제 만들기', '#/assign', '열기'),
-      tile('🎓', '학생 작품', '학생이 직접 만든 시뮬레이션 갤러리', '#/students', '둘러보기'),
-      ME.library ? tile('🧰', '교사 자료실', '교사용 프로그램 안내 · 내려받기는 승인된 교사', '#/library', '열기') : null,
-      tile('📱', '클리커', '수업 중 학생 폰으로 투표·단답을 받는 도구 (교사)', '#/clicker', '열기')]);
-
     var tips = h('div', { class: 'panel' }, [h('h3', { text: '💡 알아 두면 좋아요' }), h('ul', { style: 'margin:0;padding-left:1.2em;color:var(--sub)' }, [
       h('li', { text: '맨 위 메뉴와 왼쪽 메뉴는 그대로 있고, 오른쪽 내용만 바뀌어요. 왼쪽 위 « 버튼으로 왼쪽 메뉴를 줄이거나 펼 수 있어요.' }),
-      h('li', { text: '길을 잃으면 홈이나 🔎 검색(/ 키)을 쓰세요. 자료 위의 ↗ 는 새 탭으로 열어요.' }),
+      h('li', { text: '길을 잃으면 왼쪽 위 로고(홈)나 🔎 검색(/ 키)을 쓰세요. 자료 위의 ↗ 는 새 탭으로 열어요.' }),
       h('li', { text: '모든 자료는 설치 없이 브라우저에서 열려요. 폰·태블릿도 괜찮아요.' }),
       h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요. 사이트가 열리지 않을 때는 맨 아래 “백업 주소”를 쓰세요.' })])]);
 
     setView([h('div', { class: 'wrap' }, [hero,
       h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [guide, steps, teach]),
-      h('h2', { class: 'st' }, ['메뉴 한눈에', h('small', { text: '위 메뉴와 같은 순서예요' })]), tiles,
       h('h2', { class: 'st' }), tips])], 'home', '');
     if (focusJoin) setTimeout(function () { input.focus(); }, 50);
   }
@@ -425,16 +414,23 @@
     var shown = (uf ? list.filter(function (s) { return under(s, uf); }) : list).slice().sort(function (x, y) { return at(uf ? match(x, uf) : x.unit) - at(uf ? match(y, uf) : y.unit); });
 
     var side = [navLink({ href: hashOf(['sims']), ic: '☰', label: '전체', n: C.sims.length, cur: !gk && !open })];
+    // 아코디언(같은 name 의 details 는 하나만 열린다): 지금 보는 교과·과목만 펼친다
+    var openG = fld ? (list[0] || {}).group : cur, openC = (uf || (s0 ? s0.unit : '')).split(' · ')[0];
+    function fold(o, ic, label, n) { return h('details', o, [h('summary', { title: label }, [h('span', { class: 'ic', text: ic }), h('span', { class: 'lb', text: label }), h('span', { class: 'n', text: String(n) })])]); }
     C.groups.forEach(function (g) {
       var items = inGroup(g);
       if (!items.length) { side.push(navLink({ href: hashOf(['sims', g.key]), ic: g.icon, label: g.key, n: 0, cur: cur === g.key })); return; }
-      var d = h('details', { open: !cur || (!!fld && !s0) || cur === g.key }, [h('summary', { title: g.key }, [h('span', { class: 'ic', text: g.icon }), h('span', { class: 'lb', text: g.key }), h('span', { class: 'n', text: String(items.length) })])]);
-      function link(u, o) { o.href = hashOf(['sims', g.key, u]); o.cur = gk === g.key && uf === u && !open; if (u) o.n = items.filter(function (s) { return under(s, u); }).length; d.appendChild(navLink(o)); }
-      link('', { ic: '≡', label: '이 교과 전체', cls: 'u' });
+      var d = fold({ name: 'simg', open: openG === g.key }, g.icon, g.key, items.length);
+      function count(u) { return items.filter(function (s) { return under(s, u); }).length; }
+      function link(box, u, o) { o.href = hashOf(['sims', g.key, u]); o.cur = gk === g.key && uf === u && !open; if (u) o.n = count(u); box.appendChild(navLink(o)); }
+      link(d, '', { ic: '≡', label: '이 교과 전체', cls: 'u' });
       coursesOf(g).forEach(function (c) {
-        var head = c.name !== g.key;
-        if (head) link(c.name, { ic: SUBJ_IC[c.name] || '▪', label: c.name, cls: 'u c' });
-        c.units.forEach(function (u) { link(c.name + ' · ' + u, { ic: romanIc(u), roman: true, label: u, cls: head ? 'u s' : 'u' }); });
+        var head = c.name !== g.key, box = d;   // 교과와 이름이 같은 과목(화학 등)은 단원을 교과 바로 아래에
+        if (head) {
+          d.appendChild(box = fold({ name: 'simc-' + g.key, class: 'course', open: openG === g.key && openC === c.name }, SUBJ_IC[c.name] || '▪', c.name, count(c.name)));
+          link(box, c.name, { ic: '≡', label: '이 과목 전체', cls: 'u s' });
+        }
+        c.units.forEach(function (u) { link(box, c.name + ' · ' + u, { ic: romanIc(u), roman: true, label: u, cls: head ? 'u s' : 'u' }); });
       });
       side.push(d);
     });

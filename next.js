@@ -26,10 +26,12 @@
     { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
     { k: 'library', t: '교사 자료실', i: '🧰', h: '#/library', need: 'library' }   // need: board /api/me 가 알려 주는 기능이 있을 때만 보인다
   ];   // 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
-  var CIRCUIT = 'electromagnetism/circuit-lab/index.html';   // 시뮬레이션 목록 대신 '실험·코딩'에서 연다
+  var CIRCUIT = 'electromagnetism/circuit-lab/index.html', ARDUINO = 'electromagnetism/arduino-lab/index.html';
+  var LABPAGES = {}; LABPAGES[CIRCUIT] = 'circuit'; LABPAGES[ARDUINO] = 'arduino';   // 시뮬레이션 목록 대신 '실험·코딩'에서 연다
   // '실험·코딩' 왼쪽 목록. local: 이 사이트의 자료, board: 과제방 화면, 둘 다 없으면 셸이 그린다
   var MAKE = [
-    { id: 'circuit', ic: '🤖', t: '회로·아두이노 가상 실험실', local: CIRCUIT },
+    { id: 'circuit', ic: '🔌', t: '회로 가상 실험실', local: CIRCUIT },
+    { id: 'arduino', ic: '🤖', t: '아두이노 가상 실험실', local: ARDUINO },
     { id: 'code', ic: '💻', t: '코드 작성방', board: '/code' },
     { id: 'labs', ic: '🔬', t: '실험 · 동아리' }
   ];
@@ -146,7 +148,7 @@
   var FOLDER = { lectures: 'lectures/', motion: 'motion-graphic/' };
   // 자료 하나를 "내용 영역에서 실행"하는 주소(좌측 트리는 그 자료의 교과·단원을 가리킨다)
   function openHash(it) {
-    if (it.href === CIRCUIT) return '#/make/circuit';
+    if (LABPAGES[it.href]) return '#/make/' + LABPAGES[it.href];
     if (it.field) return hashOf(['sims', it.field, '', it.href]);
     return hashOf([it.kind === 'motion' ? 'motion' : 'lectures', it.subject, it.unit, it.path]);
   }
@@ -286,20 +288,18 @@
       h('li', null, [h('div', null, [h('b', { text: '교사 가입 신청 (처음 한 번)' }), h('span', { text: '위쪽 “🔑 교사 로그인”을 눌러 “교사 가입 신청”에서 아이디·이름·비밀번호를 적고(학교·담당 과목은 선택) 신청하세요. 관리자가 승인하면 같은 자리에서 로그인할 수 있어요. 학생 정보·이메일은 받지 않고, 내 수업과 학생 응답은 나만 볼 수 있어요.' }), h('a', { href: '#/teacher', text: ' 교사 로그인 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '수업 중 클리커 만들기' }), h('span', { text: '승인된 계정으로 로그인한 뒤, 상단 “클리커”에서 수업을 열고 문항을 붙여 넣어요. 수업 자료를 연동하면 투영 창이 수업 자료와 클리커 화면의 분할뷰로 열려요.' }), h('a', { href: '#/clicker', text: ' 클리커 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '자료 관리' }), h('span', { text: '카드 순서·공개/숨김·조회수는 관리자로 로그인해 교사 센터에서 바꿔요.' }), h('a', { href: '#/teacher', text: ' 교사 센터 →' })])])])]);
-    var keys = h('div', { class: 'panel' }, [h('h3', { text: '⌨️ 수업 슬라이드 조작법' }), h('dl', { class: 'keys' }, [
-      h('dt', null, [h('kbd', { text: '→' }), ' ', h('kbd', { text: 'Space' })]), h('dd', { text: '다음 (단계가 있으면 단계부터)' }),
-      h('dt', null, [h('kbd', { text: '←' })]), h('dd', { text: '이전' }),
-      h('dt', null, [h('kbd', { text: 'Q' })]), h('dd', { text: '이 슬라이드의 발문(질문) 크게 보기' }),
-      h('dt', null, [h('kbd', { text: 'F' })]), h('dd', { text: '전체 화면' }),
-      h('dt', null, [h('kbd', { text: 'T' })]), h('dd', { text: '다크 / 라이트' }),
-      h('dt', null, [h('kbd', { text: '?' })]), h('dd', { text: '조작법 전체 보기' })]),
-      h('p', { class: 'lead', text: '폰·태블릿에서는 세로로 스크롤하며 보고, 하단 버튼으로 넘겨요.' })]);
+    var guide = h('div', { class: 'panel' }, [h('h3', { text: '🧭 메뉴별 활용법' }), h('ol', { class: 'steps' }, [
+      h('li', null, [h('div', null, [h('b', { text: '📚 수업 자료' }), h('span', { text: '교과 → 단원 → 차시 순으로 수업 슬라이드를 찾아요. 오른쪽에서 바로 열리고 “⛶ 전체 화면”으로 크게 볼 수 있어요. 복습할 때는 발문에 먼저 답해 본 뒤 넘겨 보세요.' }), h('a', { href: '#/lectures', text: ' 수업 자료 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '🧪 시뮬레이션' }), h('span', { text: '역학·전자기·파동·현대물리처럼 분야를 골라요. 조건을 하나만 바꿔 결과를 예상한 뒤 확인하면 좋아요. 분석 도구에는 카메라·소리 측정 도구가 있어요.' }), h('a', { href: '#/sims', text: ' 시뮬레이션 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '🎬 모션그래픽' }), h('span', { text: '한 개념을 짧은 영상으로 정리했어요. 수업 전에 미리 보거나 시험 전에 복습할 때 쓰세요. 아래 재생 바로 원하는 장면을 다시 볼 수 있어요.' }), h('a', { href: '#/motion', text: ' 모션그래픽 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '🛠 실험·코딩' }), h('span', { text: '회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 두 곳 모두 위쪽 “예제”부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.' }), h('a', { href: '#/make', text: ' 실험·코딩 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '🎓 학생 작품' }), h('span', { text: '학생들이 만든 웹 작품을 둘러보고 직접 실행해 보세요.' }), h('a', { href: '#/students', text: ' 학생 작품 →' })])])])]);
 
     var tiles = h('div', { class: 'tiles' }, [
       tile('📚', '수업 자료', '교과 → 단원 → 차시 순서로 정리한 수업 슬라이드', '#/lectures', st.lectures + '개'),
       tile('🧪', '시뮬레이션', '분야별 인터랙티브 시뮬레이션과 분석 도구', '#/sims', st.sims + '개'),
       tile('🎬', '모션그래픽', '개념을 짧은 영상으로 복습', '#/motion', st.motion + '개'),
-      tile('🛠', '실험·코딩', '회로·아두이노 가상 실험실, 코드 작성방, 실험 · 동아리', '#/make', '열기'),
+      tile('🛠', '실험·코딩', '회로·아두이노 가상 실험실과 코드 작성방', '#/make', '열기'),
       tile('📝', '과제 제출방', '안내된 과제 모아 보기 · 교사는 과제 만들기', '#/assign', '열기'),
       tile('🎓', '학생 작품', '학생이 직접 만든 시뮬레이션 갤러리', '#/students', '둘러보기'),
       ME.library ? tile('🧰', '교사 자료실', '교사용 프로그램 안내 · 내려받기는 승인된 교사', '#/library', '열기') : null,
@@ -312,8 +312,7 @@
       h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요. 사이트가 열리지 않을 때는 맨 아래 “백업 주소”를 쓰세요.' })])]);
 
     setView([h('div', { class: 'wrap' }, [hero,
-      h('h2', { class: 'st', style: 'flex-wrap:wrap' }, ['🔬 실험 · 동아리', h('small', { text: '수업·동아리 실험 안내 · 입장 코드 필요' })]), labTiles(),
-      h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [steps, teach, keys]),
+      h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [guide, steps, teach]),
       h('h2', { class: 'st' }, ['메뉴 한눈에', h('small', { text: '위 메뉴와 같은 순서예요' })]), tiles,
       h('h2', { class: 'st' }), tips])], 'home', '');
     if (focusJoin) setTimeout(function () { input.focus(); }, 50);
@@ -520,7 +519,7 @@
     var parts = (location.hash || '#/').replace(/^#\/?/, '').split('/').filter(function (x, i) { return x !== '' || i > 0; }).map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
     var k = parts[0] || 'home';
     if (k === 'lectures' || k === 'motion') lecturesView(parts, k);
-    else if (k === 'sims' && parts[3] === CIRCUIT) location.replace('#/make/circuit');   // 옛 즐겨찾기
+    else if (k === 'sims' && LABPAGES[parts[3]]) location.replace('#/make/' + LABPAGES[parts[3]]);   // 옛 즐겨찾기
     else if (k === 'sims') simsView(parts);
     else if (k === 'students') studentsView(parts);
     else if (k === 'make') makeView(parts[1]);
@@ -561,8 +560,8 @@
     if (EN) { ['top', 'foot', 'sbox'].forEach(function (id) { CRI.dom(document.getElementById(id)); }); document.querySelector('.skip') && CRI.dom(document.querySelector('.skip')); }
   })();
   fetch('catalog.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (j) {
-    j.moved = j.sims.filter(function (x) { return x.href === CIRCUIT; });   // 시뮬레이션 목록·개수에서 빼고 검색에는 남긴다
-    j.sims = j.sims.filter(function (x) { return x.href !== CIRCUIT; });
+    j.moved = j.sims.filter(function (x) { return LABPAGES[x.href]; });   // 시뮬레이션 목록·개수에서 빼고 검색에는 남긴다
+    j.sims = j.sims.filter(function (x) { return !LABPAGES[x.href]; });
     j.moved.forEach(function (m) { j.stats.sims -= 1; j.fields.forEach(function (f) { if (f.key === m.field) f.count -= 1; }); });
     C = j; route(); })
     .catch(function () { view.textContent = ''; view.appendChild(h('div', { class: 'wrap' }, [h('p', { class: 'lead', text: '자료 목록을 불러오지 못했어요. 새로고침하거나 잠시 뒤에 다시 시도하세요.' })])); });

@@ -1243,6 +1243,24 @@ window.CRI && CRI.add({
 "🔒 비밀번호 변경": "🔒 Change password",
 "저장했어요.": "Saved.",
 "비밀번호를 바꿨어요.": "Password changed.",
-"아직 없어요. 아래에 적어 추가해 주세요.": "None yet. Add them below."
+"아직 없어요. 아래에 적어 추가해 주세요.": "None yet. Add them below.",
+"실험실 + 코드": "Lab + code",
+"🔌 실험실에서 제출하기": "🔌 Submit from the lab",
+"🔌 실험실에서 만들고 제출하기": "🔌 Build and submit in the lab",
+"실험실 작업과 코드를 둘 다 제출해야 해요.": "Submit both your lab work and your code.",
+"📥 제출 확인": "📥 Check submissions",
+"가상 실험실에서 제출받기:": "Collect from a virtual lab:",
+"🔌 회로 실험실": "🔌 Circuit lab",
+"🤖 아두이노 실험실": "🤖 Arduino lab",
+"이 과제는 가상 실험실에서 제출해요. 과제 제출방에서 ‘실험실에서 제출하기’를 눌러 주세요.": "Submit this assignment from the virtual lab. Open it from the Assignments page.",
+"연결 자료는 lectures/…html 형식의 이 사이트 수업 자료 주소나 lab/circuit, lab/arduino만 쓸 수 있어요.": "The linked material must be a lectures/…html address on this site, lab/circuit, or lab/arduino.",
+"🔌 가상 실험실 제출 {N0}건": "🔌 Virtual lab submissions: {N0}",
+"이름·반": "Name · class",
+"제출 시각": "Submitted at",
+"(과제 없이 낸 제출)": "(submitted without an assignment)",
+"과제 없이 낸 제출 <A>{N0}</A>": "Without an assignment <A>{N0}</A>",
+"학생들이 낸 코드 작품·활동지·가상 실험실 제출이에요. 관리자는 모든 제출물이 보여요. 수행평가 답안은 수행평가 화면(분반·번호)에서 봐요.": "Code works, worksheets and virtual lab submissions from students. Admins see everything. Performance assessment answers are on the assessment screen (class · number).",
+"전기 회로도": "Circuit diagram",
+"아두이노 회로+코드": "Arduino circuit + code"
 });
 window.CRI && CRI.auto();

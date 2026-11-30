@@ -224,6 +224,7 @@
   }
 
   Lab.start = function () {
+    if (!Lab.tools.some(function (t) { return t.id === st.tool; })) st.tool = Lab.tools[0].id;   // 다른 페이지(lab-tools)도 이 틀을 쓴다
     readHash();
     window.addEventListener('hashchange', function () { readHash(); render(); });
     render();

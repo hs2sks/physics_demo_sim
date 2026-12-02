@@ -236,6 +236,8 @@ window.CRI && CRI.add({
 "🤖 아두이노 가상 실험실": "🤖 Virtual Arduino Lab",
 "마이크로비트 실험실": "micro:bit Lab",
 "📟 마이크로비트 실험실": "📟 micro:bit Lab",
+"phyphox 실험실": "phyphox Lab",
+"📲 phyphox 실험실": "📲 phyphox Lab",
 "회로·아두이노·마이크로비트 실험실과 코드 작성방": "Circuit, Arduino and micro:bit labs, and the Code Room",
 "회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 마이크로비트 실험실은 파이썬이나 블록으로 센서 실험을 해요. 모두 예제부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.": "In the circuit lab, connect parts and measure voltage and current; in the Arduino lab, wire sensors and run code; in the micro:bit lab, run sensor experiments with Python or blocks. Start from the examples. The Code Room previews HTML, CSS and JS instantly.",
 "통합과학": "Integrated Science",

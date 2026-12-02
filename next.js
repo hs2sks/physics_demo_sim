@@ -293,7 +293,7 @@
       h('li', null, [h('div', null, [h('b', { text: '자료 관리' }), h('span', { text: '카드 순서·공개/숨김·조회수는 관리자로 로그인해 교사 센터에서 바꿔요.' }), h('a', { href: '#/teacher', text: ' 교사 센터 →' })])])])]);
     var guide = h('div', { class: 'panel' }, [h('h3', { text: '🧭 메뉴별 활용법' }), h('ol', { class: 'steps' }, [
       h('li', null, [h('div', null, [h('b', { text: '📚 수업 자료' }), h('span', { text: '교과 → 단원 → 차시 순으로 수업 슬라이드를 찾아요. 오른쪽에서 바로 열리고 “⛶ 전체 화면”으로 크게 볼 수 있어요. 복습할 때는 발문에 먼저 답해 본 뒤 넘겨 보세요.' }), h('a', { href: '#/lectures', text: ' 수업 자료 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '🧪 시뮬레이션' }), h('span', { text: '교과(통합과학·물리·화학 등) → 과목 → 단원 순으로 골라요. 조건을 하나만 바꿔 결과를 예상한 뒤 확인하면 좋아요. 카메라·소리 측정 도구는 “기타”와 해당 물리 단원에 있어요.' }), h('a', { href: '#/sims', text: ' 시뮬레이션 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '🧪 시뮬레이션' }), h('span', { text: '교과(물리·화학·생명과학 등) → 분야(역학·전자기·광학 등) 순으로 골라요. 조건을 하나만 바꿔 결과를 예상한 뒤 확인하면 좋아요. 카메라·소리 측정 도구는 “기타”와 물리의 “분석 도구”에 있어요.' }), h('a', { href: '#/sims', text: ' 시뮬레이션 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎬 모션그래픽' }), h('span', { text: '한 개념을 짧은 영상으로 정리했어요. 수업 전에 미리 보거나 시험 전에 복습할 때 쓰세요. 아래 재생 바로 원하는 장면을 다시 볼 수 있어요.' }), h('a', { href: '#/motion', text: ' 모션그래픽 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🛠 실험·코딩' }), h('span', { text: '회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 마이크로비트 실험실은 파이썬이나 블록으로 센서 실험을 해요. 모두 예제부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.' }), h('a', { href: '#/make', text: ' 실험·코딩 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎓 학생 작품' }), h('span', { text: '학생들이 만든 웹 작품을 둘러보고 직접 실행해 보세요.' }), h('a', { href: '#/students', text: ' 학생 작품 →' })])])])]);
@@ -389,51 +389,26 @@
     var fld = !grp && C.fields.filter(function (f) { return f.key === gk; })[0];   // 옛 분야 주소(#/sims/optics)도 연다
     var s0 = open && C.sims.filter(function (x) { return x.href === open; })[0];
     var cur = s0 ? s0.group : gk;
-    // 자료 하나가 두 과목에 보일 수 있다: unit(대표) + also(함께 보일 과목·단원)
+    // 시뮬레이션 메뉴: 교과 → 분야(역학·전자기·광학 …). 과목·단원은 카드 안 표시로만 남긴다.
     function unitsOf(s) { return [s.unit].concat(s.also || []).filter(Boolean); }
-    function mine(g, s) { return unitsOf(s).filter(function (u) { var n = u.split(' · ')[0]; return (u === s.unit && s.group === g.key) || g.courses.some(function (c) { return c.name === n; }); }); }
-    function inGroup(g) { return C.sims.filter(function (s) { return s.group === g.key || mine(g, s).length; }); }
-    function match(s, u) { return unitsOf(s).filter(function (x) { return x === u || x.indexOf(u + ' · ') === 0; })[0]; }   // u: '과목' 또는 '과목 · 단원'
-    function under(s, u) { return !!match(s, u); }
-    // 분류표(sim-groups.json)의 과목·단원에, 자료에만 적힌 과목·단원을 더한다. 단원도 자료도 없는 과목은 숨긴다.
-    function coursesOf(g) {
-      var items = inGroup(g), out = g.courses.map(function (c) { return { name: c.name, units: c.units.slice() }; });
-      items.forEach(function (s) {
-        mine(g, s).forEach(function (u) {
-          var p = u.split(' · '), c = out.filter(function (x) { return x.name === p[0]; })[0];
-          if (!c) out.push(c = { name: p[0], units: [] });
-          if (p[1] && c.units.indexOf(p[1]) < 0) c.units.push(p[1]);
-        });
-      });
-      return out.filter(function (c) { return c.units.length || items.some(function (s) { return under(s, c.name); }); });
-    }
-    var order = [];
-    C.groups.forEach(function (g) { coursesOf(g).forEach(function (c) { order.push(c.name); c.units.slice().sort(function (x, y) { return rank(x) - rank(y); }).forEach(function (u) { order.push(c.name + ' · ' + u); }); }); });
-    function at(u) { var i = order.indexOf(u); return i < 0 ? order.length : i; }
-    function path(u) { return u.split(' · ').map(T).join(' · '); }
+    function inGroup(g) { return C.sims.filter(function (s) { return s.group === g.key; }); }
+    function fieldsOf(items) { return C.fields.filter(function (f) { return items.some(function (s) { return s.field === f.key; }); }); }   // 분야 순서는 catalog 의 fields 순서
+    if (grp && uf && !fieldsOf(inGroup(grp)).some(function (f) { return f.key === uf; })) uf = '';   // 옛 단원 주소는 교과 전체로 연다
 
     var list = grp ? inGroup(grp) : fld ? C.sims.filter(function (s) { return s.field === fld.key; }) : C.sims;
-    var shown = (uf ? list.filter(function (s) { return under(s, uf); }) : list).slice().sort(function (x, y) { return at(uf ? match(x, uf) : x.unit) - at(uf ? match(y, uf) : y.unit); });
+    var shown = uf ? list.filter(function (s) { return s.field === uf; }) : list;
 
     var side = [navLink({ href: hashOf(['sims']), ic: '☰', label: '전체', n: C.sims.length, cur: !gk && !open })];
-    // 아코디언(같은 name 의 details 는 하나만 열린다): 지금 보는 교과·과목만 펼친다
-    var openG = fld ? (list[0] || {}).group : cur, openC = (uf || (s0 ? s0.unit : '')).split(' · ')[0];
+    // 아코디언(같은 name 의 details 는 하나만 열린다): 지금 보는 교과만 펼친다
+    var openG = fld ? (list[0] || {}).group : cur;
     function fold(o, ic, label, n) { return h('details', o, [h('summary', { title: label }, [h('span', { class: 'ic', text: ic }), h('span', { class: 'lb', text: label }), h('span', { class: 'n', text: String(n) })])]); }
     C.groups.forEach(function (g) {
       var items = inGroup(g);
       if (!items.length) { side.push(navLink({ href: hashOf(['sims', g.key]), ic: g.icon, label: g.key, n: 0, cur: cur === g.key })); return; }
       var d = fold({ name: 'simg', open: openG === g.key }, g.icon, g.key, items.length);
-      function count(u) { return items.filter(function (s) { return under(s, u); }).length; }
-      function link(box, u, o) { o.href = hashOf(['sims', g.key, u]); o.cur = gk === g.key && uf === u && !open; if (u) o.n = count(u); box.appendChild(navLink(o)); }
-      link(d, '', { ic: '≡', label: '이 교과 전체', cls: 'u' });
-      coursesOf(g).forEach(function (c) {
-        var head = c.name !== g.key, box = d;   // 교과와 이름이 같은 과목(화학 등)은 단원을 교과 바로 아래에
-        if (head) {
-          d.appendChild(box = fold({ name: 'simc-' + g.key, class: 'course', open: openG === g.key && openC === c.name }, SUBJ_IC[c.name] || '▪', c.name, count(c.name)));
-          link(box, c.name, { ic: '≡', label: '이 과목 전체', cls: 'u s' });
-        }
-        c.units.forEach(function (u) { link(box, c.name + ' · ' + u, { ic: romanIc(u), roman: true, label: u, cls: head ? 'u s' : 'u' }); });
-      });
+      function link(u, o) { o.href = hashOf(['sims', g.key, u]); o.cur = gk === g.key && uf === u && !open; d.appendChild(navLink(o)); }
+      link('', { ic: '≡', label: '이 교과 전체', cls: 'u', n: items.length });
+      fieldsOf(items).forEach(function (f) { link(f.key, { ic: f.icon, label: f.title, cls: 'u', n: items.filter(function (s) { return s.field === f.key; }).length }); });
       side.push(d);
     });
 
@@ -446,20 +421,19 @@
       var top = grp || fld, topName = grp ? grp.key : fld ? fld.title : '';
       var crumb = [h('a', { href: hashOf(['sims']), text: '시뮬레이션' })];
       if (top) { crumb.push(' › '); crumb.push(h('a', { href: hashOf(['sims', gk]), text: topName })); }
-      if (uf) crumb.push(' › ' + path(uf).replace(' · ', ' › '));
+      var ufF = uf && C.fields.filter(function (f) { return f.key === uf; })[0];
+      if (ufF) { crumb.push(' › '); crumb.push(T(ufF.title)); }
       wrap.appendChild(h('div', { class: 'crumb' }, crumb));
-      wrap.appendChild(h('h1', { class: 'pt', text: uf ? path(uf) : top ? top.icon + ' ' + T(topName) : '🧪 시뮬레이션 전체' }));
-      wrap.appendChild(h('p', { class: 'lead', text: '설치 없이 브라우저에서 실행돼요. 왼쪽에서 교과 → 과목 → 단원을 고르고, 카드를 누르면 오른쪽에서 바로 열려요.' }));
-      var units = [];
-      list.forEach(function (s) { (grp ? mine(grp, s) : unitsOf(s)).forEach(function (u) { if (units.indexOf(u) < 0) units.push(u); }); });
-      units.sort(function (x, y) { return at(x) - at(y); });
-      if (units.length > 1) {
-        var chips = h('div', { class: 'filters' }, [h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!uf), text: '모든 단원', onclick: function () { location.hash = hashOf(['sims', gk]); } })]);
-        units.forEach(function (u) { chips.appendChild(h('button', { class: 'chip', type: 'button', 'aria-pressed': String(uf === u), text: EN ? path(u) : u.replace(' · ', ' ').replace('역학과 에너지', '역에').replace('물리학', '물리').replace('전자기와 양자', '전양'), title: path(u), onclick: function () { location.hash = hashOf(['sims', gk, u]); } })); });
+      wrap.appendChild(h('h1', { class: 'pt', text: ufF ? ufF.icon + ' ' + T(ufF.title) : top ? top.icon + ' ' + T(topName) : '🧪 시뮬레이션 전체' }));
+      wrap.appendChild(h('p', { class: 'lead', text: '설치 없이 브라우저에서 실행돼요. 왼쪽에서 교과 → 분야를 고르고, 카드를 누르면 오른쪽에서 바로 열려요.' }));
+      var fs = fieldsOf(list);
+      if (fs.length > 1) {
+        var chips = h('div', { class: 'filters' }, [h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!uf), text: '모든 분야', onclick: function () { location.hash = hashOf(['sims', gk]); } })]);
+        fs.forEach(function (f) { chips.appendChild(h('button', { class: 'chip', type: 'button', 'aria-pressed': String(uf === f.key), text: f.title, onclick: function () { location.hash = hashOf(['sims', gk, f.key]); } })); });
         wrap.appendChild(chips);
       }
       wrap.appendChild(h('div', { class: 'grid' }, shown.map(function (s) {
-        var at1 = uf ? match(s, uf) : s.unit, p = at1 ? at1.split(' · ') : [];
+        var at1 = s.unit, p = at1 ? at1.split(' · ') : [];
         var more = unitsOf(s).filter(function (u) { return u !== at1; }).map(function (u) { return ['+ ' + T(u.split(' · ')[0]), 'a']; });
         return card({ href: hashOf(['sims', gk, uf, s.href]), title: s.title, desc: s.desc, icon: s.icon, thumb: s.thumb ? BASE + s.thumb : '', pills: [p[0] ? [p[0], 'a'] : null, s.wip ? ['준비 중', 'w'] : null, p[1] ? [p[1]] : null].filter(Boolean).concat(more) });
       })));

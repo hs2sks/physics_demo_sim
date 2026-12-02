@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<!-- i18n --><script src="../../i18n/core.js"></script><script src="../../i18n/sims/optics-spectrometer-cam.js"></script><!-- /i18n -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>스마트폰 분광기 — 카메라로 스펙트럼 측정</title>
+<!--
+category: optics
+slug: spectrometer-cam
+icon: 🌈
+title: 스마트폰 분광기 — 카메라로 스펙트럼 측정
+desc: 회절격자를 붙인 폰 카메라(또는 사진)로 스펙트럼 띠를 읽어 세기 곡선을 그리고, 형광등 수은선 두 개로 파장 눈금을 보정해 선의 파장을 재는 도구.
+-->
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --ok: #059669; --warn: #b45309; --err: #b91c1c;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px; line-height: 1.55;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .chip { font-size: .78em; color: var(--accent); background: #eef0ff; border-radius: 999px; padding: 2px 10px; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration: none; color: var(--sub); border: 1px solid var(--border); padding: 6px 14px; border-radius: 999px; background: var(--panel); font-size: .9em; white-space: nowrap; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 10px; }
+  h2 { font-size: 1em; margin-bottom: 6px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(290px, 1fr); gap: 10px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  .layout > div { min-width: 0; }
+  #stage { padding: 6px; }
+  #stage canvas.cv { display: block; width: 100%; height: auto; border-radius: 12px; background: #0e1420; touch-action: manipulation; cursor: ns-resize; }
+  #graphbox { padding: 6px; }
+  #gcv { display: block; width: 100%; height: 320px; border-radius: 12px; background: #fff; cursor: crosshair; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  button, .btn { font: inherit; padding: 7px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; color: var(--ink); }
+  button:hover { background: #f0f3fa; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.on { background: #eef0ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.sm { padding: 4px 10px; font-size: .85em; }
+  .ctl { margin: 8px 0; }
+  .ctl label { display: block; font-size: .85em; color: var(--sub); margin-bottom: 2px; }
+  .ctl output { color: var(--ink); font-weight: 600; }
+  .ctl input[type=range] { width: 100%; }
+  .refs { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .9em; }
+  .refs label { cursor: pointer; }
+  .calrow { display: grid; grid-template-columns: 1fr 74px auto minmax(5.5em, auto); gap: 6px; align-items: center; margin: 6px 0; font-size: .88em; }
+  .calrow input[type=number] { width: 74px; padding: 5px; border-radius: 8px; border: 1px solid var(--border); font: inherit; }
+  .calrow .px { color: var(--sub); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .calrow .px.ok { color: var(--ok); font-weight: 700; }
+  .steps { padding-left: 1.3em; font-size: .92em; }
+  .steps li { margin-bottom: 3px; }
+  .note { font-size: .85em; color: var(--sub); }
+  #msg { font-size: .9em; min-height: 1.4em; margin-top: 6px; color: var(--sub); }
+  #msg.err { color: var(--err); }
+  #msg.warn { color: var(--warn); }
+  #readout { font-size: .88em; color: var(--sub); font-variant-numeric: tabular-nums; min-height: 1.4em; padding: 2px 6px; }
+  .stat { font-size: .9em; color: var(--sub); }
+  .stat b { color: var(--ink); }
+  table.fit { border-collapse: collapse; width: 100%; font-size: .86em; font-variant-numeric: tabular-nums; }
+  table.fit th, table.fit td { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: right; }
+  table.fit th:first-child, table.fit td:first-child { text-align: left; }
+  table.fit th { color: var(--sub); font-weight: 600; }
+  table.fit td.l, table.fit th.l { text-align: left; }
+  .tw { overflow-x: auto; }
+  details summary { cursor: pointer; color: var(--accent); }
+  details > *:not(summary) { margin-top: 6px; }
+  .hide { display: none !important; }
+  video { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🌈 스마트폰 분광기</h1>
+    <span class="chip">물리학 · Ⅲ. 빛과 물질</span>
+    <span class="spacer"></span>
+    <a class="home" href="../../index.html">🏠 홈</a>
+  </header>
+
+  <div class="layout">
+    <div>
+      <div class="panel" id="stage">
+        <canvas id="cv" class="cv" width="1280" height="240"></canvas>
+        <div id="msg"></div>
+        <div class="btns">
+          <button id="camBtn" class="primary" type="button">📷 카메라 켜기</button>
+          <button id="flipBtn" type="button" class="hide">🔄 앞·뒤 카메라</button>
+          <label class="btn" for="fileIn">🖼 사진 열기</label>
+          <input id="fileIn" type="file" accept="image/*" class="hide">
+          <button id="sampleBtn" type="button">🧪 합성 예시</button>
+          <button id="freezeBtn" type="button" class="hide">⏸ 정지</button>
+        </div>
+        <div class="ctl" id="expCtl" style="display:none">
+          <label>카메라 노출 보정 <output id="expO">0</output> (선이 너무 밝으면 낮추기)</label>
+          <input id="exp" type="range" min="-2" max="2" step="0.5" value="0">
+        </div>
+      </div>
+
+      <div class="panel" id="graphbox">
+        <canvas id="gcv"></canvas>
+        <div id="readout">그래프 위에 마우스를 올리면 위치와 파장이 보입니다.</div>
+      </div>
+
+      <div class="panel">
+        <h2>찾은 스펙트럼선</h2>
+        <div id="calStat" class="stat"></div>
+        <div class="tw"><table class="fit" id="ptab"></table></div>
+        <div class="btns"><button id="csvBtn" type="button">⬇ CSV로 저장</button></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>① 띠 고르기</h2>
+        <div class="note">위 그림에서 스펙트럼 띠가 가로로 놓이도록 찍습니다. 그림을 눌러 읽을 줄(노란 띠)의 높이를 정하세요.</div>
+        <div class="ctl">
+          <label>띠 위치 <output id="byO">50</output>%</label>
+          <input id="by" type="range" min="2" max="98" step="1" value="50">
+        </div>
+        <div class="ctl">
+          <label>띠 두께 <output id="bhO">12</output> px (두꺼울수록 잡음이 줄어듦)</label>
+          <input id="bh" type="range" min="1" max="80" step="1" value="12">
+        </div>
+        <div class="ctl">
+          <label>프레임 평균 <output id="avO">6</output>장 (카메라에서만)</label>
+          <input id="av" type="range" min="1" max="30" step="1" value="6">
+        </div>
+        <div class="ctl">
+          <label>선으로 인정할 세기 <output id="thO">12</output>% 이상</label>
+          <input id="th" type="range" min="3" max="60" step="1" value="12">
+        </div>
+        <div class="btns">
+          <button id="bgBtn" type="button">배경 빼기 저장</button>
+          <button id="bgClr" type="button" class="hide">배경 지우기</button>
+        </div>
+        <div class="note" style="margin-top:4px">배경 빼기: 광원을 가린 채 한 번 눌러 두면, 방 안의 잔광을 뺍니다.</div>
+      </div>
+
+      <div class="panel">
+        <h2>② 파장 눈금 보정 (형광등 수은선)</h2>
+        <ol class="steps">
+          <li>관형 형광등을 향해 찍고 청색선(436 nm)과 녹색선(546 nm)이 보이게 합니다.</li>
+          <li>아래 <b>찍기</b>를 누르고, 그래프에서 해당 선을 누릅니다(가까운 봉우리에 자동으로 붙습니다).</li>
+          <li>두 선을 찍으면 가로축이 nm로 바뀝니다.</li>
+        </ol>
+        <div id="calRows"></div>
+        <div class="note">436 nm와 546 nm는 수은의 선, 611 nm는 수은이 아니라 형광체(유로퓸)가 내는 빛입니다. 3점째를 쓰면 그 선은 검증에 쓸 수 없습니다.</div>
+      </div>
+
+      <div class="panel">
+        <h2>③ 기준선 겹쳐 보기</h2>
+        <div class="refs" id="refs"></div>
+        <div class="note" style="margin-top:4px">보정이 끝나면 책에 나온 파장 위치에 점선이 그려집니다. 표의 Δ는 측정값 − 기준값입니다.</div>
+      </div>
+
+      <div class="panel">
+        <details>
+          <summary>분광기 만들기 · 측정 요령 · 한계</summary>
+          <div class="note"><b>준비물</b>: 회절격자 필름(500~1000줄/mm), 검은 종이, 테이프, 폰.</div>
+          <div class="note"><b>구성</b>: 폰 카메라 렌즈 바로 앞에 격자를 붙이고, 격자 줄이 관형 형광등(가는 선 광원)과 나란하도록 돌립니다. 광원 양옆에 무지개 띠(1차)가 보이면, 띠가 화면 가운데에 가로로 놓이도록 폰을 돌립니다. 선 광원이 슬릿 역할을 합니다.</div>
+          <div class="note"><b>잘 찍는 요령</b>: 방을 어둡게 하고, 광원이 너무 밝으면 비스듬히 보거나 노출 보정을 낮춥니다. 선 꼭대기가 납작하면(포화) 위치 오차가 커집니다.</div>
+          <div class="note"><b>원리</b>: d sinθ = mλ에서 격자 사이 간격 d를 정확히 모르고 폰마다 렌즈 배치도 다르므로, 알려진 두 선으로 화면 위치와 파장의 관계를 직접 구합니다(2점 보정). 화면 위치가 sinθ에 정확히 비례하지는 않아 점이 많을수록 좋아지고, 세 번째 선은 이를 확인하는 데 쓸 수 있습니다.</div>
+          <div class="note"><b>한계</b>: 정확도는 수 nm 정도이고 기기·설정마다 다릅니다. 폰의 자동 노출·화이트밸런스가 세기를 바꾸며, 적외선 차단 필터 때문에 붉은 끝(700 nm 이상)은 약합니다. 세기 비율은 정확한 값이 아닙니다.</div>
+          <div class="note"><b>안전</b>: 태양을 직접 향하지 않습니다. 레이저 포인터를 카메라나 눈에 직접 쏘지 않습니다.</div>
+        </details>
+      </div>
+    </div>
+  </div>
+</div>
+<video id="vid" playsinline muted></video>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d'), gcv = $('gcv'), gx = gcv.getContext('2d'), vid = $('vid');
+const src = document.createElement('canvas'), sx = src.getContext('2d', { willReadFrequently: true });
+
+const REF = {
+  fl: { name: '형광등', color: '#d97706', lines: [[404.7, 'Hg'], [435.8, 'Hg'], [487.7, 'Tb'], [546.1, 'Hg·Tb'], [577.0, 'Hg'], [579.1, 'Hg'], [587.6, 'Eu'], [611.6, 'Eu']] },
+  h:  { name: '수소(발머)', color: '#dc2626', lines: [[410.2, 'Hδ'], [434.0, 'Hγ'], [486.1, 'Hβ'], [656.3, 'Hα']] },
+  na: { name: '나트륨', color: '#a16207', lines: [[589.3, 'D']] }
+};
+const CALDEF = [
+  { l: 435.8, label: '① 청색 선 (Hg)' },
+  { l: 546.1, label: '② 녹색 선 (Hg)' },
+  { l: 611.6, label: '③ 선택: 적색 (Eu)' }
+];
+const S = {
+  mode: 'none', stream: null, facing: 'environment', W: 1280, H: 240,
+  by: 0.5, bh: 12, avN: 6, thr: 12, prof: null, bg: null, frozen: false, sat: false,
+  cal: [null, null, null], wl: [435.8, 546.1, 611.6], pick: -1,
+  refs: { fl: true, h: false, na: false },
+  peaks: [], eff: null, lam: null, flip: false, calErr: '', img: null, sampleOn: false,
+  hover: -1, token: 0, lastTable: 0
+};
+
+/* ---------- 색 ---------- */
+function wlRGB(l) {
+  let r = 0, g = 0, b = 0;
+  if (l >= 380 && l < 440) { r = -(l - 440) / 60; b = 1; }
+  else if (l < 490) { g = (l - 440) / 50; b = 1; }
+  else if (l < 510) { g = 1; b = -(l - 510) / 20; }
+  else if (l < 580) { r = (l - 510) / 70; g = 1; }
+  else if (l < 645) { r = 1; g = -(l - 645) / 65; }
+  else if (l <= 780) { r = 1; }
+  let f = 1;
+  if (l < 420) f = 0.3 + 0.7 * (l - 380) / 40; else if (l > 700) f = 0.3 + 0.7 * (780 - l) / 80;
+  if (l < 380 || l > 780) f = 0;
+  const q = v => Math.round(255 * Math.pow(Math.max(0, v) * f, 0.8));
+  return [q(r), q(g), q(b)];
+}
+
+/* ---------- 합성 예시 (실제 측정이 아님) ---------- */
+function makeSample() {
+  const W = 1280, H = 240, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), im = g.createImageData(W, H);
+  const lamOf = x => 395 + 0.195 * x + 1.2e-5 * x * x;
+  const xOf = l => { let lo = 0, hi = W; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (lamOf(m) < l) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const lines = [[404.7, .3], [435.8, .85], [487.7, .22], [546.1, 1], [577.0, .22], [579.1, .22], [587.6, .3], [611.6, .8]];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const prof = new Float32Array(W);
+  for (let x = 0; x < W; x++) {
+    let v = 0.04 + 0.03 * Math.exp(-Math.pow((lamOf(x) - 560) / 90, 2));
+    for (const [l, a] of lines) { const d = x - xOf(l); v += a * Math.exp(-d * d / (2 * 2.2 * 2.2)); }
+    prof[x] = v;
+  }
+  for (let y = 0; y < H; y++) {
+    const vy = 0.55 + 0.45 * Math.exp(-Math.pow((y - H / 2) / 70, 2));
+    for (let x = 0; x < W; x++) {
+      const l = lamOf(x), col = wlRGB(l), v = Math.min(1, prof[x] * vy * 0.9 + (rnd() - 0.5) * 0.015), i = (y * W + x) * 4;
+      im.data[i] = col[0] * v; im.data[i + 1] = col[1] * v; im.data[i + 2] = col[2] * v; im.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
+/* ---------- 입력 ---------- */
+function msg(t, kind) { const m = $('msg'); m.textContent = t; m.className = kind || ''; }
+function resizeSrc(w, h) {
+  if (src.width === w && src.height === h) return;
+  src.width = w; src.height = h; cv.width = w; cv.height = h; S.W = w; S.H = h; S.prof = null; S.bg = null; $('bgClr').classList.add('hide');
+}
+function stopStream() { if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; } S.token++; }
+function useStatic(canvasOrImg, w, h, label) {
+  stopStream(); S.mode = label; S.frozen = false;
+  const sc = Math.min(1, 1280 / w), W = Math.round(w * sc), H = Math.round(h * sc);
+  resizeSrc(W, H); sx.drawImage(canvasOrImg, 0, 0, W, H); S.prof = null;
+  $('freezeBtn').classList.add('hide'); $('expCtl').style.display = 'none';
+  S.cal = [null, null, null]; S.pick = -1; renderCal(); redraw();
+}
+function loadSample() {
+  const c = makeSample(); S.sampleOn = true; useStatic(c, c.width, c.height, 'sample');
+  msg('합성 예시입니다(실제 형광등이 아니라 계산해 만든 그림). 보정 연습을 해 보세요. 카메라로 찍은 스펙트럼은 오차가 더 큽니다.');
+}
+async function startCam() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    msg('이 브라우저·주소에서는 카메라를 쓸 수 없어요. https 주소(crazyray.uk)에서 열었는지 확인하세요.', 'err'); return;
+  }
+  stopStream();
+  try {
+    S.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: S.facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) { msg('카메라를 켤 수 없어요(' + e.name + '). 브라우저 주소창의 카메라 권한을 "허용"으로 바꿔 보세요.', 'err'); return; }
+  S.sampleOn = false; S.mode = 'live'; S.frozen = false; S.prof = null; S.cal = [null, null, null]; S.pick = -1;
+  vid.srcObject = S.stream; try { await vid.play(); } catch (e) {}
+  await new Promise(res => { const f = () => (vid.videoWidth ? res() : setTimeout(f, 30)); f(); });
+  const sc = Math.min(1, 1280 / vid.videoWidth); resizeSrc(Math.round(vid.videoWidth * sc), Math.round(vid.videoHeight * sc));
+  $('flipBtn').classList.remove('hide'); $('freezeBtn').classList.remove('hide'); $('freezeBtn').textContent = '⏸ 정지';
+  setupExposure(); renderCal();
+  msg('카메라 켜짐. 스펙트럼 띠가 가로로 보이게 폰을 돌리고, 위 그림을 눌러 읽을 줄을 정하세요.');
+  startLoop();
+}
+function setupExposure() {
+  $('expCtl').style.display = 'none';
+  try {
+    const tr = S.stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+    if (cap.exposureCompensation) {
+      const e = $('exp'); e.min = cap.exposureCompensation.min; e.max = cap.exposureCompensation.max; e.step = cap.exposureCompensation.step || 0.5; e.value = 0; $('expO').textContent = '0';
+      $('expCtl').style.display = '';
+    }
+  } catch (e) {}
+}
+function startLoop() {
+  const tok = S.token;
+  const loop = () => { if (tok !== S.token) return; if (!S.frozen && vid.videoWidth) { sx.drawImage(vid, 0, 0, S.W, S.H); redraw(); } requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 프로파일 ---------- */
+function computeProfile() {
+  const W = S.W, H = S.H, h = Math.max(1, Math.min(S.bh, H)), y0 = Math.min(H - h, Math.max(0, Math.round(S.by * H - h / 2)));
+  const d = sx.getImageData(0, y0, W, h).data, cur = new Float32Array(W); let sat = false;
+  for (let x = 0; x < W; x++) {
+    let r = 0, g = 0, b = 0;
+    for (let y = 0; y < h; y++) { const i = (y * W + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    r /= h; g /= h; b /= h; cur[x] = (r + g + b) / 3; if (Math.max(r, g, b) >= 250) sat = true;
+  }
+  S.sat = sat; S.y0 = y0; S.h = h;
+  if (!S.prof || S.prof.length !== W || S.mode !== 'live') S.prof = cur;
+  else { const a = 1 / S.avN; for (let i = 0; i < W; i++) S.prof[i] += (cur[i] - S.prof[i]) * a; }
+  const eff = new Float32Array(W);
+  for (let i = 0; i < W; i++) eff[i] = Math.max(0, S.prof[i] - (S.bg && S.bg.length === W ? S.bg[i] : 0));
+  S.eff = box(eff, 3);
+}
+function box(a, w) {
+  const n = a.length, o = new Float32Array(n), r = (w - 1) >> 1; let s = 0, c = 0;
+  for (let i = 0; i < n; i++) { s = 0; c = 0; for (let k = -r; k <= r; k++) { const j = i + k; if (j >= 0 && j < n) { s += a[j]; c++; } } o[i] = s / c; }
+  return o;
+}
+function detectPeaks(raw) {
+  const a = box(raw, 5), n = a.length; let mx = 0; for (let i = 0; i < n; i++) if (a[i] > mx) mx = a[i];
+  const out = []; if (mx < 8) return out;
+  const thr = S.thr / 100 * mx, w = 6;
+  for (let i = w; i < n - w; i++) {
+    const v = a[i]; if (v < thr || a[i - 1] >= v) continue;
+    let ok = true; for (let k = 1; k <= w; k++) if (a[i - k] > v || a[i + k] > v) { ok = false; break; }
+    if (!ok) continue;
+    let lo = v; for (let k = Math.max(0, i - 30); k <= Math.min(n - 1, i + 30); k++) if (a[k] < lo) lo = a[k];
+    if (v - lo < 0.5 * thr) continue;
+    const half = lo + 0.5 * (v - lo); let l = i, r = i;
+    while (l > 0 && a[l - 1] > half && i - l < 14) l--;
+    while (r < n - 1 && a[r + 1] > half && r - i < 14) r++;
+    let sw = 0, sxw = 0; for (let j = l; j <= r; j++) { const q = a[j] - lo; sw += q; sxw += q * j; }
+    out.push({ x: sw > 0 ? sxw / sw : i, v: v / mx });
+  }
+  out.sort((p, q) => q.v - p.v);
+  const keep = []; for (const p of out) { if (keep.every(k => Math.abs(k.x - p.x) > 5)) keep.push(p); if (keep.length >= 14) break; }
+  keep.sort((p, q) => p.x - q.x);
+  return keep;
+}
+
+/* ---------- 보정 ---------- */
+function buildCal() {
+  const W = S.W; S.lam = null; S.flip = false; S.calErr = '';
+  const pts = S.cal.filter(Boolean).sort((a, b) => a.x - b.x);
+  if (pts.length < 2) return;
+  for (let i = 1; i < pts.length; i++) if (pts[i].x - pts[i - 1].x < 8) { S.calErr = '두 보정점이 너무 가깝거나 같은 선이에요. 다른 선을 찍어 주세요.'; return; }
+  let f;
+  if (pts.length === 2) { const [p, q] = pts, m = (q.l - p.l) / (q.x - p.x); if (!isFinite(m) || m === 0) { S.calErr = '두 보정점의 파장이 같아요.'; return; } f = x => p.l + m * (x - p.x); }
+  else { const [p, q, r] = pts; f = x => p.l * (x - q.x) * (x - r.x) / ((p.x - q.x) * (p.x - r.x)) + q.l * (x - p.x) * (x - r.x) / ((q.x - p.x) * (q.x - r.x)) + r.l * (x - p.x) * (x - q.x) / ((r.x - p.x) * (r.x - q.x)); }
+  const lam = new Float32Array(W); for (let x = 0; x < W; x++) lam[x] = f(x);
+  const sg = Math.sign(lam[W - 1] - lam[0]);
+  for (let x = 1; x < W; x++) if (Math.sign(lam[x] - lam[x - 1]) !== sg || sg === 0) { S.calErr = '보정이 맞지 않아요(파장이 한 방향으로 늘지 않음). 선을 다시 찍어 보세요.'; return; }
+  S.lam = lam; S.flip = sg < 0; S.nPts = pts.length;
+}
+function lamAt(x) { if (!S.lam) return null; const i = Math.max(0, Math.min(S.W - 1, Math.round(x))); return S.lam[i] + (S.lam[Math.min(S.W - 1, i + 1)] - S.lam[i]) * (x - i); }
+function xOfLam(l) {
+  if (!S.lam) return null; const L = S.lam;
+  for (let i = 1; i < L.length; i++) if ((L[i - 1] - l) * (L[i] - l) <= 0 && L[i] !== L[i - 1]) return i - 1 + (l - L[i - 1]) / (L[i] - L[i - 1]);
+  return null;
+}
+function renderCal() {
+  const box = $('calRows'); box.innerHTML = '';
+  CALDEF.forEach((c, i) => {
+    const row = document.createElement('div'); row.className = 'calrow';
+    row.innerHTML = '<span>' + c.label + '</span><input type="number" step="0.1" min="300" max="900" value="' + S.wl[i] + '" aria-label="파장 nm">' +
+      '<button type="button" class="sm' + (S.pick === i ? ' on' : '') + '">' + (S.pick === i ? '그래프를 누르세요' : '찍기') + '</button>' +
+      '<span class="px' + (S.cal[i] ? ' ok' : '') + '">' + (S.cal[i] ? '<span>x=' + S.cal[i].x.toFixed(1) + ' ✓</span>' : '') + '</span>';
+    const [inp, btn] = [row.querySelector('input'), row.querySelector('button')];
+    inp.addEventListener('change', () => { S.wl[i] = parseFloat(inp.value) || c.l; if (S.cal[i]) S.cal[i].l = S.wl[i]; update(); });
+    btn.addEventListener('click', () => {
+      S.pick = S.pick === i ? -1 : i; if (S.cal[i] && S.pick === -1) { S.cal[i] = null; } renderCal(); update();
+      if (S.pick === i && window.innerWidth <= 860) gcv.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    if (S.cal[i]) { const x = document.createElement('button'); x.type = 'button'; x.className = 'sm'; x.textContent = '✕'; x.title = '지우기'; x.addEventListener('click', () => { S.cal[i] = null; S.pick = -1; renderCal(); update(); }); row.querySelector('.px').appendChild(x); }
+    box.appendChild(row);
+  });
+}
+function renderRefs() {
+  const box = $('refs'); box.innerHTML = '';
+  for (const k of Object.keys(REF)) {
+    const lb = document.createElement('label'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = S.refs[k];
+    cb.addEventListener('change', () => { S.refs[k] = cb.checked; update(); });
+    const sp = document.createElement('span'); sp.textContent = ' ' + REF[k].name; sp.style.color = REF[k].color; sp.style.fontWeight = '700';
+    lb.appendChild(cb); lb.appendChild(sp); box.appendChild(lb);
+  }
+}
+
+/* ---------- 그리기 ---------- */
+let GW = 600, GH = 320; const PL = 40, PR = 10, PT = 42, PB = 40;
+function sizeGraph() {
+  const dpr = window.devicePixelRatio || 1; GW = Math.max(280, gcv.clientWidth); GH = gcv.clientHeight || 320;
+  gcv.width = Math.round(GW * dpr); gcv.height = Math.round(GH * dpr); gx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function g2x(px) { const u = (px - PL) / (GW - PL - PR) * (S.W - 1); return S.flip ? S.W - 1 - u : u; }
+function x2g(x) { const u = S.flip ? S.W - 1 - x : x; return PL + u / (S.W - 1) * (GW - PL - PR); }
+function drawStage() {
+  const W = S.W, H = S.H; cx.drawImage(src, 0, 0);
+  cx.fillStyle = 'rgba(0,0,0,.38)'; cx.fillRect(0, 0, W, S.y0); cx.fillRect(0, S.y0 + S.h, W, H - S.y0 - S.h);
+  cx.strokeStyle = '#fde047'; cx.lineWidth = Math.max(1, W / 640); cx.strokeRect(0.5, S.y0 + 0.5, W - 1, Math.max(1, S.h - 1));
+  const mk = Math.max(8, W / 80);
+  for (const p of S.peaks) { cx.fillStyle = '#fff'; cx.beginPath(); cx.moveTo(p.x, S.y0 - 2); cx.lineTo(p.x - mk / 2, S.y0 - 2 - mk); cx.lineTo(p.x + mk / 2, S.y0 - 2 - mk); cx.closePath(); cx.fill(); }
+  S.cal.forEach((c, i) => { if (!c) return; cx.strokeStyle = '#34d399'; cx.lineWidth = Math.max(2, W / 400); cx.beginPath(); cx.moveTo(c.x, 0); cx.lineTo(c.x, H); cx.stroke(); });
+  if (S.sampleOn) { cx.font = 'bold ' + Math.round(W / 40) + 'px sans-serif'; cx.fillStyle = 'rgba(255,255,255,.85)'; cx.fillText('합성 예시 — 실제 측정 아님', W / 40, W / 28); }
+}
+function niceStep(range) { for (const s of [5, 10, 20, 25, 50, 100]) if (range / s <= 12) return s; return 100; }
+function drawGraph() {
+  const W = S.W, e = S.eff; gx.clearRect(0, 0, GW, GH); gx.fillStyle = '#fff'; gx.fillRect(0, 0, GW, GH);
+  const pw = GW - PL - PR, ph = GH - PT - PB; let mx = 1; for (let i = 0; i < W; i++) if (e[i] > mx) mx = e[i];
+  const Y = v => PT + ph - v / mx * ph * 0.86;
+  // 곡선 아래 채우기: 보정이 되면 파장 색
+  const step = Math.max(1, Math.floor(W / pw));
+  for (let x = 0; x < W; x += step) {
+    const gxp = x2g(x), top = Y(e[x]); let col = 'rgba(120,130,150,.35)';
+    if (S.lam) { const c = wlRGB(S.lam[x]); col = (c[0] + c[1] + c[2] > 0) ? 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',.6)' : 'rgba(120,130,150,.35)'; }
+    gx.fillStyle = col; gx.fillRect(gxp, top, Math.max(1, pw / W * step + .5), PT + ph - top);
+  }
+  gx.strokeStyle = '#1c2733'; gx.lineWidth = 1.4; gx.beginPath();
+  for (let x = 0; x < W; x++) { const X = x2g(x), Yv = Y(e[x]); if (x === 0) gx.moveTo(X, Yv); else gx.lineTo(X, Yv); }
+  gx.stroke();
+  // 축
+  gx.strokeStyle = '#9aa7b8'; gx.lineWidth = 1; gx.beginPath(); gx.moveTo(PL, PT); gx.lineTo(PL, PT + ph); gx.lineTo(PL + pw, PT + ph); gx.stroke();
+  gx.fillStyle = '#5a6b7d'; gx.font = '11px sans-serif'; gx.textAlign = 'center';
+  if (S.lam) {
+    const lo = Math.min(S.lam[0], S.lam[W - 1]), hi = Math.max(S.lam[0], S.lam[W - 1]), st = niceStep(hi - lo);
+    for (let t = Math.ceil(lo / st) * st; t <= hi; t += st) { const xx = xOfLam(t); if (xx == null) continue; const X = x2g(xx); gx.beginPath(); gx.moveTo(X, PT + ph); gx.lineTo(X, PT + ph + 4); gx.stroke(); gx.fillText(String(t), X, PT + ph + 16); }
+    gx.fillText('파장 (nm)', PL + pw / 2, GH - 4);
+    for (let X = 0; X < pw; X += 3) { const l = S.lam[Math.round(g2x(PL + X))]; const c = wlRGB(l); gx.fillStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; gx.fillRect(PL + X, PT + ph + 20, 3, 6); }
+  } else {
+    for (let t = 0; t < W; t += 100) { const X = x2g(t); gx.beginPath(); gx.moveTo(X, PT + ph); gx.lineTo(X, PT + ph + 4); gx.stroke(); gx.fillText(String(t), X, PT + ph + 16); }
+    gx.fillText('화면 위치 (픽셀) — 보정하면 파장(nm)으로 바뀝니다', PL + pw / 2, GH - 4);
+  }
+  gx.textAlign = 'right'; gx.fillText('세기', PL - 4, PT + 8);
+  // 기준선
+  if (S.lam) {
+    let n = 0;
+    for (const k of Object.keys(REF)) if (S.refs[k]) for (const [l, nm] of REF[k].lines) {
+      const xx = xOfLam(l); if (xx == null) continue; const X = x2g(xx);
+      gx.strokeStyle = REF[k].color; gx.setLineDash([4, 3]); gx.lineWidth = 1; gx.beginPath(); gx.moveTo(X, PT - 12 + (n % 3) * 10 + 4); gx.lineTo(X, PT + ph); gx.stroke(); gx.setLineDash([]);
+      gx.fillStyle = REF[k].color; gx.textAlign = 'center'; gx.font = '10px sans-serif'; gx.fillText(l.toFixed(1) + ' ' + nm, X, PT - 14 + (n++ % 3) * 10 + 2);
+    }
+  }
+  // 보정점·봉우리
+  S.cal.forEach((c, i) => { if (!c) return; const X = x2g(c.x); gx.strokeStyle = '#059669'; gx.lineWidth = 2; gx.beginPath(); gx.moveTo(X, PT + ph - 8); gx.lineTo(X, PT + ph + 2); gx.stroke(); gx.fillStyle = '#059669'; gx.font = 'bold 12px sans-serif'; gx.textAlign = 'center'; gx.fillText('①②③'[i], X, PT + ph - 12); });
+  gx.font = '11px sans-serif'; gx.textAlign = 'center';
+  S.peaks.forEach((p, i) => {
+    const X = x2g(p.x), Yp = Y(e[Math.round(p.x)] || 0); gx.fillStyle = '#4f46e5'; gx.beginPath(); gx.arc(X, Yp, 3, 0, 7); gx.fill();
+    const t = S.lam ? lamAt(p.x).toFixed(1) : p.x.toFixed(0); gx.fillStyle = '#4338ca'; gx.fillText(t, X, Yp - 6 - (i % 2) * 11);
+  });
+  if (S.hover >= 0) { gx.strokeStyle = 'rgba(79,70,229,.5)'; gx.lineWidth = 1; gx.beginPath(); gx.moveTo(S.hover, PT); gx.lineTo(S.hover, PT + ph); gx.stroke(); }
+  if (S.sat) { gx.fillStyle = '#b45309'; gx.font = 'bold 12px sans-serif'; gx.textAlign = 'right'; gx.fillText('⚠ 너무 밝음(포화)', GW - PR - 4, PT + 14); }
+}
+function updateTable(force) {
+  const now = performance.now(); if (!force && now - S.lastTable < 300) return; S.lastTable = now;
+  const used = S.cal.filter(Boolean), tab = $('ptab'), cs = $('calStat'); let rows = '', dsum = 0, dmax = 0, dn = 0;
+  const sets = Object.keys(REF).filter(k => S.refs[k]);
+  S.peaks.forEach((p, i) => {
+    const l = S.lam ? lamAt(p.x) : null; let name = '—', dl = '';
+    const isCal = used.some(c => Math.abs(c.x - p.x) < 5);
+    if (l != null && sets.length) {
+      let best = null; for (const k of sets) for (const [rl, nm] of REF[k].lines) { const d = l - rl; if (Math.abs(d) <= 8 && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, rl, nm, k }; }
+      if (best) { name = best.rl.toFixed(1) + ' (' + REF[best.k].name + ' ' + best.nm + ')'; const dd = Math.round(best.d * 10) / 10; dl = (dd > 0 ? '+' : '') + (dd === 0 ? '0.0' : dd.toFixed(1)); if (isCal) dl += ' 보정점'; else { dsum += Math.abs(best.d); dmax = Math.max(dmax, Math.abs(best.d)); dn++; } }
+    }
+    rows += '<tr><td>' + (i + 1) + '</td><td>' + p.x.toFixed(1) + '</td><td>' + (l != null ? l.toFixed(1) : '—') + '</td><td>' + Math.round(p.v * 100) + '%</td><td class="l">' + name + '</td><td>' + dl + '</td></tr>';
+  });
+  tab.innerHTML = '<tr><th>#</th><th>위치(px)</th><th>파장(nm)</th><th>상대 세기</th><th class="l">가까운 기준선</th><th>Δ(nm)</th></tr>' + (rows || '<tr><td colspan="6" class="l">선을 찾지 못했어요. 세기 문턱을 낮추거나 띠 위치를 바꿔 보세요.</td></tr>');
+  if (S.calErr) cs.innerHTML = '<span style="color:var(--err)">' + S.calErr + '</span>';
+  else if (S.lam) {
+    const m = (S.lam[S.W - 1] - S.lam[0]) / (S.W - 1);
+    cs.innerHTML = '보정 완료(' + S.nPts + '점): 평균 <b>' + Math.abs(m).toFixed(3) + ' nm/픽셀</b>' + (dn ? ' · 보정에 쓰지 않은 선 ' + dn + '개의 평균 |Δ| = <b>' + (dsum / dn).toFixed(1) + ' nm</b> (최대 ' + dmax.toFixed(1) + ')' : '') ;
+  } else cs.textContent = used.length ? '보정점을 하나 더 찍으면 파장으로 바뀝니다.' : '아직 보정 전이라 위치만 픽셀로 나옵니다.';
+}
+function redraw() { computeProfile(); update(); }
+function update() {
+  if (!S.eff) { computeProfile(); }
+  S.peaks = detectPeaks(S.eff); buildCal(); drawStage(); drawGraph(); updateTable(S.mode !== 'live');
+}
+
+/* ---------- 이벤트 ---------- */
+cv.addEventListener('pointerdown', e => { const r = cv.getBoundingClientRect(); S.by = Math.max(.02, Math.min(.98, (e.clientY - r.top) / r.height)); $('by').value = Math.round(S.by * 100); $('byO').textContent = Math.round(S.by * 100); S.prof = S.mode === 'live' ? S.prof : null; redraw(); });
+cv.addEventListener('pointermove', e => { if (e.buttons !== 1 || e.pointerType === 'touch') return; cv.dispatchEvent(new PointerEvent('pointerdown', e)); });
+gcv.addEventListener('click', e => {
+  if (S.pick < 0) return; const r = gcv.getBoundingClientRect(), x = g2x(e.clientX - r.left);
+  let best = null, bd = 1e9; for (const p of S.peaks) { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = p; } }
+  const px = best && bd * (GW - PL - PR) / S.W < 24 ? best.x : x;
+  S.cal[S.pick] = { x: px, l: S.wl[S.pick] }; const i = S.pick; S.pick = -1; renderCal(); update();
+  msg('보정점 ' + '①②③'[i] + ' 저장: x=' + px.toFixed(1) + ' → ' + S.wl[i] + ' nm' + (best && bd * (GW - PL - PR) / S.W < 24 ? ' (가까운 봉우리에 붙임)' : ''));
+});
+gcv.addEventListener('mousemove', e => {
+  const r = gcv.getBoundingClientRect(), gxp = e.clientX - r.left; S.hover = gxp; const x = g2x(gxp);
+  $('readout').textContent = x < 0 || x > S.W - 1 ? '' : '위치 ' + x.toFixed(0) + ' px' + (S.lam ? ' · 파장 ' + lamAt(x).toFixed(1) + ' nm' : '') + ' · 세기 ' + Math.round(S.eff[Math.round(x)] || 0);
+  if (S.mode !== 'live') drawGraph();
+});
+gcv.addEventListener('mouseleave', () => { S.hover = -1; if (S.mode !== 'live') drawGraph(); });
+$('camBtn').addEventListener('click', startCam);
+$('flipBtn').addEventListener('click', () => { S.facing = S.facing === 'environment' ? 'user' : 'environment'; startCam(); });
+$('sampleBtn').addEventListener('click', loadSample);
+$('freezeBtn').addEventListener('click', () => { S.frozen = !S.frozen; $('freezeBtn').textContent = S.frozen ? '▶ 계속' : '⏸ 정지'; });
+$('fileIn').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return; const im = new Image(), u = URL.createObjectURL(f);
+  im.onload = () => { S.sampleOn = false; useStatic(im, im.naturalWidth, im.naturalHeight, 'img'); URL.revokeObjectURL(u); msg('사진을 열었어요. 스펙트럼 띠가 가로로 놓였는지 확인하고, 띠 위치를 맞춰 보세요.'); };
+  im.onerror = () => msg('이 파일은 사진으로 열 수 없어요.', 'err'); im.src = u; e.target.value = '';
+});
+const bind = (id, key, o, fn) => $(id).addEventListener('input', e => { const v = parseFloat(e.target.value); $(o).textContent = e.target.value; fn(v); S.prof = S.mode === 'live' ? S.prof : null; redraw(); });
+bind('by', 'by', 'byO', v => S.by = v / 100); bind('bh', 'bh', 'bhO', v => S.bh = v); bind('av', 'av', 'avO', v => S.avN = v); bind('th', 'th', 'thO', v => S.thr = v);
+$('bgBtn').addEventListener('click', () => { if (!S.prof) return; S.bg = Float32Array.from(S.prof); $('bgClr').classList.remove('hide'); redraw(); msg('지금 밝기를 배경으로 저장했어요. 이후 값에서 뺍니다.'); });
+$('bgClr').addEventListener('click', () => { S.bg = null; $('bgClr').classList.add('hide'); redraw(); });
+$('exp').addEventListener('input', e => { $('expO').textContent = e.target.value; try { S.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ exposureCompensation: parseFloat(e.target.value) }] }); } catch (er) {} });
+$('csvBtn').addEventListener('click', () => {
+  if (!S.eff) return; let mx = 1; for (let i = 0; i < S.W; i++) if (S.eff[i] > mx) mx = S.eff[i];
+  let t = '# 스마트폰 분광기 CSV\n# 보정점: ' + (S.cal.filter(Boolean).map(c => 'x=' + c.x.toFixed(2) + '->' + c.l + 'nm').join('; ') || '없음') + '\n';
+  t += 'pixel,wavelength_nm,intensity_rel\n'; for (let i = 0; i < S.W; i++) t += i + ',' + (S.lam ? S.lam[i].toFixed(2) : '') + ',' + (S.eff[i] / mx).toFixed(4) + '\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv' })); a.download = 'spectrum.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+window.addEventListener('resize', () => { sizeGraph(); update(); });
+window.addEventListener('pagehide', stopStream);
+
+sizeGraph(); renderCal(); renderRefs(); loadSample();
+</script>
+</body>
+</html>

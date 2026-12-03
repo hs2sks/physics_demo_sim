@@ -56,6 +56,8 @@
   const CAP_UF = [10, 47, 100, 220, 470, 1000, 4700], COIL_MH = [10, 50, 100, 500, 1000];
   const POT_R = [47, 100, 470, 1000, 10000], FREQS = [10, 50, 100, 500, 1000];
   const R_COIL_DCR = 10, COIL_MAX_A = 0.5;   // 코일 권선 저항 10 Ω, 허용 전류 0.5 A
+  const coilR = p => p.ideal ? 0.01 : R_COIL_DCR;   // 이상적 코일 옵션이면 권선 저항을 거의 0으로
+  const wave = (k, x) => { const s = Math.sin(x); return k === 1 ? (s >= 0 ? 1 : -1) : k === 2 ? 2 / Math.PI * Math.asin(s) : s; };   // 0 사인파, 1 사각파, 2 삼각파
   const BULBS = [{ n: '2.5 V 0.3 A', v: 2.5, i: 0.3 }, { n: '3.8 V 0.3 A', v: 3.8, i: 0.3 }, { n: '6 V 0.5 A', v: 6, i: 0.5 }];
   const LEDS = [{ n: '빨강', vf: 1.9, c: '#ff3b30' }, { n: '노랑', vf: 2.0, c: '#ffd400' }, { n: '초록', vf: 2.1, c: '#2ecc71' }, { n: '파랑', vf: 3.0, c: '#4aa3ff' }];
   const LED_MAX_A = 0.05, DIODE_MAX_A = 1.5;
@@ -100,7 +102,7 @@
           add(p, a, b, 1 / r, { e, r }); src[a] += e / r; src[b] -= e / r; break;
         }
         case 'acv': {
-          const a = nd('+'), b = nd('-'), e = p.amp * Math.sin(2 * Math.PI * p.f * (c.t || 0)), r = c.ideal ? 1e-4 : R_AC;
+          const a = nd('+'), b = nd('-'), e = p.amp * wave(p.wave, 2 * Math.PI * p.f * (c.t || 0)), r = c.ideal ? 1e-4 : R_AC;
           add(p, a, b, 1 / r, { e, r }); src[a] += e / r; src[b] -= e / r; break;
         }
         case 'cap': {
@@ -113,9 +115,9 @@
           const a = nd('a'), b = nd('b'), s = st(p);
           if (dt) {
             const Ls = p.l * 1e-3 / dt;
-            if (tr) { const g = 1 / (2 * Ls + R_COIL_DCR), ieq = g * (s.v + (2 * Ls - R_COIL_DCR) * s.i); add(p, a, b, g, { ieq }); src[a] -= ieq; src[b] += ieq; }
-            else { const g = 1 / (R_COIL_DCR + Ls), ieq = g * Ls * s.i; add(p, a, b, g, { ieq }); src[a] -= ieq; src[b] += ieq; }
-          } else add(p, a, b, 1 / R_COIL_DCR, { ieq: 0 });
+            if (tr) { const g = 1 / (2 * Ls + coilR(p)), ieq = g * (s.v + (2 * Ls - coilR(p)) * s.i); add(p, a, b, g, { ieq }); src[a] -= ieq; src[b] += ieq; }
+            else { const g = 1 / (coilR(p) + Ls), ieq = g * Ls * s.i; add(p, a, b, g, { ieq }); src[a] -= ieq; src[b] += ieq; }
+          } else add(p, a, b, 1 / coilR(p), { ieq: 0 });
           break;
         }
         case 'diode': case 'led': {
@@ -523,7 +525,7 @@
       g.appendChild(h('line', { x1: 45, y1: 0, x2: 70, y2: 0, stroke: '#9aa5b3', 'stroke-width': 5, 'stroke-linecap': 'round' }));
       g.appendChild(h('path', { d, fill: 'none', stroke: '#b8651b', 'stroke-width': 7, 'stroke-linecap': 'round' }));
       g.appendChild(T(p.name + ' · ' + fmtL(p.l), 0, -32, 15, '#8a4a10', 'middle', 700));
-      g.appendChild(T('(권선 저항 ' + R_COIL_DCR + ' Ω)', 0, 24, 12, '#8a96a6', 'middle'));
+      g.appendChild(T(p.ideal ? '(이상적 코일)' : '(권선 저항 ' + R_COIL_DCR + ' Ω)', 0, 24, 12, '#8a96a6', 'middle'));
       if (S.theory && r) g.appendChild(T(`V=${r.V.toFixed(2)} V · I=${(r.I * 1000).toFixed(1)} mA`, 0, 42, 13, '#1d4a85', 'middle', 700));
       return g;
     }
@@ -1208,9 +1210,9 @@
       ntc: () => [{ key: 'temp', range: true, label: '온도', min: -10, max: 100, step: 1, fmt: v => v + ' °C' }],
       dht: () => [{ key: 'temp', range: true, label: '온도', min: 0, max: 50, step: 0.5, fmt: v => v + ' °C' }, { key: 'hum', range: true, label: '습도', min: 20, max: 95, step: 1, fmt: v => v + ' %' }],
       sonar: () => [{ key: 'dist', range: true, label: '물체까지', min: 2, max: 400, step: 1, fmt: v => v + ' cm' }],
-      res: () => [nF('nom', 'Ω', 1, 1e6, E_NOMINAL, fmtOhm)], cap: () => [nF('c', 'µF', 1, 100000, CAP_UF, fmtC)], coil: () => [nF('l', 'mH', 1, 5000, COIL_MH, fmtL)],
+      res: () => [nF('nom', 'Ω', 1, 1e6, E_NOMINAL, fmtOhm)], cap: () => [nF('c', 'µF', 1, 100000, CAP_UF, fmtC)], coil: () => [nF('l', 'mH', 1, 5000, COIL_MH, fmtL), { key: 'ideal', choice: [0, 1], fmt: v => v ? '이상적 코일 (권선 저항 0)' : '실제 코일 (권선 저항 10 Ω)' }],
       pot: () => [nF('nom', 'Ω', 10, 1e5, POT_R, fmtOhm), { key: 'pos', range: true, label: '손잡이' }],
-      acv: () => [nF('amp', 'V(최대)', 0.5, 12, [3, 6, 9, 12], v => v + ' V'), nF('f', 'Hz', 1, 2000, FREQS, fmtF)],
+      acv: () => [nF('amp', 'V(최대)', 0.5, 12, [3, 6, 9, 12], v => v + ' V'), nF('f', 'Hz', 1, 2000, FREQS, fmtF), { key: 'wave', choice: [0, 1, 2], fmt: v => ['사인파', '사각파', '삼각파'][v] }],
       bulb: p => [{ key: 'bt', choice: [0, 1, 2], fmt: i => BULBS[i].n }, repl(p, '전구')], led: p => [{ key: 'col', choice: [0, 1, 2, 3], fmt: i => LEDS[i].n }, repl(p, 'LED')], diode: p => [repl(p, '다이오드')]
     };
     function buildPop(p, fs) {
@@ -1309,7 +1311,7 @@
     /* ---------- 교류 위상 분석 ----------
        기록(S.hist)에서 전원 진동수 성분을 푸리에 투영으로 뽑아 소자마다 전압·전류의 진폭과 위상을 구한다.
        x(t) ≈ Re[X·e^{jωt}] 로 놓고 X = (2/Tw)∫x e^{-jωt}dt. 위상차 φ = arg(I) − arg(V) (+이면 전류가 앞선다). 한 소자의 V·I는 같은 a→b 방향이라 도선을 거꾸로 이어도 φ는 같다. */
-    const ph = { sig: '', sel: '' };
+    const ph = { sig: '', sel: '', mode: 't', rot: true, cur: [] };
     const KIND = { res: '저항', cap: '축전기', coil: '코일' };
     const normDeg = d => { d = ((d + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; };
     function phasors(keys, f, tA, tB) {
@@ -1323,7 +1325,7 @@
     }
     function phaseData() {
       const src = S.parts.find(p => p.type === 'acv'), els = S.parts.filter(p => p.type === 'res' || p.type === 'cap' || p.type === 'coil');
-      if (!src || !els.length || !hasDyn() || S.hist.length < 4 || S.parts.some(p => p.type === 'diode' || p.type === 'led' || p.type === 'bulb' || p.type === 'uno')) return null;   // 선형 회로(R·L·C)만: 다이오드·전구가 있으면 전류가 사인파가 아니라 위상이 뜻이 없다
+      if (!src || src.wave || !els.length || !hasDyn() || S.hist.length < 4 || S.parts.some(p => p.type === 'diode' || p.type === 'led' || p.type === 'bulb' || p.type === 'uno')) return null;   // 선형 회로(R·L·C)만: 다이오드·전구가 있으면 전류가 사인파가 아니라 위상이 뜻이 없다
       const f = src.f, T = 1 / f, tB = Math.floor(S.t * f + 1e-9) * T, tA = tB - 2 * T;
       if (tA < 0 || S.hist[0].t > tA) return null;
       const keys = [src.id, 'I' + src.id]; els.forEach(p => { keys.push('V' + p.id, 'I' + p.id); });
@@ -1334,12 +1336,12 @@
         let X, th, phT;
         if (p.type === 'res') { th = resActual(p); phT = 0; X = th; }
         else if (p.type === 'cap') { th = 1 / (w * p.c * 1e-6); phT = 90; }
-        else { const xl = w * p.l * 1e-3; th = Math.hypot(xl, R_COIL_DCR); phT = -Math.atan2(xl, R_COIL_DCR) * 180 / Math.PI; }
+        else { const xl = w * p.l * 1e-3; th = Math.hypot(xl, coilR(p)); phT = -Math.atan2(xl, coilR(p)) * 180 / Math.PI; }
         return { p, v, i, phi, phT, th, X: i.a > 1e-9 ? v.a / i.a : Infinity, sig: Math.sign(i.re * D.is.re + i.im * D.is.im) || 1 };
       });
       D.series = D.is.a > 1e-9 && D.rows.every(r => Math.abs(r.i.a - D.is.a) < 0.03 * D.is.a);
       if (D.series) {   // 이론: 직렬 합성 임피던스 Z (전원 내부 저항 포함, 계기 저항은 무시)
-        let zr = 0, zi = 0; D.rows.forEach(r => { const p = r.p; if (p.type === 'res') zr += resActual(p); else if (p.type === 'coil') { zr += R_COIL_DCR; zi += w * p.l * 1e-3; } else zi -= 1 / (w * p.c * 1e-6); });
+        let zr = 0, zi = 0; D.rows.forEach(r => { const p = r.p; if (p.type === 'res') zr += resActual(p); else if (p.type === 'coil') { zr += coilR(p); zi += w * p.l * 1e-3; } else zi -= 1 / (w * p.c * 1e-6); });
         D.Z = Math.hypot(zr, zi); D.phT = -Math.atan2(zi, zr) * 180 / Math.PI;
       }
       return D;
@@ -1358,15 +1360,44 @@
       g += `<line x1="${X(tv)}" x2="${X(tv)}" y1="${pt - 4}" y2="${H - pb}" stroke="#d64545" stroke-dasharray="5 4"/><line x1="${X(ti)}" x2="${X(ti)}" y1="${pt - 4}" y2="${H - pb}" stroke="#1b8fb8" stroke-dasharray="5 4"/>`;
       const phi = normDeg((I.ang - V.ang) * 180 / Math.PI);
       if (Math.abs(phi) >= 3) { const d = ti - tv, x1 = X(tv), x2 = X(ti), mid = (x1 + x2) / 2; g += ARR(x1, pt + 2, x2, pt + 2, '#444', 1.6) + `<text x="${Math.max(pl + 4, Math.min(W - pr - 4, mid)) }" y="${pt - 8}" font-size="13" font-weight="700" text-anchor="middle" fill="#333">${fmtT(Math.abs(phi) / 360 * D.T)} = ${Math.abs(phi).toFixed(0)}°</text>`; }
+      if (ph.cur.length) {
+        ph.cur.forEach(o => { g += `<line x1="${X(D.tA + o)}" x2="${X(D.tA + o)}" y1="${pt}" y2="${H - pb}" stroke="#222" stroke-width="1.6"/>`; });
+        if (ph.cur.length === 2) { const dt = Math.abs(ph.cur[1] - ph.cur[0]), x1 = X(D.tA + Math.min(...ph.cur)), x2 = X(D.tA + Math.max(...ph.cur)); g += ARR(x1, H - pb - 14, x2, H - pb - 14, '#222', 1.6) + `<text x="${(x1 + x2) / 2}" y="${H - pb - 20}" font-size="13" font-weight="700" text-anchor="middle" fill="#111">Δt = ${fmtT(dt)} → ${(dt / D.T * 360).toFixed(0)}° (1/Δt = ${dt > 1e-9 ? (1 / dt).toFixed(0) : '-'} Hz)</text>`; }
+        else g += `<text x="${W - pr - 4}" y="${H - pb - 6}" font-size="12" text-anchor="end" fill="#5b6877">두 번째 지점을 눌러 보세요</text>`;
+      }
       let lx = pl + 8; [['#d64545', `${name} 전압 (최대 ${V.a.toFixed(2)} V)`], ['#1b8fb8', `${name} 전류 (최대 ${(I.a * 1000).toFixed(1)} mA)`]].forEach(([c, t]) => { g += `<text x="${lx}" y="14" font-size="13" font-weight="700" fill="${c}">━ ${t}</text>`; lx += 250; });
       return `<svg viewBox="0 0 ${W} ${H}" class="fl-ch">${g}</svg>`;
     }
+    function phaseXY(D, V, I, Vk, Ik, name) {   // 전압을 가로, 전류를 세로로 놓으면 위상차가 타원 모양으로 나타난다
+      const W = 900, H = 300, cx = W / 2, cy = H / 2, R = 120, seg = S.hist.filter(sm => sm.t >= D.tA && sm.t <= D.tB), stp = Math.max(1, Math.floor(seg.length / 500)), pts = seg.filter((_, i) => i % stp === 0);
+      const phi = normDeg((I.ang - V.ang) * 180 / Math.PI), sn = Math.abs(Math.sin(phi * Math.PI / 180));
+      let g = `<rect width="${W}" height="${H}" fill="#fff"/><line x1="${cx - 150}" x2="${cx + 150}" y1="${cy}" y2="${cy}" stroke="#8a96a6"/><line x1="${cx}" x2="${cx}" y1="${cy - 135}" y2="${cy + 135}" stroke="#8a96a6"/>`;
+      g += `<polyline fill="none" stroke="#7a4fd1" stroke-width="2.6" points="${pts.map(sm => (cx + R * (sm.m[Vk] || 0) / (V.a || 1)).toFixed(1) + ',' + (cy - R * (sm.m[Ik] || 0) / (I.a || 1)).toFixed(1)).join(' ')}"/>`;
+      g += `<text x="${cx + 150}" y="${cy - 6}" text-anchor="end" font-size="13" fill="#d64545" font-weight="700">전압 →</text><text x="${cx + 6}" y="${cy - 124}" font-size="13" fill="#1b8fb8" font-weight="700">↑ 전류</text>`;
+      g += `<text x="${cx + 190}" y="${cy - 30}" font-size="14" font-weight="700" fill="#333">${name}</text><text x="${cx + 190}" y="${cy - 8}" font-size="13" fill="#44505f">위상차 ${Math.abs(phi) < 3 ? '0° → 기울어진 직선' : Math.abs(Math.abs(phi) - 90) < 3 ? '90° → 바른 타원(축이 가로·세로)' : Math.abs(phi).toFixed(0) + '° → 기울어진 타원'}</text><text x="${cx + 190}" y="${cy + 14}" font-size="13" fill="#44505f">세로축과 만나는 높이 = sin φ = ${sn.toFixed(2)}</text><text x="${cx + 190}" y="${cy + 36}" font-size="13" fill="#44505f">${phi > 0 ? '전류가 앞서면 시계 반대 방향' : phi < 0 ? '전류가 뒤지면 시계 방향' : ''}</text>`;
+      return `<svg viewBox="0 0 ${W} ${H}" class="fl-ch" style="max-height:300px">${g}</svg>`;
+    }
+    function phaseSweep(D) {   // 직렬 회로의 이론 곡선: 진동수에 따른 전류와 위상차(점은 지금 측정값)
+      let Rs = R_AC, L = 0, C = 0, hasL = false, hasC = false;
+      D.rows.forEach(r => { const q = r.p; if (q.type === 'res') Rs += resActual(q); else if (q.type === 'coil') { Rs += coilR(q); L += q.l * 1e-3; hasL = true; } else { C += 1 / (q.c * 1e-6); hasC = true; } });   // C는 1/C의 합(직렬)
+      const Z = f => { const w = 2 * Math.PI * f, zi = (hasL ? w * L : 0) - (hasC ? C / w : 0); return [Math.hypot(Rs, zi), -Math.atan2(zi, Rs) * 180 / Math.PI]; };
+      const fs = []; for (let i = 0; i <= 80; i++) fs.push(Math.pow(10, Math.log10(2) + i / 80 * (Math.log10(2000) - Math.log10(2))));
+      const W = 900, H = 150, pl = 58, pr = 12, pt = 14, pb = 26, X = f => pl + (W - pl - pr) * (Math.log10(f) - Math.log10(2)) / (Math.log10(2000) - Math.log10(2));
+      const Ia = fs.map(f => D.src.amp / Z(f)[0] / Math.SQRT2 * 1000), Imax = Math.max(...Ia) * 1.1, Ph = fs.map(f => Z(f)[1]);
+      const f0 = hasL && hasC ? 1 / (2 * Math.PI * Math.sqrt(L / C)) : 0, mk = (arr, lo, hi, col) => `<polyline fill="none" stroke="${col}" stroke-width="2.4" points="${fs.map((f, i) => X(f).toFixed(1) + ',' + (pt + (H - pt - pb) * (1 - (arr[i] - lo) / (hi - lo))).toFixed(1)).join(' ')}"/>`;
+      const frame = (lo, hi, unit, ticks) => { let g = `<rect width="${W}" height="${H}" fill="#fff"/>`; [2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].forEach(f => { g += `<line x1="${X(f)}" x2="${X(f)}" y1="${pt}" y2="${H - pb}" stroke="#eef2f7"/><text x="${X(f)}" y="${H - 8}" font-size="12" text-anchor="middle" fill="#5b6877">${f}</text>`; }); ticks.forEach(v => { const y = pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo)); g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="#e1e7ef"/><text x="${pl - 6}" y="${y + 4}" font-size="12" text-anchor="end" fill="#5b6877">${v}</text>`; }); g += `<text x="${pl - 8}" y="${H - 8}" font-size="12" text-anchor="end" fill="#5b6877">Hz</text><text x="6" y="${pt + 10}" font-size="12" fill="#5b6877">${unit}</text>`; if (f0 > 2 && f0 < 2000) g += `<line x1="${X(f0)}" x2="${X(f0)}" y1="${pt}" y2="${H - pb}" stroke="#d64545" stroke-dasharray="5 4"/><text x="${X(f0) + 4}" y="${pt + 12}" font-size="12" font-weight="700" fill="#d64545">공진 f₀ = ${f0.toFixed(0)} Hz</text>`; return g; };
+      const dot = (y, lo, hi, col) => `<circle cx="${X(D.f)}" cy="${pt + (H - pt - pb) * (1 - (y - lo) / (hi - lo))}" r="6" fill="${col}" stroke="#fff" stroke-width="2"/>`;
+      const g1 = frame(0, Imax, '전류 mA', [0, Math.round(Imax / 2), Math.round(Imax)]) + mk(Ia, 0, Imax, '#1b8fb8') + dot(D.is.a * 1000 / Math.SQRT2, 0, Imax, '#222');
+      const g2 = frame(-90, 90, '위상차 °', [-90, 0, 90]) + mk(Ph, -90, 90, '#7a4fd1') + dot(D.phi, -90, 90, '#222');
+      return `<div class="fl-phc"><b>진동수에 따른 이론 곡선</b> (직렬 회로, 점 = 지금 진동수 ${D.f} Hz): 위 = 전류의 실효값, 아래 = 전류−전압 위상차(+ 앞섬, − 뒤짐)</div><svg viewBox="0 0 ${W} ${H}" class="fl-ch">${g1}</svg><svg viewBox="0 0 ${W} ${H}" class="fl-ch">${g2}</svg>`;
+    }
     function phasorDiagram(phi, V, I) {   // 전압을 기준(→)으로 전류 화살표가 몇 도 앞(반시계)·뒤(시계)에 있는지
-      const cx = 40, cy = 100, LV = 110, LI = 80, a = phi * Math.PI / 180;
+      const cx = 140, cy = 100, LV = 110, LI = 80, a = phi * Math.PI / 180, th = ph.rot && ph.D ? ((S.t * ph.D.f) % 1) * 2 * Math.PI : 0, aV = th, aI = th + a;
       let g = `<rect width="300" height="200" fill="#fff"/><line x1="${cx}" y1="${cy}" x2="290" y2="${cy}" stroke="#e1e7ef"/><line x1="${cx}" y1="14" x2="${cx}" y2="186" stroke="#e1e7ef"/>`;
-      if (Math.abs(phi) >= 1) { const r = 36, x2 = cx + r * Math.cos(a), y2 = cy - r * Math.sin(a); g += `<path d="M${cx + r} ${cy} A${r} ${r} 0 0 ${phi > 0 ? 0 : 1} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="#888" stroke-width="1.6"/><text x="${cx + 44}" y="${cy + (phi > 0 ? -12 : 20)}" font-size="13" font-weight="700" fill="#444">φ=${Math.abs(phi).toFixed(0)}°</text>`; }
-      g += ARR(cx, cy, cx + LI * Math.cos(a), cy - LI * Math.sin(a), '#1b8fb8') + ARR(cx, cy, cx + LV, cy, '#d64545');
-      g += `<text x="${cx + LV - 4}" y="${cy + 18}" font-size="13" font-weight="700" fill="#d64545" text-anchor="end">전압 V</text><text x="${cx + LI * Math.cos(a) + 6}" y="${cy - LI * Math.sin(a) + (phi >= 0 ? -6 : 16)}" font-size="13" font-weight="700" fill="#1b8fb8">전류 I</text>`;
+      if (ph.rot) { g += `<line x1="285" y1="14" x2="285" y2="186" stroke="#c9d2de"/>`; [[aV, LV, '#d64545'], [aI, LI, '#1b8fb8']].forEach(([an, L, c]) => { const y = cy - L * Math.sin(an); g += `<line x1="${cx + L * Math.cos(an)}" y1="${y}" x2="285" y2="${y}" stroke="${c}" stroke-dasharray="3 3" stroke-width="1"/><circle cx="285" cy="${y}" r="5" fill="${c}"/>`; }); }
+      if (Math.abs(phi) >= 1) { const r = 36, x1 = cx + r * Math.cos(aV), y1 = cy - r * Math.sin(aV), x2 = cx + r * Math.cos(aI), y2 = cy - r * Math.sin(aI); g += `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 ${phi > 0 ? 0 : 1} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="#888" stroke-width="1.6"/><text x="${cx + 44}" y="${ph.rot ? 26 : cy + (phi > 0 ? -12 : 20)}" font-size="13" font-weight="700" fill="#444">φ=${Math.abs(phi).toFixed(0)}°</text>`; }
+      g += ARR(cx, cy, cx + LI * Math.cos(aI), cy - LI * Math.sin(aI), '#1b8fb8') + ARR(cx, cy, cx + LV * Math.cos(aV), cy - LV * Math.sin(aV), '#d64545');
+      g += `<text x="${cx + LV * Math.cos(aV) + 4}" y="${cy - LV * Math.sin(aV) + 16}" font-size="13" font-weight="700" fill="#d64545">전압 V</text><text x="${cx + LI * Math.cos(aI) + 6}" y="${cy - LI * Math.sin(aI) - 6}" font-size="13" font-weight="700" fill="#1b8fb8">전류 I</text>`;
       return `<svg viewBox="0 0 300 200" class="fl-ph-d">${g}</svg>`;
     }
     function seriesDiagram(D) {   // 직렬 회로: 전류를 기준(→)으로 R·L·C 전압을 이어 붙이면 전원 전압이 된다 (그림 크기에 맞게 자동 축소)
@@ -1386,7 +1417,14 @@
       const box = $('fl-phase'), D = phaseData();
       if (!D) { box.hidden = true; return; }
       const sig = D.src.id + '|' + D.rows.map(r => r.p.id).join(',');
-      if (ph.sig !== sig) { ph.sig = sig; if (ph.sel && !D.rows.some(r => r.p.id === ph.sel)) ph.sel = ''; box.innerHTML = '<div class="fl-phh"><b>📐 위상차 분석</b> <span id="fl-phn"></span></div><div id="fl-pht"></div><div class="fl-phs"><label>그래프로 볼 대상 <select id="fl-phsel"></select></label></div><div id="fl-phv"></div><div class="fl-phd"><div id="fl-php"></div><div id="fl-phq"></div></div><div id="fl-phw"></div>'; const se = $('fl-phsel'); se.innerHTML = '<option value="">전원 전체 (전압과 전류)</option>' + D.rows.map(r => `<option value="${r.p.id}">${r.p.name} (${KIND[r.p.type]})</option>`).join(''); se.value = ph.sel; se.addEventListener('change', () => { ph.sel = se.value; drawPhase(); }); }
+      if (ph.sig !== sig) { ph.sig = sig; if (ph.sel && !D.rows.some(r => r.p.id === ph.sel)) ph.sel = ''; box.innerHTML = '<div class="fl-phh"><b>📐 위상차 분석</b> <span id="fl-phn"></span></div><div id="fl-pht"></div><div class="fl-phs"><label>그래프로 볼 대상 <select id="fl-phsel"></select></label> <label>그래프 모양 <select id="fl-phmode"><option value="t">시간 그래프 (전압·전류 겹침)</option><option value="xy">X–Y 그래프 (전압–전류 타원)</option></select></label> <label><input type="checkbox" id="fl-phrot" checked> 벡터 회전</label></div><div id="fl-phv"></div><div class="fl-phd"><div id="fl-php"></div><div id="fl-phq"></div></div><div id="fl-phf"></div><div id="fl-phw"></div>'; const se = $('fl-phsel'); se.innerHTML = '<option value="">전원 전체 (전압과 전류)</option>' + D.rows.map(r => `<option value="${r.p.id}">${r.p.name} (${KIND[r.p.type]})</option>`).join(''); se.value = ph.sel; se.addEventListener('change', () => { ph.sel = se.value; ph.cur = []; drawPhase(); });
+        $('fl-phmode').value = ph.mode; $('fl-phmode').addEventListener('change', e => { ph.mode = e.target.value; drawPhase(); });
+        $('fl-phrot').checked = ph.rot; $('fl-phrot').addEventListener('change', e => { ph.rot = e.target.checked; drawPhase(); });
+        $('fl-phv').addEventListener('click', e => {   // 그래프를 눌러 커서를 놓는다(두 곳을 누르면 시간차·진동수·위상을 읽는다)
+          const sv = $('fl-phv').querySelector('svg'); if (!sv || ph.mode !== 't' || !ph.D) return; const r = sv.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width * 900, D = ph.D;
+          const off = Math.max(0, Math.min(2 * D.T, (fx - 40) / (900 - 40 - 12) * 2 * D.T)); ph.cur = ph.cur.length >= 2 ? [off] : ph.cur.concat([off]); drawPhase();
+        });
+      }
       box.hidden = false;
       $('fl-phn').textContent = D.settled ? '— 정상 상태에서 최근 2주기를 분석한 값이에요.' : '— 아직 회로가 안정되는 중이에요(처음 몇 주기). 잠시 뒤 값이 고정돼요.';
       const rows = D.rows.map(r => {
@@ -1398,7 +1436,9 @@
       $('fl-pht').innerHTML = `<table class="fl-pht"><tr><th>대상</th><th>전압 (실효)</th><th>전류 (실효)</th><th>V/I</th><th>위상차 φ (전류−전압)</th><th>해석</th></tr>${rows}${srow}</table>`;
       const sel = D.rows.find(r => r.p.id === ph.sel);
       const V = sel ? sel.v : D.vs, I = sel ? sel.i : D.is, nm = sel ? sel.p.name : '전원', phi = sel ? sel.phi : D.phi;
-      $('fl-phv').innerHTML = phaseOverlay(D, V, I, sel ? 'V' + sel.p.id : D.src.id, sel ? 'I' + sel.p.id : 'I' + D.src.id, nm);
+      ph.D = D; const vk = sel ? 'V' + sel.p.id : D.src.id, ik = sel ? 'I' + sel.p.id : 'I' + D.src.id;
+      $('fl-phv').innerHTML = ph.mode === 'xy' ? phaseXY(D, V, I, vk, ik, nm) : phaseOverlay(D, V, I, vk, ik, nm) + '<div class="fl-phc">그래프를 두 번 누르면 두 지점의 시간차(Δt)·위상·진동수를 재어 줘요.</div>';
+      $('fl-phf').innerHTML = D.series ? phaseSweep(D) : '';
       $('fl-php').innerHTML = phasorDiagram(phi, V, I) + `<div class="fl-phc">${nm}: 전압(빨강)을 기준 화살표로 두고 전류(파랑)가 ${Math.abs(phi) < 3 ? '같은 방향' : phi > 0 ? '반시계 방향(앞)' : '시계 방향(뒤)'}에 있어요.</div>`;
       $('fl-phq').innerHTML = D.series ? seriesDiagram(D) + '<div class="fl-phc">직렬 회로의 전압 벡터: 저항(초록)·코일(주황)·축전기(보라)의 전압을 이어 붙인 합이 전원 전압(점선)이에요.</div>' : '<div class="fl-phc">직렬 회로(전류가 모두 같은 회로)에서는 R·L·C 전압을 더하는 벡터도가 여기에 나와요.</div>';
       if (!$('fl-phw').firstChild) $('fl-phw').innerHTML = '<details><summary>❓ 왜 위상차가 생길까? (저항·코일·축전기)</summary><ul><li>저항: v = iR 이라 전압과 전류가 동위상이에요(동시에 최대·0).</li><li>코일: v = L·Δi/Δt. 전류가 0이어서 막 바뀌기 시작하는 순간 전압이 최대가 돼요. 그래서 전류는 전압보다 T/4(90°) 뒤져요. 코일이 전류의 변화를 방해하기 때문이에요. 유도 리액턴스 XL = 2πfL 은 진동수에 비례해요.</li><li>이 실험실의 코일은 권선 저항 10 Ω이 있어서 위상차가 이상적인 코일(90°)보다 조금 작게 나와요.</li><li>축전기: i = C·Δv/Δt. 전압이 0을 지나는 순간 전압이 가장 빨리 변해서 전류가 최대가 돼요. 그래서 전류는 전압보다 T/4(90°) 앞서요. 용량 리액턴스 XC = 1/(2πfC) 는 진동수에 반비례해요.</li><li>직렬 RLC: 임피던스 Z = √(R² + (XL − XC)²), tanφ = (XL − XC)/R (전압이 전류보다 앞서는 각). XL = XC 인 공진 진동수 f₀ = 1/(2π√(LC)) 에서 위상차가 0이고 전류가 가장 커요.</li></ul></details>';
@@ -1524,6 +1564,10 @@
         wires: [['s.+', 'c.a'], ['c.b', 'a.+'], ['a.-', 's.-']] },
       'ac-l': { speed: 0.1, win: -3, parts: [['s', 'acv', 130, 380, { amp: 6, f: 50 }], ['l', 'coil', 450, 110, { l: 1000 }], ['a', 'ammD', 760, 250, { range: 0, mode: 'AC', acOnly: true, name: 'A~1' }]],
         wires: [['s.+', 'l.a'], ['l.b', 'a.+'], ['a.-', 's.-']] },
+      'ac-l0': { speed: 0.1, win: -3, parts: [['s', 'acv', 130, 380, { amp: 6, f: 50 }], ['l', 'coil', 450, 110, { l: 100, ideal: 1 }], ['a', 'ammD', 760, 250, { range: 1, mode: 'AC', acOnly: true, name: 'A~1' }]],
+        wires: [['s.+', 'l.a'], ['l.b', 'a.+'], ['a.-', 's.-']] },
+      'ac-par': { speed: 0.1, win: -3, parts: [['s', 'acv', 130, 380, { amp: 6, f: 50 }], ['r', 'res', 450, 90, { nom: 100, tol: 0 }], ['l', 'coil', 450, 230, { l: 500, ideal: 1 }], ['c', 'cap', 450, 370, { c: 100 }]],
+        wires: [['s.+', 'r.a'], ['s.+', 'l.a'], ['s.+', 'c.a'], ['r.b', 's.-'], ['l.b', 's.-'], ['c.b', 's.-']] },
       'ac-rl': { speed: 0.1, win: -3, parts: [['s', 'acv', 130, 380, { amp: 6, f: 50 }], ['r', 'res', 450, 110, { nom: 100, tol: 0.02 }], ['l', 'coil', 700, 250, { l: 500 }], ['v1', 'vmD', 380, 420, { range: 1, mode: 'AC', acOnly: true, name: 'V~1' }], ['v2', 'vmD', 640, 420, { range: 1, mode: 'AC', acOnly: true, name: 'V~2' }]],
         wires: [['s.+', 'r.a'], ['r.b', 'l.a'], ['l.b', 's.-'], ['v1.+', 'r.a'], ['v1.-', 'r.b'], ['v2.+', 'l.a'], ['v2.-', 'l.b']] },
       'led-ac': { speed: 1, win: -2, parts: [['s', 'acv', 160, 380, { amp: 6, f: 2 }], ['r', 'res', 430, 130, { nom: 200, tol: 0 }], ['d1', 'led', 720, 180, { col: 0 }], ['d2', 'led', 720, 360, { col: 2, rot: 180 }], ['v', 'vmD', 440, 450, { range: 1 }]],
@@ -1541,7 +1585,7 @@
       ['법칙과 측정', [['ohm', '옴의 법칙', '가변저항 손잡이를 5번 바꾸며 전압과 전류를 기록하고 V/I를 구해요.'], ['internal', '전지의 내부 저항', '스위치를 하나씩 닫을 때 전지의 단자 전압이 왜 내려가는지 생각해요.'], ['wheatstone', '휘트스톤 브리지', '가변저항을 조절해 가운데 전류계가 0이 되게 한 뒤 저항의 비를 비교해요.'], ['kirchhoff', '전지 두 개와 키르히호프 법칙', '두 전류계의 값과 R3의 전류(V ÷ 150 Ω)를 비교하고, A2가 음(−)으로 나오는 까닭도 생각해요.']]],
       ['전구·LED·스위치', [['bulbs-series', '전구 직렬연결', '전구 하나의 밝기를 병렬연결 예제와 비교해요.'], ['bulbs-parallel', '전구 병렬연결', '전구 하나를 지워도 다른 전구가 켜져 있는지 봐요.'], ['led', 'LED와 보호 저항', '저항 값을 바꾸며 LED 전류를 봐요. 저항을 빼면 어떻게 될까요?'], ['led-vf', 'LED가 켜지기 시작하는 전압', '손잡이를 천천히 올려 전류가 흐르기 시작하는 전압을 찾고, LED 색을 바꿔 비교해요.'], ['twoway', '계단 스위치(쌍투 2개)', '두 스위치를 번갈아 눌러 전구가 켜지는 조합을 표로 만들어요.']]],
       ['축전기와 코일', [['rc', 'RC 충전', '스위치를 닫고 전압이 서서히 오르는 그래프를 봐요.'], ['cap-led', '축전기에 저장한 에너지로 LED 켜기', '충전한 뒤 쌍투 스위치를 눌러 바꾸면 LED가 서서히 어두워져요.'], ['rl', 'RL 전류 증가', '스위치를 닫을 때 전류가 바로 커지지 않는 모습을 봐요.'], ['lc', '축전기와 코일의 전기 진동', '충전한 뒤 쌍투 스위치를 눌러 바꾸고 전압이 진동하며 줄어드는 것을 봐요.']]],
-      ['교류와 정류', [['ac-r', '교류 저항만 (동위상)', '아래 「위상차 분석」에서 전압(빨강)과 전류(파랑)가 같은 순간에 최대가 되는지 봐요.'], ['ac-c', '교류 축전기만 (전류가 앞서요)', '전압이 0을 지날 때 전류가 최대인지, 전류가 몇 도 앞서는지 봐요. 진동수를 바꾸면 전류의 크기는 어떻게 될까요?'], ['ac-l', '교류 코일만 (전류가 뒤져요)', '전류가 전압보다 몇 도 뒤지는지 봐요. 코일의 권선 저항 때문에 90°보다 조금 작아요. 진동수를 올리면 전류는 어떻게 될까요?'], ['ac-rc', '교류 RC (위상차)', '위상차 분석 표에서 저항·축전기의 위상차와 두 전압계 값의 관계를 비교해요(저항 전압과 축전기 전압의 합이 전원 전압보다 큰 까닭은?).'], ['ac-rl', '교류 RL (위상차)', '진동수를 바꾸면 코일의 전압과 위상차가 어떻게 변하는지 봐요.'], ['ac-rlc', 'RLC 공진', '진동수를 바꿔 전류가 가장 큰 진동수를 찾고, 그때 위상차가 0°에 가까워지는지 확인해요.'], ['led-ac', '교류에서 번갈아 켜지는 LED', '두 LED가 왜 번갈아 켜지는지 방향을 살펴봐요.'], ['rectifier', '반파 정류', '저항의 전압 그래프가 어느 쪽만 남는지 봐요.'], ['smooth', '정류한 전압 평평하게 만들기', '스위치를 닫아 축전기를 연결하기 전과 후의 그래프를 비교해요.'], ['bridge', '다리 모양 전파 정류', '반파 정류와 달리 두 방향이 모두 사용되는지 비교해요.']]],
+      ['교류와 정류', [['ac-r', '교류 저항만 (동위상)', '아래 「위상차 분석」에서 전압(빨강)과 전류(파랑)가 같은 순간에 최대가 되는지 봐요.'], ['ac-c', '교류 축전기만 (전류가 앞서요)', '전압이 0을 지날 때 전류가 최대인지, 전류가 몇 도 앞서는지 봐요. 진동수를 바꾸면 전류의 크기는 어떻게 될까요?'], ['ac-l', '교류 코일만 (전류가 뒤져요)', '전류가 전압보다 몇 도 뒤지는지 봐요. 코일의 권선 저항 때문에 90°보다 조금 작아요. 진동수를 올리면 전류는 어떻게 될까요?'], ['ac-l0', '이상적인 코일 (정확히 90°)', '권선 저항이 0인 이상적인 코일로 바꾸면 위상차가 90°에 가까워져요. 코일을 눌러 "실제 코일"로 바꿔 비교해 봐요.'], ['ac-par', '병렬 RLC (전류의 위상)', '표에서 R·L·C 각 가지의 전류 위상을 비교해요. 코일 전류와 축전기 전류의 위상은 서로 어떤 관계일까요?'], ['ac-rc', '교류 RC (위상차)', '위상차 분석 표에서 저항·축전기의 위상차와 두 전압계 값의 관계를 비교해요(저항 전압과 축전기 전압의 합이 전원 전압보다 큰 까닭은?).'], ['ac-rl', '교류 RL (위상차)', '진동수를 바꾸면 코일의 전압과 위상차가 어떻게 변하는지 봐요.'], ['ac-rlc', 'RLC 공진', '진동수를 바꿔 전류가 가장 큰 진동수를 찾고, 그때 위상차가 0°에 가까워지는지 확인해요.'], ['led-ac', '교류에서 번갈아 켜지는 LED', '두 LED가 왜 번갈아 켜지는지 방향을 살펴봐요.'], ['rectifier', '반파 정류', '저항의 전압 그래프가 어느 쪽만 남는지 봐요.'], ['smooth', '정류한 전압 평평하게 만들기', '스위치를 닫아 축전기를 연결하기 전과 후의 그래프를 비교해요.'], ['bridge', '다리 모양 전파 정류', '반파 정류와 달리 두 방향이 모두 사용되는지 비교해요.']]],
       ['에너지 변환', [['solar-iv', '태양전지의 전압–전류 곡선', '손잡이를 바꾸며 전압·전류를 기록하고, 전력 P = VI가 가장 큰 곳을 찾아요. 태양전지를 눌러 빛 세기도 바꿔요.']]]
     ];
     const say2 = (el, head, text) => el.replaceChildren(Object.assign(document.createElement('b'), { textContent: head }), ' ', Object.assign(document.createElement('span'), { textContent: text }));   // 머리말과 내용을 따로 번역한다
@@ -2343,7 +2387,8 @@ void loop() {
 <h3>5. 시간 변화와 스코프</h3><ul><li>축전기·코일·교류전원이 있으면 시간이 흐르고, 아래에 <b>시간 그래프</b>(전압계·전류계·교류전원 파형)가 나옵니다.</li>
 <li><b>속도</b>(1/100배~100배), <b>화면 시간</b>(5 ms~5 s), ⏸ 멈춤, ↺ 방전·처음으로(축전기 방전, 시간 0)를 사용합니다.</li>
 <li>교류전원을 놓으면 화면 시간이 <b>교류 3주기(자동)</b>로 맞춰져서 파형이 멈춘 듯 또렷하게 보입니다. 세로 점선은 T/4(위상 90°)마다 있고, 2·3·5·10주기로 바꿀 수 있습니다.</li>
-<li><b>📐 위상차 분석</b>: 교류전원과 저항·코일·축전기가 있으면 그래프 아래에 전압과 전류의 위상차 φ(+이면 전류가 앞섬), 리액턴스(V/I), 역률이 표로 나오고, 전압·전류를 겹친 그래프와 벡터도로 확인합니다. 값은 안정된 뒤 최근 2주기를 분석한 것입니다.</li></ul>
+<li><b>📐 위상차 분석</b>: 교류전원과 저항·코일·축전기가 있으면 그래프 아래에 전압과 전류의 위상차 φ(+이면 전류가 앞섬), 리액턴스(V/I), 역률이 표로 나오고, 전압·전류를 겹친 그래프와 벡터도로 확인합니다. 값은 안정된 뒤 최근 2주기를 분석한 것입니다.</li>
+<li>위상 패널의 더 많은 기능: <b>그래프 모양</b>에서 X–Y(전압–전류 타원) 보기, <b>벡터 회전</b>으로 돌아가는 화살표와 사인파의 관계 보기, 그래프를 두 번 눌러 Δt·위상·진동수 재기, 직렬 회로의 <b>진동수–전류·위상차 이론 곡선</b>(공진). 코일을 눌러 <b>이상적 코일</b>(권선 저항 0)로, 교류전원을 눌러 <b>사각파·삼각파</b>로 바꿀 수 있습니다(사각파·삼각파에서는 위상 패널이 숨겨집니다).</li></ul>
 <h3>6. 회로도 보기</h3><p>"🔌 회로도 보기"는 연결된 회로를 교과서 모양(전지 왼쪽, 부품 위쪽 가로줄, 병렬은 사다리)으로 자동 정리합니다. 브리지 회로처럼 직·병렬로 나눌 수 없으면 보드 배치 그대로 그리고 이유를 알려 줍니다.</p>
 <h3>7. 기록과 제출</h3><ul><li><b>지금 값 기록</b>: 계기마다 한 줄씩 추가됩니다. 아날로그 계기는 눈금을 읽어 직접 적으세요(단위를 생략하면 계기 단위로 봅니다).</li>
 <li>교사용 <b>이론값 보기</b>를 켜면 이론값과 오차(%)가 나옵니다(이상적인 계기·공칭 저항 기준, 시간 변화 회로는 제외).</li>
@@ -2379,7 +2424,8 @@ void loop() {
 <h3>5. Time behaviour and the scope</h3><ul><li>With a capacitor, coil or AC source, time runs and a <b>time graph</b> (voltmeters, ammeters, AC source waveform) appears below the board.</li>
 <li>Use <b>speed</b> (1/100× – 100×), <b>time window</b> (5 ms – 5 s), ⏸ pause, and ↺ discharge/restart (discharges capacitors, resets time to 0).</li>
 <li>When you add an AC source the time window is set to <b>3 AC cycles (auto)</b>, so the waveform looks steady and clear. Dotted lines mark every T/4 (90° of phase); you can switch to 2, 3, 5 or 10 cycles.</li>
-<li><b>📐 Phase analysis</b>: with an AC source and a resistor, coil or capacitor, a table below the graph shows the phase difference φ (positive = current leads), reactance (V/I) and power factor, plus an overlay graph and a phasor diagram. Values come from the last 2 cycles after the circuit settles.</li></ul>
+<li><b>📐 Phase analysis</b>: with an AC source and a resistor, coil or capacitor, a table below the graph shows the phase difference φ (positive = current leads), reactance (V/I) and power factor, plus an overlay graph and a phasor diagram. Values come from the last 2 cycles after the circuit settles.</li>
+<li>More in the phase panel: an X–Y (voltage–current ellipse) view under <b>Graph type</b>, <b>Rotate phasors</b> to relate the turning arrows to the sine wave, click the graph twice to measure Δt, phase and frequency, and theoretical <b>current / phase versus frequency</b> curves for series circuits (resonance). Click a coil to make it an <b>ideal coil</b> (zero winding resistance) and the AC source to use a <b>square or triangle wave</b> (the phase panel is hidden for those).</li></ul>
 <h3>6. Circuit diagram</h3><p>"🔌 Circuit diagram" redraws your circuit in textbook style (source at left, parts along the top, parallel branches as a ladder). If it cannot be reduced to series/parallel (e.g. a bridge) it keeps your board layout and says why.</p>
 <h3>7. Recording and submitting</h3><ul><li><b>Record values</b> adds one row per meter. For analogue meters, read the scale and type the value (if you omit the unit, the meter's unit is assumed).</li>
 <li>With the teacher option <b>show theory</b>, you also get the theoretical value and the % error (ideal meters and nominal resistances; not for time-varying circuits).</li>
@@ -2419,6 +2465,7 @@ void loop() {
       }).catch(() => { });
     }
     load();
+    if (S.parts.some(q => q.type === 'acv')) { if (S.win === 0) S.win = -3; if (S.speed > 0.1) S.speed = 0.1; }   // 저장분을 불러와도 교류는 주기 단위로 보여 준다
     if (!AM && movedArd) { const tip = $('fl-tip'); tip.hidden = false; tip.innerHTML = '🤖 아두이노로 만들던 작업은 <a href="' + ARDPAGE + '">아두이노 가상 실험실</a>로 옮겨 두었어요.'; } if (S.parts.length) { S.parts.forEach(p => { if (p.range === undefined && (isA(p) || isV(p))) p.range = 0; }); }
     root.CircuitLab = { example, loadExample, ardUpload, loadCircuit, encCircuit, state: S, analyze: () => analyze(S.parts, S.wires) };
     { const hm = location.hash.match(/(?:free|lab)=([A-Za-z0-9_-]+)/); if (hm) { try { loadCircuit(decCircuit(hm[1])); } catch (e) { } } }

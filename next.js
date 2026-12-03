@@ -22,6 +22,7 @@
     { k: 'motion', t: '모션그래픽', i: '🎬', h: '#/motion' },
     { k: 'make', t: '실험·코딩', i: '🛠', h: '#/make' },
     { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
+    { k: 'essay', t: '논술 시험', i: '✍️', h: '#/essay' },
     { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
     { k: 'library', t: '교사 자료실', i: '🧰', h: '#/library', need: 'library' }   // need: board /api/me 가 알려 주는 기능이 있을 때만 보인다
   ];   // 홈은 메뉴 항목 없이 왼쪽 위 로고로 간다. 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
@@ -85,7 +86,7 @@
   var ME = { in: false }, menuActive = '';
   /* 교사 센터 본문 카드와 같은 항목을 왼쪽 메뉴에도 둔다(교사 센터 본문 카드는 board /manage 의 teacher_hub.manage 가 그린다 — 바꾸면 함께 고친다) */
   function teacherItems() {
-    var it = [['🏠', '교사 센터', '/manage'], ['📥', '과제 제출', '/assign/submissions'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi'],
+    var it = [['🏠', '교사 센터', '/manage'], ['📥', '과제 제출', '/assign/submissions'], ['📝', '수행평가', '/admin/perf'], ['📱', '클리커', '/admin/pi'], ['✍️', '논술 시행', '/admin/essay'],
               ['📚', '논문 검색', '/admin/papers'], ['🧮', '울프람 알파', '/admin/wolfram']];
     if ((ME.kind === 'admin' || ME.legacy) && !ME.ds_merged) it.push(['🌊', '도플러 활동지', '/admin/doppler']);   // board 가 새 버전이면 '과제 제출'에 합쳐져 있다
     if (ME.kind === 'admin' || ME.legacy) it.push(['🔌', '회로·아두이노 실험', '/admin/circuits']);
@@ -486,6 +487,29 @@
     layout({ side: side, sideTitle: cfg.title, main: frameNode(src, cur[1], ''), frame: true, active: key, title: cfg.title });
   }
 
+  /* ── 논술 시험: 학생은 6자리 코드로 board 의 시험 화면을 '새 탭'에서 연다(셸 메뉴·iframe 안에서는 전체화면·이탈 감지가 어긋난다) ── */
+  function essayView() {
+    var input = h('input', { id: 'ec', maxlength: '6', placeholder: 'ABC234', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': '논술 시험 코드 6자리' });
+    var msg = h('div', { class: 'essay-msg', role: 'status' });
+    var form = h('form', { class: 'essay-form', onsubmit: function (e) {
+      e.preventDefault();
+      var c = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (c.length !== 6) { msg.textContent = T('시험 코드는 영문·숫자 6자리예요.'); return; }
+      msg.textContent = '';
+      window.open(BOARD + '/essay/' + c, '_blank', 'noopener');
+    } }, [input, h('button', { type: 'submit', class: 'essay-go', text: '시험 화면 열기' })]);
+    var nodes = [h('h1', { class: 'pt', text: '✍️ 논술 시험' }),
+      h('p', { class: 'lead', text: '선생님이 화면에 보여 준 6자리 코드를 넣으면 시험 화면이 새 탭에서 열려요. (QR을 찍어도 같은 화면이 열려요.)' }),
+      h('div', { class: 'panel essay-box' }, [h('h3', { text: '시험 코드' }), form, msg]),
+      h('div', { class: 'panel' }, [h('h3', { text: '시험 전에 알아 두세요' }), h('ol', { class: 'steps' }, [
+        h('li', null, [h('div', null, [h('b', { text: '분반·학번·이름을 입력해요' }), h('span', { text: '같은 학번으로 다시 들어오면 쓰던 답이 그대로 이어져요.' })])]),
+        h('li', null, [h('div', null, [h('b', { text: '시험 화면은 전체화면으로 열려요' }), h('span', { text: '시험 중 다른 탭·창·앱으로 가면 횟수와 시간이 선생님 화면에 기록돼요.' })])]),
+        h('li', null, [h('div', null, [h('b', { text: '답은 직접 입력해요' }), h('span', { text: '붙여넣기는 막혀 있어요. 수식은 답안칸 위의 입력판에서 넣을 수 있어요.' })])]),
+        h('li', null, [h('div', null, [h('b', { text: '연습 문항으로 먼저 해 봐요' }), h('span', { text: '연습 시험은 제출 뒤에 내 답과 예시 답안을 비교할 수 있어요. 코드는 선생님이 알려 줘요.' })])])])])];
+    if (ME.in) nodes.push(h('div', { class: 'panel' }, [h('h3', { text: '🧑‍🏫 선생님' }), h('p', { class: 'essay-t', text: '시험을 만들고 투영 창(새 창)을 여는 곳이에요.' }), h('a', { class: 'essay-go', href: enc(['teacher', '/admin/essay']), text: '논술 시행 관리 →' })]));
+    setView([h('div', { class: 'wrap essay' }, nodes)], 'essay', '논술 시험');
+  }
+
   /* ── 검색 ── */
   var idx = null, sel = 0, hits = [];
   function buildIdx() {
@@ -543,6 +567,7 @@
     else if (k === 'code' || k === 'labs') makeView(k);   // 옛 주소
     else if (k === 'library') boardView(k, parts);
     else if (BOARDNAV[k]) boardView(k, parts);
+    else if (k === 'essay') essayView();
     else if (k === 'join') home(true);
     else home(false);
   }

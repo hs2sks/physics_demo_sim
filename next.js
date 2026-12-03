@@ -89,6 +89,7 @@
               ['📚', '논문 검색', '/admin/papers'], ['🧮', '울프람 알파', '/admin/wolfram']];
     if ((ME.kind === 'admin' || ME.legacy) && !ME.ds_merged) it.push(['🌊', '도플러 활동지', '/admin/doppler']);   // board 가 새 버전이면 '과제 제출'에 합쳐져 있다
     if (ME.kind === 'admin' || ME.legacy) it.push(['🔌', '회로·아두이노 실험', '/admin/circuits']);
+    if (ME.kind === 'admin' || ME.legacy) it.push(['📝', '실험 활동지 제출', '/admin/sheets']);
     if (ME.library && ME.kind === 'teacher') it.splice(1, 0, ['👤', '내 정보', '/teacher/profile']);
     if (ME.library) it.push(ME.kind === 'admin' ? ['🧰', '자료실 관리', '/admin/library'] : ['🧰', '교사 자료실', '/library']);
     if (ME.kind === 'admin') it.push(['🗂', '과제 제출방 관리', '/assign'], ['💻', '코드 작성방', '/code'], ['✅', '제출물 승인', '/admin/submissions'], ['⭐', '상호 평가 결과', '/admin/reviews'],

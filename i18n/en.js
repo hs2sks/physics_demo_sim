@@ -177,6 +177,8 @@ window.CRI && CRI.add({
 "역학과 에너지": "Mechanics & Energy",
 "전자 과학": "Electronic Science",
 "과학사": "History of Science",
+"실험 활동지": "Experiment Worksheets",
+"마이크로비트 실험": "Micro:bit Experiments",
 "융합": "Integrated",
 "2학년 물리학": "Year 2 Physics",
 "3학년 물리학2": "Year 3 Physics 2",

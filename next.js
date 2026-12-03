@@ -4,7 +4,7 @@
   'use strict';
   var BASE = (document.querySelector('meta[name=base]') || {}).content || './';
   var BOARD = 'https://board.crazyray.uk';
-  var SUBJ = ['물리학', '역학과 에너지', '전자 과학', '과학사'];
+  var SUBJ = ['물리학', '역학과 에너지', '전자 과학', '과학사', '실험 활동지'];
   var ROMAN = 'ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ';
   var C = null;
   var view = document.getElementById('view');
@@ -331,7 +331,7 @@
   }
 
   /* ── 수업 자료 / 모션그래픽: 좌측 트리 + (단원별 차시 목록 | 실행 중인 자료) ── */
-  var SUBJ_IC = { '물리학': '⚛️', '역학과 에너지': '⚙️', '전자 과학': '🔌', '과학사': '📜', '전자기와 양자': '🧲' };
+  var SUBJ_IC = { '물리학': '⚛️', '역학과 에너지': '⚙️', '전자 과학': '🔌', '과학사': '📜', '전자기와 양자': '🧲', '실험 활동지': '🧪' };
   function romanIc(u) { var m = /^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])/.exec(u || ''); return m ? m[1] : '·'; }
   function lecturesView(parts, kind) {
     var items = kind === 'motion' ? C.motion : C.lectures, trees = tree(items);

@@ -498,8 +498,25 @@
       msg.textContent = '';
       window.open(BOARD + '/essay/' + c, '_blank', 'noopener');
     } }, [input, h('button', { type: 'submit', class: 'essay-go', text: '시험 화면 열기' })]);
+    /* 상시 개방 연습: board 가 알려 주는 목록을 읽어 버튼으로 보인다. 실패(board 재시작 전·오프라인)하면 조용히 숨긴다. */
+    var pr = h('div', { class: 'panel essay-prac', hidden: '' });
+    fetch(BOARD + '/essay/api/open', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      var ex = (j && j.exams) || [];
+      if (!ex.length) return;
+      pr.textContent = '';
+      pr.appendChild(h('h3', { text: '🏠 연습 바로 시작' }));
+      pr.appendChild(h('p', { class: 'essay-t', text: '코드 없이 들어가요. 제출하면 예시 답안이 바로 나오고, 다시 풀 수도 있어요. 연습 답안은 선생님이 볼 수 있어요.' }));
+      var box = h('div', { class: 'essay-pbtns' });
+      ex.forEach(function (x) {
+        var d = x.open_until ? new Date((x.open_until + 32400) * 1000) : null;
+        var until = d ? (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') : '';
+        box.appendChild(h('a', { class: 'essay-go essay-pb', href: BOARD + '/essay/' + x.code, target: '_blank', rel: 'noopener' }, [
+          h('span', { text: T(x.label) }), h('small', { text: (until ? T('마감') + ' ' + until + ' · ' : '') + (x.limit_min ? x.limit_min + T('분') : T('시간 제한 없음')) })]));
+      });
+      pr.appendChild(box); pr.hidden = false;
+    }).catch(function () {});
     var nodes = [h('h1', { class: 'pt', text: '✍️ 논술 시험' }),
-      h('p', { class: 'lead', text: '선생님이 화면에 보여 준 6자리 코드를 넣으면 시험 화면이 새 탭에서 열려요. (QR을 찍어도 같은 화면이 열려요.)' }),
+      h('p', { class: 'lead', text: '선생님이 화면에 보여 준 6자리 코드를 넣으면 시험 화면이 새 탭에서 열려요. (QR을 찍어도 같은 화면이 열려요.)' }), pr,
       h('div', { class: 'panel essay-box' }, [h('h3', { text: '시험 코드' }), form, msg]),
       h('div', { class: 'panel' }, [h('h3', { text: '시험 전에 알아 두세요' }), h('ol', { class: 'steps' }, [
         h('li', null, [h('div', null, [h('b', { text: '분반·학번·이름을 입력해요' }), h('span', { text: '같은 학번으로 다시 들어오면 쓰던 답이 그대로 이어져요.' })])]),

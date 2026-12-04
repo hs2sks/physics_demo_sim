@@ -506,8 +506,10 @@
       pr.textContent = '';
       pr.appendChild(h('h3', { text: '🏠 연습 바로 시작' }));
       pr.appendChild(h('p', { class: 'essay-t', text: '코드 없이 들어가요. 제출하면 예시 답안이 바로 나오고, 다시 풀 수도 있어요. 연습 답안은 선생님이 볼 수 있어요.' }));
-      var box = h('div', { class: 'essay-pbtns' });
+      var box = h('div', { class: 'essay-pbtns' }), lastTopic = null;
       ex.forEach(function (x) {
+        if (x.topic && x.topic !== lastTopic) { box.appendChild(h('h4', { class: 'essay-topic', text: T(x.topic) })); }
+        lastTopic = x.topic || null;
         var d = x.open_until ? new Date((x.open_until + 32400) * 1000) : null;
         var until = d ? (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') : '';
         box.appendChild(h('a', { class: 'essay-go essay-pb', href: BOARD + '/essay/' + x.code, target: '_blank', rel: 'noopener' }, [

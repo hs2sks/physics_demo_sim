@@ -64,7 +64,7 @@
 <body>
 <div class="wrap">
   <h1>원기둥·원뿔·구, 부피의 비밀</h1>
-  <p class="lead">세 입체가 서로 어떤 관계인지 직접 돌려 보고, 물을 부어 확인하고, 아르키메데스가 발견한 관계를 카발리에리의 원리로 증명해 봐요.</p>
+  <p class="lead">끌어서 넣고, 물을 부어 보고, 동전을 쌓아 보면서 원기둥·원뿔·구의 비밀을 찾아봐요. 마지막에는 아르키메데스가 발견한 관계를 증명해 보는 도전도 있어요.</p>
   <nav class="tabs" id="tabs"></nav>
   <div class="grid">
     <div class="panel">
@@ -258,7 +258,7 @@ function stepPour(dt){
 }
 
 // ---- ④ 원판 쌓기 ----
-const NMAX = 100, stack = { n:6, mode:'outer' };
+const NMAX = 100, stack = { n:6, mode:'outer', play:false, acc:0 };
 (function(){
   stack.ghost = mesh(new THREE.ConeGeometry(R,H,64).translate(0,H/2,0), glass(COL.cone,.12));
   G.stack.add(stack.ghost, ringLine(R,0,COL.cone));
@@ -342,11 +342,11 @@ new ResizeObserver(()=>{ resize(); if(S.tab==='arch' && !$('sec').hidden) drawSe
 
 // ============ 상태·카드 ============
 const TABS = [
-  { k:'rev',  name:'① 회전체로 만들기',     col:'#1f6fd6' },
-  { k:'nest', name:'② 세 도형의 관계',       col:'#1e8f4e' },
+  { k:'rev',  name:'① 돌려서 만들기',     col:'#1f6fd6' },
+  { k:'nest', name:'② 끌어서 넣기',       col:'#1e8f4e' },
   { k:'pour', name:'③ 물 부어 비교',         col:'#0e9aa7' },
-  { k:'stack',name:'④ 원판 쌓기 (심화)',     col:'#d6531f' },
-  { k:'arch', name:'⑤ 구의 부피 증명 (심화)', col:'#8a63d2' }
+  { k:'stack',name:'④ 원판 쌓기',     col:'#d6531f' },
+  { k:'arch', name:'⑤ 구의 부피 (도전)', col:'#8a63d2' }
 ];
 const S = { tab:'rev', r:3, step:0,
   rev:{ shape:'cyl', ang:360, cutOn:false, cutT:.5, play:false } };
@@ -382,9 +382,9 @@ function refresh(){
 
 // ---------- ① ----------
 function cardRev(){
-  $('cTag').textContent = '① · 회전체'; $('cTitle').textContent = '평면도형을 한 바퀴 돌리면?';
-  para(['직사각형, 직각삼각형, 반원을 한 변(축)을 중심으로 한 바퀴 돌리면 <b>원기둥, 원뿔, 구</b>가 만들어져요. 이렇게 만든 입체를 <b>회전체</b>라고 해요.',
-        '돌리는 각도를 바꿔 보세요. 노란 면이 돌아가는 평면도형이에요.']);
+  $('cTag').textContent = '① · 회전체'; $('cTitle').textContent = '납작한 도형을 한 바퀴 돌리면?';
+  para(['납작한 도형을 막대(축) 하나를 중심으로 <b>한 바퀴 돌리면</b> 입체가 만들어져요. (이렇게 만든 입체를 <b>회전체</b>라고 해요.)',
+        '직사각형은 <b>원기둥</b>, 직각삼각형은 <b>원뿔</b>, 반원은 <b>구</b>가 돼요. 슬라이더를 오른쪽으로 밀어서 돌려 보세요. 노란 면이 돌아가는 도형이에요.']);
   const tool = $('cTool'), bx = h('div','btns'); UI.shapeBtns = {};
   [['cyl','직사각형 → 원기둥'],['cone','직각삼각형 → 원뿔'],['sph','반원 → 구']].forEach(e=>{
     const b = btn(e[1], ()=>{ S.rev.shape = e[0]; Object.keys(UI.shapeBtns).forEach(k=>UI.shapeBtns[k].classList.toggle('on', k===e[0])); refresh(); }, S.rev.shape===e[0], true);
@@ -396,7 +396,7 @@ function cardRev(){
   b2.appendChild(btn('회전축에 수직으로 자르기', b=>{ S.rev.cutOn = !S.rev.cutOn; b.classList.toggle('on', S.rev.cutOn); if(S.rev.cutOn){ S.rev.ang = 360; UI.ang.inp.value = 360; UI.ang.show(); } refresh(); }, S.rev.cutOn, true));
   tool.appendChild(b2);
   slider(tool, v=>'자르는 높이 <b>'+Math.round(v)+'%</b>', 5, 95, 1, S.rev.cutT*100, v=>{ S.rev.cutT = v/100; refresh(); });
-  tool.appendChild(h('p','note','회전축에 수직으로 자르면 어느 높이에서도 단면은 항상 원이에요. 이 사실이 ④·⑤에서 부피를 구하는 열쇠가 돼요.'));
+  tool.appendChild(h('p','note','막대와 수직으로 자르면 어느 높이에서도 단면은 항상 동그라미예요. 이 사실이 ④·⑤에서 부피를 구하는 열쇠가 돼요.'));
 }
 const revMat = { cyl:glass(COL.cyl,.55), cone:glass(COL.cone,.55), sph:glass(COL.sph,.55) };
 function dropGroup(g){ G.rev.remove(g); g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); }); }
@@ -479,34 +479,50 @@ function pourDrop(m, moved){
 }
 
 // ---------- ④ ----------
+function stackNote(){
+  const n = stack.n; if(!UI.snote) return;
+  UI.snote.textContent = n===1 ? '한 층이면 그냥 원기둥이에요. 원뿔보다 훨씬 커요.' : n<10 ? '층이 늘수록 계단이 원뿔을 닮아가요.' : n<50 ? '벌써 많이 닮았어요! 두 계단의 부피 차이가 점점 줄어요.' : '거의 원뿔이에요! 계단의 부피는 원기둥의 ⅓(0.333…)에 가까워져요.';
+}
 function cardStack(){
-  $('cTag').textContent = '④ · 심화 · 구분구적법'; $('cTitle').textContent = '원뿔을 얇은 원판으로 쌓아 보면';
-  para(['원뿔을 높이 방향으로 n등분하고, 각 조각을 원기둥 모양의 <b>원판</b>으로 바꿔 쌓아요. 바깥 원판의 합은 원뿔보다 조금 크고, 안쪽 원판의 합은 조금 작아요.',
-        'n을 키우면 어떻게 될까요? 원뿔의 밑면 반지름 r, 높이 h일 때 바깥 원판의 합은',
-        '=바깥 합 = πr²h/n³ × (1² + 2² + … + n²)<br>　　　= πr²h × (n+1)(2n+1) / (6n²)<br>　　　= πr²h × ( ⅓ + 1/(2n) + 1/(6n²) )',
-        '안쪽 원판의 합은 πr²h × ( ⅓ − 1/(2n) + 1/(6n²) ) 이에요. n이 한없이 커지면 1/(2n)과 1/(6n²)이 0에 가까워져서 두 합은 모두 <b>⅓ × πr²h</b>에 다가가요. 이게 <b>원뿔의 부피 = 밑면의 넓이 × 높이 × ⅓</b>의 증명이에요.']);
-  const tool = $('cTool'), bx = h('div','btns'), mb = {};
+  $('cTag').textContent = '④ · 원판 쌓기'; $('cTitle').textContent = '동전을 쌓아 원뿔을 만들어 봐요';
+  para(['원뿔을 <b>얇은 원판</b>(동전 모양)으로 쌓아서 계단 모양으로 만들어 볼 거예요.',
+        '<b>＋ 한 층 더</b>를 눌러 층을 늘려 보세요. 층이 많아질수록 계단이 원뿔을 닮아가요!',
+        '<b>바깥 원판</b>은 원뿔을 덮는 계단이라 조금 커요. <b>안쪽 원판</b>은 원뿔 속에 쏙 들어가서 조금 작아요.']);
+  const tool = $('cTool'), mb = {}, bx = h('div','btns');
   [['outer','바깥 원판'],['inner','안쪽 원판']].forEach(e=>{ mb[e[0]] = btn(e[1], ()=>{ stack.mode = e[0]; Object.keys(mb).forEach(k=>mb[k].classList.toggle('on', k===e[0])); refresh(); }, stack.mode===e[0], true); bx.appendChild(mb[e[0]]); });
   tool.appendChild(bx);
-  UI.n = slider(tool, v=>'원판의 수 n = <b>'+Math.round(v)+'</b>', 1, NMAX, 1, stack.n, v=>{ stack.n = Math.round(v); refresh(); });
-  rSlider(tool);
+  const setN = v=>{ stack.n = clamp(Math.round(v),1,NMAX); stack.play = false; UI.n.inp.value = stack.n; UI.n.show(); refresh(); };
+  const b2 = h('div','btns');
+  b2.appendChild(btn('＋ 한 층 더', ()=>setN(stack.n+1), false, false)); b2.appendChild(btn('－ 한 층 덜', ()=>setN(stack.n-1), false, false));
+  b2.appendChild(btn('▶ 자동으로 쌓기', ()=>{ stack.n = 1; stack.play = true; stack.acc = 0; refresh(); }, false, false)); tool.appendChild(b2);
+  UI.n = slider(tool, v=>'원판(층) 수 <b>'+Math.round(v)+'</b>', 1, NMAX, 1, stack.n, v=>{ stack.n = Math.round(v); stack.play = false; refresh(); });
+  UI.snote = h('p','note'); tool.appendChild(UI.snote);
+  UI.gap = h('div'); tool.appendChild(UI.gap);
+  const more = moreBox(tool, '자세히 보기 (심화): 계산으로 확인하기'); rSlider(more);
+  [['원뿔의 밑면 반지름 r, 높이 h일 때 바깥 원판의 합은'],['=πr²h/n³ × (1² + 2² + … + n²)<br>= πr²h × (n+1)(2n+1) / (6n²)<br>= πr²h × ( ⅓ + 1/(2n) + 1/(6n²) )'],
+   ['안쪽 원판의 합은 πr²h × ( ⅓ − 1/(2n) + 1/(6n²) ) 이에요. n이 한없이 커지면 1/(2n)과 1/(6n²)이 0에 가까워져서 두 합은 모두 ⅓ × πr²h에 다가가요. 이것이 <b>원뿔의 부피 = 밑면의 넓이 × 높이 × ⅓</b>의 증명이에요. (구분구적법)']]
+    .forEach(x=>more.appendChild(h('p', x[0].startsWith('=')?'eq':'', x[0].replace(/^=/,''))));
+  UI.num = h('div','rd'); more.appendChild(UI.num);
 }
 function rdStack(){
   const r = S.r, h2 = 2*r, n = stack.n, V = M.cone(r,h2), o = M.outer(r,h2,n), i = M.inner(r,h2,n), cyl = M.cyl(r,h2);
-  rd([['바깥 원판의 합', fmt(o)+' cm³'],['원뿔의 부피  ⅓πr²h', fmt(V)+' cm³'],['안쪽 원판의 합', fmt(i)+' cm³'],
-      ['(바깥 − 안쪽)', fmt(o-i)+' cm³ = 원기둥 ÷ n'],['고른 합 ÷ 원기둥 (⅓ = 0.3333)', ((stack.mode==='outer'?o:i)/cyl).toFixed(4)]]);
+  rd([['원판(층) 수', n+'층'],['바깥 계단 ÷ 원뿔', (o/V*100).toFixed(1)+'%'],['안쪽 계단 ÷ 원뿔', (i/V*100).toFixed(1)+'%'],
+      ['지금 모드의 합 ÷ 원기둥  (⅓ = 0.3333)', ((stack.mode==='outer'?o:i)/cyl).toFixed(4)]]);
+  if(UI.gap) UI.gap.innerHTML = '<div class="bar"><span>차이</span><i style="width:'+Math.min(100,300/n)+'%;background:#d6531f"></i><b></b></div>';
+  stackNote();
+  if(UI.num) rd([['바깥 원판의 합', fmt(o)+' cm³'],['원뿔의 부피  ⅓πr²h', fmt(V)+' cm³'],['안쪽 원판의 합', fmt(i)+' cm³'],['(바깥 − 안쪽)', fmt(o-i)+' cm³ = 원기둥 ÷ n']], UI.num);
 }
 
 // ---------- ⑤ ----------
 const STEPS = [
-  { t:'두 입체를 준비해요', x:['<b>반구</b>(반지름 r)와 <b>그릇</b>을 준비해요. 그릇은 밑면의 반지름이 r이고 높이가 r인 원기둥에서, 꼭짓점이 아래 중심에 있는 <b>원뿔을 파낸</b> 입체예요.','둘 다 높이가 r이에요. 부피가 같을까요? 같은 높이에서 잘라 비교해 봐요.'] },
-  { t:'같은 높이에서 자르면', x:['밑면에서 높이 <b>y</b>인 곳을 수평으로 잘라 보세요(슬라이더). 반구의 단면은 <b>원</b>, 그릇의 단면은 <b>고리</b>(바깥 반지름 r, 안쪽 반지름 y)예요.','단면의 넓이를 비교해 보세요. y를 바꿔도 계속 같아 보여요!'] },
-  { t:'왜 넓이가 같을까?', x:['옆에서 본 단면도에서, 반구의 단면(원)의 반지름을 x라고 해요. 중심 O, 높이 y인 점, 구 위의 점으로 <b>직각삼각형</b>이 생겨요.','=피타고라스 정리: x² + y² = r²<br>반구의 단면 = πx² = π(r² − y²)<br>그릇의 단면 = πr² − πy² = π(r² − y²)','두 단면의 넓이는 <b>모든 높이 y에서 같아요</b>.'] },
-  { t:'카발리에리의 원리', x:['두 입체를 얇게 썰어 보세요. 같은 높이의 조각끼리는 넓이가 같아요(모양은 달라도).','<b>카발리에리의 원리</b>: 높이가 같은 두 입체를 같은 높이에서 자른 단면의 넓이가 항상 같으면, 두 입체의 부피는 같다.','그래서 <b>반구의 부피 = 그릇의 부피</b>예요.'] },
-  { t:'구의 부피 공식 완성', x:['=그릇 = 원기둥 − 원뿔<br>　= πr²·r − ⅓πr²·r = ⅔πr³<br>반구 = 그릇 = ⅔πr³','=구 = 반구 × 2 = <b>⁴⁄₃πr³</b>','②·③에서 본 관계도 설명돼요. 원기둥(r, 높이 2r) = 2πr³ = 원뿔(⅔πr³) + 구(⁴⁄₃πr³). 아르키메데스는 이 관계를 무척 자랑스러워해서 무덤에 구와 원기둥을 새겨 달라고 했다고 전해져요.'] }
+  { t:'두 입체를 준비해요', x:['<b>반구</b>(공을 반으로 자른 모양)와 <b>그릇</b>을 준비해요. 그릇은 원기둥 속을 <b>원뿔 모양으로 파낸</b> 모양이에요. 둘의 높이는 똑같아요.','부피가 같을까요? 둘을 <b>같은 높이에서 잘라서</b> 비교해 봐요.'] },
+  { t:'같은 높이에서 자르면', x:['슬라이더로 자르는 높이를 바꿔 보세요. 반구의 단면은 <b>동그라미</b>, 그릇의 단면은 <b>고리(도넛)</b> 모양이에요.','아래 <b>넓이 막대</b>를 보세요. 높이를 어디로 바꿔도 두 막대가 똑같아요!'] },
+  { t:'왜 넓이가 같을까? (중학생 이상)', x:['단면도에서 <b>직각삼각형</b>이 보여요. 반구 단면(동그라미)의 반지름을 x라고 하면 (피타고라스 정리는 중학교에서 배워요)','=x² + y² = r²<br>반구의 단면 = πx² = π(r² − y²)<br>그릇의 단면 = πr² − πy² = π(r² − y²)','두 단면의 넓이는 <b>모든 높이에서 같아요</b>.'] },
+  { t:'조각을 모두 모아 보면', x:['두 입체를 얇게 썰어 보세요. 같은 높이의 조각은 모양은 달라도 넓이가 똑같아요.','넓이가 같은 조각을 쌓아 만든 두 입체는 부피도 같아요. 이것이 <b>카발리에리의 원리</b>예요.','그래서 <b>반구의 부피 = 그릇의 부피</b>예요.'] },
+  { t:'구의 부피 공식 완성', x:['③에서 알아낸 것: 원뿔 = 원기둥의 ⅓. 그러면 <b>그릇 = 원기둥 − 원뿔 = 원기둥의 ⅔</b>이고, 반구도 그릇과 같으니 <b>반구 = 원기둥(높이 r)의 ⅔</b>예요.','=반구 = ⅔ × πr² × r = ⅔πr³<br>구 = 반구 × 2 = <b>⁴⁄₃πr³</b>','그래서 원기둥(높이 2r) = 원뿔 + 구가 돼요. 아르키메데스는 이 관계를 무척 자랑스러워해서 무덤에 구와 원기둥을 새겨 달라고 했다고 전해져요.'] }
 ];
 function cardArch(){
-  $('cTag').textContent = '⑤ · 심화 · 증명';
+  $('cTag').textContent = '⑤ · 도전 · 증명';
   const tool = $('cTool'); UI.tool = tool; $('cNav').hidden = false;
   $('bPrev').onclick = ()=>setStep(S.step-1); $('bNext').onclick = ()=>setStep(S.step+1);
   buildStep();
@@ -517,6 +533,7 @@ function buildStep(){
   if(S.step===1 || S.step===2){
     UI.cut = slider(tool, v=>'자르는 높이 y = <b>'+(v/100*S.r).toFixed(2)+' cm</b> (r의 '+Math.round(v)+'%)', 2, 98, 1, arch.t*100, v=>{ arch.t = v/100; refresh(); });
   }
+  if(S.step===1){ UI.bars5 = h('div'); tool.appendChild(UI.bars5); }
   if(S.step>=1 && S.step<=2) rSlider(tool);
   if(S.step===4) rSlider(tool);
   $('sec').hidden = !(S.step===1 || S.step===2);
@@ -528,6 +545,8 @@ function buildStep(){
 function setStep(k){ S.step = Math.max(0, Math.min(STEPS.length-1, k)); buildStep(); }
 function rdArch(){
   const r = S.r, y = arch.t*r, x2 = r*r-y*y;
+  if(S.step===1 && UI.bars5){ const mx = PI*r*r, A = M.hemiArea(r,y), B = M.bowlArea(r,y);
+    UI.bars5.innerHTML = '<div class="bar"><span>반구</span><i style="width:'+(A/mx*100)+'%;background:'+CSS.sph+'"></i><b></b></div><div class="bar"><span>그릇</span><i style="width:'+(B/mx*100)+'%;background:'+CSS.cyl+'"></i><b></b></div>'; }
   if(S.step===1) rd([['높이 y', y.toFixed(2)+' cm'],['반구의 단면 π(r² − y²)', fmt(M.hemiArea(r,y))+' cm²'],['그릇의 단면 πr² − πy²', fmt(M.bowlArea(r,y))+' cm²'],['두 넓이의 차', Math.abs(M.hemiArea(r,y)-M.bowlArea(r,y))<1e-9 ? '0 (같아요 ✓)' : '다르다']]);
   else if(S.step===2) rd([['r²', fmt(r*r)],['x² + y²', fmt(x2+y*y)+'  (x² = '+fmt(x2)+', y² = '+fmt(y*y)+')'],['반구의 단면 πx²', fmt(PI*x2)+' cm²'],['그릇의 단면 π(r² − y²)', fmt(M.bowlArea(r,y))+' cm²']]);
   else if(S.step===4) rd([['반구 ⅔πr³', fmt(M.sph(r)/2)+' cm³'],['구 ⁴⁄₃πr³', fmt(M.sph(r))+' cm³'],['원기둥 2πr³', fmt(M.cyl(r,2*r))+' cm³'],['원뿔 + 구', fmt(M.cone(r,2*r)+M.sph(r))+' cm³ (= 원기둥 ✓)']]);
@@ -603,6 +622,7 @@ function loop(now){
   const dt = Math.min(.05, (now-last)/1000); last = now;
   if(S.tab==='rev' && S.rev.play){ S.rev.ang = Math.min(360, S.rev.ang + dt*80); if(S.rev.ang>=360) S.rev.play = false; if(UI.ang){ UI.ang.inp.value = S.rev.ang; UI.ang.show(); } refresh(); }
   if(S.tab==='pour' && pour.anim) stepPour(dt);
+  if(S.tab==='stack' && stack.play){ stack.acc += dt; if(stack.acc>.14){ stack.acc = 0; if(stack.n<60) stack.n++; else stack.play = false; if(UI.n){ UI.n.inp.value = stack.n; UI.n.show(); } refresh(); } }
   settleMovers(dt);
   if(tween){ tween.k = Math.min(1, tween.k + dt/0.6); const e = tween.k*tween.k*(3-2*tween.k); camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if(tween.k>=1) tween = null; }
   controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);

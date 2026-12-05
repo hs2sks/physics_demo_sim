@@ -948,5 +948,7 @@ window.CRI && CRI.add({
 "설치 없이 가상 마이크로비트에 파이썬 코드를 넣어 실행하고, 가상 실험 장치가 넣어 주는 센서 값으로 물리 실험을 합니다. 블록 코딩(MakeCode)도 열 수 있어요.": "Run Python on a virtual micro:bit without installing anything, and do physics experiments with sensor values fed by a virtual apparatus. You can also open block coding (MakeCode).",
 "조절: 파이썬 코드·블록, 실험 장치의 각도·높이·길이 · 관찰: LED 25개, 시리얼 출력, 그래프 · 도전: 기울기·자유 낙하·단진자·냉각·빛의 거리 실험": "Adjust: Python code or blocks; angle, height and length on the apparatus · Observe: 25 LEDs, serial output, graph · Challenge: tilt, free fall, pendulum, cooling and light–distance experiments",
 "삼각함수와 단진동 Canvas": "Trigonometric Functions and Simple Harmonic Motion",
-"등속 원운동의 그림자가 사인 곡선을 그린다 — 진폭·각진동수·위상을 바꾸며 y, v, a 곡선과 용수철 진동을 함께 본다": "The shadow of uniform circular motion draws a sine curve — change amplitude, angular frequency and phase, and watch the y, v, a curves and a spring oscillate together"
+"등속 원운동의 그림자가 사인 곡선을 그린다 — 진폭·각진동수·위상을 바꾸며 y, v, a 곡선과 용수철 진동을 함께 본다": "The shadow of uniform circular motion draws a sine curve — change amplitude, angular frequency and phase, and watch the y, v, a curves and a spring oscillate together",
+"이차곡선의 정의 Canvas": "Definition of Conic Sections",
+"타원·쌍곡선·포물선 위의 점 P를 끌면서 거리의 합·차·초점–준선 거리 조건이 항상 성립함을 확인한다": "Drag point P on an ellipse, hyperbola or parabola and confirm that the sum or difference of distances to the foci, or the focus–directrix distance condition, always holds"
 });

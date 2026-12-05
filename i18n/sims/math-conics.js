@@ -65,6 +65,15 @@ window.CRI && CRI.add({
 "홈으로": "Home",
 "가 일정한 점의 모임. |PF − PF′| = {N0}a &nbsp;(b² = c² − a²)": " of the distances to the two foci F and F′ is constant. |PF − PF′| = {N0}a &nbsp;(b² = c² − a²)",
 "이 일정한 점의 모임. PF + PF′ = {N0}a &nbsp;(b² = a² − c²)": " of the distances to the two foci F and F′ is constant. PF + PF′ = {N0}a &nbsp;(b² = a² − c²)",
-"점의 모임. PF = PH &nbsp;(초점 F(p, {N0}), 준선 x = −p)": "as one another. PF = PH &nbsp;(focus F(p, {N0}), directrix x = −p)"
+"점의 모임. PF = PH &nbsp;(초점 F(p, {N0}), 준선 x = −p)": "as one another. PF = PH &nbsp;(focus F(p, {N0}), directrix x = −p)",
+"중심": "Center",
+"x 대신 (x − h), y 대신 (y − k)를 넣으면 곡선이 오른쪽으로 h, 위쪽으로 k만큼 평행이동합니다. 보라색 숫자가 이동량입니다.": "Put (x − h) in place of x and (y − k) in place of y, and the curve is translated h to the right and k upward. The purple numbers are the shifts.",
+"꼭짓점": "Vertex",
+"수직 이동 k =": "Vertical shift k =",
+"수평 이동 h =": "Horizontal shift h =",
+"전개한 꼴": "Expanded form",
+"점의 모임. PF = PH (꼭짓점 (h, k)이면 초점 F(h + p, k), 준선 x = h − p)": "as one another. PF = PH (if the vertex is (h, k): focus F(h + p, k), directrix x = h − p)",
+"표준형": "Standard form",
+"점의 모임. PF = PH &nbsp;(꼭짓점 (h, k)이면 초점 F(h + p, k), 준선 x = h − p)": "as one another. PF = PH &nbsp;(if the vertex is (h, k): focus F(h + p, k), directrix x = h − p)"
 });
 window.CRI && CRI.auto();

@@ -946,5 +946,7 @@ window.CRI && CRI.add({
 "스테레오 스피커의 왼쪽·오른쪽에서 같은 소리(또는 반대 위상)를 내고, 진동수가 다른 두 소리로 맥놀이를 만드는 소리 발생기. 소리가 작아질 자리 예상 계산 포함": "A sound generator that plays the same sound (or opposite phase) from the left and right stereo speakers, and makes beats from two different frequencies. Includes a calculation predicting where the sound gets quiet",
 "조절: 진동수·왼/오 스피커·반대 위상·스피커 간격과 거리 · 관찰: 걷는 자리에 따른 큰 소리·작은 소리, 맥놀이 횟수": "Adjust: frequency, left/right speaker, opposite phase, speaker spacing and distance · Observe: loud and quiet spots as you walk, number of beats",
 "설치 없이 가상 마이크로비트에 파이썬 코드를 넣어 실행하고, 가상 실험 장치가 넣어 주는 센서 값으로 물리 실험을 합니다. 블록 코딩(MakeCode)도 열 수 있어요.": "Run Python on a virtual micro:bit without installing anything, and do physics experiments with sensor values fed by a virtual apparatus. You can also open block coding (MakeCode).",
-"조절: 파이썬 코드·블록, 실험 장치의 각도·높이·길이 · 관찰: LED 25개, 시리얼 출력, 그래프 · 도전: 기울기·자유 낙하·단진자·냉각·빛의 거리 실험": "Adjust: Python code or blocks; angle, height and length on the apparatus · Observe: 25 LEDs, serial output, graph · Challenge: tilt, free fall, pendulum, cooling and light–distance experiments"
+"조절: 파이썬 코드·블록, 실험 장치의 각도·높이·길이 · 관찰: LED 25개, 시리얼 출력, 그래프 · 도전: 기울기·자유 낙하·단진자·냉각·빛의 거리 실험": "Adjust: Python code or blocks; angle, height and length on the apparatus · Observe: 25 LEDs, serial output, graph · Challenge: tilt, free fall, pendulum, cooling and light–distance experiments",
+"삼각함수와 단진동 Canvas": "Trigonometric Functions and Simple Harmonic Motion",
+"등속 원운동의 그림자가 사인 곡선을 그린다 — 진폭·각진동수·위상을 바꾸며 y, v, a 곡선과 용수철 진동을 함께 본다": "The shadow of uniform circular motion draws a sine curve — change amplitude, angular frequency and phase, and watch the y, v, a curves and a spring oscillate together"
 });

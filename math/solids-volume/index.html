@@ -160,14 +160,20 @@ rev.disc = mesh(flat(new THREE.CircleGeometry(1,64)), new THREE.MeshBasicMateria
 rev.disc.renderOrder = 3; G.rev.add(rev.disc);
 function cutRadiusW(kind, t){ return kind==='cyl' ? R : (kind==='cone' ? R*(1-t) : R*Math.sqrt(Math.max(0,1-(2*t-1)*(2*t-1)))); }
 
-// ---- ② 세 도형의 관계 ----
-const nest = { k:0, grp:{} };
+// ---- ② 세 도형의 관계 (손으로 끌어서 넣기) ----
+const nest = { grp:{}, movers:[], inside:{ cone:false, sph:false } };
 (function(){
   const c = new THREE.Group(), o = new THREE.Group(), s = new THREE.Group();
   c.add(mesh(new THREE.CylinderGeometry(R,R,H,64).translate(0,H/2,0), glass(COL.cyl,.10)), ringLine(R,0,COL.cyl), ringLine(R,H,COL.cyl));
   o.add(mesh(new THREE.ConeGeometry(R,H,64).translate(0,H/2,0), glass(0xf28a5e,.42)), ringLine(R,0,COL.cone));
   s.add(mesh(new THREE.SphereGeometry(R,48,32).translate(0,R,0), glass(0x4fc080,.28)), ringLine(R,R,COL.sph));
-  nest.grp = { cyl:c, cone:o, sph:s };
+  // 눈에 안 보이는 큼직한 '잡는 곳'(폰에서도 잘 집히게)
+  o.add(new THREE.Mesh(new THREE.ConeGeometry(R*1.3,H*1.1,16).translate(0,H*.55,0), new THREE.MeshBasicMaterial({ visible:false })));
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(R*1.25,16,12).translate(0,R,0), new THREE.MeshBasicMaterial({ visible:false })));
+  o.userData.mover = 'cone'; s.userData.mover = 'sph';
+  o.userData.home = new THREE.Vector3(-4.3,0,0); s.userData.home = new THREE.Vector3(4.3,0,0);
+  o.position.copy(o.userData.home); s.position.copy(s.userData.home);
+  nest.grp = { cyl:c, cone:o, sph:s }; nest.movers = [o, s];
   [c,o,s].forEach(x=>G.nest.add(x));
 })();
 
@@ -269,8 +275,7 @@ function applyArch(){
 // ============ 보기(카메라) ============
 const VIEW = {
   rev:  { p:[4.6,3.8,6.2], t:[0,1.5,0] },
-  nest0:{ p:[4.8,3.8,7.2], t:[0,1.5,0] },
-  nest1:{ p:[2,4.6,12.2], t:[0,1.4,0] },
+  nest: { p:[0,4.4,12], t:[0,1.4,0] },
   pour: { p:[0,5.5,13.5], t:[0,1.4,0] },
   stack:{ p:[4.6,3.8,6.2], t:[0,1.5,0] },
   arch: { p:[0,3.8,8], t:[0,.6,0] }
@@ -298,7 +303,6 @@ const TABS = [
 ];
 const S = { tab:'rev', r:3, step:0,
   rev:{ shape:'cyl', ang:360, cutOn:false, cutT:.5, play:false },
-  nest:{ apart:false, show:{ cyl:true, cone:true, sph:true } },
   pour:{ p:0, play:false } };
 let UI = {};
 function h(tag, cls, html){ const e = document.createElement(tag); if(cls) e.className = cls; if(html!=null) e.innerHTML = html; return e; }
@@ -311,7 +315,7 @@ function slider(parent, label, min, max, step, val, oninput){
   return { inp, show };
 }
 function para(arr){ const box = $('cText'); box.innerHTML = ''; arr.forEach(s=>{ const p = h('p', s.startsWith('=')?'eq':'', s.replace(/^=/,'')); box.appendChild(p); }); }
-function rd(rows){ const el = $('cRd'); el.innerHTML = ''; rows.forEach(r=>{ el.appendChild(h('span',null,r[0])); el.appendChild(h('b',null,r[1])); }); }
+function rd(rows, el){ el = el || $('cRd'); el.innerHTML = ''; rows.forEach(r=>{ el.appendChild(h('span',null,r[0])); el.appendChild(h('b',null,r[1])); }); }
 function rSlider(tool){ return slider(tool, v=>'반지름 r = <b>'+v+' cm</b> (그림 크기는 그대로, 숫자만 바뀌어요)', 1, 10, 1, S.r, v=>{ S.r = v; refresh(); }); }
 const rr2 = ()=>2*S.r;     // 높이 2r
 
@@ -322,7 +326,7 @@ function go(k){
   $('sec').hidden = true; $('cNav').hidden = true; UI = {};
   const T = TABS.find(t=>t.k===k); $('card').style.setProperty('--c', T.col); $('cTool').innerHTML = '';
   ({ rev:cardRev, nest:cardNest, pour:cardPour, stack:cardStack, arch:cardArch })[k]();
-  viewTo(k==='nest' ? (S.nest.apart?'nest1':'nest0') : k);
+  viewTo(k);
   $('legend').innerHTML = '끌면 입체가 돌아가고, 휠(또는 두 손가락)로 확대·축소해요.';
   refresh();
 }
@@ -369,29 +373,34 @@ function rdRev(){
 }
 
 // ---------- ② ----------
+function moreBox(tool, title){ const d = h('details'); d.appendChild(h('summary',null,title)); const body = h('div'); d.appendChild(body); tool.appendChild(d); return body; }
 function cardNest(){
-  $('cTag').textContent = '② · 세 도형의 관계'; $('cTitle').textContent = '구, 원기둥, 원뿔은 서로 꼭 맞아요';
-  para(['구의 반지름을 <b>r</b>라고 해요. 이 구가 꼭 맞게 들어가는 원기둥은 밑면의 반지름이 r, 높이가 <b>2r</b>이에요.',
-        '이 원기둥과 <b>밑면과 높이가 같은</b> 원뿔도 만들 수 있어요. 세 입체의 부피를 비교해 보면 신기한 관계가 있어요! 왜 그런지는 ③에서 확인하고 ④·⑤에서 증명해요.']);
-  const tool = $('cTool'), bx = h('div','btns'); UI.nestBtns = [];
-  const a = btn('겹쳐 보기', ()=>{ S.nest.apart = false; sync(); viewTo('nest0'); }, !S.nest.apart, true), b = btn('나란히 보기', ()=>{ S.nest.apart = true; sync(); viewTo('nest1'); }, S.nest.apart, true);
-  const sync = ()=>{ a.classList.toggle('on', !S.nest.apart); b.classList.toggle('on', S.nest.apart); };
-  bx.append(a, b); tool.appendChild(bx);
-  const t2 = h('div','btns');
-  [['cone','원뿔 보이기'],['sph','구 보이기'],['cyl','원기둥 보이기']].forEach(e=>t2.appendChild(btn(e[1], bb=>{ S.nest.show[e[0]] = !S.nest.show[e[0]]; bb.classList.toggle('on', S.nest.show[e[0]]); refresh(); }, S.nest.show[e[0]], true)));
-  tool.appendChild(t2);
-  rSlider(tool);
-  UI.bars = h('div'); tool.appendChild(UI.bars);
-  UI.bars.innerHTML = [['원뿔','cone',1],['구','sph',2],['원기둥','cyl',3]].map(e=>'<div class="bar"><span>'+e[0]+'</span><i style="width:'+(e[2]/3*100)+'%;background:'+CSS[e[1]]+'"></i><b>'+e[2]+'</b></div>').join('');
+  $('cTag').textContent = '② · 세 도형의 관계'; $('cTitle').textContent = '끌어서 쏙 넣어 보세요!';
+  para(['<b>구</b>와 <b>원뿔</b>을 손으로 끌어서 <b>원기둥</b> 안에 넣어 보세요. (눌러도 들어가요!)',
+        '구는 원기둥에 딱 맞게 들어가요. 원뿔은 원기둥과 <b>바닥 모양도, 높이도 똑같아요</b>.']);
+  const tool = $('cTool'), bx = h('div','btns');
+  bx.appendChild(btn('모두 넣기', ()=>nestAll(true), false, false)); bx.appendChild(btn('모두 꺼내기', ()=>nestAll(false), false, false)); tool.appendChild(bx);
+  UI.msg = h('p','note'); tool.appendChild(UI.msg);
+  tool.appendChild(h('p',null,'세 도형의 <b>부피(크기)</b>를 비교해 보면?'));
+  tool.appendChild(h('div',null,[['원뿔','cone',1],['구','sph',2],['원기둥','cyl',3]].map(e=>'<div class="bar"><span>'+e[0]+'</span><i style="width:'+(e[2]/3*100)+'%;background:'+CSS[e[1]]+'"></i><b>'+e[2]+'</b></div>').join('')));
+  tool.appendChild(h('p',null,'1 : 2 : 3 이에요! 왜 그런지는 다음 탭에서 <b>물을 부어서</b> 확인해요.'));
+  const more = moreBox(tool, '숫자(cm³)로 보기'); rSlider(more); UI.num = h('div','rd'); more.appendChild(UI.num);
+}
+function nestPlace(m, inside, where){ nest.inside[m.userData.mover] = inside; m.userData.tgt = inside ? new THREE.Vector3(0,0,0) : where; refresh(); }
+function nestAll(inside){ nest.movers.forEach(m=>nestPlace(m, inside, m.userData.home.clone())); }
+function nestDrop(m, moved){
+  if(!moved){ nestPlace(m, !nest.inside[m.userData.mover], m.userData.home.clone()); return; }       // 눌러도 넣고 뺄 수 있어요
+  const p = m.position; nestPlace(m, Math.hypot(p.x,p.z) < 1.6, new THREE.Vector3(p.x,0,p.z));
 }
 function applyNest(){
-  const g = nest.grp, s = S.nest.show; g.cone.visible = s.cone; g.sph.visible = s.sph; g.cyl.visible = s.cyl;
+  const i = nest.inside; if(!UI.msg) return;
+  UI.msg.textContent = i.cone && i.sph ? '세 도형이 딱 맞아요! 구도, 원뿔도 원기둥 안에 쏙 들어갔어요.' : i.sph ? '구가 쏙! 위·아래·옆이 모두 원기둥에 딱 닿아요.' : i.cone ? '원뿔도 쏙! 바닥과 높이가 원기둥과 똑같아요.' : '구와 원뿔을 원기둥 쪽으로 끌어 보세요.';
 }
 function rdNest(){
-  const r = S.r, h2 = 2*r;
+  rd([]); if(!UI.num) return; const r = S.r, h2 = 2*r;
   rd([['원뿔  ⅓ × πr² × 2r', fmt(M.cone(r,h2))+' cm³'],['구  ⁴⁄₃ × πr³', fmt(M.sph(r))+' cm³'],['원기둥  πr² × 2r', fmt(M.cyl(r,h2))+' cm³'],
-      ['원뿔 : 구 : 원기둥', (M.cone(r,h2)/M.cone(r,h2)).toFixed(0)+' : '+(M.sph(r)/M.cone(r,h2)).toFixed(0)+' : '+(M.cyl(r,h2)/M.cone(r,h2)).toFixed(0)],
-      ['원뿔 + 구 = 원기둥?', Math.abs(M.cone(r,h2)+M.sph(r)-M.cyl(r,h2))<1e-9 ? '같아요 ✓' : '다르다']]);
+      ['원뿔 : 구 : 원기둥', '1 : '+(M.sph(r)/M.cone(r,h2)).toFixed(0)+' : '+(M.cyl(r,h2)/M.cone(r,h2)).toFixed(0)],
+      ['원뿔 + 구 = 원기둥?', Math.abs(M.cone(r,h2)+M.sph(r)-M.cyl(r,h2))<1e-9 ? '같아요 ✓' : '다르다']], UI.num);
 }
 
 // ---------- ③ ----------
@@ -512,6 +521,38 @@ function drawSec(){
   if(tri) lab('x² + y² = r²   →   πx² = πr² − πy²', W/2, Hc-8, CSS.cut);
 }
 
+// ============ 손으로 끌기 (② 도형 넣기, ③ 컵 붓기) ============
+const stageEl = $('stage'), ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), gplane = new THREE.Plane(new THREE.Vector3(0,1,0), 0), pt = new THREE.Vector3();
+const drag = { m:null, id:-1, off:new THREE.Vector3(), moved:false, sx:0, sy:0 };
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const moversNow = ()=> S.tab==='nest' ? nest.movers : [];
+function setRay(e){ const r = renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX-r.left)/r.width*2-1, -((e.clientY-r.top)/r.height)*2+1); ray.setFromCamera(ptr, camera); }
+function pickMover(e){ const ms = moversNow(); if(!ms.length) return null; setRay(e);
+  const hit = ray.intersectObjects(ms, true).find(x=>x.object.isMesh); if(!hit) return null;
+  let o = hit.object; while(o && !o.userData.mover) o = o.parent; pickMover.y = hit.point.y; return (o && !o.userData.busy) ? o : null; }
+stageEl.addEventListener('pointerdown', e=>{
+  if(e.button>0) return; const o = pickMover(e); if(!o) return;
+  e.stopPropagation(); e.preventDefault();                       // 회전 컨트롤(OrbitControls)보다 먼저 가로채서 입체가 같이 돌지 않게
+  gplane.constant = -pickMover.y;                                // 잡은 높이의 수평면 위에서 움직이면 손가락을 1:1로 따라와요
+  if(!ray.ray.intersectPlane(gplane, pt)) return;
+  drag.m = o; drag.id = e.pointerId; drag.moved = false; drag.sx = e.clientX; drag.sy = e.clientY;
+  drag.off.set(o.position.x-pt.x, 0, o.position.z-pt.z); o.userData.tgt = null;
+}, true);
+window.addEventListener('pointermove', e=>{
+  if(!drag.m){ if(e.target===renderer.domElement) stageEl.style.cursor = pickMover(e) ? 'grab' : ''; return; }
+  if(e.pointerId!==drag.id) return;
+  if(!drag.moved && Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) > 6) drag.moved = true;
+  if(!drag.moved) return; setRay(e); if(!ray.ray.intersectPlane(gplane, pt)) return;
+  drag.m.position.set(clamp(pt.x+drag.off.x,-6.2,6.2), 0.5, clamp(pt.z+drag.off.z,-2.6,2.6));
+});
+function endDrag(e){ if(!drag.m || e.pointerId!==drag.id) return; const m = drag.m, moved = drag.moved; drag.m = null; dropMover(m, moved); }
+window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
+function dropMover(m, moved){ if(S.tab==='nest') nestDrop(m, moved); }
+function settleMovers(dt){
+  nest.movers.forEach(m=>{ const t = m.userData.tgt; if(!t || drag.m===m) return;
+    m.position.lerp(t, Math.min(1, dt*8)); if(m.position.distanceTo(t) < 1e-3){ m.position.copy(t); m.userData.tgt = null; } });
+}
+
 // ============ 탭·애니메이션 ============
 TABS.forEach(T=>{ const b = h('button', null, T.name); b.dataset.k = T.k; b.style.setProperty('--c', T.col); b.onclick = ()=>go(T.k); $('tabs').appendChild(b); });
 let last = performance.now();
@@ -519,12 +560,11 @@ function loop(now){
   const dt = Math.min(.05, (now-last)/1000); last = now;
   if(S.tab==='rev' && S.rev.play){ S.rev.ang = Math.min(360, S.rev.ang + dt*80); if(S.rev.ang>=360) S.rev.play = false; if(UI.ang){ UI.ang.inp.value = S.rev.ang; UI.ang.show(); } refresh(); }
   if(S.tab==='pour' && S.pour.play){ S.pour.p = Math.min(1, S.pour.p + dt/9); if(S.pour.p>=1) S.pour.play = false; if(UI.p){ UI.p.inp.value = S.pour.p*100; UI.p.show(); } refresh(); }
-  const target = S.nest.apart ? 1 : 0; nest.k += (target-nest.k)*Math.min(1, dt*6);
-  nest.grp.cone.position.x = -3.8*nest.k; nest.grp.cyl.position.x = 3.8*nest.k;
+  settleMovers(dt);
   if(tween){ tween.k = Math.min(1, tween.k + dt/0.6); const e = tween.k*tween.k*(3-2*tween.k); camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if(tween.k>=1) tween = null; }
   controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
 }
-window.__solids = { M, S, R, H, stack, arch, nest, pourState, go, setStep, solveSphLevel, THREE, scene, camera, renderer, applyAll:refresh };
+window.__solids = { M, S, R, H, stack, arch, nest, drag, pourState, go, setStep, solveSphLevel, THREE, scene, camera, renderer, applyAll:refresh };
 resize(); go('rev'); viewTo('rev', true); requestAnimationFrame(loop);
 </script>
 </body>

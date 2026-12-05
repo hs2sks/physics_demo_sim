@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<!-- i18n --><script src="../../i18n/core.js"></script><script src="../../i18n/sims/math-triangle-centers.js"></script><!-- /i18n -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>삼각형의 오심 탐험 — 외심·내심·무게중심·수심·방심</title>
+<style>
+  :root { --bg:#f4f6fa; --panel:#fff; --ink:#1c2733; --sub:#5a6b7d; --accent:#1f6fd6; --border:#d7dee8;
+          --O:#1f6fd6; --I:#1e8f4e; --G:#d6531f; --H:#8a63d2; --E:#0e9aa7; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Segoe UI","Malgun Gothic",sans-serif; background:var(--bg); color:var(--ink); padding:12px; line-height:1.6; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  h1 { font-size:1.4em; }
+  .lead { color:var(--sub); font-size:.95em; margin:2px 0 10px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .tabs button { font:inherit; font-size:.92em; font-weight:700; padding:7px 12px; border:2px solid var(--border); border-radius:20px; background:#fff; cursor:pointer; color:var(--ink); }
+  .tabs button.on { color:#fff; background:var(--c,var(--accent)); border-color:var(--c,var(--accent)); }
+  .tabs button.done::after { content:" ✓"; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr); gap:12px; align-items:start; }
+  @media (max-width:900px){ .grid { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:10px; }
+  canvas { width:100%; height:auto; display:block; touch-action:none; border-radius:10px; background:#fbfcfe; }
+  .card h2 { font-size:1.15em; margin:4px 0 6px; }
+  .chip { display:inline-block; font-size:.78em; font-weight:700; color:#fff; padding:2px 10px; border-radius:12px; background:var(--c,var(--accent)); }
+  .card p { margin:6px 0; font-size:.97em; }
+  .tool { margin:8px 0; }
+  .tool label { display:block; font-size:.9em; font-weight:600; }
+  .tool label b { color:var(--accent); }
+  .tool input[type=range] { width:100%; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  button.sm { font:inherit; font-size:.88em; padding:6px 11px; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:pointer; }
+  button.sm:hover { border-color:var(--accent); }
+  button.sm.on { background:#e7f0fd; border-color:var(--accent); }
+  .rd { display:grid; grid-template-columns:1fr auto; gap:2px 12px; background:#f1f5fb; border-radius:8px; padding:6px 10px; margin:8px 0; font-size:.9em; }
+  .rd b { font-variant-numeric:tabular-nums; text-align:right; }
+  .rd:empty { display:none; }
+  .nav { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
+  .nav button { font:inherit; font-weight:700; padding:8px 16px; border:0; border-radius:10px; background:var(--c,var(--accent)); color:#fff; cursor:pointer; }
+  .nav button:disabled { background:#c9d2de; cursor:default; }
+  .dots { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+  .dots i { width:12px; height:12px; border-radius:50%; background:#d7dee8; cursor:pointer; display:block; }
+  .dots i.on { background:var(--c,var(--accent)); }
+  .chk { margin-top:12px; border-top:2px dashed var(--border); padding-top:8px; }
+  .chk .q { font-weight:700; }
+  .ch { display:block; width:100%; text-align:left; font:inherit; font-size:.93em; margin:5px 0; padding:8px 12px; border:2px solid var(--border); border-radius:10px; background:#fff; cursor:pointer; }
+  .ch:hover:not(:disabled) { border-color:var(--accent); }
+  .ch.ok { background:#e3f4ea; border-color:#1e8f4e; }
+  .ch.no { background:#fdeaea; border-color:#d33; }
+  .fb { margin-top:6px; font-size:.92em; padding:6px 10px; border-radius:8px; background:#fffbea; border:1px solid #f0e2a8; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:6px; font-size:.85em; color:var(--sub); }
+  .sw { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:4px; vertical-align:-1px; }
+  .score { font-size:1.6em; font-weight:800; text-align:center; margin:8px 0; }
+  .life-btns { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>삼각형의 오심 탐험</h1>
+  <p class="lead">삼각형 속 다섯 개의 특별한 점을 직접 만들어 보고, 끌어 보고, 퀴즈로 확인하고, 생활 속에서 어디에 쓰이는지도 알아봐요.</p>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="grid">
+    <div class="panel">
+      <canvas id="cv" width="1000" height="680" aria-label="삼각형과 특별한 점들"></canvas>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="panel card" id="card">
+      <span class="chip" id="cTag"></span>
+      <h2 id="cTitle"></h2>
+      <div id="cText"></div>
+      <div class="tool" id="cTool"></div>
+      <div class="rd" id="cRd"></div>
+      <div class="nav" id="cNav"><button id="bPrev">◀ 이전</button><div class="dots" id="dots"></div><button id="bNext">다음 ▶</button></div>
+      <div class="chk" id="cChk" hidden></div>
+    </div>
+  </div>
+</div>
+<a href="../../index.html" title="홈으로" style="position:fixed;left:12px;bottom:12px;z-index:99999;background:rgba(255,255,255,.94);color:#1c2733;text-decoration:none;padding:8px 13px;border-radius:9px;font:600 14px/1 'Segoe UI','Malgun Gothic',sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.22);border:1px solid rgba(0,0,0,.12)">🏠 홈</a>
+<script>
+(function(){
+  var cv=document.getElementById('cv'), g=cv.getContext('2d'), W=1000, H=680, CXW=500, CYW=340;
+  var COL={O:'#1f6fd6', I:'#1e8f4e', G:'#d6531f', H:'#8a63d2', E:'#0e9aa7', ink:'#1c2733', sub:'#7b8a9a', grid:'#eaeff6', vtx:'#c2185b'};
+  var NAME={O:'외심', I:'내심', G:'무게중심', H:'수심', E:'방심'};
+  var PRESET={
+    acute:[{x:260,y:500},{x:720,y:520},{x:450,y:140}],
+    right:[{x:260,y:520},{x:720,y:520},{x:260,y:200}],
+    obtuse:[{x:200,y:470},{x:760,y:500},{x:300,y:300}],
+    equi:[{x:290,y:520},{x:710,y:520},{x:500,y:156.3}]
+  };
+  function copyTri(t){return t.map(function(p){return {x:p.x,y:p.y};});}
+  var tri=copyTri(PRESET.acute);
+  var vs=1, vc={x:500,y:340}, fm=1;     // 화면 확대율·중심(방심처럼 큰 원은 자동으로 줄여서 맞춤)
+  var S={tab:'intro', st:{}, sl:0, pin:null, showG:false, show:{O:true,I:true,G:true,H:true,E:false,euler:false}, life:0, qDone:{}};
+  function $(i){return document.getElementById(i);}
+
+  // ---------- 수학 도우미 ----------
+  function sub(p,q){return {x:p.x-q.x,y:p.y-q.y};}
+  function add(p,q){return {x:p.x+q.x,y:p.y+q.y};}
+  function mul(p,k){return {x:p.x*k,y:p.y*k};}
+  function len(p){return Math.hypot(p.x,p.y);}
+  function dist(p,q){return Math.hypot(p.x-q.x,p.y-q.y);}
+  function unit(p){var l=len(p)||1; return {x:p.x/l,y:p.y/l};}
+  function perp(p){return {x:-p.y,y:p.x};}
+  function mid(p,q){return {x:(p.x+q.x)/2,y:(p.y+q.y)/2};}
+  function dot2(p,q){return p.x*q.x+p.y*q.y;}
+  function proj(P,L1,L2){var u=unit(sub(L2,L1)); return add(L1,mul(u,dot2(sub(P,L1),u)));}
+  function distLine(P,L1,L2){return dist(P,proj(P,L1,L2));}
+  function wsum(ws,ps){var d=0,x=0,y=0; for(var i=0;i<ws.length;i++){d+=ws[i];x+=ws[i]*ps[i].x;y+=ws[i]*ps[i].y;} return {x:x/d,y:y/d};}
+
+  function compute(T){
+    var A=T[0],B=T[1],C=T[2], a=dist(B,C), b=dist(C,A), c=dist(A,B);
+    var d=2*(A.x*(B.y-C.y)+B.x*(C.y-A.y)+C.x*(A.y-B.y));
+    var a2=A.x*A.x+A.y*A.y, b2=B.x*B.x+B.y*B.y, c2=C.x*C.x+C.y*C.y;
+    var O={x:(a2*(B.y-C.y)+b2*(C.y-A.y)+c2*(A.y-B.y))/d, y:(a2*(C.x-B.x)+b2*(A.x-C.x)+c2*(B.x-A.x))/d};
+    var per=a+b+c, area=Math.abs(d)/4;
+    var I=wsum([a,b,c],[A,B,C]), G={x:(A.x+B.x+C.x)/3,y:(A.y+B.y+C.y)/3};
+    var Hh={x:A.x+B.x+C.x-2*O.x, y:A.y+B.y+C.y-2*O.y};
+    var Ea=wsum([-a,b,c],[A,B,C]), Eb=wsum([a,-b,c],[A,B,C]), Ec=wsum([a,b,-c],[A,B,C]);
+    var cosA=(b*b+c*c-a*a)/(2*b*c), cosB=(a*a+c*c-b*b)/(2*a*c), cosC=(a*a+b*b-c*c)/(2*a*b);
+    var big=Math.max(cosA,cosB,cosC)>=0 ? Math.acos(Math.min(cosA,cosB,cosC))*180/Math.PI : 0;
+    var maxAng=Math.acos(Math.min(cosA,cosB,cosC))*180/Math.PI;
+    var type= Math.abs(maxAng-90)<1.2 ? 'right' : (maxAng>90 ? 'obtuse' : 'acute');
+    return {A:A,B:B,C:C,a:a,b:b,c:c,O:O,I:I,G:G,H:Hh,Ea:Ea,Eb:Eb,Ec:Ec,area:area,r:2*area/per,R:dist(O,A),
+            ra:2*area/(-a+b+c), rb:2*area/(a-b+c), rc:2*area/(a+b-c), type:type, maxAng:maxAng};
+  }
+  function valid(T){
+    var d=Math.abs((T[1].x-T[0].x)*(T[2].y-T[0].y)-(T[2].x-T[0].x)*(T[1].y-T[0].y))/2;
+    if(d<7000) return false;
+    for(var i=0;i<3;i++){ if(dist(T[i],T[(i+1)%3])<90) return false; if(T[i].x<40||T[i].x>960||T[i].y<40||T[i].y>640) return false; }
+    return true;
+  }
+  var K=compute(tri);
+
+  // ---------- 그리기 도우미 ----------
+  function line(p,q,col,lw,dash){g.beginPath();g.setLineDash(dash?dash.map(function(v){return v/vs;}):[]);g.strokeStyle=col;g.lineWidth=lw/vs;g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);g.stroke();g.setLineDash([]);}
+  function inf(p,d,col,lw,dash){line(add(p,mul(d,3000)),add(p,mul(d,-3000)),col,lw,dash);}
+  function circle(c,r,col,lw,fill,dash){g.beginPath();g.setLineDash(dash?dash.map(function(v){return v/vs;}):[]);g.arc(c.x,c.y,Math.max(r,0.1),0,7);if(fill){g.fillStyle=fill;g.fill();}if(col){g.strokeStyle=col;g.lineWidth=lw/vs;g.stroke();}g.setLineDash([]);}
+  function dotp(p,r,col){g.beginPath();g.arc(p.x,p.y,r/vs,0,7);g.fillStyle=col;g.fill();g.lineWidth=2/vs;g.strokeStyle='#fff';g.stroke();}
+  function label(s,p,dx,dy,col,sz){sz=(sz||24)*fm; g.font='bold '+(sz/vs)+'px "Segoe UI","Malgun Gothic",sans-serif';g.textAlign='center';g.textBaseline='middle';
+    var x=p.x+dx/vs, y=p.y+dy/vs; g.lineWidth=5/vs; g.strokeStyle='rgba(255,255,255,.92)'; g.strokeText(s,x,y); g.fillStyle=col||COL.ink; g.fillText(s,x,y);}
+  function rightMark(V,u1,u2,sz,col){sz=(sz||16)/vs; var a=add(V,mul(u1,sz)), b=add(a,mul(u2,sz)), c=add(V,mul(u2,sz)); g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(b.x,b.y); g.lineTo(c.x,c.y); g.strokeStyle=col||COL.ink; g.lineWidth=2/vs; g.stroke();}
+  function tick(P,Q,n,col){var m=mid(P,Q), u=unit(sub(Q,P)), nn=perp(u), gap=7/vs; for(var i=0;i<n;i++){var o=mul(u,(i-(n-1)/2)*gap), c=add(m,o); line(add(c,mul(nn,8/vs)),add(c,mul(nn,-8/vs)),col||COL.ink,2.5);}}
+  function arcMark(V,u1,u2,r,n,col){var a1=Math.atan2(u1.y,u1.x), a2=Math.atan2(u2.y,u2.x), df=a2-a1; while(df>Math.PI)df-=2*Math.PI; while(df<-Math.PI)df+=2*Math.PI;
+    for(var i=0;i<n;i++){g.beginPath(); g.arc(V.x,V.y,(r+i*7)/vs,a1,a1+df,df<0); g.strokeStyle=col||COL.ink; g.lineWidth=2.5/vs; g.stroke();}}
+  function bis(V,P,Q){return unit(add(unit(sub(P,V)),unit(sub(Q,V))));}   // 내각 이등분선 방향
+
+  function gridBg(){
+    g.fillStyle='#fbfcfe'; g.fillRect(-2000,-2000,5000,5000);
+    for(var x=-1500;x<=2500;x+=50){ line({x:x,y:-1500},{x:x,y:2500},COL.grid,1); }
+    for(var y=-1500;y<=2500;y+=50){ line({x:-1500,y:y},{x:2500,y:y},COL.grid,1); }
+  }
+  function base(opts){
+    opts=opts||{};
+    var A=K.A,B=K.B,C=K.C;
+    g.beginPath(); g.moveTo(A.x,A.y); g.lineTo(B.x,B.y); g.lineTo(C.x,C.y); g.closePath();
+    g.fillStyle=opts.fill||'rgba(31,111,214,.07)'; g.fill();
+    g.strokeStyle=COL.ink; g.lineWidth=3.5/vs; g.lineJoin='round'; g.stroke();
+    if(!opts.noLabels){ [['A',A],['B',B],['C',C]].forEach(function(e){ var o=mul(unit(sub(e[1],K.G)),30); label(e[0],e[1],o.x,o.y,COL.vtx,26); }); }
+    [A,B,C].forEach(function(p){ dotp(p,7,COL.vtx); });
+  }
+  function triPts(){return [K.A,K.B,K.C].map(function(p){return {x:p.x,y:p.y,r:0};});}
+  function ci(c,r){return {x:c.x,y:c.y,r:r};}
+  function fitTo(items){
+    var x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; items.forEach(function(e){ x0=Math.min(x0,e.x-e.r); x1=Math.max(x1,e.x+e.r); y0=Math.min(y0,e.y-e.r); y1=Math.max(y1,e.y+e.r); });
+    var bw=Math.max(x1-x0,1), bh=Math.max(y1-y0,1);
+    vs=Math.max(0.3,Math.min(1,(W-90)/bw,(H-90)/bh)); vc={x:(x0+x1)/2,y:(y0+y1)/2};
+  }
+  function exItems(all){ var r=triPts(); r.push(ci(K.Ea,K.ra)); if(all){r.push(ci(K.Eb,K.rb)); r.push(ci(K.Ec,K.rc));} return r; }
+  function f1(px){return (px/50).toFixed(1);}
+  function f2(x){return x.toFixed(2);}
+  function typeKo(t){return t==='acute'?'예각삼각형':t==='right'?'직각삼각형':'둔각삼각형';}
+
+  // ---------- 단계 정의(문장은 통째로 한 줄씩) ----------
+  function Qpt(){ // 외심 1단계 시험점
+    var M=mid(K.A,K.B), n=perp(unit(sub(K.B,K.A)));
+    return add(M,mul(n,S.sl));
+  }
+  function drawPB(P,Q,col){var M=mid(P,Q), u=unit(sub(Q,P)), n=perp(u); inf(M,n,col,3.5); tick(P,M,1,COL.ink); tick(M,Q,1,COL.ink); rightMark(M,u,n,16,col); dotp(M,6,col);}
+  function drawBis(V,P,Q,col,full){var d=bis(V,P,Q); var opp= full? null : null; return d;}
+  function bisEnd(i){ // 꼭짓점 i의 이등분선이 맞은편 변과 만나는 점
+    var A=K.A,B=K.B,C=K.C;
+    if(i===0) return wsum([K.b,K.c],[B,C]);
+    if(i===1) return wsum([K.a,K.c],[A,C]);
+    return wsum([K.a,K.b],[A,B]);
+  }
+  function drawBisAll(n,col,withArcs){
+    var V=[K.A,K.B,K.C];
+    for(var i=0;i<n;i++){
+      var P=V[(i+1)%3], Q=V[(i+2)%3], D=bisEnd(i);
+      line(V[i],D,col,3.5);
+      if(withArcs){ var d=bis(V[i],P,Q), h=Math.atan2(d.y,d.x); arcMark(V[i],unit(sub(P,V[i])),d,34,1,col); arcMark(V[i],d,unit(sub(Q,V[i])),42,1,col); }
+    }
+  }
+  function mids(){return [mid(K.B,K.C),mid(K.C,K.A),mid(K.A,K.B)];}
+  function drawFeet(Pt,col,sz){
+    var sides=[[K.A,K.B],[K.B,K.C],[K.C,K.A]], res=[];
+    sides.forEach(function(s){ var f=proj(Pt,s[0],s[1]); res.push(f); line(Pt,f,col,3); var u=unit(sub(s[1],s[0])), w=unit(sub(Pt,f)); rightMark(f,u,w,13,col); dotp(f,4,col); });
+    return res;
+  }
+  function altFoot(i){var V=[K.A,K.B,K.C]; return proj(V[i],V[(i+1)%3],V[(i+2)%3]);}
+  function drawAlt(i,col){
+    var V=[K.A,K.B,K.C], P=V[(i+1)%3], Q=V[(i+2)%3], f=altFoot(i), u=unit(sub(Q,P));
+    // 발이 변 바깥이면 변을 점선으로 늘림
+    var t=dot2(sub(f,P),u), L=dist(P,Q);
+    if(t<0) line(P,f,'#8a99ab',2.5,[8,6]); else if(t>L) line(Q,f,'#8a99ab',2.5,[8,6]);
+    line(V[i],f,col,3.5); var w=unit(sub(V[i],f)); rightMark(f,u,w,15,col); dotp(f,5,col);
+    return f;
+  }
+  function exBisEnd(i){ return i===0?K.Ea:(i===1?K.Eb:K.Ec); }
+  function extLines(){ // AB, AC를 B, C쪽으로 연장
+    var A=K.A,B=K.B,C=K.C;
+    line(B,add(B,mul(unit(sub(B,A)),900)),'#8a99ab',2.5,[8,6]);
+    line(C,add(C,mul(unit(sub(C,A)),900)),'#8a99ab',2.5,[8,6]);
+  }
+  function drawExcircle(Ex,r,col,showFeet){
+    circle(Ex,r,col,3,col.replace('rgb','rgba').replace(')',',.07)'));
+    if(showFeet){ var pairs=[[K.B,K.C],[K.A,K.B],[K.A,K.C]]; pairs.forEach(function(s){ var f=proj(Ex,s[0],s[1]); line(Ex,f,col,3); rightMark(f,unit(sub(s[1],s[0])),unit(sub(Ex,f)),14,col); dotp(f,5,col); }); }
+  }
+  function hexRgb(h){return 'rgb('+parseInt(h.substr(1,2),16)+','+parseInt(h.substr(3,2),16)+','+parseInt(h.substr(5,2),16)+')';}
+
+  function pinInit(){ var G=K.G; S.pin={x:Math.min(940,Math.max(60,G.x+150)), y:Math.min(620,Math.max(60,G.y-70))}; S.showG=false; }
+  function drawPinScene(){
+    var G=K.G, pin=S.pin||(pinInit(),S.pin);
+    base({fill:'rgba(214,83,47,.10)'});
+    var d=dist(pin,G);
+    if(S.showG){ dotp(G,8,COL.G); label('G',G,0,-22,COL.G,24); }
+    if(d>10){ var u=unit(sub(G,pin)), e=add(pin,mul(u,Math.min(d,140))); line(pin,e,'#d33',4); var n=perp(u); var tip=e, b1=add(tip,add(mul(u,-16),mul(n,9))), b2=add(tip,add(mul(u,-16),mul(n,-9)));
+      g.beginPath(); g.moveTo(tip.x,tip.y); g.lineTo(b1.x,b1.y); g.lineTo(b2.x,b2.y); g.closePath(); g.fillStyle='#d33'; g.fill(); }
+    circle(pin,13/vs,'#1c2733',3,d<10?'#2ecc71':'#4a90e2');
+    label('핀',pin,0,-30,COL.ink,22);
+  }
+  function pinRd(){ var d=dist(S.pin,K.G); return [['핀과 G 사이의 거리',f1(d)+' 칸'],['상태', d<10?'균형이 딱 잡혀요!':(d<40?'조금 기울어요':'많이 기울어요')]]; }
+  function locO(){return K.type==='acute'?'삼각형 안':(K.type==='right'?'빗변의 한가운데':'삼각형 밖');}
+  function locH(){return K.type==='acute'?'삼각형 안':(K.type==='right'?'직각인 꼭짓점':'삼각형 밖');}
+  function eq(a,b){return Math.abs(a-b)<0.01;}
+
+  var STG={};
+  STG.intro=[
+    {t:'삼각형 속 숨은 특별한 점', x:['삼각형에는 \'중심\'이라고 부르는 특별한 점이 여러 개 있어요. 그중 대표적인 다섯 개를 \'오심\'이라고 해요.','꼭짓점 A, B, C를 마우스나 손가락으로 끌어서 삼각형 모양을 바꿔 보세요.'],
+     draw:function(){ base(); label('끌어 보세요!',mid(K.A,K.B),0,48,'#7b8a9a',22); }},
+    {t:'먼저 낱말을 익혀요', x:['중점은 선분의 한가운데 점이에요. 양쪽 길이가 똑같고, 같은 길이는 짧은 줄(||)로 표시해요.','수직은 서로 직각(90°)으로 만난다는 뜻이에요. 작은 네모로 표시해요.','이등분은 똑같이 둘로 나눈다는 뜻이에요. 같은 크기의 각은 같은 모양의 호로 표시해요.'],
+     draw:function(){ base(); var M=mid(K.A,K.B); tick(K.A,M,1,COL.O); tick(M,K.B,1,COL.O); dotp(M,7,COL.O); label('중점',M,0,26,COL.O,20);
+       var f=proj(K.C,K.A,K.B); line(K.C,f,COL.H,3); rightMark(f,unit(sub(K.B,K.A)),unit(sub(K.C,f)),16,COL.H); label('수직',mid(K.C,f),34,0,COL.H,20);
+       var d=bis(K.B,K.A,K.C); arcMark(K.B,unit(sub(K.A,K.B)),d,36,1,COL.I); arcMark(K.B,d,unit(sub(K.C,K.B)),44,1,COL.I); line(K.B,add(K.B,mul(d,150)),COL.I,3); label('이등분',add(K.B,mul(d,185)),0,0,COL.I,20); }},
+    {t:'오심 미리 보기', x:['다섯 개의 점을 색깔로 기억해요. 자세한 만드는 방법은 위의 탭에서 하나씩 해 봐요.'], legend:true,
+     draw:function(){ vs=1; base(); [['O',K.O],['I',K.I],['G',K.G],['H',K.H]].forEach(function(e){dotp(e[1],8,COL[e[0]]); label(e[0],e[1],0,-20,COL[e[0]],22);}); }}
+  ];
+  STG.O=[
+    {t:'1단계: 변 AB의 수직이등분선', x:['변 AB의 한가운데(중점)를 찾고, 그 점에서 AB와 직각이 되도록 선을 그어요. 이 선을 \'수직이등분선\'이라고 해요.','슬라이더로 선 위의 점 Q를 움직이면서 QA와 QB의 길이를 비교해 보세요.'],
+     sl:{min:-260,max:260,val:130,label:'점 Q의 위치'}, note:'수직이등분선 위의 모든 점은 두 점 A, B에서 거리가 똑같아요!',
+     draw:function(){ base(); drawPB(K.A,K.B,COL.O); var Q=Qpt(); line(Q,K.A,'#d6531f',3); line(Q,K.B,'#1e8f4e',3); dotp(Q,8,COL.O); label('Q',Q,0,-22,COL.O,22); },
+     rd:function(){var Q=Qpt(); return [['QA의 길이',f1(dist(Q,K.A))+' 칸'],['QB의 길이',f1(dist(Q,K.B))+' 칸']];}},
+    {t:'2단계: 변 BC의 수직이등분선', x:['이번에는 변 BC에도 수직이등분선을 그려요.','두 선이 만나는 점은 A, B, C 모두에서 거리가 똑같아요. 첫 번째 선 위의 점은 A와 B에서 같고, 두 번째 선 위의 점은 B와 C에서 같기 때문이에요.'],
+     draw:function(){ base(); drawPB(K.A,K.B,COL.O); drawPB(K.B,K.C,COL.O); dotp(K.O,8,COL.O); }},
+    {t:'3단계: 변 CA의 수직이등분선', x:['마지막으로 변 CA에도 수직이등분선을 그려요.','신기하게도 세 선이 한 점에서 만나요! 이 점을 외심이라고 하고, 보통 O로 나타내요.'],
+     draw:function(){ base(); drawPB(K.A,K.B,COL.O); drawPB(K.B,K.C,COL.O); drawPB(K.C,K.A,COL.O); dotp(K.O,9,COL.O); label('O',K.O,0,-24,COL.O,26); }},
+    {t:'4단계: 외심에서 꼭짓점까지의 거리', x:['외심 O에서 세 꼭짓점 A, B, C까지의 거리를 재 봐요. 세 길이가 모두 똑같아요!','그래서 O를 중심으로 하고 A, B, C를 모두 지나는 원을 그릴 수 있어요. 이 원을 \'외접원\'이라고 해요.'],
+     draw:function(){ base(); circle(K.O,K.R,COL.O,3,'rgba(31,111,214,.06)',[10,6]); [K.A,K.B,K.C].forEach(function(p){line(K.O,p,COL.O,3);}); dotp(K.O,9,COL.O); label('O',K.O,0,-24,COL.O,26); },
+     rd:function(){return [['OA',f1(dist(K.O,K.A))+' 칸'],['OB',f1(dist(K.O,K.B))+' 칸'],['OC',f1(dist(K.O,K.C))+' 칸']];}},
+    {t:'5단계: 꼭짓점을 끌어 관찰해요', x:['꼭짓점을 끌거나 아래 버튼을 눌러서 삼각형 모양을 바꿔 보세요.','세 각이 모두 90°보다 작은 삼각형(예각삼각형)에서는 외심이 삼각형 안에 있어요. 직각삼각형에서는 빗변의 한가운데에 있고, 한 각이 90°보다 큰 삼각형(둔각삼각형)에서는 삼각형 밖에 있어요.'],
+     pre:true, fit:function(){return triPts().concat([ci(K.O,K.R)]);},
+     draw:function(){ base(); circle(K.O,K.R,COL.O,3,'rgba(31,111,214,.06)',[10,6]); dotp(K.O,9,COL.O); label('O',K.O,0,-24,COL.O,26); },
+     rd:function(){return [['삼각형의 종류',typeKo(K.type)],['외심의 위치',locO()]];},
+     chk:{q:'둔각삼각형에서 외심은 어디에 있을까요?', ch:['삼각형 안','삼각형 밖','빗변의 한가운데','꼭짓점 위'], a:1, why:'둔각삼각형에서는 외심이 삼각형 밖에 생겨요. 직접 둔각삼각형 버튼을 눌러 확인해 보세요.'}}
+  ];
+  STG.I=[
+    {t:'1단계: 각 A의 이등분선', x:['꼭짓점 A에서 만나는 두 변이 이루는 각을 똑같이 둘로 나누는 선을 그려요. 이 선을 \'각의 이등분선\'이라고 해요.','슬라이더로 선 위의 점 Q를 움직여 보세요. Q에서 두 변 AB, AC까지의 거리(수선의 길이)를 재 봐요.'],
+     sl:{min:8,max:100,val:60,label:'점 Q의 위치'}, note:'각의 이등분선 위의 모든 점은 각을 이루는 두 변에서 거리가 똑같아요!',
+     draw:function(){ base(); drawBisAll(1,COL.I,true); var D=bisEnd(0), Q=add(K.A,mul(sub(D,K.A),S.sl/100));
+       var f1p=proj(Q,K.A,K.B), f2p=proj(Q,K.A,K.C); line(Q,f1p,COL.G,3); line(Q,f2p,COL.G,3); rightMark(f1p,unit(sub(K.B,K.A)),unit(sub(Q,f1p)),13,COL.G); rightMark(f2p,unit(sub(K.C,K.A)),unit(sub(Q,f2p)),13,COL.G); dotp(Q,8,COL.I); label('Q',Q,0,-22,COL.I,22); },
+     rd:function(){var D=bisEnd(0), Q=add(K.A,mul(sub(D,K.A),S.sl/100)); return [['AB까지의 거리',f1(distLine(Q,K.A,K.B))+' 칸'],['AC까지의 거리',f1(distLine(Q,K.A,K.C))+' 칸']];}},
+    {t:'2단계: 각 B의 이등분선도', x:['꼭짓점 B의 각도 똑같이 둘로 나누는 선을 그려요.','두 이등분선이 만나는 점은 세 변에서 모두 같은 거리에 있어요.'],
+     draw:function(){ base(); var D=[bisEnd(0),bisEnd(1)]; drawBisAll(2,COL.I,true); dotp(K.I,9,COL.I); }},
+    {t:'3단계: 각 C의 이등분선', x:['마지막으로 꼭짓점 C의 각도 이등분해요.','세 이등분선이 한 점에서 만나요! 이 점이 내심이고 보통 I로 나타내요.'],
+     draw:function(){ base(); drawBisAll(3,COL.I,true); dotp(K.I,9,COL.I); label('I',K.I,0,-24,COL.I,26); }},
+    {t:'4단계: 내심에서 세 변까지의 거리', x:['내심 I에서 세 변에 수직으로 선을 내려 봐요. 세 길이가 모두 똑같아요!','그래서 I를 중심으로 세 변에 딱 닿는 원을 그릴 수 있어요. 이 원을 \'내접원\'이라고 해요.'],
+     draw:function(){ base(); circle(K.I,K.r,COL.I,3,'rgba(30,143,78,.10)'); drawFeet(K.I,COL.I); dotp(K.I,9,COL.I); label('I',K.I,0,-24,COL.I,26); },
+     rd:function(){var s=[[K.A,K.B],[K.B,K.C],[K.C,K.A]].map(function(e){return f1(distLine(K.I,e[0],e[1]))+' 칸';}); return [['AB까지',s[0]],['BC까지',s[1]],['CA까지',s[2]]];}},
+    {t:'5단계: 내심은 언제나 삼각형 안', x:['꼭짓점을 끌거나 버튼을 눌러 모양을 바꿔 보세요. 내접원은 언제나 삼각형 안에서 세 변에 닿아요.','내심은 어떤 삼각형에서도 삼각형 안에 있어요. 그리고 내접원은 삼각형 안에 들어가는 가장 큰 원이에요.'],
+     pre:true,
+     draw:function(){ base(); circle(K.I,K.r,COL.I,3,'rgba(30,143,78,.10)'); dotp(K.I,9,COL.I); label('I',K.I,0,-24,COL.I,26); },
+     rd:function(){return [['삼각형의 종류',typeKo(K.type)],['내접원의 반지름',f1(K.r)+' 칸']];},
+     chk:{q:'내심이 삼각형 밖에 있는 삼각형도 있을까요?', ch:['있어요. 둔각삼각형일 때요','없어요. 언제나 삼각형 안이에요','직각삼각형일 때만 있어요','꼭짓점을 끌어야만 해요'], a:1, why:'내심은 각의 이등분선의 교점이라서 어떤 삼각형이든 항상 안쪽에 있어요.'}}
+  ];
+  STG.G=[
+    {t:'1단계: 세 변의 중점', x:['각 변의 한가운데 점(중점)을 찾아 표시해요. 변 BC의 중점은 D, 변 CA의 중점은 E, 변 AB의 중점은 F라고 해요.'],
+     draw:function(){ base(); var m=mids(), n=['D','E','F'], sd=[[K.B,K.C],[K.C,K.A],[K.A,K.B]];
+       m.forEach(function(p,i){ tick(sd[i][0],p,1,COL.G); tick(p,sd[i][1],1,COL.G); dotp(p,7,COL.G); var o=mul(unit(sub(p,K.G)),26); label(n[i],p,o.x,o.y,COL.G,22); }); }},
+    {t:'2단계: 중선 그리기', x:['꼭짓점 A와 맞은편 변 BC의 중점 D를 이어요. 이렇게 꼭짓점과 맞은편 변의 중점을 이은 선분을 \'중선\'이라고 해요.','중선은 삼각형의 넓이를 똑같이 반으로 나눠요. 두 조각의 밑변 길이는 같고 높이는 같기 때문이에요.'],
+     draw:function(){ var D=mid(K.B,K.C); g.beginPath(); g.moveTo(K.A.x,K.A.y); g.lineTo(K.B.x,K.B.y); g.lineTo(D.x,D.y); g.closePath(); g.fillStyle='rgba(214,83,47,.16)'; g.fill();
+       g.beginPath(); g.moveTo(K.A.x,K.A.y); g.lineTo(D.x,D.y); g.lineTo(K.C.x,K.C.y); g.closePath(); g.fillStyle='rgba(31,111,214,.14)'; g.fill();
+       base({fill:'rgba(0,0,0,0)'}); tick(K.B,D,1,COL.G); tick(D,K.C,1,COL.G); line(K.A,D,COL.G,3.5); dotp(D,7,COL.G); label('D',D,0,26,COL.G,22); }},
+    {t:'3단계: 세 개의 중선', x:['꼭짓점 B와 변 CA의 중점 E, 꼭짓점 C와 변 AB의 중점 F도 이어요.','세 중선이 한 점에서 만나요! 이 점이 무게중심이고 보통 G로 나타내요.'],
+     draw:function(){ base(); var m=mids(); line(K.A,m[0],COL.G,3.5); line(K.B,m[1],COL.G,3.5); line(K.C,m[2],COL.G,3.5); m.forEach(function(p){dotp(p,6,COL.G);}); dotp(K.G,9,COL.G); label('G',K.G,0,-24,COL.G,26); }},
+    {t:'4단계: 중선을 2 대 1로 나눠요', x:['G는 각 중선을 꼭짓점 쪽 : 변 쪽 = 2 : 1 로 나눠요.','꼭짓점을 끌어 모양을 바꿔도 이 비는 변하지 않아요. 아래 숫자를 확인해 보세요.'],
+     draw:function(){ base(); var m=mids(), V=[K.A,K.B,K.C]; for(var i=0;i<3;i++){ line(V[i],K.G,COL.G,5); line(K.G,m[i],'#e8a18a',5); } m.forEach(function(p){dotp(p,6,COL.G);}); dotp(K.G,9,COL.G);
+       label('2',mid(K.A,K.G),-20,0,COL.G,22); label('1',mid(K.G,m[0]),20,0,'#b9694e',22); label('G',K.G,0,-24,COL.G,26); },
+     rd:function(){var m=mids(), V=[K.A,K.B,K.C]; return [['AG ÷ GD',f2(dist(K.A,K.G)/dist(K.G,m[0]))],['BG ÷ GE',f2(dist(K.B,K.G)/dist(K.G,m[1]))],['CG ÷ GF',f2(dist(K.C,K.G)/dist(K.G,m[2]))]];}},
+    {t:'5단계: 균형 잡기 실험', x:['삼각형 모양 종이(두께가 어디나 똑같아요)를 책상 위에서 핀 하나로 받친다고 생각해요. 파란 핀을 끌어서 종이를 받쳐 보세요.','핀이 G에서 멀수록 종이는 G가 있는 쪽으로 기울어요(빨간 화살표). 핀이 G에 딱 맞으면 균형이 잡혀요!'],
+     pin:true, draw:drawPinScene, rd:pinRd, tool:'pin'},
+    {t:'6단계: 모양을 바꿔 봐요', x:['꼭짓점을 끌거나 버튼을 눌러 삼각형을 바꿔 보세요. 무게중심은 어떤 삼각형에서도 삼각형 안에 있어요.','무게중심은 세 꼭짓점의 위치를 평균 낸 곳이에요.'],
+     pre:true,
+     draw:function(){ base(); var m=mids(); line(K.A,m[0],'#e8a18a',2.5); line(K.B,m[1],'#e8a18a',2.5); line(K.C,m[2],'#e8a18a',2.5); dotp(K.G,9,COL.G); label('G',K.G,0,-24,COL.G,26); },
+     rd:function(){return [['삼각형의 종류',typeKo(K.type)],['무게중심의 위치','삼각형 안']];},
+     chk:{q:'중선 AD에서 AG의 길이가 6칸이라면 GD의 길이는 몇 칸일까요?', ch:['2칸','3칸','4칸','12칸'], a:1, why:'AG : GD = 2 : 1 이므로 GD는 AG의 절반인 3칸이에요.'}}
+  ];
+  STG.H=[
+    {t:'1단계: 높이 — 꼭짓점에서 수직으로', x:['꼭짓점 A에서 맞은편 변 BC에 수직이 되도록 선분을 내려요. 이 선분의 길이를 \'높이\'라고 해요.','삼각형의 넓이는 (밑변 × 높이) ÷ 2 로 구해요.'],
+     draw:function(){ base(); drawAlt(0,COL.H); }, rd:function(){var f=altFoot(0); return [['밑변 BC',f1(K.a)+' 칸'],['높이 AD',f1(dist(K.A,f))+' 칸'],['넓이',(K.area/2500).toFixed(1)+' 칸²']];}},
+    {t:'2단계: 꼭짓점 B에서의 높이', x:['같은 방법으로 꼭짓점 B에서 맞은편 변 CA에 수직으로 선분을 내려요.','두 높이가 만나는 점이 있어요.'],
+     draw:function(){ base(); drawAlt(0,COL.H); drawAlt(1,COL.H); dotp(K.H,9,COL.H); }},
+    {t:'3단계: 세 높이가 한 점에서 만나요', x:['꼭짓점 C에서도 높이를 내려요.','세 높이(또는 그 연장선)가 한 점에서 만나요! 이 점이 수심이고 보통 H로 나타내요.'],
+     draw:function(){ base(); drawAlt(0,COL.H); drawAlt(1,COL.H); drawAlt(2,COL.H); dotp(K.H,9,COL.H); label('H',K.H,0,-24,COL.H,26); }},
+    {t:'4단계: 모양을 바꿔 봐요', x:['버튼을 눌러 직각삼각형과 둔각삼각형을 만들어 보세요. 둔각삼각형에서는 높이의 발이 변 바깥에 생겨서 변을 길게 늘인 점선 위에 수선을 내려요.','직각삼각형에서는 수심이 직각인 꼭짓점과 같은 점이에요. 둔각삼각형에서는 수심이 삼각형 밖으로 나가요.'],
+     pre:true, fit:function(){return triPts().concat([ci(K.H,0)]);},
+     draw:function(){ base(); drawAlt(0,COL.H); drawAlt(1,COL.H); drawAlt(2,COL.H); dotp(K.H,9,COL.H); label('H',K.H,0,-24,COL.H,26); },
+     rd:function(){return [['삼각형의 종류',typeKo(K.type)],['수심의 위치',locH()]];},
+     chk:{q:'직각삼각형에서 수심은 어디에 있을까요?', ch:['삼각형 안','직각인 꼭짓점','빗변의 한가운데','삼각형 밖'], a:1, why:'직각삼각형에서는 직각을 낀 두 변이 서로 높이가 되어서 두 변이 만나는 직각 꼭짓점이 수심이에요.'}}
+  ];
+  STG.E=[
+    {t:'1단계: 외각 알아보기', x:['변 AB를 B쪽으로, 변 AC를 C쪽으로 길게 늘여 봐요(점선).','삼각형 바깥에 생기는 이 각을 \'외각\'이라고 해요. 꼭짓점 B와 C의 외각을 각각 반으로 나눌 거예요.'], vs:0.7,
+     draw:function(){ base(); extLines(); var A=K.A,B=K.B,C=K.C; arcMark(B,unit(sub(B,A)),unit(sub(C,B)),44,1,COL.E); arcMark(C,unit(sub(C,A)),unit(sub(B,C)),44,1,COL.E); label('외각',add(B,mul(unit(add(unit(sub(B,A)),unit(sub(C,B)))),80)),0,0,COL.E,22); label('외각',add(C,mul(unit(add(unit(sub(C,A)),unit(sub(B,C)))),80)),0,0,COL.E,22); }},
+    {t:'2단계: 외각의 이등분선', x:['B의 외각과 C의 외각을 각각 똑같이 둘로 나누는 선을 그려요.','이 두 선이 만나는 점이 있어요. 이 점은 변 BC 바깥쪽, 꼭짓점 A의 맞은편에 있어요.'], fit:function(){return triPts().concat([ci(K.Ea,0)]);},
+     draw:function(){ base(); extLines(); line(K.B,K.Ea,COL.E,3.5); line(K.C,K.Ea,COL.E,3.5); dotp(K.Ea,9,COL.E); label('Ia',K.Ea,0,-24,COL.E,24); }},
+    {t:'3단계: 방심과 방접원', x:['이 점을 방심이라고 하고 Ia로 나타내요. 방심에서 변 BC와, 변 AB·AC를 늘인 선까지의 거리가 모두 똑같아요.','그래서 방심을 중심으로 이 세 선에 닿는 큰 원을 그릴 수 있어요. 이 원을 \'방접원\'이라고 해요.'], fit:function(){return exItems(false);},
+     draw:function(){ base(); extLines(); drawExcircle(K.Ea,K.ra,hexRgb(COL.E),true); line(K.A,K.Ea,COL.E,2.5,[6,5]); dotp(K.Ea,9,COL.E); label('Ia',K.Ea,0,-24,COL.E,24); },
+     rd:function(){var pairs=[[K.B,K.C],[K.A,K.B],[K.A,K.C]]; var s=pairs.map(function(e){return f1(distLine(K.Ea,e[0],e[1]))+' 칸';}); return [['BC까지',s[0]],['AB의 연장선까지',s[1]],['AC의 연장선까지',s[2]]];}},
+    {t:'4단계: 방심은 모두 세 개', x:['같은 방법으로 꼭짓점 B 맞은편의 방심 Ib, 꼭짓점 C 맞은편의 방심 Ic도 찾을 수 있어요.','그래서 방심은 한 삼각형에 모두 3개 있어요.'], fit:function(){return exItems(true);},
+     draw:function(){ base(); [[K.Ea,K.ra,'Ia'],[K.Eb,K.rb,'Ib'],[K.Ec,K.rc,'Ic']].forEach(function(e){ drawExcircle(e[0],e[1],hexRgb(COL.E),false); dotp(e[0],9,COL.E); label(e[2],e[0],0,-24,COL.E,26); }); }},
+    {t:'5단계: 모양을 바꿔 봐요', x:['꼭짓점을 끌거나 버튼을 눌러 보세요. 방심은 어떤 삼각형에서도 항상 삼각형 밖에 있어요.','방접원은 삼각형의 한 변과 나머지 두 변의 연장선에 닿는 원이에요.'], fit:function(){return exItems(true);}, pre:true,
+     draw:function(){ base(); [[K.Ea,K.ra,'Ia'],[K.Eb,K.rb,'Ib'],[K.Ec,K.rc,'Ic']].forEach(function(e){ drawExcircle(e[0],e[1],hexRgb(COL.E),false); dotp(e[0],9,COL.E); label(e[2],e[0],0,-24,COL.E,26); }); },
+     rd:function(){return [['삼각형의 종류',typeKo(K.type)],['Ia의 방접원 반지름',f1(K.ra)+' 칸'],['Ib의 방접원 반지름',f1(K.rb)+' 칸'],['Ic의 방접원 반지름',f1(K.rc)+' 칸']];},
+     chk:{q:'방심은 삼각형 안에 있을 수 있을까요?', ch:['있어요. 정삼각형일 때요','없어요. 언제나 삼각형 밖에 있어요','직각삼각형일 때만 있어요','둔각삼각형일 때만 있어요'], a:1, why:'방심은 외각의 이등분선이 만나는 점이라서 언제나 삼각형 바깥에 있어요.'}}
+  ];
+  STG.all=[
+    {t:'한눈에 보기', x:['다섯 개의 점을 한꺼번에 볼 수 있어요. 꼭짓점을 끌어 보면서 점들이 어떻게 움직이는지 살펴봐요.','정삼각형에서는 외심·내심·무게중심·수심이 한 점으로 모여요. 방심은 언제나 삼각형 밖에 따로 있어요.'], pre:true, toggles:true,
+     draw:function(){ base();
+       if(S.show.euler){ inf(K.O,unit(sub(K.H,K.O).x||sub(K.H,K.O).y?sub(K.H,K.O):{x:1,y:0}),'#9aa7b6',2.5,[10,6]); }
+       if(S.show.E){ [[K.Ea,'Ia'],[K.Eb,'Ib'],[K.Ec,'Ic']].forEach(function(e){ dotp(e[0],8,COL.E); label(e[1],e[0],0,-22,COL.E,22); }); }
+       if(S.show.I){ circle(K.I,K.r,COL.I,2.5,'rgba(30,143,78,.07)'); dotp(K.I,8,COL.I); label('I',K.I,18,-16,COL.I,22); }
+       if(S.show.O){ circle(K.O,K.R,COL.O,2,null,[8,6]); dotp(K.O,8,COL.O); label('O',K.O,-18,-16,COL.O,22); }
+       if(S.show.G){ dotp(K.G,8,COL.G); label('G',K.G,0,22,COL.G,22); }
+       if(S.show.H){ dotp(K.H,8,COL.H); label('H',K.H,18,16,COL.H,22); } },
+     rd:function(){var r=[['삼각형의 종류',typeKo(K.type)]]; if(S.show.euler){ r.push(['OG ÷ GH',f2(dist(K.O,K.G)/Math.max(dist(K.G,K.H),0.0001))]); } return r;}}
+  ];
+
+  // ---------- 상태·화면 ----------
+  var TABS=[['intro','🏁 시작','#5a6b7d'],['O','외심',COL.O],['I','내심',COL.I],['G','무게중심',COL.G],['H','수심 (심화)',COL.H],['E','방심 (심화)',COL.E],['all','한눈에 보기','#5a6b7d'],['quiz','✅ 확인 퀴즈','#c0392b'],['life','🏙 생활 속 연결','#b9770e']];
+  function tabCol(k){for(var i=0;i<TABS.length;i++)if(TABS[i][0]===k)return TABS[i][2];return '#1f6fd6';}
+  function buildTabs(){
+    var h=$('tabs'); h.innerHTML='';
+    TABS.forEach(function(t){ var b=document.createElement('button'); b.textContent=t[1]; b.style.setProperty('--c',t[2]); b.className=(S.tab===t[0]?'on':'')+(S.qDone[t[0]]?' done':''); b.onclick=function(){go(t[0]);}; h.appendChild(b); });
+  }
+  function stageOf(tab){ var i=S.st[tab]||0; return (STG[tab]||[])[i]; }
+  function go(tab){ S.tab=tab; if(tab==='quiz'&&!Q.list) startQuiz();
+    var qq=Q.list&&Q.list[Q.i]; K=(tab==='quiz'&&qq&&qq.click)?compute(Q.QT):compute(tri); if(tab==='life') S.life=S.life||0; if(S.st[tab]==null) S.st[tab]=0; enterStage(); }
+  function enterStage(){
+    var st=stageOf(S.tab); vs=(st&&st.vs)||1; S.sl=(st&&st.sl)?st.sl.val:0; if(st&&st.pin) pinInit(); if(S.tab==='life'&&S.life===2&&!S.pin) pinInit();
+    buildTabs(); renderCard(); redraw();
+  }
+  function setPre(name){ tri=copyTri(PRESET[name]); K=compute(tri); if(S.pin) pinInit(); renderRd(); redraw(); }
+
+  function para(box,arr){ box.innerHTML=''; arr.forEach(function(s){var p=document.createElement('p'); p.textContent=s; box.appendChild(p);}); }
+  function renderRd(){
+    var el=$('cRd'); el.innerHTML=''; var st=stageOf(S.tab); var rows=null;
+    if(S.tab==='life') rows=lifeRd(); else if(st&&st.rd) rows=st.rd();
+    if(!rows) return; rows.forEach(function(r){ var a=document.createElement('span'); a.textContent=r[0]; var b=document.createElement('b'); b.textContent=r[1]; el.appendChild(a); el.appendChild(b); });
+  }
+  function mkBtn(txt,fn,cls){var b=document.createElement('button'); b.className='sm '+(cls||''); b.textContent=txt; b.onclick=fn; return b;}
+  function renderCard(){
+    var card=$('card'); card.style.setProperty('--c',tabCol(S.tab));
+    var chk=$('cChk'); chk.hidden=true; chk.innerHTML='';
+    if(S.tab==='quiz'){ renderQuiz(); return; }
+    if(S.tab==='life'){ renderLife(); return; }
+    var arr=STG[S.tab], i=S.st[S.tab]||0, st=arr[i];
+    $('cTag').textContent=(S.tab==='intro'?'시작하기':(S.tab==='all'?'정리':NAME[S.tab]+' 만들기'))+'  ·  '+(i+1)+' / '+arr.length;
+    $('cTitle').textContent=st.t; para($('cText'),st.x);
+    var tool=$('cTool'); tool.innerHTML='';
+    if(st.note){ var n=document.createElement('p'); n.style.cssText='font-weight:700;color:'+tabCol(S.tab); n.textContent=st.note; tool.appendChild(n); }
+    if(st.sl){ var lb=document.createElement('label'); lb.textContent=st.sl.label+' '; var inp=document.createElement('input'); inp.type='range'; inp.min=st.sl.min; inp.max=st.sl.max; inp.value=S.sl; inp.oninput=function(){S.sl=parseFloat(inp.value); renderRd(); redraw();}; lb.appendChild(inp); tool.appendChild(lb); }
+    if(st.pre) addPresets(tool);
+    if(st.pin){ var bx=document.createElement('div'); bx.className='btns'; bx.appendChild(mkBtn('G 위치 보기/숨기기',function(){S.showG=!S.showG; redraw();})); bx.appendChild(mkBtn('핀을 G에 놓아 보기',function(){S.pin={x:K.G.x,y:K.G.y}; renderRd(); redraw();})); bx.appendChild(mkBtn('핀 다시 놓기',function(){pinInit(); renderRd(); redraw();})); tool.appendChild(bx); }
+    if(st.toggles){ var tg=document.createElement('div'); tg.className='btns'; [['O','외심'],['I','내심'],['G','무게중심'],['H','수심'],['E','방심'],['euler','오일러 직선 (심화)']].forEach(function(e){ var b=mkBtn(e[1],function(){S.show[e[0]]=!S.show[e[0]]; b.classList.toggle('on',S.show[e[0]]); if(e[0]==='E') enterStageKeep(); renderRd(); redraw();},S.show[e[0]]?'on':''); tg.appendChild(b); }); tool.appendChild(tg); }
+    if(st.legend){ var lg=document.createElement('div'); [['O','외심','세 꼭짓점에서 거리가 같은 점'],['I','내심','세 변에서 거리가 같은 점'],['G','무게중심','삼각형이 균형을 잡는 점'],['H','수심','세 높이가 만나는 점'],['E','방심','삼각형 바깥에 있는 특별한 점']].forEach(function(e){ var p=document.createElement('p'); var sw=document.createElement('span'); sw.className='sw'; sw.style.background=COL[e[0]]; p.appendChild(sw); var b=document.createElement('b'); b.textContent=e[1]; p.appendChild(b); p.appendChild(document.createTextNode(' — '+e[2])); lg.appendChild(p); }); tool.appendChild(lg); }
+    renderRd();
+    var nav=$('cNav'); nav.hidden=(arr.length<2);
+    $('bPrev').disabled=(i===0); $('bNext').disabled=(i===arr.length-1);
+    var dots=$('dots'); dots.innerHTML=''; arr.forEach(function(_,k){ var d=document.createElement('i'); d.className=k===i?'on':''; d.onclick=function(){S.st[S.tab]=k; enterStage();}; dots.appendChild(d); });
+    if(st.chk) renderChk(st.chk);
+  }
+  function enterStageKeep(){ var st=stageOf(S.tab); vs=S.show.E?0.45:1; }
+  function addPresets(tool){
+    var bx=document.createElement('div'); bx.className='btns';
+    [['acute','예각삼각형'],['right','직각삼각형'],['obtuse','둔각삼각형'],['equi','정삼각형']].forEach(function(e){ bx.appendChild(mkBtn(e[1],function(){setPre(e[0]);})); });
+    tool.appendChild(bx);
+  }
+  function renderChk(c){
+    var box=$('cChk'); box.hidden=false; box.innerHTML='';
+    var q=document.createElement('p'); q.className='q'; q.textContent='✏️ 확인해 볼까요? '+c.q; box.appendChild(q);
+    var fb=document.createElement('div');
+    c.ch.forEach(function(t,i){ var b=document.createElement('button'); b.className='ch'; b.textContent=t; b.onclick=function(){
+      var ok=(i===c.a); b.classList.add(ok?'ok':'no'); fb.className='fb'; fb.textContent=(ok?'정답이에요! ':'아쉬워요. ')+c.why; if(ok){S.qDone[S.tab]=true; buildTabs();}
+    }; box.appendChild(b); });
+    box.appendChild(fb);
+  }
+
+  $('bPrev').onclick=function(){ var t=S.tab; if((S.st[t]||0)>0){S.st[t]--; enterStage();} };
+  $('bNext').onclick=function(){ var t=S.tab; if((S.st[t]||0)<STG[t].length-1){S.st[t]++; enterStage();} };
+
+  // ---------- 퀴즈 ----------
+  var Q={list:null,i:0,score:0,answered:false,miss:[],QT:null,clickRes:null};
+  function rnd(a,b){return a+Math.random()*(b-a);}
+  function randomTri(){
+    for(var n=0;n<800;n++){
+      var T=[{x:rnd(120,330),y:rnd(380,600)},{x:rnd(620,880),y:rnd(380,600)},{x:rnd(300,700),y:rnd(90,300)}];
+      if(!valid(T)) continue; var k=compute(T); if(k.type!=='acute'||k.maxAng>78) continue;
+      var pts=[k.O,k.I,k.G,k.H], ok=true; for(var i=0;i<4;i++)for(var j=i+1;j<4;j++) if(dist(pts[i],pts[j])<64) ok=false;
+      if(ok&&Math.abs(k.a-k.b)>30&&Math.abs(k.b-k.c)>30) return T;
+    }
+    return copyTri(PRESET.acute);
+  }
+  function buildQuiz(){
+    var L=[
+      {tag:'O',q:'세 변의 수직이등분선이 만나는 점의 이름은 무엇일까요?',ch:['외심','내심','무게중심','수심'],a:0,why:'수직이등분선 위의 점은 두 꼭짓점에서 거리가 같아서, 세 선이 만나는 점은 세 꼭짓점에서 거리가 같은 외심이에요.'},
+      {tag:'I',q:'삼각형의 세 변까지의 거리가 모두 같은 점은 무엇일까요?',ch:['외심','내심','무게중심','수심'],a:1,why:'각의 이등분선 위의 점은 각을 이루는 두 변에서 거리가 같아서, 세 이등분선이 만나는 내심은 세 변에서 거리가 같아요.'},
+      {tag:'G',q:'꼭짓점과 맞은편 변의 중점을 이은 선분(중선) 세 개가 만나는 점은 무엇일까요?',ch:['외심','내심','무게중심','방심'],a:2,why:'세 중선의 교점이 무게중심이에요. 각 중선을 꼭짓점 쪽 : 변 쪽 = 2 : 1 로 나눠요.'},
+      {tag:'O',click:'O',q:'이 삼각형의 외심은 어디일까요? 그곳을 눌러 보세요.',why:'외심은 세 변의 수직이등분선이 만나는 점이에요.'},
+      {tag:'I',click:'I',q:'이 삼각형의 내심은 어디일까요? 그곳을 눌러 보세요.',why:'내심은 세 각의 이등분선이 만나는 점이고, 삼각형 안에 들어가는 가장 큰 원의 중심이에요.'},
+      {tag:'G',click:'G',q:'이 삼각형의 무게중심은 어디일까요? 그곳을 눌러 보세요.',why:'무게중심은 세 중선이 만나는 점이에요.'},
+      {tag:'H',click:'H',q:'이 삼각형의 수심은 어디일까요? 그곳을 눌러 보세요.',why:'수심은 세 높이가 만나는 점이에요.'},
+      {tag:'I',q:'어떤 삼각형에서도 항상 삼각형 안에 있는 점들끼리 짝지은 것은?',ch:['내심과 무게중심','외심과 수심','내심과 수심','외심과 무게중심'],a:0,why:'외심과 수심은 둔각삼각형에서 삼각형 밖으로 나갈 수 있지만 내심과 무게중심은 항상 안에 있어요.'},
+      {tag:'O',q:'직각삼각형의 외심은 어디에 있을까요?',ch:['빗변의 한가운데','직각인 꼭짓점','삼각형 밖','가장 짧은 변의 중점'],a:0,why:'직각삼각형에서는 빗변이 외접원의 지름이라서, 외심이 빗변의 한가운데에 있어요.'},
+      {tag:'G',q:'두께가 어디나 똑같은 삼각형 모양 판을 손가락 한 점으로 받쳐 균형을 잡으려면 어디를 받쳐야 할까요?',ch:['외심','내심','무게중심','수심'],a:2,why:'균형이 잡히는 점이 무게중심이에요.'},
+      {tag:'O',q:'세 마을 A, B, C에서 거리가 똑같은 곳에 쉼터를 만들려면 어느 점을 찾아야 할까요?',ch:['외심','내심','무게중심','방심'],a:0,why:'세 꼭짓점(마을)에서 거리가 같은 점은 외심이에요.'},
+      {tag:'E',q:'정삼각형에서 한 점으로 모이지 않는 것은 무엇일까요?',ch:['외심','내심','무게중심','방심'],a:3,why:'정삼각형에서 외심·내심·무게중심·수심은 한 점이 되지만, 방심 3개는 언제나 삼각형 밖에 따로 있어요.'}
+    ];
+    return L;
+  }
+  function startQuiz(){ Q.list=buildQuiz(); Q.i=0; Q.score=0; Q.answered=false; Q.miss=[]; prepQ(); }
+  function prepQ(){
+    var q=Q.list[Q.i]; Q.clickRes=null; Q.answered=false;
+    if(q&&q.click){ Q.QT=randomTri(); K=compute(Q.QT); } else { K=compute(tri); }
+    if(q&&!q.click){ var order=q.ch.map(function(_,i){return i;}); order.sort(function(){return Math.random()-0.5;}); q.ord=order; }
+  }
+  function renderQuiz(){
+    $('cNav').hidden=true; $('cText').innerHTML=''; $('cTool').innerHTML=''; $('cRd').innerHTML='';
+    var q=Q.list[Q.i];
+    if(!q){ // 결과
+      $('cTag').textContent='결과'; $('cTitle').textContent='퀴즈를 모두 풀었어요!';
+      var box=$('cText'); var sc=document.createElement('div'); sc.className='score'; sc.textContent=Q.score+' / '+Q.list.length; box.appendChild(sc);
+      var msg=Q.score>=Q.list.length-1?'완벽해요! 오심을 아주 잘 이해했어요.':(Q.score>=Q.list.length*0.7?'아주 잘했어요! 틀린 부분만 다시 살펴봐요.':'괜찮아요! 아래 단원을 다시 해 보고 도전해요.');
+      var p=document.createElement('p'); p.textContent=msg; box.appendChild(p);
+      var seen={}; var bt=document.createElement('div'); bt.className='btns';
+      Q.miss.forEach(function(t){ if(seen[t]) return; seen[t]=1; bt.appendChild(mkBtn('다시 공부하기: '+NAME[t],function(){go(t);})); });
+      if(Q.miss.length){ var p2=document.createElement('p'); p2.textContent='틀린 문제와 관련된 단원이에요.'; box.appendChild(p2); box.appendChild(bt); }
+      var again=document.createElement('div'); again.className='btns'; again.appendChild(mkBtn('🔁 처음부터 다시 풀기',function(){startQuiz(); renderCard(); redraw();})); box.appendChild(again);
+      redraw(); return;
+    }
+    $('cTag').textContent='퀴즈  ·  '+(Q.i+1)+' / '+Q.list.length+'  ·  점수 '+Q.score;
+    $('cTitle').textContent=q.q;
+    var box2=$('cChk'); box2.hidden=false; box2.innerHTML=''; var fb=document.createElement('div');
+    function after(ok){ Q.answered=true; if(ok) Q.score++; else Q.miss.push(q.tag); fb.className='fb'; fb.textContent=(ok?'정답이에요! ':'아쉬워요. ')+q.why;
+      var nx=mkBtn(Q.i===Q.list.length-1?'결과 보기 ▶':'다음 문제 ▶',function(){Q.i++; prepQ(); renderQuiz(); redraw();}); nx.style.marginTop='8px'; box2.appendChild(nx); $('cTag').textContent='퀴즈  ·  '+(Q.i+1)+' / '+Q.list.length+'  ·  점수 '+Q.score; }
+    if(q.click){ var hint=document.createElement('p'); hint.textContent='그림에서 알맞은 곳을 눌러 보세요.'; box2.appendChild(hint); box2.appendChild(fb); q.after=after; }
+    else { q.ord.forEach(function(oi){ var b=document.createElement('button'); b.className='ch'; b.textContent=q.ch[oi]; b.onclick=function(){ if(Q.answered) return; var ok=(oi===q.a); b.classList.add(ok?'ok':'no'); Array.prototype.forEach.call(box2.querySelectorAll('.ch'),function(x){x.disabled=true;}); after(ok); }; box2.appendChild(b); }); box2.appendChild(fb); }
+    redraw();
+  }
+  function quizDraw(){
+    var q=Q.list&&Q.list[Q.i]; vs=1;
+    if(q&&q.click){ base({noLabels:false}); if(Q.clickRes){ [['O',K.O],['I',K.I],['G',K.G],['H',K.H]].forEach(function(e){ var hit=(e[0]===q.click); circle(e[1],hit?16:9,hit?COL[e[0]]:'#9aa7b6',3,hit?'rgba(255,255,255,.7)':null); label(e[0],e[1],0,-24,hit?COL[e[0]]:'#9aa7b6',hit?26:20); });
+        dotp(Q.clickRes.p,6,Q.clickRes.ok?'#2ecc71':'#d33'); } }
+    else base();
+  }
+
+  // ---------- 생활 속 연결 ----------
+  var LIFE=[
+    {tag:'외심', col:COL.O, t:'🚒 세 마을 사이의 쉼터', x:['세 마을 A, B, C가 있어요. 세 마을에서 똑같은 거리에 공동 쉼터(대피소)를 짓고 싶다면, 그 자리가 바로 외심이에요.','마을을 끌어 보면서 쉼터까지의 세 거리가 늘 같은지 확인해 보세요. (1칸 = 100 m)','주의: 외심은 \'거리가 같은 곳\'이지 \'가장 가까운 곳\'은 아니에요. 둔각삼각형이면 마을들 바깥에 생길 수도 있어서, 실제로는 도로와 땅 모양도 함께 따져야 해요.'],
+     draw:function(){ base(); circle(K.O,K.R,COL.O,3,'rgba(31,111,214,.05)',[10,6]); [K.A,K.B,K.C].forEach(function(p){line(K.O,p,COL.O,3);}); dotp(K.O,10,COL.O); label('쉼터',K.O,0,-26,COL.O,24); },
+     rd:function(){return [['쉼터 → 마을 A',(K.R*2).toFixed(0)+' m'],['쉼터 → 마을 B',(dist(K.O,K.B)*2).toFixed(0)+' m'],['쉼터 → 마을 C',(dist(K.O,K.C)*2).toFixed(0)+' m']];}},
+    {tag:'내심', col:COL.I, t:'🌳 삼각형 공원의 가장 큰 연못', x:['삼각형 모양 공원에 둥근 연못을 만들려고 해요. 울타리(변)에 닿지 않으면서 가장 크게 만들면 그 연못이 내접원이에요.','연못의 중심이 내심이에요. 세 울타리까지의 거리가 모두 똑같아서 어느 쪽으로도 쏠리지 않아요.','공원 모양을 바꿔도 가장 큰 원의 중심은 언제나 내심이에요.'],
+     draw:function(){ base({fill:'rgba(46,160,67,.22)'}); circle(K.I,K.r,'#2a7fcf',3,'rgba(74,144,226,.45)'); drawFeet(K.I,'#2a7fcf'); dotp(K.I,8,COL.I); label('연못',K.I,0,-26,'#2a7fcf',24); },
+     rd:function(){return [['연못 반지름',(K.r*2).toFixed(0)+' m'],['울타리까지 거리(세 곳 모두)',(K.r*2).toFixed(0)+' m']];}},
+    {tag:'무게중심', col:COL.G, t:'⚖️ 삼각형 판 균형 잡기', x:['두께가 어디나 똑같은 삼각형 모양 판(삼각 쟁반, 삼각 간판, 모빌 장식)을 한 점으로 받치거나 끈으로 매달 때, 균형이 잡히는 곳이 무게중심이에요.','파란 핀을 끌어서 받쳐 보세요. 핀이 G에서 멀수록 판은 G가 있는 쪽으로 기울어요.','G를 찾는 방법은 세 중선이 만나는 곳을 찾는 거예요.'],
+     pin:true, draw:drawPinScene, rd:pinRd},
+    {tag:'수심', col:COL.H, t:'📐 높이로 땅 넓이 구하기', x:['수심 자체를 생활 속에서 직접 쓰는 일은 드물어요. 하지만 수심을 만드는 \'높이\'는 아주 쓸모가 있어요.','삼각형 모양 땅이나 삼각 돛, 삼각 지붕의 넓이는 (밑변 × 높이) ÷ 2 로 구해요. 높이는 꼭짓점에서 밑변에 수직으로 잰 거리예요.','세 높이가 한 점에서 만난다는 사실(수심)은 수학의 아름다운 결과로, 더 깊은 도형 공부에서 쓰여요. (심화)'],
+     draw:function(){ base({fill:'rgba(185,119,14,.16)'}); drawAlt(2,COL.H); },
+     rd:function(){var f=altFoot(2); var bm=K.c*2, hm=dist(K.C,f)*2; return [['밑변 AB',bm.toFixed(0)+' m'],['높이',hm.toFixed(0)+' m'],['땅 넓이',(bm*hm/2).toFixed(0)+' m²']];}},
+    {tag:'방심', col:COL.E, t:'🔵 한 변 바깥쪽에 닿는 원', x:['방심은 일상에서 직접 쓰이는 경우가 거의 없어요. 대신 수학에서 넓이를 구하는 공식이나 여러 도형 문제를 풀 때 쓰여요. (심화)','비유하자면, 삼각형 땅의 한 변과 나머지 두 길(변의 연장선)에 모두 닿는 큰 원형 광장 자리를 찾는 것과 같아요.'], fit:function(){return exItems(false);},
+     draw:function(){ base({fill:'rgba(185,119,14,.16)'}); drawExcircle(K.Ea,K.ra,hexRgb(COL.E),true); extLines(); dotp(K.Ea,9,COL.E); label('Ia',K.Ea,0,-24,COL.E,24); },
+     rd:function(){return [['방접원 반지름',(K.ra*2).toFixed(0)+' m']];}}
+  ];
+  function lifeRd(){var l=LIFE[S.life]; return l.rd?l.rd():null;}
+  function renderLife(){
+    var l=LIFE[S.life]; vs=l.vs||1; $('cNav').hidden=true; $('cChk').hidden=true;
+    $('cTag').textContent='생활 속 연결 · '+l.tag; $('cTag').style.setProperty('--c',l.col); $('cTitle').textContent=l.t; para($('cText'),l.x);
+    var tool=$('cTool'); tool.innerHTML=''; var bx=document.createElement('div'); bx.className='life-btns';
+    LIFE.forEach(function(e,i){ var b=mkBtn(e.tag,function(){S.life=i; K=compute(tri); if(e.pin) pinInit(); renderCard(); redraw();},i===S.life?'on':''); bx.appendChild(b); }); tool.appendChild(bx);
+    if(l.pin){ var b2=document.createElement('div'); b2.className='btns'; b2.appendChild(mkBtn('G 위치 보기/숨기기',function(){S.showG=!S.showG; redraw();})); b2.appendChild(mkBtn('핀을 G에 놓아 보기',function(){S.pin={x:K.G.x,y:K.G.y}; renderRd(); redraw();})); tool.appendChild(b2); }
+    renderRd();
+  }
+
+  // ---------- 그리기 진입 ----------
+  function redraw(){
+    var sc=vs; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,W,H);
+    var cur=(S.tab==='quiz')?null:(S.tab==='life'?LIFE[S.life]:stageOf(S.tab));
+    fm=Math.min(1.8,Math.max(1,(W/(cv.clientWidth||W))/2)); vs=1; vc={x:CXW,y:CYW};
+    if(S.tab==='all'){ var it=triPts(); if(S.show.E){it=it.concat([ci(K.Ea,0),ci(K.Eb,0),ci(K.Ec,0)]);} if(S.show.O){it.push(ci(K.O,K.R));} if(S.show.H){it.push(ci(K.H,0));} fitTo(it); }
+    else if(S.tab==='life'){ var lf=LIFE[S.life]; if(lf.fit) fitTo(lf.fit()); }
+    else if(S.tab!=='quiz'&&cur){ if(cur.fit) fitTo(cur.fit()); else vs=cur.vs||1; }
+    g.save(); g.translate(CXW,CYW); g.scale(vs,vs); g.translate(-vc.x,-vc.y);
+    gridBg();
+    if(S.tab==='quiz'){ quizDraw(); } else if(cur&&cur.draw){ cur.draw(); }
+    g.restore();
+    var L=$('legend'); L.innerHTML='';
+    if(S.tab==='O'||S.tab==='I'||S.tab==='G'||S.tab==='H'||S.tab==='E'){ L.textContent='눈금 한 칸 = 1칸 · 꼭짓점 A, B, C를 끌어서 삼각형을 바꿀 수 있어요'; }
+    else if(S.tab==='quiz'){ L.textContent='퀴즈 문제 그림이에요'; }
+  }
+
+  // ---------- 입력 ----------
+  var dragIdx=-1, dragPin=false;
+  function toWorld(e){ var r=cv.getBoundingClientRect(); var sx=(e.clientX-r.left)*W/r.width, sy=(e.clientY-r.top)*H/r.height; return {x:(sx-CXW)/vs+vc.x, y:(sy-CYW)/vs+vc.y, k:W/r.width}; }
+  cv.addEventListener('pointerdown',function(e){
+    var p=toWorld(e), hit=26*p.k/vs;
+    if(S.tab==='quiz'){ var q=Q.list&&Q.list[Q.i]; if(q&&q.click&&!Q.answered){ var tgt=K[q.click]; var ok=dist(p,tgt)<=30; Q.clickRes={p:p,ok:ok}; q.after(ok); redraw(); } return; }
+    var st=(S.tab==='life')?LIFE[S.life]:stageOf(S.tab);
+    var wantsPin=st&&st.pin;
+    if(wantsPin&&S.pin&&dist(p,S.pin)<hit*1.4){ dragPin=true; cv.setPointerCapture(e.pointerId); return; }
+    var V=[K.A,K.B,K.C], best=-1, bd=1e9; V.forEach(function(v,i){var d=dist(v,p); if(d<bd){bd=d;best=i;}});
+    if(bd<hit){ dragIdx=best; cv.setPointerCapture(e.pointerId); return; }
+    if(wantsPin){ S.pin={x:Math.max(30,Math.min(970,p.x)),y:Math.max(30,Math.min(650,p.y))}; dragPin=true; cv.setPointerCapture(e.pointerId); renderRd(); redraw(); }
+  });
+  cv.addEventListener('pointermove',function(e){
+    if(dragPin){ var p=toWorld(e); S.pin={x:Math.max(30,Math.min(970,p.x)),y:Math.max(30,Math.min(650,p.y))}; renderRd(); redraw(); return; }
+    if(dragIdx<0) return; var p2=toWorld(e), T=copyTri(tri); T[dragIdx]={x:p2.x,y:p2.y};
+    if(valid(T)){ tri=T; K=compute(tri); renderRd(); redraw(); }
+  });
+  function up(){dragIdx=-1; dragPin=false;}
+  cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+
+  window.addEventListener('resize',function(){redraw();});
+  window.__tri={compute:compute, getTri:function(){return tri;}, setTri:function(t){tri=copyTri(t);K=compute(tri);redraw();}, state:S, go:go, K:function(){return K;}, Q:Q, fix:function(){return {foot:altFoot, bisEnd:bisEnd};}};
+  go('intro');
+})();
+</script>
+</body>
+</html>

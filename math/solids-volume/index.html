@@ -177,37 +177,84 @@ const nest = { grp:{}, movers:[], inside:{ cone:false, sph:false } };
   [c,o,s].forEach(x=>G.nest.add(x));
 })();
 
-// ---- ③ 물 부어 비교 ----
-const pour = { };
-(function(){
-  const XC = -3.8, XY = 0, XS = 3.8;
-  const vm = glass(0x9fb4c8,.22), wm = new THREE.MeshStandardMaterial({ color:COL.water, transparent:true, opacity:.78, roughness:.2, side:THREE.DoubleSide });
-  // 원뿔 그릇(꼭짓점이 아래)과 물
-  const cg = new THREE.ConeGeometry(R*1.03,H*1.03,48,1,true).rotateX(PI).translate(0,H*1.03/2,0);
-  G.pour.add(mesh(cg, vm, XC,0,0)); const rimC = ringLine(R*1.03,H*1.03,0x7f93a8); rimC.position.x = XC; G.pour.add(rimC);
-  const cw = new THREE.ConeGeometry(R,H,48).rotateX(PI).translate(0,H/2,0);
-  pour.coneW = mesh(cw, wm, XC,0,0); G.pour.add(pour.coneW);
-  // 원기둥 그릇과 물
-  G.pour.add(mesh(new THREE.CylinderGeometry(R*1.03,R*1.03,H*1.03,48,1,true).translate(0,H*1.03/2,0), vm, XY,0,0));
-  pour.cylW = mesh(new THREE.CylinderGeometry(R,R,1,48).translate(0,.5,0), wm, XY,0,0); G.pour.add(pour.cylW);
-  const mk1 = ringLine(R*1.04,H/3,COL.cone); mk1.position.x = XY; G.pour.add(mk1);
-  const mk2 = ringLine(R*1.04,H,COL.cyl); mk2.position.x = XY; G.pour.add(mk2);
-  // 구 그릇과 물(클리핑 + 수면)
-  G.pour.add(mesh(new THREE.SphereGeometry(R*1.03,48,32), vm, XS,R,0));
-  pour.plane = new THREE.Plane(new THREE.Vector3(0,-1,0), 2*R);
-  const sw = wm.clone(); sw.clippingPlanes = [pour.plane];
-  pour.sphW = mesh(new THREE.SphereGeometry(R,48,32), sw, XS,R,0); G.pour.add(pour.sphW);
-  pour.cap = mesh(flat(new THREE.CircleGeometry(1,48)), wm, XS,0,0); G.pour.add(pour.cap);
-})();
+// ---- ③ 물 부어 비교 (컵을 끌어다 붓기) ----
+// 그릇 하나를 가득 채운 물의 양을 원기둥에 대한 비율로: 원뿔 컵 = ⅓, 구 = ⅔ (cylFrac: 원기둥에 찬 비율, fc·fs: 컵·구에 남은 비율)
+const pour = { movers:[], cylFrac:0, fc:1, fs:1, anim:null, speed:1, log:[], left:0, stream:null };
+const TILT = 0.95, CUP_POUR = new THREE.Vector3(-2.9,2.75,0), SPH_POUR = new THREE.Vector3(0,3.5,0);
 function solveSphLevel(frac){          // 구의 부피 frac(0~1) 만큼 남은 물의 깊이(0~2R)
   let lo = 0, hi = 2*R;
   for(let i=0;i<40;i++){ const mid=(lo+hi)/2, v=mid*mid*(3*R-mid)/(4*R*R*R); if(v<frac) lo=mid; else hi=mid; }
   return (lo+hi)/2;
 }
-function pourState(p){
-  const fc = p<1/3 ? 1-3*p : 0;                         // 원뿔에 남은 물(처음 양에 대한 비)
-  const fs = p<1/3 ? 1 : Math.max(0, 1-(3*p-1)/2);      // 구에 남은 물
-  return { p, level:p*H, fc, fs, hc:H*Math.cbrt(fc), ls:solveSphLevel(fs) };
+(function(){
+  const vm = glass(0x9fb4c8,.22), wm = new THREE.MeshStandardMaterial({ color:COL.water, transparent:true, opacity:.78, roughness:.2, side:THREE.DoubleSide });
+  const hide = ()=>new THREE.MeshBasicMaterial({ visible:false });
+  // 원뿔 컵(꼭짓점이 아래, 그룹 원점 = 꼭짓점)
+  const cup = new THREE.Group();
+  cup.add(mesh(new THREE.ConeGeometry(R*1.03,H*1.03,48,1,true).rotateX(PI).translate(0,H*1.03/2,0), vm), ringLine(R*1.03,H*1.03,0x7f93a8));
+  pour.coneW = mesh(new THREE.ConeGeometry(R,H,48).rotateX(PI).translate(0,H/2,0), wm); cup.add(pour.coneW);
+  cup.add(new THREE.Mesh(new THREE.ConeGeometry(R*1.3,H*1.1,16).rotateX(PI).translate(0,H*.55,0), hide()));
+  cup.userData.mover = 'cone'; cup.userData.home = new THREE.Vector3(-4.3,0,0); cup.position.copy(cup.userData.home);
+  // 구 그릇(물은 수평으로 잘라 보여 줌: 클리핑 평면은 월드 좌표라 위치에 맞춰 갱신)
+  const sph = new THREE.Group();
+  sph.add(mesh(new THREE.SphereGeometry(R*1.03,48,32).translate(0,R,0), vm));
+  pour.plane = new THREE.Plane(new THREE.Vector3(0,-1,0), 100);
+  const sw = wm.clone(); sw.clippingPlanes = [pour.plane];
+  pour.sphW = mesh(new THREE.SphereGeometry(R,48,32).translate(0,R,0), sw); sph.add(pour.sphW);
+  pour.cap = mesh(flat(new THREE.CircleGeometry(1,48)), wm); sph.add(pour.cap);
+  sph.add(new THREE.Mesh(new THREE.SphereGeometry(R*1.25,16,12).translate(0,R,0), hide()));
+  sph.userData.mover = 'sph'; sph.userData.home = new THREE.Vector3(4.3,0,0); sph.position.copy(sph.userData.home);
+  // 원기둥(받는 그릇)과 눈금
+  const cylG = new THREE.Group();
+  cylG.add(mesh(new THREE.CylinderGeometry(R*1.03,R*1.03,H*1.03,48,1,true).translate(0,H*1.03/2,0), vm));
+  pour.cylW = mesh(new THREE.CylinderGeometry(R,R,1,48).translate(0,.5,0), wm); cylG.add(pour.cylW);
+  cylG.add(ringLine(R*1.04,H/3,COL.cone), ringLine(R*1.04,2*H/3,COL.cone), ringLine(R*1.04,H,COL.cyl));
+  // 물줄기
+  pour.streamM = mesh(new THREE.CylinderGeometry(.07,.07,1,12).translate(0,.5,0), wm); pour.streamM.visible = false;
+  pour.cupG = cup; pour.sphG = sph; pour.movers = [cup, sph];
+  G.pour.add(cup, sph, cylG, pour.streamM);
+})();
+const ease = u=>u*u*(3-2*u);
+function applyPour(){
+  const p = pour, level = p.cylFrac*H, ls = solveSphLevel(p.fs);
+  p.cylW.visible = level>1e-3; p.cylW.scale.y = Math.max(level,1e-4);
+  p.coneW.visible = p.fc>1e-4; p.coneW.scale.setScalar(Math.max(Math.cbrt(p.fc),1e-4));
+  p.sphW.visible = p.fs>1e-4; p.plane.constant = p.sphG.position.y + ls;
+  const cr = Math.sqrt(Math.max(0, R*R-(ls-R)*(ls-R)));
+  p.cap.visible = p.fs>1e-4 && p.fs<.9999; p.cap.position.y = ls; p.cap.scale.set(Math.max(cr,1e-3),1,Math.max(cr,1e-3));
+  const s = p.stream; p.streamM.visible = !!s;
+  if(s){ const bot = Math.max(0, level); p.streamM.position.set(s.x, bot, 0); p.streamM.scale.set(1, Math.max(s.top-bot, .01), 1); }
+}
+function startPour(kind){
+  const p = pour; if(p.anim) return false;
+  const src = kind==='cone' ? p.cupG : p.sphG, avail = kind==='cone' ? p.fc : p.fs, w = kind==='cone' ? 1/3 : 2/3;
+  if(avail<1e-3){ pourNote(kind==='cone' ? '컵이 비었어요. "컵·구 다시 채우기"를 눌러 주세요.' : '구가 비었어요. "컵·구 다시 채우기"를 눌러 주세요.'); return false; }
+  const da = Math.min(avail, Math.max(0, (1-p.cylFrac)/w));
+  if(da<1e-3){ pourNote('원기둥이 가득 차서 더 부을 수 없어요. "원기둥 비우기"를 눌러 주세요.'); return false; }
+  src.userData.busy = true; src.userData.tgt = null;
+  p.anim = { kind, src, phase:'go', t:0, da, a0:avail, c0:p.cylFrac, w, from:src.position.clone() };
+  pourNote(kind==='cone' ? '컵을 기울여서 붓는 중…' : '구의 물을 붓는 중…'); return true;
+}
+function stepPour(dt){
+  const p = pour, a = p.anim; if(!a) return; a.t += dt*p.speed;
+  const cup = a.kind==='cone', tgt = cup ? CUP_POUR : SPH_POUR;
+  const D = { go:.7, pour:.6+1.4*a.da, back:.7, fill:.5 }[a.phase], u = Math.min(1, a.t/D), e = ease(u);
+  if(a.phase==='go'){ a.src.position.lerpVectors(a.from, tgt, e); if(cup) a.src.rotation.z = -TILT*e; p.stream = null; }
+  else if(a.phase==='pour'){
+    const x = a.da*e; if(cup) p.fc = a.a0-x; else p.fs = a.a0-x; p.cylFrac = a.c0 + a.w*x;
+    a.src.updateMatrixWorld(true); const lip = cup ? new THREE.Vector3(R*1.03, H*1.03, 0).applyMatrix4(a.src.matrixWorld) : new THREE.Vector3(a.src.position.x, a.src.position.y, 0);
+    p.stream = u<1 ? { x:lip.x, top:lip.y } : null;
+  }
+  else if(a.phase==='back'){ a.src.position.lerpVectors(tgt, a.src.userData.home, e); if(cup) a.src.rotation.z = -TILT*(1-e); p.stream = null; }
+  else if(a.phase==='fill'){ p.fc = e; }
+  if(u>=1){
+    a.t = 0;
+    if(a.phase==='go') a.phase = 'pour';
+    else if(a.phase==='pour') a.phase = 'back';
+    else if(a.phase==='back' && cup && p.fc<1e-3) a.phase = 'fill';
+    else { a.src.userData.busy = false; a.src.position.copy(a.src.userData.home); a.src.rotation.z = 0; p.left = a.a0-a.da; p.log.push(a.kind); p.anim = null; if(cup && p.fc<1e-3) p.fc = 1; pourNote(pourSummary()); }
+  }
+  applyPour(); rdPour();
 }
 
 // ---- ④ 원판 쌓기 ----
@@ -276,7 +323,7 @@ function applyArch(){
 const VIEW = {
   rev:  { p:[4.6,3.8,6.2], t:[0,1.5,0] },
   nest: { p:[0,4.4,12], t:[0,1.4,0] },
-  pour: { p:[0,5.5,13.5], t:[0,1.4,0] },
+  pour: { p:[0,6,14.5], t:[0,2.3,0] },
   stack:{ p:[4.6,3.8,6.2], t:[0,1.5,0] },
   arch: { p:[0,3.8,8], t:[0,.6,0] }
 };
@@ -302,8 +349,7 @@ const TABS = [
   { k:'arch', name:'⑤ 구의 부피 증명 (심화)', col:'#8a63d2' }
 ];
 const S = { tab:'rev', r:3, step:0,
-  rev:{ shape:'cyl', ang:360, cutOn:false, cutT:.5, play:false },
-  pour:{ p:0, play:false } };
+  rev:{ shape:'cyl', ang:360, cutOn:false, cutT:.5, play:false } };
 let UI = {};
 function h(tag, cls, html){ const e = document.createElement(tag); if(cls) e.className = cls; if(html!=null) e.innerHTML = html; return e; }
 function btn(txt, fn, on, keep){ const b = h('button','sm'+(on?' on':''),txt); b.onclick = ()=>{ fn(b); if(!keep){ b.classList.add('flash'); setTimeout(()=>b.classList.remove('flash'),450); } }; return b; }
@@ -404,35 +450,32 @@ function rdNest(){
 }
 
 // ---------- ③ ----------
-function cardPour(){
-  $('cTag').textContent = '③ · 물 부어 비교'; $('cTitle').textContent = '물로 확인해 볼까요?';
-  para(['원뿔과 구에 물을 가득 채웠어요. 원뿔과 원기둥은 밑면과 높이가 같고, 구는 원기둥에 꼭 맞게 들어가는 크기예요.',
-        '먼저 <b>원뿔의 물</b>을 원기둥에 붓고, 이어서 <b>구의 물</b>을 부어 보세요. 원기둥의 물높이가 어떻게 변하나요?']);
-  const tool = $('cTool');
-  UI.p = slider(tool, v=>'부은 양 <b>'+Math.round(v)+'%</b>', 0, 100, 0.5, S.pour.p*100, v=>{ S.pour.p = v/100; S.pour.play = false; refresh(); });
-  const bx = h('div','btns');
-  const setP = p=>{ S.pour.p = p; S.pour.play = false; UI.p.inp.value = p*100; UI.p.show(); refresh(); };
-  bx.appendChild(btn('처음으로', ()=>setP(0), false, false));
-  bx.appendChild(btn('원뿔 한 통 붓기', ()=>setP(1/3), false, false));
-  bx.appendChild(btn('구까지 모두 붓기', ()=>setP(1), false, false));
-  bx.appendChild(btn('▶ 처음부터 천천히', ()=>{ S.pour.p = 0; S.pour.play = true; }, false, false));
-  tool.appendChild(bx); UI.pnote = h('p','note'); tool.appendChild(UI.pnote);
-  rSlider(tool);
+function pourNote(msg){ if(UI.pnote) UI.pnote.textContent = msg; }
+function pourSummary(){
+  const p = pour, c = p.cylFrac, cups = Math.round(c*3), hasS = p.log.includes('sph');
+  if(p.left>0.01) return '원기둥이 가득 찼는데도 물이 남았어요! 그러니까 이 둘을 합치면 원기둥보다 많은 거예요.';
+  if(c>0.999) return hasS ? '가득 찼어요! 구 한 개 + 원뿔 컵 1잔 = 원기둥 → 구의 물은 원뿔 컵 2잔 분량이에요.' : '원뿔 컵 3잔에 가득 찼어요! 원뿔 3개 = 원기둥 1개.';
+  if(p.log[p.log.length-1]==='sph') return '구의 물이 원기둥의 ⅔(원뿔 컵 2잔)만큼 찼어요. 컵으로 한 번 더 부으면 어떻게 될까요?';
+  return '원뿔 컵 '+cups+'잔 부었어요. 원기둥이 '+cups+'/3만큼 찼어요. 몇 잔 더 필요할까요?';
 }
-function applyPour(){
-  const s = pourState(S.pour.p), p = pour;
-  p.cylW.visible = s.level>1e-3; p.cylW.scale.y = Math.max(s.level,1e-4);
-  p.coneW.visible = s.fc>1e-4; p.coneW.scale.setScalar(Math.max(Math.cbrt(s.fc),1e-4));
-  p.sphW.visible = s.fs>1e-4; p.plane.constant = s.ls;
-  const cr = Math.sqrt(Math.max(0, R*R-(s.ls-R)*(s.ls-R)));
-  p.cap.visible = s.fs>1e-4 && s.fs<0.9999; p.cap.position.y = s.ls; p.cap.scale.set(Math.max(cr,1e-3),1,Math.max(cr,1e-3));
+function cardPour(){
+  $('cTag').textContent = '③ · 물 부어 비교'; $('cTitle').textContent = '물을 부어서 비교해 봐요!';
+  para(['<b>원뿔 컵</b>과 <b>구</b>에 물이 가득 들어 있어요. 컵(또는 구)을 <b>끌어다 원기둥 위에 놓으면</b> 물이 부어져요. (그냥 눌러도 돼요!)',
+        '원뿔 컵으로 몇 잔 부으면 원기둥이 가득 찰까요? 구에 든 물은 컵 몇 잔일까요?']);
+  const tool = $('cTool'), bx = h('div','btns');
+  bx.appendChild(btn('원뿔 컵으로 붓기', ()=>startPour('cone'), false, false));
+  bx.appendChild(btn('구의 물 붓기', ()=>startPour('sph'), false, false));
+  bx.appendChild(btn('컵·구 다시 채우기', ()=>{ if(!pour.anim){ pour.fc = 1; pour.fs = 1; pour.left = 0; refresh(); pourNote('컵과 구에 물을 다시 가득 채웠어요.'); } }, false, false));
+  bx.appendChild(btn('원기둥 비우기', ()=>{ if(!pour.anim){ pour.cylFrac = 0; pour.log = []; pour.left = 0; refresh(); pourNote('원기둥을 비웠어요.'); } }, false, false));
+  tool.appendChild(bx); UI.pnote = h('p','note'); tool.appendChild(UI.pnote); pourNote(pour.anim ? '붓는 중…' : '컵이나 구를 끌어다 원기둥 위에 놓아 보세요!');
 }
 function rdPour(){
-  const r = S.r, s = pourState(S.pour.p), V = M.cyl(r,2*r);
-  rd([['원기둥에 찬 높이', (s.p*2*r).toFixed(2)+' cm (전체의 '+(s.p*100).toFixed(0)+'%)'],['원기둥에 부은 물', fmt(s.p*V)+' cm³'],
-      ['원뿔에 남은 물', fmt(M.cone(r,2*r)*s.fc)+' cm³'],['구에 남은 물', fmt(M.sph(r)*s.fs)+' cm³']]);
-  const q = S.pour.p;
-  UI.pnote.textContent = q<0.001 ? '원뿔부터 부어 볼까요?' : q<1/3-0.002 ? '원뿔의 물을 붓는 중…' : Math.abs(q-1/3)<0.002 ? '원뿔 한 통 = 원기둥의 ⅓ ! (주황 선) → 원뿔 3통이면 원기둥이 가득 차요.' : q<0.998 ? '이번에는 구의 물을 붓는 중…' : '가득 찼어요! 원뿔 + 구 = 원기둥, 그러면 구 = 원기둥의 ⅔.';
+  const p = pour; rd([['원기둥에 찬 물', Math.round(p.cylFrac*100)+'%  (원뿔 컵 '+(p.cylFrac*3).toFixed(1)+'잔)'],['컵에 남은 물', Math.round(p.fc*100)+'%'],['구에 남은 물', Math.round(p.fs*100)+'%']]);
+}
+function pourDrop(m, moved){
+  const near = Math.abs(m.position.x) < 2.4 && Math.abs(m.position.z) < 2.2;
+  if((!moved || near) && startPour(m.userData.mover)) return;
+  m.userData.tgt = m.userData.home.clone();
 }
 
 // ---------- ④ ----------
@@ -525,7 +568,7 @@ function drawSec(){
 const stageEl = $('stage'), ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), gplane = new THREE.Plane(new THREE.Vector3(0,1,0), 0), pt = new THREE.Vector3();
 const drag = { m:null, id:-1, off:new THREE.Vector3(), moved:false, sx:0, sy:0 };
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
-const moversNow = ()=> S.tab==='nest' ? nest.movers : [];
+const moversNow = ()=> S.tab==='nest' ? nest.movers : (S.tab==='pour' ? pour.movers : []);
 function setRay(e){ const r = renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX-r.left)/r.width*2-1, -((e.clientY-r.top)/r.height)*2+1); ray.setFromCamera(ptr, camera); }
 function pickMover(e){ const ms = moversNow(); if(!ms.length) return null; setRay(e);
   const hit = ray.intersectObjects(ms, true).find(x=>x.object.isMesh); if(!hit) return null;
@@ -547,9 +590,9 @@ window.addEventListener('pointermove', e=>{
 });
 function endDrag(e){ if(!drag.m || e.pointerId!==drag.id) return; const m = drag.m, moved = drag.moved; drag.m = null; dropMover(m, moved); }
 window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
-function dropMover(m, moved){ if(S.tab==='nest') nestDrop(m, moved); }
+function dropMover(m, moved){ if(S.tab==='nest') nestDrop(m, moved); else if(S.tab==='pour') pourDrop(m, moved); }
 function settleMovers(dt){
-  nest.movers.forEach(m=>{ const t = m.userData.tgt; if(!t || drag.m===m) return;
+  nest.movers.concat(pour.movers).forEach(m=>{ const t = m.userData.tgt; if(!t || drag.m===m) return;
     m.position.lerp(t, Math.min(1, dt*8)); if(m.position.distanceTo(t) < 1e-3){ m.position.copy(t); m.userData.tgt = null; } });
 }
 
@@ -559,12 +602,12 @@ let last = performance.now();
 function loop(now){
   const dt = Math.min(.05, (now-last)/1000); last = now;
   if(S.tab==='rev' && S.rev.play){ S.rev.ang = Math.min(360, S.rev.ang + dt*80); if(S.rev.ang>=360) S.rev.play = false; if(UI.ang){ UI.ang.inp.value = S.rev.ang; UI.ang.show(); } refresh(); }
-  if(S.tab==='pour' && S.pour.play){ S.pour.p = Math.min(1, S.pour.p + dt/9); if(S.pour.p>=1) S.pour.play = false; if(UI.p){ UI.p.inp.value = S.pour.p*100; UI.p.show(); } refresh(); }
+  if(S.tab==='pour' && pour.anim) stepPour(dt);
   settleMovers(dt);
   if(tween){ tween.k = Math.min(1, tween.k + dt/0.6); const e = tween.k*tween.k*(3-2*tween.k); camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if(tween.k>=1) tween = null; }
   controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
 }
-window.__solids = { M, S, R, H, stack, arch, nest, drag, pourState, go, setStep, solveSphLevel, THREE, scene, camera, renderer, applyAll:refresh };
+window.__solids = { M, S, R, H, stack, arch, nest, drag, pour,  go, setStep, solveSphLevel, THREE, scene, camera, renderer, applyAll:refresh };
 resize(); go('rev'); viewTo('rev', true); requestAnimationFrame(loop);
 </script>
 </body>

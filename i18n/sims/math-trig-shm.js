@@ -35,7 +35,7 @@ window.CRI && CRI.add({
 "↺ 처음으로": "↺ Start over",
 "⏸ 정지": "⏸ Pause",
 "▶ 재생": "▶ Play",
-"가속도 a 곡선": "Acceleration a curve",
+"가속도 a 곡선·화살표": "Acceleration a curve and arrow",
 "각진동수 ω =": "Angular frequency ω =",
 "등속 원운동 (반지름 = 진폭 A)": "Uniform circular motion (radius = amplitude A)",
 "등속 원운동하는 점의 그림자(y 성분)를 시간에 따라 그리면 사인 곡선이 됩니다. 용수철에 매달린 물체의 단진동도 같은 식입니다.": "Plot the \"shadow\" (y component) of a point in uniform circular motion against time and you get a sine curve. The simple harmonic motion of a mass on a spring follows the same equation.",

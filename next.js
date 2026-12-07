@@ -172,11 +172,13 @@
       h('h4', { text: o.title }), o.desc ? h('p', { text: o.desc }) : null])]);
   }
   function lessonRow(it, n) {
-    return h('div', { class: 'lw' }, [h('a', { class: 'lesson', href: openHash(it) }, [
+    var pic = it.kind === 'motion' && it.thumb ? h('img', { class: 'lth', src: BASE + FOLDER.motion + it.thumb, alt: '', loading: 'lazy', width: '144', height: '81' }) : null;
+    return h('div', { class: 'lw' }, [h('a', { class: 'lesson' + (pic ? ' pic' : ''), href: openHash(it) }, [
       h('div', { class: 'no', text: String(n) }),
+      pic,
       h('div', null, [h('h4', { text: it.title }),
-        h('div', { class: 'meta' }, [pill(it.date)].concat((it.tags || []).slice(0, 4).map(function (t) { return pill(t); }))),
-        it.desc ? h('p', { text: it.desc }) : null]),
+        h('div', { class: 'meta' }, [pill(it.date)].concat((it.tags || []).slice(0, 3).map(function (t) { return pill(t); }))),
+        it.desc ? h('p', { text: it.desc, title: it.desc }) : null]),
       h('span', { class: 'go', text: '열기 →' })]),
       h('a', { class: 'nt', href: newTabUrl(it), target: '_blank', rel: 'noopener', title: '새 탭에서 열기', 'aria-label': '새 탭에서 열기', text: '↗' })]);
   }
@@ -462,7 +464,7 @@
         h('p', { class: 'lead', text: '학생들이 직접 만든 시뮬레이션이에요. 선생님이 확인한 작품만 올라와요.' })]);
       var g = h('div', { class: 'grid' });
       C.students.forEach(function (s) {
-        g.appendChild(card({ href: hashOf(['students', s.path]), icon: '🎓', title: s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : ''), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));
+        g.appendChild(card({ href: hashOf(['students', s.path]), icon: '🎓', thumb: s.thumb ? BASE + 'students/' + s.thumb : '', title: s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : ''), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));
       });
       wrap.appendChild(g);
       wrap.appendChild(h('h2', { class: 'st', text: '과제 제출방' }));

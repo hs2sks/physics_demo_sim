@@ -26,8 +26,8 @@
     { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
     { k: 'library', t: '교사 자료실', i: '🧰', h: '#/library', need: 'library' }   // need: board /api/me 가 알려 주는 기능이 있을 때만 보인다
   ];   // 홈은 메뉴 항목 없이 왼쪽 위 로고로 간다. 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
-  var CIRCUIT = 'electromagnetism/circuit-lab/index.html', ARDUINO = 'electromagnetism/arduino-lab/index.html', MICROBIT = 'tools/microbit-lab/index.html', PHYPHOX = 'tools/phyphox-lab/index.html', TRACKER = 'tools/tracker-guide/index.html';
-  var LABPAGES = {}; LABPAGES[CIRCUIT] = 'circuit'; LABPAGES[ARDUINO] = 'arduino'; LABPAGES[MICROBIT] = 'microbit'; LABPAGES[PHYPHOX] = 'phyphox'; LABPAGES[TRACKER] = 'tracker';   // 시뮬레이션 목록 대신 '실험·코딩'에서 연다
+  var CIRCUIT = 'electromagnetism/circuit-lab/index.html', ARDUINO = 'electromagnetism/arduino-lab/index.html', MICROBIT = 'tools/microbit-lab/index.html', PHYPHOX = 'tools/phyphox-lab/index.html', TRACKER = 'tools/tracker-guide/index.html', GAS = 'tools/gas-reply-app/index.html';
+  var LABPAGES = {}; LABPAGES[CIRCUIT] = 'circuit'; LABPAGES[ARDUINO] = 'arduino'; LABPAGES[MICROBIT] = 'microbit'; LABPAGES[PHYPHOX] = 'phyphox'; LABPAGES[TRACKER] = 'tracker'; LABPAGES[GAS] = 'gas';   // 시뮬레이션 목록 대신 '실험·코딩'에서 연다
   // '실험·코딩' 왼쪽 목록. local: 이 사이트의 자료, board: 과제방 화면, 둘 다 없으면 셸이 그린다
   var MAKE = [
     { id: 'circuit', ic: '🔌', t: '회로 가상 실험실', local: CIRCUIT },
@@ -35,6 +35,7 @@
     { id: 'microbit', ic: '📟', t: '마이크로비트 실험실', local: MICROBIT },
     { id: 'phyphox', ic: '📲', t: 'phyphox 실험실', local: PHYPHOX },
     { id: 'tracker', ic: '🎥', t: 'Tracker 영상 분석', local: TRACKER },
+    { id: 'gas', ic: '📝', t: 'GAS 회신 앱 만들기', local: GAS },
     { id: 'code', ic: '💻', t: '코드 작성방', board: '/code' },
     { id: 'labs', ic: '🔬', t: '실험 · 동아리' }
   ];

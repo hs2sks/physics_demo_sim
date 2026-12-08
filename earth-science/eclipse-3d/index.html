@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>일식과 월식 3D</title>
+<style>
+  :root { --bg:#f4f6fa; --panel:#fff; --ink:#1c2733; --sub:#5a6b7d; --accent:#1f6fd6; --border:#d7dee8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Segoe UI","Malgun Gothic",sans-serif; background:var(--bg); color:var(--ink); padding:10px; line-height:1.55; }
+  .wrap { max-width:1500px; margin:0 auto; }
+  header { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  header h1 { font-size:1.3em; }
+  .homebtn { text-decoration:none; color:var(--sub); border:1px solid var(--border); background:#fff; padding:6px 13px; border-radius:999px; font-size:.88em; white-space:nowrap; }
+  button { font:inherit; font-size:.88em; padding:6px 11px; border:1px solid var(--border); border-radius:8px; background:#fff; color:var(--ink); cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .row b.lab { font-size:.85em; color:var(--sub); min-width:3.4em; }
+  .presets { margin-bottom:8px; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr); gap:10px; align-items:start; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:9px; }
+  #stage { position:relative; height:clamp(300px, 56vh, 620px); border-radius:9px; overflow:hidden; background:#050a18; }
+  #stage canvas { display:block; width:100%; height:100%; touch-action:none; }
+  #labels { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  #labels span { position:absolute; transform:translate(-50%,-50%); white-space:nowrap; font-size:12px; font-weight:700; color:#fff; text-shadow:0 0 4px #000,0 0 4px #000; }
+  .badge3d { position:absolute; left:8px; top:6px; color:#cfe0ff; font-size:12px; pointer-events:none; text-shadow:0 0 4px #000; }
+  .inset { position:absolute; bottom:8px; width:min(30%, 190px); aspect-ratio:1; border:1px solid #6f86b8; border-radius:6px; pointer-events:none; }
+  .inset b { position:absolute; left:0; right:0; top:2px; text-align:center; font-size:11px; color:#cfe0ff; text-shadow:0 0 4px #000; }
+  .inset.i0 { left:8px; } .inset.i1 { right:8px; }
+  .foot3d { position:absolute; left:8px; right:8px; bottom:6px; color:#fff; font-size:12.5px; text-align:center; pointer-events:none; text-shadow:0 0 4px #000,0 0 4px #000; }
+  .legend { display:flex; flex-wrap:wrap; gap:3px 12px; font-size:.8em; color:var(--sub); margin:5px 0; }
+  .legend i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:4px; vertical-align:-1px; border:1px solid #8a97a8; }
+  #sky { display:block; width:100%; aspect-ratio:16/11; border-radius:9px; background:#050a18; }
+  #skyTitle { font-weight:700; font-size:.95em; margin-bottom:5px; }
+  #verdict { font-weight:700; padding:7px 10px; border-radius:8px; background:#eaf2ff; margin:7px 0; font-size:.93em; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:1px 10px; font-size:.86em; }
+  dt { color:var(--sub); } dd { text-align:right; font-variant-numeric:tabular-nums; }
+  .sl { display:grid; grid-template-columns:9.5em minmax(0,1fr) 7.5em; gap:8px; align-items:center; font-size:.88em; margin:3px 0; }
+  .sl input { width:100%; } .sl output { text-align:right; font-variant-numeric:tabular-nums; }
+  h2 { font-size:1.05em; margin-bottom:6px; }
+  .section { margin-top:10px; }
+  #year { display:grid; grid-template-columns:repeat(12,minmax(54px,1fr)); gap:4px; overflow-x:auto; }
+  #year button { padding:4px 2px; font-size:.76em; line-height:1.35; min-height:44px; }
+  #year button.hit { background:#fff1c2; border-color:#d49b00; font-weight:700; }
+  #year .mh { font-size:.75em; color:var(--sub); text-align:center; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:8px; }
+  .card { border:1px solid var(--border); border-radius:10px; padding:9px 11px; background:#fff; font-size:.88em; display:flex; flex-direction:column; gap:5px; }
+  .card .x { color:#b3261e; font-weight:700; } .card .o { flex:1; }
+  .card button { align-self:flex-start; }
+  .warn { background:#fff4e5; border:1px solid #f0b35a; border-radius:8px; padding:6px 10px; font-size:.87em; margin-top:8px; }
+  details { font-size:.87em; color:var(--sub); margin-top:8px; } details li { margin-left:18px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } .sl { grid-template-columns:1fr auto; } .sl input { grid-column:1/-1; order:3; } #stage { height:92vw; max-height:480px; min-height:300px; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three-0.186.1/build/three.module.js",
+  "three/addons/": "../../vendor/three-0.186.1/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="wrap">
+<header><a class="homebtn" href="../../index.html">🏠 홈</a><h1>🌑 일식과 월식 3D</h1></header>
+
+<div class="row presets" id="presets"></div>
+
+<div class="grid">
+  <div class="panel">
+    <div id="stage"><div id="labels"></div><div class="badge3d">지구·달의 크기와 거리는 실제 비율 · 태양은 방향만 표시</div></div>
+    <div class="legend">
+      <span><i style="background:#1b1b33"></i>본그림자(태양이 전부 가려짐)</span>
+      <span><i style="background:#8d93b8"></i>반그림자(태양 일부가 가려짐)</span>
+      <span><i style="background:#e0862e"></i>금환 영역(본그림자 끝 너머)</span>
+      <span><i style="background:#4da3ff"></i>황도면(지구 공전면)</span>
+      <span><i style="background:#ffd54a"></i>백도(달 궤도)</span>
+    </div>
+    <div class="row" id="cams"><b class="lab">시점</b></div>
+    <div class="sl"><label for="phi">달의 위치(삭 0°·망 180°)</label><input id="phi" type="range" min="0" max="360" step="0.05"><output id="phiOut"></output></div>
+    <div class="row"><b class="lab">미세</b><button data-nudge="-0.2">◀ 0.2°</button><button data-nudge="0.2">0.2° ▶</button><button id="playE">▶ 식 진행 보기</button><button id="playM">▶ 한 달 공전</button></div>
+    <div class="sl"><label for="node">교점에서 태양까지 각</label><input id="node" type="range" min="0" max="360" step="0.5"><output id="nodeOut"></output></div>
+    <div class="sl"><label for="dist">지구–달 거리</label><input id="dist" type="range" min="356500" max="406700" step="100"><output id="distOut"></output></div>
+    <div class="row"><b class="lab">백도</b><button data-inc="real">실제: 5.1° 기울어짐</button><button data-inc="zero">가상: 기울기가 없다면</button></div>
+  </div>
+
+  <div class="panel">
+    <div id="skyTitle"></div>
+    <canvas id="sky"></canvas>
+    <div id="verdict" aria-live="polite"></div>
+    <div id="obsBox">
+      <div class="sl"><label for="north">관측자 남북 이동</label><input id="north" type="range" min="-4000" max="4000" step="50"><output id="northOut"></output></div>
+      <div class="sl"><label for="east">관측자 동서 이동</label><input id="east" type="range" min="-4000" max="4000" step="50"><output id="eastOut"></output></div>
+    </div>
+    <dl id="read"></dl>
+    <div class="warn">⚠️ 부분일식·금환일식은 물론, 태양은 맨눈이나 선글라스로 보지 않습니다. 태양 관측용 필터를 씁니다.</div>
+  </div>
+</div>
+
+<div class="panel section">
+  <h2>1년(삭망월 12번) 일정표 — 칸을 누르면 그때의 모습</h2>
+  <div id="year"></div>
+  <div style="font-size:.83em;color:var(--sub);margin-top:4px" id="yearNote"></div>
+</div>
+
+<div class="panel section">
+  <h2>헷갈리기 쉬운 점</h2>
+  <div class="cards" id="cards"></div>
+  <details>
+    <summary>이 시뮬레이션의 가정과 한계</summary>
+    <ul>
+      <li>달 궤도는 원으로 두고, 거리는 슬라이더로 따로 바꿉니다(실제 궤도는 타원).</li>
+      <li>화면은 태양 방향을 고정한 좌표계입니다. 교점선은 약 346.6일(식년)에 한 바퀴 돕니다.</li>
+      <li>지구 자전은 계산하지 않았습니다. 그래서 일식의 실제 관측 시각·경로(지도)와는 다릅니다.</li>
+      <li>지구 대기가 본그림자를 약간(약 2%) 키우는 효과는 판정에서 뺐습니다. 붉은 달의 색은 예시입니다.</li>
+      <li>일정표는 원리를 보이기 위한 모형이며 실제 날짜가 아닙니다. 판정은 각 삭·망의 순간 기준입니다.</li>
+    </ul>
+  </details>
+</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+// 일식·월식 기하(km). 지구 중심이 원점, 태양은 -x, 황도면은 x-z, +y 는 황도 북쪽.
+// phi: 태양에서 잰 달의 황경(0=삭, 180=망, 도). node: 교점에서 태양까지의 각(도). inc: 백도 경사(도).
+const E = {
+  RS: 695700, RE: 6371, RM: 1737.4, AU: 149597870.7,
+  INC: 5.145, D_MIN: 356500, D_MEAN: 384400, D_MAX: 406700,
+  SYN: 29.5306, DRAC: 27.2122,
+};
+const rad = (a) => a * Math.PI / 180, deg = (a) => a * 180 / Math.PI;
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a) => mul(a, 1 / len(a));
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const SUN = [-E.AU, 0, 0];
+
+const latitude = (phi, node, inc) => deg(Math.asin(Math.sin(rad(inc)) * Math.sin(rad(phi - node))));
+function moonPos(phi, node, inc, d) {
+  const b = rad(latitude(phi, node, inc)), l = rad(180 + phi);
+  return mul([Math.cos(l) * Math.cos(b), Math.sin(b), -Math.sin(l) * Math.cos(b)], d);
+}
+// 반지름 r 인 천체(태양에서 D) 뒤 x 지점의 본그림자(음수면 금환 영역)·반그림자 반지름
+const umbra = (r, D, x) => r - x * (E.RS - r) / D;
+const penumbra = (r, D, x) => r + x * (E.RS + r) / D;
+const umbraLength = (r, D) => r * D / (E.RS - r);
+
+// 점 P 가 천체 C 의 그림자 축에서 떨어진 거리 s 와 축 방향 거리 x
+function axisCoord(P, C) {
+  const a = norm(sub(C, SUN)), v = sub(P, C), x = dot(v, a);
+  return { x, s: len(sub(v, mul(a, x))), a };
+}
+
+function solarType(M) {
+  const D = len(sub(M, SUN)), { x, s: s, a } = axisCoord([0, 0, 0], M);
+  if (x <= 0) return { type: "none", axisDist: s };
+  const hit = s < E.RE;
+  const xs = hit ? x - Math.sqrt(E.RE * E.RE - s * s) : x;   // 달에서 지표(축 위)까지
+  const u = umbra(E.RM, D, xs), p = penumbra(E.RM, D, x);
+  let type = "none";
+  if (s < E.RE + Math.abs(u)) type = u > 0 ? "total" : "annular";
+  else if (s < E.RE + p) type = "partial";
+  return { type, axisDist: s, u, xs, axis: a };
+}
+
+function lunarType(M) {
+  const { x, s } = axisCoord(M, [0, 0, 0]);
+  if (x <= 0) return { type: "none", axisDist: s };
+  const U = umbra(E.RE, E.AU, x), P = penumbra(E.RE, E.AU, x);
+  const type = s <= U - E.RM ? "total" : s < U + E.RM ? "partial" : s < P + E.RM ? "penumbral" : "none";
+  return { type, axisDist: s, U, P, x };
+}
+
+// 두 원반(반지름 R=태양, r=달, 중심거리 c)에서 태양이 가려진 면적 비율
+function covered(R, r, c) {
+  if (c >= R + r) return 0;
+  if (c <= Math.abs(R - r)) return Math.min(1, (r * r) / (R * R));
+  const a = Math.acos((c * c + R * R - r * r) / (2 * c * R)), b = Math.acos((c * c + r * r - R * R) / (2 * c * r));
+  return (R * R * (a - Math.sin(2 * a) / 2) + r * r * (b - Math.sin(2 * b) / 2)) / (Math.PI * R * R);
+}
+
+// 관측 지점(지표 위 단위벡터). 삭 때 그림자 축에 가장 가까운 곳에서 북(north)·동(east)으로 km 이동. 지구 자전은 무시.
+function observer(node, inc, d, north, east) {
+  const M = moonPos(0, node, inc, d), { x, s, a } = axisCoord([0, 0, 0], M);
+  let n;
+  if (s < E.RE) n = norm(add(M, mul(a, x - Math.sqrt(E.RE * E.RE - s * s))));
+  else n = norm(add(M, mul(a, x)));
+  const tn = norm(sub([0, 1, 0], mul(n, n[1]))), te = cross(tn, n);
+  const off = add(mul(tn, north), mul(te, east)), k = len(off);
+  if (k > 0) { const t = k / E.RE; n = add(mul(n, Math.cos(t)), mul(mul(off, 1 / k), Math.sin(t))); }
+  return mul(norm(n), E.RE);
+}
+
+// forward 를 바라볼 때의 화면 좌표(도): 위=황도 북쪽
+function skyOffset(forward, target) {
+  const f = norm(forward), right = norm(cross(f, [0, 1, 0])), up = cross(right, f), t = norm(target), z = dot(t, f);
+  return [deg(Math.atan2(dot(t, right), z)), deg(Math.atan2(dot(t, up), z))];
+}
+
+function sunView(P, M) {
+  const s = sub(SUN, P), m = sub(M, P);
+  const rs = deg(Math.asin(E.RS / len(s))), rm = deg(Math.asin(E.RM / len(m)));
+  const sep = deg(Math.acos(Math.min(1, dot(norm(s), norm(m)))));
+  const type = sep >= rs + rm ? "none" : sep <= rm - rs ? "total" : sep <= rs - rm ? "annular" : "partial";
+  return { rs, rm, sep, type, cover: covered(rs, rm, sep), offset: skyOffset(s, m), up: dot(norm(s), norm(P)) > -0.01 };
+}
+
+// 지구에서 보이는 달 원반 중 햇빛 받는 비율. 위상각은 달에서 잰 태양-지구 사이 각
+const litFraction = (M) => (1 + dot(norm(mul(M, -1)), norm(sub(SUN, M)))) / 2;
+
+const $ = (s) => document.querySelector(s);
+const U_KM = E.RE;                    // 장면 단위 1 = 지구 반지름
+const st = { phi: 0, node: 60, d: E.D_MEAN, inc: E.INC, north: 0, east: 0, play: null, cam: "over" };
+const NAME = { total: "개기", annular: "금환", partial: "부분", penumbral: "반영", none: "없음" };
+
+// ---------- 3D ----------
+const stage = $("#stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050a18);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+const V = (p) => new THREE.Vector3(p[0] / U_KM, p[1] / U_KM, p[2] / U_KM);
+
+const vert = `varying vec3 vW; varying vec3 vN;
+void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`;
+const shadowGLSL = `
+const float RS=${(E.RS / U_KM).toFixed(5)}; const float RM=${(E.RM / U_KM).toFixed(6)}; const float AU=${(E.AU / U_KM).toFixed(2)};
+const vec3 SUN=vec3(-AU,0.0,0.0);
+// 반지름 r 천체 C 의 그림자 안에서 점 P: x=본그림자 정도, y=반그림자 진하기
+vec3 shade(vec3 P, vec3 C, float r){
+  vec3 a=C-SUN; float D=length(a); a/=D; vec3 v=P-C; float x=dot(v,a);
+  if(x<=0.0) return vec3(0.0);
+  float s=length(v-a*x); float u=r-x*(RS-r)/D; float p=r+x*(RS+r)/D;
+  float um = u>0.0 ? 1.0-smoothstep(u*0.97,u*1.03,s) : 0.0;
+  float an = u<=0.0 ? 1.0-smoothstep(-u*0.9,-u*1.1,s) : 0.0;
+  float pe = s<p ? clamp((p-s)/max(p-abs(u),1e-4),0.0,1.0) : 0.0;
+  return vec3(um,pe,an);
+}`;
+const earthMat = new THREE.ShaderMaterial({
+  uniforms: { moon: { value: new THREE.Vector3() } }, vertexShader: vert,
+  fragmentShader: `uniform vec3 moon; varying vec3 vW; varying vec3 vN; ${shadowGLSL}
+  void main(){
+    vec3 n=normalize(vN); float day=smoothstep(-0.05,0.15,-n.x);
+    float lat=asin(clamp(n.y,-1.0,1.0)), lon=atan(n.z,n.x);
+    float g = min(abs(fract(lat/0.5236+0.5)-0.5), abs(fract(lon/0.5236+0.5)-0.5));
+    vec3 base = mix(vec3(0.10,0.34,0.68), vec3(0.45,0.66,0.92), 1.0-smoothstep(0.0,0.03,g));
+    vec3 col = base*(0.14+0.95*day);
+    vec3 sh = shade(vW, moon, RM);
+    col *= 1.0 - day*max(sh.y*0.65, sh.x*0.93);
+    col = mix(col, vec3(0.9,0.5,0.15), sh.z*day*0.8);
+    gl_FragColor=vec4(col,1.0);
+  }`,
+});
+const moonMat = new THREE.ShaderMaterial({
+  vertexShader: vert,
+  fragmentShader: `varying vec3 vW; varying vec3 vN; ${shadowGLSL}
+  void main(){
+    float day=smoothstep(-0.02,0.12,-normalize(vN).x);
+    vec3 col=vec3(0.82,0.82,0.80)*(0.07+0.93*day);
+    vec3 sh=shade(vW, vec3(0.0), 1.0);
+    col *= 1.0 - sh.y*0.45*(1.0-sh.x);
+    col = mix(col, vec3(0.55,0.17,0.07), sh.x);
+    gl_FragColor=vec4(col,1.0);
+  }`,
+});
+const earth = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), earthMat);
+const moon = new THREE.Mesh(new THREE.SphereGeometry(E.RM / U_KM, 64, 48), moonMat);
+scene.add(earth, moon);
+
+// 황도면과 눈금
+const plane = new THREE.Mesh(new THREE.CircleGeometry(68, 96), new THREE.MeshBasicMaterial({ color: 0x4da3ff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
+plane.rotation.x = -Math.PI / 2; scene.add(plane);
+const line = (color, opacity = 1) => { const l = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color, transparent: true, opacity })); l.frustumCulled = false; scene.add(l); return l; };
+const circle = (r) => Array.from({ length: 181 }, (_, i) => new THREE.Vector3(r * Math.cos(i * Math.PI / 90), 0, r * Math.sin(i * Math.PI / 90)));
+const eclipticRing = line(0x4da3ff, 0.55), orbit = line(0xffd54a, 0.9), nodeLine = line(0xffffff, 0.6), drop = line(0xffd54a, 0.6);
+for (const z of [-24, -8, 8, 24]) scene.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(-72, 0, z), 7, 0xffc830, 2.2, 1.2));
+
+// 그림자 원뿔: 축을 따라 [0,len], 반지름 r0 → r1
+function frustum(color, opacity) {
+  const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+  m.frustumCulled = false; scene.add(m); return m;
+}
+function setFrustum(m, from, dir, r0, r1, length) {
+  m.geometry.dispose();
+  const g = new THREE.CylinderGeometry(r1, r0, length, 64, 1, true);
+  g.translate(0, length / 2, 0); m.geometry = g; m.position.copy(from);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+}
+const eU = frustum(0x6a5cff, 0.2), eP = frustum(0xaab4ff, 0.08), mU = frustum(0x6a5cff, 0.42), mA = frustum(0xff9a35, 0.35), mP = frustum(0xaab4ff, 0.14);
+{ const L = 72, x = new THREE.Vector3(1, 0, 0), o = new THREE.Vector3();
+  setFrustum(eU, o, x, 1, umbra(E.RE, E.AU, L * U_KM) / U_KM, L);
+  setFrustum(eP, o, x, 1, penumbra(E.RE, E.AU, L * U_KM) / U_KM, L); }
+
+const obsDot = new THREE.Mesh(new THREE.RingGeometry(0.036, 0.048, 40), new THREE.MeshBasicMaterial({ color: 0xff3d7f, side: THREE.DoubleSide }));
+scene.add(obsDot);
+
+const labelBox = $("#labels");
+const label = (text, color) => { const s = document.createElement("span"); s.textContent = text; if (color) s.style.color = color; labelBox.append(s); return { el: s, pos: new THREE.Vector3(), on: true }; };
+const labels = { earth: label("지구"), moon: label("달"), sun: label("← 태양빛", "#ffd66b"), asc: label("교점", "#ddd"), desc: label("교점", "#ddd"), obs: label("관측자", "#ff8ab3") };
+
+const CAMS = {
+  over: ["비스듬히", () => [[-40, 55, 122], [0, -9, 0]]],
+  side: ["옆에서(기울기)", () => [[0, 0.01, 215], [0, 0, 0]]],
+  top: ["위에서", () => [[0, 215, 0.01], [0, 0, 0]]],
+  earth: ["지구 확대", () => { const dir = observerPoint ? V(observerPoint).normalize() : new THREE.Vector3(-1, 0, 0); const side = new THREE.Vector3(-0.55, 0.25, 0.8).normalize(); const p = st.cam === "earth" && Math.cos(rad(st.phi)) > 0.9 ? dir.add(side.multiplyScalar(0.6)).normalize() : side; return [p.multiplyScalar(5.5).toArray(), [0, 0, 0]]; }],
+  moon: ["달 확대", () => { const m = moon.position; return [m.clone().addScaledVector(m.clone().normalize(), -2.2).toArray(), m.toArray()]; }],
+};
+function setCam(key) {
+  st.cam = key;
+  const [pos, target] = CAMS[key][1]();
+  // 좁은 화면에서는 전체 보기가 잘리지 않게 뒤로 물린다
+  const k = ["over", "side", "top"].includes(key) ? Math.max(1, 1.75 / camera.aspect) : 1;
+  controls.target.set(...target);
+  camera.position.set(...pos).sub(controls.target).multiplyScalar(k).add(controls.target);
+  controls.update();
+  for (const b of $("#cams").querySelectorAll("button")) b.classList.toggle("on", b.dataset.k === key);
+}
+for (const [k, [name]] of Object.entries(CAMS)) {
+  const b = document.createElement("button"); b.textContent = name; b.dataset.k = k; b.onclick = () => setCam(k); $("#cams").append(b);
+}
+
+let observerPoint = null;
+function update3d(M) {
+  const m = V(M);
+  moon.position.copy(m); earthMat.uniforms.moon.value.copy(m);
+  const r = st.d / U_KM;
+  eclipticRing.geometry.setFromPoints(circle(r));
+  orbit.geometry.setFromPoints(Array.from({ length: 361 }, (_, i) => V(moonPos(i, st.node, st.inc, st.d))));
+  const asc = V(moonPos(st.node, st.node, st.inc, st.d)), desc = asc.clone().negate();
+  nodeLine.geometry.setFromPoints([asc, desc]);
+  nodeLine.visible = labels.asc.on = labels.desc.on = st.inc > 0;
+  drop.geometry.setFromPoints([m, new THREE.Vector3(m.x, 0, m.z)]);
+
+  // 달 그림자
+  const D = len(sub(M, SUN)), a = norm(sub(M, SUN)), dir = new THREE.Vector3(...a);
+  const Lu = umbraLength(E.RM, D), far = Math.max(st.d * 1.08, Lu);
+  setFrustum(mU, m, dir, E.RM / U_KM, 0.001, Lu / U_KM);
+  const tip = m.clone().addScaledVector(dir, Lu / U_KM);
+  mA.visible = far - Lu > 500;
+  if (mA.visible) setFrustum(mA, tip, dir, 0.001, -umbra(E.RM, D, far) / U_KM, (far - Lu) / U_KM);
+  setFrustum(mP, m, dir, E.RM / U_KM, penumbra(E.RM, D, far) / U_KM, far / U_KM);
+
+  observerPoint = observer(st.node, st.inc, st.d, st.north, st.east);
+  obsDot.position.copy(V(observerPoint)).multiplyScalar(1.006);
+  obsDot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), V(observerPoint).normalize());
+
+  labels.earth.pos.set(0, -3, 0); labels.moon.pos.copy(m).add(new THREE.Vector3(0, 3.5, 0));
+  labels.sun.pos.set(-62, 9, 0); labels.asc.pos.copy(asc); labels.desc.pos.copy(desc); labels.obs.pos.copy(obsDot.position);
+}
+
+// 확대창: 같은 장면을 가까운 카메라로 한 번 더 그린다(원뿔·선은 숨김)
+const insetCam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+const insetEls = ["지구(햇빛 쪽)", "달(지구 쪽)"].map((t, i) => {
+  const d = document.createElement("div"); d.className = "inset i" + i; d.innerHTML = `<b>${t}</b>`; stage.append(d); return d;
+});
+function renderInsets(w, h) {
+  const hidden = [eU, eP, mU, mA, mP, orbit, eclipticRing, nodeLine, drop, plane].filter((o) => o.visible);
+  for (const o of hidden) o.visible = false;
+  const m = moon.position, mr = E.RM / U_KM;
+  const views = [[new THREE.Vector3(-1, 0.12, 0.25).normalize().multiplyScalar(4.3), new THREE.Vector3()],
+    [m.clone().addScaledVector(m.clone().normalize(), -mr * 5), m]];
+  renderer.setScissorTest(true);
+  insetEls.forEach((el, i) => {
+    const x = el.offsetLeft + 1, y = h - el.offsetTop - el.offsetHeight + 1, s = el.offsetWidth - 2;
+    renderer.setViewport(x, y, s, s); renderer.setScissor(x, y, s, s);
+    insetCam.position.copy(views[i][0]); insetCam.lookAt(views[i][1]);
+    renderer.render(scene, insetCam);
+  });
+  for (const o of hidden) o.visible = true;
+}
+const footNote = document.createElement("div");
+footNote.className = "foot3d";
+footNote.textContent = "넓게 어두운 곳은 반그림자(부분일식). 개기·금환이 보이는 곳은 가운데 아주 좁은 곳(분홍 고리보다도 좁음)뿐";
+stage.append(footNote);
+function render() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.floor(h * renderer.getPixelRatio())) {
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  const dist = camera.position.distanceTo(controls.target);
+  obsDot.visible = labels.obs.on = camera.position.length() < 20 && $("#obsBox").style.display !== "none";
+  labels.sun.on = dist > 30;
+  const close = camera.position.length() < 20;           // 가까이서는 원뿔을 옅게 해 지표의 그림자가 보이게
+  mU.material.opacity = close ? 0.14 : 0.42; mP.material.opacity = close ? 0.05 : 0.14; mA.material.opacity = close ? 0.14 : 0.35;
+  footNote.style.display = st.cam === "earth" && sameDeg(st.phi, 0) < 3 ? "" : "none";
+  // 달 확대에서는 원뿔이 달 색을 덮지 않게 숨긴다
+  for (const o of [eU, eP, mU, mP]) o.visible = st.cam !== "moon";
+  if (st.cam === "moon") mA.visible = false;
+  labels.earth.on = st.cam !== "earth";
+  renderer.setViewport(0, 0, w, h); renderer.setScissorTest(false);
+  renderer.render(scene, camera);
+  const inset = ["over", "side", "top"].includes(st.cam);
+  for (const el of insetEls) el.style.display = inset ? "" : "none";
+  if (inset) renderInsets(w, h);
+  for (const k in labels) {
+    const l = labels[k], p = l.pos.clone();
+    if (dist < 20 && (k === "earth" || k === "moon")) p.y = (k === "earth" ? -1.15 : moon.position.y - 0.4);
+    p.project(camera);
+    const show = l.on && !(dist < 20 && (k === "asc" || k === "desc")) && p.z < 1 && Math.abs(p.x) < 0.97 && Math.abs(p.y) < 0.95;
+    l.el.style.display = show ? "" : "none";
+    if (show) { l.el.style.left = (p.x + 1) / 2 * w + "px"; l.el.style.top = (1 - p.y) / 2 * h + (k === "asc" || k === "desc" ? 16 : 0) + "px"; }
+  }
+}
+
+// ---------- 지구에서 본 하늘 ----------
+const sky = $("#sky"), g = sky.getContext("2d");
+function skyCanvas() {
+  const r = devicePixelRatio || 1, w = sky.clientWidth, h = sky.clientHeight;
+  sky.width = w * r; sky.height = h * r; g.setTransform(r, 0, 0, r, 0, 0);
+  return [w, h];
+}
+const disc = (x, y, r, fill) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); };
+const text = (t, x, y, color = "#dbe6ff", align = "left") => { g.fillStyle = color; g.font = "12px 'Segoe UI','Malgun Gothic',sans-serif"; g.textAlign = align; g.fillText(t, x, y); };
+const compass = (w, h, c = "#8fa3c8") => { text("◀ 동", 8, h / 2, c); text("서 ▶", w - 8, h / 2, c, "right"); text("북반구에서 남쪽 하늘을 본 방향", 8, h - 8, c); };
+
+function drawSunView(v) {
+  const [w, h] = skyCanvas(), cx = w / 2, cy = h / 2, k = h / 2 / 0.75;   // 세로 1.5°
+  const dark = v.type === "total", dim = v.cover;
+  g.fillStyle = !v.up ? "#050a18" : dark ? "#0b1330" : `rgb(${Math.round(96 - 66 * dim ** 3)},${Math.round(160 - 110 * dim ** 3)},${Math.round(224 - 130 * dim ** 3)})`;
+  g.fillRect(0, 0, w, h);
+  if (!v.up) { text("태양이 지평선 아래 — 이곳은 밤이라 일식을 볼 수 없음", cx, cy, "#fff", "center"); return; }
+  const rs = v.rs * k, rm = v.rm * k, mx = cx + v.offset[0] * k, my = cy - v.offset[1] * k;
+  if (dark) {
+    const c = g.createRadialGradient(cx, cy, rm, cx, cy, rm * 2.6);
+    c.addColorStop(0, "rgba(235,242,255,.85)"); c.addColorStop(1, "rgba(235,242,255,0)"); disc(cx, cy, rm * 2.6, c);
+  }
+  disc(cx, cy, rs, "#ffd23f");
+  const touching = v.sep < v.rs + v.rm;
+  if (touching) disc(mx, my, rm, "#0a0c14");
+  else if (v.sep < 0.75 + v.rm) {
+    g.setLineDash([4, 4]); g.strokeStyle = "#e8eefc"; g.beginPath(); g.arc(mx, my, rm, 0, 7); g.stroke(); g.setLineDash([]);
+    text("달(삭의 달은 보이지 않음)", mx, my - rm - 6, "#fff", "center");
+  } else text(`달은 화면 밖: 태양에서 ${v.sep.toFixed(1)}° 떨어짐`, cx, 18, "#fff", "center");
+  text("태양", cx, cy + rs + 16, "#fff", "center");
+  compass(w, h, "#fff");
+}
+
+function drawShadowView(M, lt) {
+  const [w, h] = skyCanvas(), cx = w / 2, cy = h / 2, k = h / 2 / 1.7;
+  g.fillStyle = "#050a18"; g.fillRect(0, 0, w, h);
+  const dm = len(M), toDeg = (km) => deg(Math.atan(km / dm)), Q = [lt.x, 0, 0];
+  const mo = skyOffset(M, M), so = skyOffset(M, Q);          // 달·그림자 중심
+  const sx = cx, sy = cy, mx = cx + (mo[0] - so[0]) * k, my = cy - (mo[1] - so[1]) * k;
+  const P = toDeg(lt.P) * k, U = toDeg(lt.U) * k, rm = toDeg(E.RM) * k;
+  const grad = g.createRadialGradient(sx, sy, U, sx, sy, P);
+  grad.addColorStop(0, "rgba(120,130,180,.34)"); grad.addColorStop(1, "rgba(120,130,180,.08)");
+  disc(sx, sy, P, grad); disc(sx, sy, U, "#1c1430");
+  if (Math.abs(my - cy) < h) {
+    disc(mx, my, rm, "#e7e5dc");
+    g.save(); g.beginPath(); g.arc(mx, my, rm, 0, 7); g.clip();
+    const sg = g.createRadialGradient(sx, sy, U, sx, sy, P);
+    sg.addColorStop(0, "rgba(40,30,30,.55)"); sg.addColorStop(1, "rgba(40,30,30,0)");
+    g.fillStyle = sg; g.fillRect(0, 0, w, h);
+    disc(sx, sy, U, "#8e3018");
+    g.restore();
+  }
+  g.setLineDash([4, 4]); g.strokeStyle = "#8fa3c8";
+  for (const r of [U, P]) { g.beginPath(); g.arc(sx, sy, r, 0, 7); g.stroke(); }
+  g.setLineDash([]);
+  text("지구 본그림자", sx, sy + U - 8, "#b9c4e6", "center"); text("반그림자", sx, sy + P - 8, "#b9c4e6", "center");
+  if (my - rm > 0 && my + rm < h) text("달", mx, my - rm - 6, "#fff", "center");
+  else text(`달은 화면 밖: 그림자 중심에서 ${(my < cy ? "북" : "남")}쪽`, cx, 18, "#fff", "center");
+  compass(w, h);
+}
+
+function drawPhaseView(M) {
+  const [w, h] = skyCanvas(), cx = w / 2, cy = h / 2, R = h * 0.3;
+  g.fillStyle = "#050a18"; g.fillRect(0, 0, w, h);
+  const psi = Math.acos(dot(norm(M), norm(SUN)));            // 태양-달 이각
+  const s = skyOffset(M, SUN), side = Math.sign(s[0]) || 1;
+  disc(cx, cy, R, "#23262f");
+  g.save(); g.translate(cx, cy); g.scale(side, 1);
+  const k = Math.cos(psi);
+  g.beginPath(); g.arc(0, 0, R, -Math.PI / 2, Math.PI / 2);
+  g.ellipse(0, 0, R * Math.abs(k), R, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+  g.fillStyle = "#e7e5dc"; g.fill(); g.restore();
+  const lit = litFraction(M);
+  text(`밝은 면 ${Math.round(lit * 100)}% — 어두운 부분은 햇빛을 못 받는 쪽`, cx, cy + R + 20, "#fff", "center");
+  text("지구 그림자는 달에서 멀리 있습니다", cx, 18, "#ffd66b", "center");
+  text(side > 0 ? "태양 →" : "← 태양", side > 0 ? w - 8 : 8, cy - 18, "#ffd66b", side > 0 ? "right" : "left");
+  compass(w, h);
+}
+
+// ---------- 판정·표시 ----------
+const sameDeg = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+function phaseName(phi) {
+  if (sameDeg(phi, 0) < 8) return "삭"; if (sameDeg(phi, 180) < 8) return "망";
+  if (sameDeg(phi, 90) < 8) return "상현"; if (sameDeg(phi, 270) < 8) return "하현";
+  return phi < 90 ? "초승달 무렵" : phi < 180 ? "상현~망" : phi < 270 ? "망~하현" : "그믐달 무렵";
+}
+function update() {
+  const M = moonPos(st.phi, st.node, st.inc, st.d), beta = latitude(st.phi, st.node, st.inc);
+  update3d(M);
+  const near0 = sameDeg(st.phi, 0) < 12, near180 = sameDeg(st.phi, 180) < 12;
+  $("#obsBox").style.display = near0 ? "" : "none";
+  const rows = [["달의 모양(위상)", phaseName(st.phi)], ["황도면에서 달의 위치", `${Math.abs(beta) < 0.005 ? "" : beta > 0 ? "북 " : "남 "}${Math.abs(beta).toFixed(2)}°`]];
+  let verdict;
+  if (near0) {
+    const so = solarType(M), v = sunView(observerPoint, M);
+    $("#skyTitle").textContent = "관측자(분홍 고리)가 본 태양";
+    drawSunView(v);
+    const whole = so.type === "none" ? "지구 어디에서도 일식 없음" : `지구 어딘가에서 ${NAME[so.type]}일식이 일어남`;
+    const here = !v.up ? "밤" : v.type === "none" ? "일식 없음" : `${NAME[v.type]}일식`;
+    verdict = `${whole} · 이 관측자: ${here}`;
+    rows.push(["태양 / 달 겉보기 지름", `${(2 * v.rs * 60).toFixed(1)}′ / ${(2 * v.rm * 60).toFixed(1)}′`],
+      ["태양이 가려진 넓이", v.up ? `${(v.cover * 100).toFixed(v.cover > 0.99 && v.cover < 1 ? 1 : 0)}%` : "—"],
+      ["달 본그림자 길이", `${(umbraLength(E.RM, len(sub(M, SUN))) / 1e4).toFixed(2)}만 km`],
+      ["달에서 지표까지(그림자 축)", so.xs ? `${(so.xs / 1e4).toFixed(2)}만 km` : "—"]);
+  } else if (near180) {
+    const lt = lunarType(M);
+    $("#skyTitle").textContent = "지구의 밤인 곳에서 본 달 (어디서나 같은 모습)";
+    drawShadowView(M, lt);
+    verdict = lt.type === "none" ? "망이지만 월식 없음 — 달이 지구 그림자를 비켜 감" : `${NAME[lt.type]}월식${lt.type === "total" ? " — 달은 붉게 보임" : lt.type === "penumbral" ? " — 조금 어두워질 뿐 맨눈으로 알아채기 어려움" : ""}`;
+    rows.push(["지구 그림자 중심에서 달까지", `${Math.round(lt.axisDist).toLocaleString()} km`],
+      ["본그림자 반지름(달 거리)", `${Math.round(lt.U).toLocaleString()} km`], ["달 반지름", `${E.RM.toLocaleString()} km`]);
+  } else {
+    $("#skyTitle").textContent = "지구에서 본 달";
+    drawPhaseView(M);
+    verdict = "일식(삭)·월식(망)이 일어날 수 없는 위치";
+  }
+  $("#verdict").textContent = verdict;
+  $("#read").innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("");
+  for (const [k, f] of [["phi", (v) => v.toFixed(2) + "°"], ["node", (v) => v.toFixed(0) + "°"], ["dist", (v) => (v / 1e4).toFixed(2) + "만 km"], ["north", (v) => `${v > 0 ? "북 " : v < 0 ? "남 " : ""}${Math.abs(v)} km`], ["east", (v) => `${v > 0 ? "동 " : v < 0 ? "서 " : ""}${Math.abs(v)} km`]]) {
+    const val = k === "dist" ? st.d : st[k], el = $("#" + k);
+    if (+el.value !== val) el.value = val;
+    $(`#${k}Out`).textContent = f(val);
+  }
+  for (const b of document.querySelectorAll("[data-inc]")) b.classList.toggle("on", (b.dataset.inc === "zero") === (st.inc === 0));
+  $("#playE").textContent = st.play === "eclipse" ? "⏸ 멈춤" : "▶ 식 진행 보기";
+  $("#playM").textContent = st.play === "month" ? "⏸ 멈춤" : "▶ 한 달 공전";
+}
+
+// ---------- 1년 일정표 ----------
+const STEP = 360 * E.SYN * (1 / E.DRAC - 1 / E.SYN);   // 삭망월마다 교점-태양 각 증가
+let yearKey = "";
+function yearTable() {
+  const base = 60;                                      // 일정표의 첫 삭
+  const key = `${st.inc}`;
+  if (key === yearKey) return; yearKey = key;
+  const box = $("#year"); box.innerHTML = "";
+  for (let k = 0; k < 12; k++) { const d = document.createElement("div"); d.className = "mh"; d.textContent = `${k + 1}번째 달`; box.append(d); }
+  const count = { s: 0, l: 0, p: 0 };
+  for (const [full, label] of [[false, "삭"], [true, "망"]]) for (let k = 0; k < 12; k++) {
+    const node = (base + STEP * (k + (full ? 0.5 : 0))) % 360, phi = full ? 180 : 0, M = moonPos(phi, node, st.inc, E.D_MEAN);
+    const type = full ? lunarType(M).type : solarType(M).type;
+    if (type !== "none") count[!full ? "s" : type === "penumbral" ? "p" : "l"]++;
+    const b = document.createElement("button");
+    b.innerHTML = `${label}<br>${type === "none" ? "—" : NAME[type] + (full ? "월식" : "일식")}`;
+    b.classList.toggle("hit", type !== "none");
+    b.onclick = () => go({ phi, node: Math.round(node * 2) / 2, d: E.D_MEAN, cam: "over" });
+    box.append(b);
+  }
+  $("#yearNote").textContent = `삭 12번 중 일식 ${count.s}번, 망 12번 중 월식 ${count.l}번(반영월식 ${count.p}번 별도)` + (st.inc ? " — 교점 가까이에서만 일어납니다(식 계절, 약 6개월 간격)." : " — 기울기가 없다고 가정하면 매달 일어납니다. 실제는 그렇지 않습니다.");
+}
+
+// ---------- 조작 ----------
+function go(o) {
+  st.play = null; st.north = 0; st.east = 0; st.inc = E.INC;
+  const cam = o.cam; delete o.cam;
+  Object.assign(st, o);
+  yearTable(); update(); setCam(cam || st.cam);
+  $("#stage").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+const PRESETS = [
+  ["개기일식", { phi: 0, node: 0, d: 363000 }], ["금환일식", { phi: 0, node: 0, d: 405000 }], ["부분일식", { phi: 0, node: 14, d: E.D_MEAN }], ["삭인데 일식 없음", { phi: 0, node: 60, d: E.D_MEAN }],
+  ["개기월식", { phi: 180, node: 0, d: E.D_MEAN }], ["부분월식", { phi: 180, node: 8, d: E.D_MEAN }], ["반영월식", { phi: 180, node: 13, d: E.D_MEAN }], ["망인데 월식 없음", { phi: 180, node: 60, d: E.D_MEAN }],
+];
+for (const [name, o] of PRESETS) {
+  const b = document.createElement("button"); b.textContent = name;
+  b.onclick = () => { go({ ...o }); for (const x of $("#presets").children) x.classList.toggle("on", x === b); };
+  $("#presets").append(b);
+}
+const clearPreset = () => { for (const x of $("#presets").children) x.classList.remove("on"); };
+for (const [id, key] of [["phi", "phi"], ["node", "node"], ["dist", "d"], ["north", "north"], ["east", "east"]])
+  $("#" + id).addEventListener("input", (e) => { st.play = null; st[key] = +e.target.value; if (key !== "north" && key !== "east") clearPreset(); update(); if (st.cam === "moon") setCam("moon"); });
+for (const b of document.querySelectorAll("[data-nudge]")) b.onclick = () => { st.play = null; st.phi = Math.round(((st.phi + +b.dataset.nudge + 360) % 360) * 100) / 100; update(); if (st.cam === "moon") setCam("moon"); };
+for (const b of document.querySelectorAll("[data-inc]")) b.onclick = () => { st.inc = b.dataset.inc === "zero" ? 0 : E.INC; clearPreset(); yearTable(); update(); };
+$("#playE").onclick = () => {
+  if (st.play === "eclipse") st.play = null;
+  else {
+    const c = Math.cos(rad(st.phi)) >= 0 ? 0 : 180;
+    st.play = "eclipse"; st.center = c; st.t = -1.8; clearPreset();
+  }
+  update();
+};
+$("#playM").onclick = () => { st.play = st.play === "month" ? null : "month"; clearPreset(); update(); };
+
+const CARDS = [
+  ["일식과 월식은 삭·망마다 일어난다", "백도가 황도면에서 약 5.1° 기울어 있어, 대부분의 삭·망에는 달이 그림자 선의 위나 아래로 지나갑니다. 교점 가까이에서 삭·망이 될 때만 일어납니다.", "옆에서 확인", { phi: 180, node: 90, cam: "side" }],
+  ["달의 모양이 변하는 것은 지구 그림자 때문이다", "위상은 햇빛을 받는 반쪽을 지구에서 얼마나 보느냐의 문제입니다. 반달일 때 지구 그림자는 달에 닿지 않습니다. 그림자가 만드는 것은 월식뿐입니다.", "상현달 보기", { phi: 90, node: 0, cam: "over" }],
+  ["개기월식 때 달은 완전히 사라진다", "지구 대기를 지나며 굴절된 햇빛이 본그림자 안으로 들어갑니다. 파란빛은 대기에서 많이 산란되고 붉은빛이 남아 달이 붉게 보입니다.", "붉은 달 보기", { phi: 180, node: 0, cam: "moon" }],
+  ["일식은 낮인 곳 어디에서나 똑같이 보인다", "달의 본그림자가 지표에 닿는 곳은 아주 좁습니다. 그 둘레의 반그림자에서는 부분일식, 바깥에서는 일식이 없습니다. 관측자를 남북으로 옮겨 보세요.", "지구 확대해서 보기", { phi: 0, node: 0, d: 363000, cam: "earth" }],
+  ["월식도 일식처럼 좁은 곳에서만 보인다", "월식은 달 자체가 어두워지는 현상이라, 그때 달이 떠 있는 밤인 곳이면 어디서나 같은 모습을 봅니다.", "개기월식 보기", { phi: 180, node: 0, cam: "over" }],
+  ["금환일식은 달의 본그림자가 약해서 생긴다", "달이 멀면 겉보기 크기가 태양보다 작아집니다. 본그림자 원뿔이 지표에 닿기 전에 끝나고, 그 연장선 안(주황)에서는 태양 가장자리가 고리로 남습니다.", "금환일식 보기", { phi: 0, node: 0, d: 405000, cam: "earth" }],
+  ["달과 태양은 크기가 비슷하다", "태양 지름은 달의 약 400배이고, 거리도 약 400배 멉니다. 그래서 하늘에서의 겉보기 크기만 비슷합니다.", "겉보기 지름 비교", { phi: 0, node: 0, cam: "over" }],
+  ["일식과 월식은 같은 방향부터 가려진다", "달은 서에서 동으로 공전합니다. 일식은 태양의 서쪽(오른쪽)부터 가려지고, 월식은 달의 동쪽(왼쪽)이 먼저 그림자에 들어갑니다(북반구에서 남쪽을 볼 때).", "월식 진행 보기", { phi: 180, node: 0, cam: "over", play: "eclipse", center: 180, t: -1.8 }],
+];
+for (const [x, o, btn, state] of CARDS) {
+  const d = document.createElement("div"); d.className = "card";
+  d.innerHTML = `<div class="x">✗ “${x}”</div><div class="o">✓ ${o}</div>`;
+  const b = document.createElement("button"); b.textContent = btn;
+  b.onclick = () => { clearPreset(); const { play, ...rest } = state; go({ d: E.D_MEAN, ...rest }); if (play) { st.play = play; update(); } };
+  d.append(b); $("#cards").append(d);
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (st.play === "eclipse") {
+    st.t += dt * 0.3;
+    if (st.t > 1.8) st.t = -1.8;
+    st.phi = (st.center + st.t + 360) % 360; update(); if (st.cam === "moon") setCam("moon");
+  } else if (st.play === "month") {
+    const days = dt * 3;
+    st.phi = (st.phi + days * 360 / E.SYN) % 360; st.node = (st.node + days * 360 * (1 / E.DRAC - 1 / E.SYN)) % 360; update(); if (st.cam === "moon") setCam("moon");
+  }
+  controls.update(); render();
+  requestAnimationFrame(loop);
+}
+new ResizeObserver(() => { render(); update(); }).observe(stage);
+yearTable(); render(); update(); setCam("over");
+requestAnimationFrame(loop);
+window.__sim = { st, go, update, setCam };
+
+</script>
+</body>
+</html>

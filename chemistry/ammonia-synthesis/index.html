@@ -212,7 +212,7 @@ input[type=range]{width:100%;min-width:0;flex:1}
       <p class="wrong"><b>✗ 압력을 높이면 평형 상수가 커진다</b><br>✓ 평형 상수는 온도가 같으면 그대로입니다. 압력을 높이면 기체 분자 수가 줄어드는 쪽(4 → 2)으로 평형이 이동합니다.</p>
       <p class="wrong"><b>✗ 온도는 낮을수록 좋다</b><br>✓ 낮으면 평형 수득률은 크지만 반응이 너무 느립니다. 그래서 절충한 온도를 씁니다.</p>
     </section>
-    <p class="small">⚠️ 고온·고압의 공업 장치이며 암모니아는 유독합니다.<br>단순화: 이상 기체로 계산해 고압에서는 실제 값과 차이가 납니다. 빠르기는 경향을 보이는 모형값입니다. 원료 기체를 만드는 과정, 불순물 제거와 배출(퍼지)은 생략했고, 되돌아가는 기체의 NH₃는 모두 빠졌다고 두었습니다. 공업 조건은 대략 400~500 ℃, 150~300 atm, 철 촉매(Al₂O₃·K₂O 첨가)입니다.</p>
+    <p class="small">⚠️ 고온·고압의 공업 장치이며 암모니아는 유독합니다.<br>단순화: 이상 기체로 계산해 고압에서는 실제 값과 차이가 납니다. 빠르기는 경향을 보이는 모형값입니다. ‘재순환 후 전체 전환율’은 남은 N₂·H₂의 98%를 되돌리고 2%는 밖으로 빼낸다(퍼지)고 가정한 값입니다. 원료 기체를 만드는 과정과 불순물 제거는 생략했고, 되돌아가는 기체의 NH₃는 모두 빠졌다고 두었습니다. 공업 조건은 대략 400~500 ℃, 150~300 atm, 철 촉매(Al₂O₃·K₂O 첨가)입니다.</p>
 
   </div>
 </main>
@@ -230,8 +230,11 @@ function yEq(celsius, P) {
 const rateK = (celsius, P, cat) => 0.9 * Math.exp(-(80000 / 8.314) * (1 / (celsius + 273.15) - 1 / 723.15)) * (P / 200) * (cat ? 1 : 1e-3);
 // 반응기에 머문 시간 tau(상대값, 1 = 한 번 통과)일 때
 const yAt = (celsius, P, cat, tau) => yEq(celsius, P) * (1 - Math.exp(-rateK(celsius, P, cat) * tau));
-// 정반응·역반응의 빠르기(상대값). 평형에서 같고 0 이 아니다
-function rates(celsius, P, cat, tau) { const k = rateK(celsius, P, cat); return { forward: k * yEq(celsius, P), reverse: k * yAt(celsius, P, cat, tau) }; }
+// 정반응·역반응의 빠르기(상대값): 역/정 = Q/K. 평형에서 같고 0 이 아니다
+function rates(celsius, P, cat, tau) {
+  const q = (y) => y / (1 - y) ** 2, forward = rateK(celsius, P, cat) * yEq(celsius, P);
+  return { forward, reverse: forward * (q(yAt(celsius, P, cat, tau)) / q(yEq(celsius, P))) ** 2 };
+}
 // NH3 몰분율 y 일 때 N2 전환율, 그리고 남은 기체의 98%를 되돌릴 때의 전체 전환율
 const passConv = (y) => 2 * y / (1 + y);
 const overallConv = (y, back = 0.98) => { const a = passConv(y); return a / (1 - back * (1 - a)); };
@@ -467,13 +470,13 @@ function makeSim() {
     g.fillStyle = "#c2610c"; g.beginPath(); g.arc(X(1), Y(outY()), 6, 0, 7); g.fill();
   }
   function sync() {
-    const eq = yEq(op.T, op.P), y = outY(), r = rates(op.T, op.P, op.cat, 1);
+    const eq = yEq(op.T, op.P), y = outY();
     $("#T").value = op.T; $("#P").value = op.P; $("#TOut").textContent = op.T + " ℃"; $("#POut").textContent = op.P + " atm";
     $$("[data-cat]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.cat === +op.cat)));
     $("#pause").textContent = op.paused ? "▶ 재생" : "⏸ 멈춤";
     $("#n-eq").textContent = pct(eq); $("#n-out").textContent = pct(y); $("#n-all").textContent = pct(overallConv(y));
     $("#verdict").textContent = y / eq < .05 ? "반응이 너무 느려 암모니아가 거의 생기지 않습니다." : y / eq < .5 ? "아직 평형에서 멉니다. 빠르기가 부족합니다." : eq < .1 ? "빨리 평형에 가지만, 평형 수득률 자체가 낮습니다." : "빠르기와 수득률을 절충한 조건입니다. 남은 N₂·H₂는 되돌려 다시 씁니다.";
-    $("#rates").textContent = "출구에서 정반응 : 역반응 빠르기 ≈ 100 : " + Math.round(r.reverse / r.forward * 100) + " (평형이면 100 : 100)";
+    $("#rates").textContent = y / eq > .99 ? "출구에서 평형: 정반응과 역반응이 같은 빠르기로 계속 일어납니다." : "출구에서는 아직 정반응이 역반응보다 빠릅니다. 평형이 되면 두 빠르기가 같아집니다.";
     $("[data-readout]").textContent = settled() ? "출구 NH₃ " + pct(y) + " / 평형 " + pct(eq) : "";
     drawChart();
   }

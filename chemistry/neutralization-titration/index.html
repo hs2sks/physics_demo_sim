@@ -195,15 +195,16 @@ input[type=range]{width:100%;min-width:0;flex:1}
       <div class="row"><button type="button" id="prev">◀ 이전</button><button type="button" id="next">다음 ▶</button></div></section>
     <section class="card" id="parts"><h2>부품</h2><ol id="list"></ol></section>
         <section class="card" data-run>
+      <div class="row" style="margin-bottom:8px"><button type="button" id="molbtn">🔍 플라스크 속 분자 보기</button></div>
       <div class="row" role="group" aria-label="산 선택"><button type="button" data-acid="strong">염산 HCl</button><button type="button" data-acid="weak">아세트산</button></div>
       <div class="row" role="group" aria-label="지시약 선택" style="margin-top:6px"><button type="button" data-ind="pp">페놀프탈레인</button><button type="button" data-ind="mo">메틸 오렌지</button><button type="button" data-ind="btb">BTB</button></div>
       <p class="big">NaOH 넣기</p>
-      <div class="row"><button type="button" data-add="0.05">1방울</button><button type="button" data-add="0.5">0.5 mL</button><button type="button" data-add="5">5 mL</button><button type="button" id="tap">🚰 콕 열기</button><button type="button" id="again">↻ 처음부터</button></div>
+      <div class="row"><button type="button" data-add="0.05">1방울</button><button type="button" data-add="0.5">0.5 mL</button><button type="button" data-add="2.5">2.5 mL(입자 1개)</button><button type="button" data-add="5">5 mL</button><button type="button" id="tap">🚰 콕 열기</button><button type="button" id="again">↻ 처음부터</button></div>
       <div class="counts"><div>넣은 NaOH<b id="n-v"></b></div><div>pH<b id="n-ph"></b></div><div>용액의 색<b id="n-color"></b></div></div>
       <p class="big" id="verdict" aria-live="polite"></p>
       <p class="small" id="calc"></p>
     </section>
-    <section class="card zoomcard" data-run><canvas id="zoom" width="716" height="1400" role="img" aria-label="적정 곡선과 플라스크 속 입자 그림 확대"></canvas></section>
+    <section class="card zoomcard" data-run><style>.zoomcard.off{display:none!important}</style><canvas id="zoom" width="716" height="1400" role="img" aria-label="적정 곡선과 플라스크 속 입자 그림 확대"></canvas></section>
     <section class="card"><h2>중화 반응 H⁺ + OH⁻ → H₂O</h2>
       <p class="wrong"><b>✗ 중화점의 pH는 항상 7이다</b><br>✓ 약한 산과 강한 염기의 중화점은 염기성입니다. 생긴 CH₃COO⁻가 물과 반응하기 때문입니다.</p>
       <p class="wrong"><b>✗ 중화점에서는 용액에 이온이 없다</b><br>✓ 반응에 참여하지 않는 Na⁺와 음이온은 그대로 남아 있습니다.</p>
@@ -368,6 +369,140 @@ function start() {
 }
 const ML = 6.8, ZERO = 70;                           // 뷰렛: 1 mL = 6.8, 0 눈금의 y
 const glass = "rgba(214,236,250,.45)";
+// ───── 분자 확대 보기 ───── 입자 1개 = 0.25 mmol, 수는 particlesAt() 과 맞춘다
+const FIELD = { x0: 62, x1: 838, y0: 168, y1: 586 };
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const mol = { on: false, z: 0, list: [], acid: "", V: 0, active: null, drop: 1, wait: 0 };
+function newP(type, x, y) {
+  const a = rnd() * 7, v = 34 + rnd() * 30;
+  return { type, x: x ?? lerp(FIELD.x0, FIELD.x1, rnd()), y: y ?? lerp(FIELD.y0, FIELD.y1, rnd()), vx: v * Math.cos(a), vy: v * Math.sin(a), age: 9 };
+}
+const countOf = (t) => mol.list.filter((p) => p.type === t).length;
+function molCounts() {
+  const weak = mol.acid === "weak";
+  return { acidLeft: countOf(weak ? "HAc" : "H"), anion: countOf(weak ? "Ac" : "Cl"), na: countOf("Na"), oh: countOf("OH"), water: countOf("W") };
+}
+// 반응이 끝난 상태를 바로 만든다(칸을 나눠 겹치지 않게 놓는다)
+function molBuild(V, acid) {
+  const n = particlesAt(V, acid), weak = acid === "weak";
+  const types = [[weak ? "HAc" : "H", n.acidLeft], [weak ? "Ac" : "Cl", n.anion], ["Na", n.na], ["OH", n.oh], ["W", n.water]].flatMap(([t, k]) => Array(k).fill(t));
+  seed = 7;
+  const cells = Array.from({ length: 60 }, (_, i) => i).sort(() => rnd() - .5);
+  mol.list = types.map((t, i) => newP(t, FIELD.x0 + (cells[i] % 10 + .5) * 77.6, FIELD.y0 + (Math.floor(cells[i] / 10) + .5) * 69.6));
+  mol.acid = acid; mol.V = V; mol.active = null; mol.drop = 1;
+}
+// NaOH 를 더 넣었으면 위에서 Na⁺ 와 OH⁻ 가 들어온다
+function molFeed(V) {
+  const more = particlesAt(V, mol.acid).na - countOf("Na");
+  for (let i = 0; i < more; i++) {
+    const x = 450 + (rnd() - .5) * 300;
+    for (const [t, dx] of [["Na", -34], ["OH", 34]]) { const p = newP(t, x + dx, FIELD.y0 - 6 - i * 4); p.vy = Math.abs(p.vy) + 40; p.age = 0; mol.list.push(p); }
+  }
+  if (V > mol.V) mol.drop = 0;
+  mol.V = V;
+}
+const molIdle = () => !mol.active && !(countOf("OH") && countOf(mol.acid === "weak" ? "HAc" : "H"));
+const hydrogenOf = (p) => p.type === "HAc" ? [p.x + 40, p.y + 10] : [p.x, p.y];   // 떼어 낼 H⁺ 의 자리
+function molStep(dt) {
+  mol.drop = Math.min(1, mol.drop + dt * 1.6);
+  mol.wait = Math.max(0, mol.wait - dt);
+  const r = mol.active, hurry = 1 + Math.max(0, countOf("OH") - 2) * .35;
+  for (const p of mol.list) {
+    p.age += dt;
+    if (r && (p === r.oh || p === r.acid)) continue;
+    p.vx += (rnd() - .5) * 220 * dt; p.vy += (rnd() - .5) * 220 * dt;
+    const v = Math.hypot(p.vx, p.vy) || 1, keep = clamp(v, 28, 80) / v; p.vx *= keep; p.vy *= keep;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.x < FIELD.x0) p.vx = Math.abs(p.vx); if (p.x > FIELD.x1) p.vx = -Math.abs(p.vx);
+    if (p.y < FIELD.y0) p.vy = Math.abs(p.vy); if (p.y > FIELD.y1) p.vy = -Math.abs(p.vy);
+  }
+  const acidType = mol.acid === "weak" ? "HAc" : "H";
+  if (!r) {                                                   // 한 번에 한 반응
+    const oh = mol.list.find((p) => p.type === "OH" && p.age > .9);
+    const acids = mol.list.filter((p) => p.type === acidType);
+    if (oh && acids.length && !mol.wait) {
+      const near = acids.reduce((a, b) => Math.hypot(a.x - oh.x, a.y - oh.y) < Math.hypot(b.x - oh.x, b.y - oh.y) ? a : b);
+      mol.active = { oh, acid: near, phase: "go", t: 0 };
+    }
+    return;
+  }
+  if (r.phase === "go") {                                     // 다가가기
+    const [hx, hy] = hydrogenOf(r.acid), tx = hx + 36, ty = hy, d = Math.hypot(tx - r.oh.x, ty - r.oh.y), step = 190 * hurry * dt;
+    if (d <= step) { r.oh.x = tx; r.oh.y = ty; r.phase = "move"; r.t = 0; }
+    else { r.oh.x += (tx - r.oh.x) / d * step; r.oh.y += (ty - r.oh.y) / d * step; }
+  } else {                                                    // H⁺ 가 건너가기
+    r.t += dt * hurry / .9;
+    if (r.t >= 1) {
+      r.oh.type = "W"; r.oh.born = 0;
+      if (r.acid.type === "HAc") r.acid.type = "Ac"; else mol.list.splice(mol.list.indexOf(r.acid), 1);
+      mol.active = null; mol.wait = .35 / hurry;
+    }
+  }
+  for (const p of mol.list) if (p.born !== undefined) p.born += dt;
+}
+const COL = { H: "#f4f4f4", O: "#d9382c", C: "#4a4f58", Na: "#6741d9", Cl: "#5f8f3a" };
+function atom(x, y, r, color, label, ink = "#fff") {
+  disc(x, y, r, color, "#222", 1.6); disc(x - r * .35, y - r * .35, r * .26, "rgba(255,255,255,.6)");
+  if (label) { cx.font = "700 " + Math.round(r * .95) + "px system-ui"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillStyle = ink; cx.fillText(label, x, y + 1); }
+}
+const charge = (x, y, sign) => { disc(x, y, 9, "#fff", "#222", 1.4); line([[x - 5, y], [x + 5, y]], "#111", 2.4); if (sign === "+") line([[x, y - 5], [x, y + 5]], "#111", 2.4); };
+const bond = (a, b, width = 6) => line([a, b], "#6b7280", width);
+// 분자 모형. lost = 이 분자에서 H 를 그리지 않음(건너가는 중)
+function drawMolecule(type, x, y, lost) {
+  if (type === "Na") atom(x, y, 17, COL.Na, "Na⁺");
+  else if (type === "Cl") atom(x, y, 26, COL.Cl, "Cl⁻");
+  else if (type === "H") { if (!lost) { atom(x, y, 12, COL.H); charge(x + 11, y - 12, "+"); } }
+  else if (type === "OH") { bond([x, y], [x - 20, y]); atom(x - 22, y, 11, COL.H); atom(x, y, 18, COL.O, "O"); charge(x + 15, y - 17, "-"); }
+  else if (type === "W") { const a = [x - 19, y + 15], b = [x + 19, y + 15]; bond([x, y], a); bond([x, y], b); atom(...a, 11, COL.H); atom(...b, 11, COL.H); atom(x, y, 18, COL.O, "O"); }
+  else {                                                     // CH₃COOH / CH₃COO⁻
+    const c1 = [x - 24, y], c2 = [x + 2, y], o1 = [x + 9, y - 23], o2 = [x + 22, y + 12], h = [x + 40, y + 10];
+    const hs = [[x - 40, y - 12], [x - 40, y + 13], [x - 22, y - 22]];
+    hs.forEach((q) => bond(c1, q, 5)); bond(c1, c2); bond([c2[0] - 4, c2[1]], [o1[0] - 4, o1[1]], 4); bond([c2[0] + 4, c2[1]], [o1[0] + 4, o1[1]], 4); bond(c2, o2);
+    if (type === "HAc" && !lost) bond(o2, h, 5);
+    hs.forEach((q) => atom(...q, 8, COL.H)); atom(...c1, 14, COL.C, "C"); atom(...c2, 14, COL.C, "C"); atom(...o1, 13, COL.O, "O"); atom(...o2, 13, COL.O, "O");
+    if (type === "HAc" && !lost) atom(...h, 8, COL.H);
+    if (type === "Ac") charge(x + 37, y + 3, "-");
+  }
+}
+function drawMolView(tint) {
+  box(-200, -200, 1300, 1140, "#eef6fc", null, 0); box(-200, -200, 1300, 1140, tint.replace(/[\d.]+\)$/, ".16)"), null, 0);
+  const weak = mol.acid === "weak", n = molCounts();
+  word(weak ? "CH₃COOH + OH⁻ → CH₃COO⁻ + H₂O" : "H⁺ + OH⁻ → H₂O", 450, 40, 28);
+  const items = [[weak ? "CH₃COOH" : "H⁺", n.acidLeft], [weak ? "CH₃COO⁻" : "Cl⁻", n.anion], ["Na⁺", n.na], ["OH⁻", n.oh], ["생긴 H₂O", n.water]];
+  items.forEach(([name, k], i) => { const x = 100 + i * 175; box(x - 82, 68, 164, 66, "#fff", "#c5cad3", 10); word(name, x, 87, 17, "#333"); word(k + "개", x, 115, 22); });
+  box(24, 142, 852, 470, null, "#7fa8c9", 16);
+  const r = mol.active;
+  for (const p of mol.list) {
+    if (p.born !== undefined && p.born < 1.2) disc(p.x, p.y + 6, 30 + p.born * 26, null, "rgba(240,150,20," + (1 - p.born / 1.2).toFixed(2) + ")", 5);
+    drawMolecule(p.type, p.x, p.y, r && r.phase === "move" && p === r.acid);
+  }
+  if (r) {
+    for (const p of [r.oh, r.acid]) disc(p.x, p.y, p.type === "HAc" ? 52 : 34, null, "#d97706", 2.5);
+    if (r.phase === "move") { const [hx, hy] = hydrogenOf(r.acid), t = eased(r.t), x = lerp(hx, r.oh.x + 20, t), y = lerp(hy, r.oh.y + 14, t) - Math.sin(Math.PI * t) * 34;
+      atom(x, y, weak ? 10 : 12, COL.H); charge(x + 11, y - 13, "+"); }
+  }
+  if (mol.drop < 1) { const y = FIELD.y0 - 20 + mol.drop * 60; cx.globalAlpha = 1 - mol.drop; disc(450, y, 16, "#4a90d9", "#1d4f80", 2); cx.globalAlpha = 1; }
+  const msg = r ? (weak ? "OH⁻가 아세트산의 –COOH에서 H⁺를 떼어 냅니다" : "H⁺와 OH⁻가 만나 물 분자가 됩니다")
+    : n.oh && !n.acidLeft ? "산이 모두 반응해 OH⁻가 남습니다" : n.na ? "Na⁺" + (weak ? "와 CH₃COO⁻" : "와 Cl⁻") + "는 반응하지 않고 계속 움직입니다" : "NaOH를 넣어 보세요 (2.5 mL = 입자 1개)";
+  word(msg, 450, 642, 22, "#7a3d00");
+  word("입자 1개 = 0.25 mmol · 1방울은 그 1/50 · 용매인 물은 생략", 450, 682, 17, "#333");
+  word("실제 반응은 훨씬 빠릅니다", 450, 714, 17, "#555");
+}
+const snap = document.createElement("canvas");
+// 장치 그림에서 플라스크 속으로 파고드는 효과
+function paintZoom(tint) {
+  const e = eased(mol.z), k = cv.width / W, F = [343, 606], cX = lerp(F[0], 450, e), cY = lerp(F[1], 370, e), R = lerp(20, 640, e);
+  if (e < 1) {
+    snap.width = cv.width; snap.height = cv.height; snap.getContext("2d").drawImage(cv, 0, 0);
+    cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
+    const s = 1 + 3 * e; cx.translate(cX * k, cY * k); cx.scale(s, s); cx.drawImage(snap, -F[0] * k, -F[1] * k); cx.restore();
+  }
+  cx.save(); cx.beginPath(); cx.arc(cX, cY, R, 0, 7); cx.clip();
+  const m = lerp(.12, 1, e); cx.translate(cX, cY); cx.scale(m, m); cx.translate(-450, -370); drawMolView(tint); cx.restore();
+  if (e < 1) disc(cX, cY, R, null, "#1f3a68", 5);
+}
+
 function makeSim() {
   const op = { V: 0, acid: "strong", ind: "pp", open: false };
   const rgba = () => { const I = INDICATOR[op.ind], f = colorFrac(pH(op.V, op.acid), op.ind); return "rgba(" + I.from.map((v, i) => (i < 3 ? Math.round(lerp(v, I.to[i], f)) : lerp(v, I.to[i], f).toFixed(2))).join(",") + ")"; };
@@ -433,14 +568,34 @@ function makeSim() {
     });
   }
   function paintRun() {
+    if (mol.z >= 1) { paintZoom(rgba()); return; }
     if (op.open) for (let i = 0; i < 3; i++) { const y = 498 + ((state.t * 220 + i * 40) % 110); if (y < 610) disc(342, y, 4, "#4a90d9", "#1d4f80", 1); }
     graph(); ions();
+    if (mol.z > 0) { paintZoom(rgba()); return; }
+    disc(343, 606, 22, null, "#1f3a68", 3.5); line([[359, 622], [374, 637]], "#1f3a68", 6);   // 돋보기 표시
     if (narrow) {                                      // 폰: 곡선·입자 칸을 아래에 크게 한 번 더
       const z = $("#zoom"), k = cv.width / W;
       z.getContext("2d").drawImage(cv, 544 * k, 22 * k, 354 * k, 694 * k, 0, 0, z.width, z.height);
     }
   }
+  function syncMol() {
+    if (!mol.on || reduced || mol.acid !== op.acid || op.V < mol.V) molBuild(op.V, op.acid);
+    else molFeed(op.V);
+    $("#molbtn").textContent = mol.on ? "↩ 장치로 돌아가기" : "🔍 플라스크 속 분자 보기";
+    $("#molbtn").setAttribute("aria-pressed", String(mol.on));
+    $(".zoomcard").classList.toggle("off", mol.on);
+    if (settled()) $("[data-title]").textContent = mol.on ? "확대 — 플라스크 속 분자" : "작동 — " + ACID[op.acid].name + "에 NaOH 넣기";
+    $("#view-note").textContent = state.view !== "run" ? "장치를 부품별로 떼어 놓은 모습입니다." : mol.on ? "분자의 크기·수·빠르기는 모형입니다. H⁺는 실제로는 물 분자에 붙어 H₃O⁺로 있습니다." : "주황 점이 지금 상태입니다. 플라스크의 돋보기를 누르면 분자 반응이 보입니다.";
+  }
+  function setMol(on) {
+    if (on === mol.on) return;
+    if (on) molBuild(op.V, op.acid);
+    mol.on = on; if (reduced) mol.z = on ? 1 : 0;
+    change();
+    if (on) $(".fig").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }
   function sync() {
+    syncMol();
     const p = pH(op.V, op.acid), I = INDICATOR[op.ind], f = colorFrac(p, op.ind), end = endpoint(op.acid, op.ind), d = op.V - EQ_V;
     $("#n-v").textContent = op.V.toFixed(2) + " mL"; $("#n-ph").textContent = p.toFixed(2);
     $("#n-color").textContent = f <= 0 ? I.words[0] : f >= 1 ? I.words[1] : "변하는 중";
@@ -460,19 +615,29 @@ function makeSim() {
   $$("[data-ind]").forEach((b) => b.addEventListener("click", () => { op.ind = b.dataset.ind; change(); }));
   $("#tap").addEventListener("click", () => { op.open = !op.open; change(); });
   $("#again").addEventListener("click", () => { op.V = 0; op.open = false; change(); });
+  $("#molbtn").addEventListener("click", () => setMol(!mol.on));
+  $(".fig").addEventListener("click", (e) => {
+    if (!settled() || mol.on) return;
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
+    if (x > 264 && x < 420 && y > 520 && y < 645) setMol(true);
+  });
   let carry = 0;
+  window.__model = particlesAt;
   return {
-    parts, op, sync, paintRun,
+    parts, op, sync, paintRun, mol, molCounts, molIdle,
     intro: ["중화 적정 장치", "농도를 아는 염기(표준 용액)로 산의 농도를 알아내는 장치입니다. 부품 8가지를 살펴본 뒤 조립해, NaOH를 한 방울씩 넣어 보세요."],
     note: "장치를 부품별로 떼어 놓은 모습입니다.",
-    runNote: "주황 점이 지금 상태입니다. 입자는 산·염기의 양을 비율로 보인 모형입니다.",
+    runNote: "",
     runTitle: () => "작동 — " + ACID[op.acid].name + "에 NaOH 넣기",
-    reset() { op.V = 0; op.open = false; },
+    reset() { op.V = 0; op.open = false; mol.on = false; mol.z = 0; },
     thumb() { op.V = 25; change(); },
     tick(dt) {
       if (!reduced) state.t += dt;
       if (op.open) { carry += dt * 1.5; if (carry >= .05) { const n = Math.floor(carry / .05) * .05; carry -= n; add(n); sync(); } }
-      return !reduced || op.open;
+      const to = mol.on ? 1 : 0, zooming = mol.z !== to;
+      if (zooming) mol.z = to ? Math.min(1, mol.z + dt / 1.2) : Math.max(0, mol.z - dt / .8);
+      if (mol.on && !reduced && mol.z >= 1) molStep(dt);
+      return !reduced || op.open || zooming;
     },
   };
 }

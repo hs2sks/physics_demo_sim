@@ -248,18 +248,18 @@ const AT = 2, NT = 2, T0 = 12;                  // ATP+ADP, NADPH+NADP⁺, 회�
 // 어둠에 오래 둔 상태: ATP·NADPH 없음, RuBP 없음, 회로의 탄소는 3PG 에
 const darkState = () => ({ A: 0, N: 0, R: 0, P: T0 / 3, G: 0, out: 0, fixed: 0 });
 const carbon = (S) => 5 * S.R + 3 * S.P + 3 * S.G;
-function fluxes(S, L, C) {
+function fluxes(S, L, C, cyclic = false) {           // cyclic: 순환적 전자 흐름만 일어남(NADPH·O2 없음)
   const a = S.A / AT, n = S.N / NT;
   return {
-    atp: 3.2 * L * (AT - S.A), nadph: 2.4 * L * (NT - S.N),                 // 명반응
+    atp: 3.2 * L * (AT - S.A), nadph: cyclic ? 0 : 2.4 * L * (NT - S.N),                 // 명반응
     fix: 0.8 * C * S.R,                                                     // CO2 + RuBP → 2 3PG
     reduce: 1.6 * S.P * a * n,                                              // 3PG + ATP + NADPH → PGAL
     regen: 1.5 * S.G * a,                                                   // 5/3 PGAL + ATP → RuBP
     out: 1.2 * Math.max(0, carbon(S) - T0) / 3 * (S.G / (S.G + 0.15)),      // PGAL 이 회로 밖으로(당 합성)
   };
 }
-function step(S, L, C, dt) {
-  const f = fluxes(S, L, C);
+function step(S, L, C, dt, cyclic) {
+  const f = fluxes(S, L, C, cyclic);
   S.A += (f.atp - f.reduce - f.regen) * dt;
   S.N += (f.nadph - f.reduce) * dt;
   S.R += (f.regen - f.fix) * dt;
@@ -267,7 +267,7 @@ function step(S, L, C, dt) {
   S.G += (f.reduce - 5 / 3 * f.regen - f.out) * dt;
   S.fixed += f.fix * dt; S.out += f.out * dt;
 }
-const run = (S, L, C, sec) => { for (let i = 0; i < Math.round(sec * 200); i++) step(S, L, C, 1 / 200); return S; };
+const run = (S, L, C, sec, cyclic) => { for (let i = 0; i < Math.round(sec * 200); i++) step(S, L, C, 1 / 200, cyclic); return S; };
 const steadyFix = (L, C) => { const S = run(darkState(), L, C, 60); return fluxes(S, L, C).fix; };
 const O2_PER_NADPH = 0.5;                       // 2H2O → O2 + 4H⁺ + 4e⁻, NADPH 2개
 // 틸라코이드 막: 전자 흐름에 따라 생기는 것
@@ -423,7 +423,7 @@ function makeSim() {
   const op = { L: .7, C: .7, light: true, co2: true, cyclic: false, paused: false, S: darkState(), t: 0, hist: [], h: 4, flow: 0, phase: 0, anim: 0, zoom: "", last: "membrane", z: 0, benson: -1, bt: 0 };
   const lum = () => (op.benson >= 0 ? BENSON[op.benson][1] : op.light ? 1 : 0) * op.L;
   const gas = () => (op.benson >= 0 ? BENSON[op.benson][2] : op.co2 ? 1 : 0) * op.C;
-  const now = () => fluxes(op.S, lum(), gas());
+  const now = () => fluxes(op.S, lum(), gas(), op.cyclic);
 
   // ───── 부품: 분해도에서는 따로 놓고, 조립하면 한 몸이 된다 ─────
   const place = (from, to, scale, draw) => (run) => {
@@ -505,8 +505,8 @@ function makeSim() {
     word(lit > 0 ? "빛" : "어둠", 96, 40, 24, lit > 0 ? "#9a6700" : "#334155");
     stream([[20, 330], [120, 372], [225, 392]], o2, "H₂O", "#2b7bd4", "#fff");
     stream([[238, 420], [130, 540], [30, 640]], o2, "O₂", "#e23d3d", "#fff");
-    stream([[880, 250], [760, 380], [600, 478]], f.fix, "CO₂", "#4b5563", "#fff");
-    stream([[560, 505], [700, 610], [850, 690]], f.out, "당(PGAL)", "#d97706", "#fff", 2);
+    stream([[880, 250], [760, 390], [622, 470]], f.fix, "CO₂", "#4b5563", "#fff");
+    stream([[622, 532], [715, 615], [850, 690]], f.out, "당(PGAL)", "#d97706", "#fff", 2);
     stream([[410, 505], [475, 535], [545, 515]], f.reduce, "ATP·NADPH", "#7c3aed", "#fff", 1);
     stream([[565, 462], [510, 415], [440, 455]], f.reduce, "ADP·NADP⁺", "#e5e7eb", "#111", 1);
     // 탄소 고정반응이 일어나는 곳 표시와 돋보기 두 곳
@@ -632,14 +632,14 @@ function makeSim() {
       curve(g, [[28, 8], [28, h - 24], [w - 8, h - 24]], "#555", 1.4);
       charts.curve.forEach((v, i) => pts.push([X(i / 10), Y(v)])); curve(g, pts, "#15803d", 3);
       g.textAlign = "center"; g.fillText("빛의 세기 →", w / 2, h - 6);
-      if (op.light && op.co2) { g.fillStyle = "#e07a00"; g.beginPath(); g.arc(X(op.L), Y(steadyFix(op.L, C)), 6, 0, 7); g.fill(); }
+      if (op.light && op.co2 && !op.cyclic) { g.fillStyle = "#e07a00"; g.beginPath(); g.arc(X(op.L), Y(steadyFix(op.L, C)), 6, 0, 7); g.fill(); }
     }
   }
   function numbers() {
     const f = now(), o2 = f.nadph * O2_PER_NADPH, left = (op.S.A / AT + op.S.N / NT) / 2;
     $("#n-v").textContent = f.fix.toFixed(2); $("#n-o").textContent = o2.toFixed(2); $("#n-a").textContent = Math.round(left * 100) + "%";
     const L = lum(), C = gas(), bens = op.benson >= 0 ? "벤슨의 실험 " + BENSON[op.benson][3] + " — " : "";
-    $("#verdict").textContent = bens + (L > 0 && C > 0 ? "명반응과 탄소 고정반응이 함께 일어납니다."
+    $("#verdict").textContent = bens + (op.cyclic ? "순환적 전자 흐름만 일어날 때: ATP는 만들지만 NADPH와 O₂가 없어" + (f.fix > .05 ? " 탄소 고정반응이 점점 느려집니다." : " 탄소 고정반응이 이어지지 않습니다.") : L > 0 && C > 0 ? "명반응과 탄소 고정반응이 함께 일어납니다."
       : L > 0 ? "CO₂가 없어 당은 못 만들고, ATP·NADPH와 RuBP가 쌓입니다."
       : C > 0 ? (f.fix > .08 ? "어둡지만 쌓아 둔 물질로 잠시 CO₂를 고정합니다." : "빛 없이 받은 CO₂만으로는 광합성이 이어지지 않습니다.")
       : "빛도 CO₂도 없습니다.");
@@ -657,7 +657,7 @@ function makeSim() {
     $("#flowrow").hidden = op.zoom !== "membrane";
     if (settled()) $("[data-title]").textContent = title();
     $("#view-note").textContent = state.view !== "run" ? "엽록체를 부품별로 떼어 놓은 모습입니다."
-      : op.zoom === "membrane" ? "파란 점 = 전자, 주황 점 = H⁺(많고 적음만 비교). 입자의 수와 크기는 모형입니다." + (op.cyclic ? " 이 그림은 순환적 흐름만 따로 본 것이고, 옆의 수치는 엽록체 전체(두 흐름이 함께)의 값입니다." : "")
+      : op.zoom === "membrane" ? "파란 점 = 전자, 주황 점 = H⁺(많고 적음만 비교). 입자의 수와 크기는 모형입니다."
       : op.zoom === "calvin" ? "회색 = 탄소, 노랑 = 인산(P). 분자 수는 CO₂ 3분자가 들어올 때의 값입니다."
       : "윗부분을 잘라 낸 엽록체입니다. 돋보기를 누르면 반응이 일어나는 곳이 확대됩니다.";
     numbers();
@@ -667,7 +667,7 @@ function makeSim() {
   const restart = () => { op.S = darkState(); op.t = 0; op.hist = []; op.h = 4; op.benson = -1; op.bt = 0; };
   function setZoom(z) {
     if (z && op.zoom && z !== op.zoom) op.z = 1;
-    op.zoom = z; if (z) op.last = z; if (reduced) op.z = z ? 1 : 0;
+    op.zoom = z; if (z) op.last = z; if (z !== "membrane") op.cyclic = false; if (reduced) op.z = z ? 1 : 0;
     change(); if (z) $(".fig").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   }
   // 정지 상태에서도 조건이 바뀐 결과를 보이도록 조금씩 계산한다
@@ -675,7 +675,7 @@ function makeSim() {
     for (let left = sec; left > 1e-9; left -= .05) {
       const d = Math.min(.05, left);
       if (op.benson >= 0) { op.bt += d; if (op.bt > BENSON[op.benson][0]) { op.bt = 0; if (++op.benson >= BENSON.length) { op.benson = -1; op.light = false; op.co2 = true; } } }
-      run(op.S, lum(), gas(), d); op.t += d;
+      run(op.S, lum(), gas(), d, op.cyclic); op.t += d;
       const f = now(); op.hist.push([op.t, f.fix, op.S.R, op.S.P, lum(), gas()]);
       while (op.hist.length && op.hist[0][0] < op.t - SPAN) op.hist.shift();
     }
@@ -689,7 +689,7 @@ function makeSim() {
   $("#C").addEventListener("input", (e) => { op.C = +e.target.value / 100; change(); });
   $("#pause").addEventListener("click", () => { op.paused = !op.paused; change(); });
   $("#again").addEventListener("click", () => { restart(); change(); });
-  $("#benson").addEventListener("click", () => { restart(); op.benson = 0; op.L = 1; op.C = 1; op.paused = false; if (reduced) advance(BENSON.reduce((s, q) => s + q[0], 0)); change(); });
+  $("#benson").addEventListener("click", () => { restart(); op.cyclic = false; op.benson = 0; op.L = 1; op.C = 1; op.paused = false; if (reduced) advance(BENSON.reduce((s, q) => s + q[0], 0)); change(); });
   $(".fig").addEventListener("click", (e) => {
     if (!settled() || op.zoom) return;
     const r = cv.getBoundingClientRect(), k = Math.min(r.width / W, r.height / H), x = (e.clientX - r.left - (r.width - W * k) / 2) / k, y = (e.clientY - r.top - (r.height - H * k) / 2) / k;
@@ -702,7 +702,7 @@ function makeSim() {
     intro: ["엽록체", "식물 세포에서 광합성이 일어나는 세포 소기관입니다. 부품 8가지를 살펴본 뒤 조립해, 어느 곳에서 어떤 반응이 일어나는지 확인하세요."],
     note: "엽록체를 부품별로 떼어 놓은 모습입니다.", runNote: "",
     runTitle: title,
-    reset() { restart(); op.light = op.co2 = true; op.paused = false; op.zoom = ""; op.z = 0; if (reduced) { advance(10); op.paused = true; } },
+    reset() { restart(); op.light = op.co2 = true; op.paused = false; op.cyclic = false; op.zoom = ""; op.z = 0; if (reduced) { advance(10); op.paused = true; } },
     thumb() { op.paused = true; advance(8); change(); },
     tick(dt) {
       const to = op.zoom ? 1 : 0, zooming = op.z !== to;

@@ -212,6 +212,10 @@ const WS_CONFIG = {
     {
      "eq_html": "v<sub>근<\/sub> / v<sub>원<\/sub> = r<sub>원<\/sub> / r<sub>근<\/sub> = (1+e)/(1−e)",
      "text_html": "근일점·원일점에서는 v ⟂ r이므로 L = m r v가 같다"
+    },
+    {
+     "eq_html": "E = K + U = ½mv<sup>2<\/sup> − GMm/r = −GMm/(2a)",
+     "text_html": "역학적 에너지는 타원 궤도 어디서나 일정: 근일점에서 K 최대·U 최소, 원일점에서 K 최소·U 최대 (E는 장반지름 a만으로 결정)"
     }
    ],
    "params": [
@@ -219,8 +223,8 @@ const WS_CONFIG = {
      "key": "ecc",
      "label": "이심률 e",
      "min": 0,
-     "max": 0.8,
-     "step": 0.05,
+     "max": 0.97,
+     "step": 0.01,
      "value": 0.4
     },
     {
@@ -263,9 +267,25 @@ const WS_CONFIG = {
        "label": "숨김"
       }
      ]
+    },
+    {
+     "key": "str",
+     "label": "제1법칙 작도",
+     "value": "off",
+     "options": [
+      {
+       "value": "off",
+       "label": "숨김"
+      },
+      {
+       "value": "on",
+       "label": "r₁·r₂ 표시"
+      }
+     ]
     }
    ],
    "animated": true,
+   "chart": true,
    "status_hint": "▶ 재생 / ⏸ 멈춤: 근일점에서 가장 빠름"
   },
   {
@@ -460,7 +480,7 @@ const KEP = {
     return E;
   },
   nu(t, e) { // t: 근일점 통과 후 경과 시간(주기 단위) → 누적 진근점이각 ν (연속)
-    const n = Math.floor(t), E = this.solveE(TAU * (t - n), e);
+    const n = Math.floor(t), E = Math.max(0, this.solveE(TAU * (t - n), e));   // e ≥ 0.8에서 근일점 E가 −1e-43처럼 아주 작은 음수가 되면 ν가 2π 튄다
     let v = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
     if (v < 0) v += TAU;
     return v + TAU * n;
@@ -493,6 +513,9 @@ function arrow(ctx, x0, y0, x1, y1, col, label, lw = 4) {
   if (label) { ctx.font = '600 17px sans-serif'; ctx.fillText(label, x1 + 8 * Math.cos(a) + 4, y1 + 8 * Math.sin(a) + 6); }
 }
 function text(ctx, s, x, y, col = COL.text, size = 17, align = 'left') { ctx.font = `600 ${size}px sans-serif`; ctx.fillStyle = col; ctx.textAlign = align; ctx.fillText(s, x, y); ctx.textAlign = 'left'; }
+function fit(ctx, s, x, y, col, size, maxW, align = 'left') { // 폭이 maxW를 넘으면 글자 크기를 줄여 캔버스 밖으로 안 나가게 한다
+  ctx.font = `600 ${size}px sans-serif`; const mw = ctx.measureText(s).width; text(ctx, s, x, y, col, mw > maxW ? Math.max(10, Math.floor(size * maxW / mw)) : size, align);
+}
 function disc(ctx, x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
 function star(ctx, x, y, r) { const g = ctx.createRadialGradient(x, y, 1, x, y, r * 2.4); g.addColorStop(0, 'rgba(255,200,110,.85)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, TAU); ctx.fill(); disc(ctx, x, y, r, '#ffc766'); }
 const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), f3 = v => v.toFixed(3);
@@ -500,8 +523,17 @@ const nice = m => { const p = 10 ** Math.floor(Math.log10(m)), f = m / p; return
 const fmtTick = v => (Math.abs(v) >= 1000 ? String(Math.round(v)) : String(+v.toPrecision(3)));
 
 /* ===== 상태 ===== */
-const S = { t: 0, th: 0 };
+const S = { t: 0, th: 0, pre: null };
 function resetState() { S.t = 0; S.th = 0; }
+/* 실제 천체 (a: AU, e) — NASA 행성 팩트시트·JPL 소천체 자료의 반올림 값 */
+const BODIES = [['지구', 1.000, 0.0167], ['화성', 1.524, 0.0934], ['수성', 0.387, 0.2056], ['명왕성', 39.48, 0.2488], ['핼리 혜성', 17.83, 0.9671]];
+const enCache = {};
+function energyCurve(e) { // 한 주기 동안의 K, U (단위 GMm/a, a = 1)
+  const k = e.toFixed(4); if (enCache[k]) return enCache[k];
+  const N = 120, K = [], U = [];
+  for (let i = 0; i <= N; i++) { const r = KEP.r(KEP.nu(i / N, e), e); U.push(-1 / r); K.push(1 / r - 0.5); }
+  return (enCache[k] = { K, U });
+}
 
 /* ===== ① 타원 궤도 · 면적속도 ===== */
 function drawEllipse(api) {
@@ -540,16 +572,56 @@ function drawEllipse(api) {
     arrow(ctx, px, py, px + dx / dl * lf, py + dy / dl * lf, COL.F, 'F');
     text(ctx, '화살표 길이는 선형: 근일점 값 = 90 px', 16, h - 40, COL.dim, 14);
   }
+  if (P.str === 'on') {
+    const fx = cx - e * s, r1 = r, r2 = 2 - r;
+    ctx.strokeStyle = COL.sun; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(px, py); ctx.stroke();
+    ctx.strokeStyle = COL.v; ctx.beginPath(); ctx.moveTo(fx, sy); ctx.lineTo(px, py); ctx.stroke();
+    text(ctx, `r₁ = ${f2(r1)}`, (sx + px) / 2 + 8, (sy + py) / 2 - 8, COL.sun, 15);
+    text(ctx, `r₂ = ${f2(r2)}`, (fx + px) / 2 - 8, (sy + py) / 2 + 22, COL.v, 15, 'right');
+    text(ctx, `r₁ + r₂ = ${f2(r1 + r2)} AU = 2a`, w / 2, h - 44, COL.text, 17, 'center');
+  }
   const ss = s; ctx.strokeStyle = COL.text; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(16, h - 18); ctx.lineTo(16 + ss, h - 18); ctx.stroke();
   text(ctx, '1 AU (= 장반지름 a)', 24 + ss, h - 13, COL.dim, 14);
-  text(ctx, `이심률 e = ${f2(e)}   (실제: 지구 0.017, 수성 0.21 — 크게 과장하면 모양이 잘 보인다)`, 16, 28, COL.dim, 15);
+  fit(ctx, `이심률 e = ${f2(e)}   (실제: 지구 0.017, 수성 0.21 — 크게 과장하면 모양이 잘 보인다)`, 16, 28, COL.dim, 15, w - 32);
   const dAdt = KEP.areaRate(S.t, e), A = KEP.area(bounds[cur], bounds[cur + 1], e);
-  text(ctx, `면적속도 dA/dt = ${f3(dAdt)} AU²/yr`, w - 16, 28, COL.area, 17, 'right');
+  if (w >= 620) fit(ctx, `면적속도 dA/dt = ${f3(dAdt)} AU²/yr`, 16, 78, COL.area, 17, w - 32);   // 좁은 화면은 오른쪽 측정값 표에 같은 값이 있다
+  const pre = S.pre && Math.abs(S.pre[2] - e) < 1e-9 ? S.pre : (S.pre = null);
+  const K = 1 / r - 0.5, U = -1 / r;
+  if (pre) fit(ctx, `${pre[0]}: a = ${pre[1]} AU, e = ${pre[2]} (그림은 a = 1로 축소)`, 16, 52, COL.text, 15, w - 32);
   api.setStatus(`T/12 구간 ${cur + 1}/12 — 거리 ${f2(r)} AU, 속력 ${f1(v)} km/s, 이 구간 면적 ${f3(A)} AU²`);
   api.setReadout([['거리 r', f3(r) + ' AU'], ['속력 v (비스-비바)', f1(v) + ' km/s'], ['중력 F (1 AU = 1)', f2(1 / (r * r))],
     ['면적속도 dA/dt', f3(dAdt) + ' AU²/yr'], ['근일점 · 원일점', `${f2(rp)} · ${f2(ra)} AU`], ['v근일점 / v원일점', f2((1 + e) / (1 - e))],
-    ['근일점 쪽 구간 면적', f3(KEP.area(bounds[0], bounds[1], e)) + ' AU²'], ['원일점 쪽 구간 면적', f3(KEP.area(bounds[5], bounds[6], e)) + ' AU²']]);
+    ['근일점 쪽 구간 면적', f3(KEP.area(bounds[0], bounds[1], e)) + ' AU²'], ['원일점 쪽 구간 면적', f3(KEP.area(bounds[5], bounds[6], e)) + ' AU²'],
+    ['운동에너지 K · 위치에너지 U (GMm/a)', `${f2(K)} · ${f2(U)}`], ['역학적 에너지 K+U (GMm/a)', f2(K + U)]].concat(pre ? [
+    ['실제 공전 주기', (pre[1] ** 1.5 < 10 ? f2(pre[1] ** 1.5) : f1(pre[1] ** 1.5)) + ' 년'],
+    ['실제 근일점 · 원일점', `${f2(pre[1] * rp)} · ${f2(pre[1] * ra)} AU`],
+    ['실제 속력 (지금)', f2(KEP.speed(r * pre[1], pre[1])) + ' km/s'],
+    ['실제 근일점 · 원일점 속력', `${f2(KEP.speed(pre[1] * rp, pre[1]))} · ${f2(KEP.speed(pre[1] * ra, pre[1]))} km/s`]] : []));
+  drawEnergy(api, e, S.t);
   api.setNote('태양 질량은 행성보다 훨씬 커서 태양은 초점에 고정되어 있다고 가정했다. 면적 구간은 모두 같은 시간(T/12)에 휩쓰는 영역이다. 근일점 쪽은 길고 좁고, 원일점 쪽은 짧고 넓지만 넓이는 같다.');
+}
+
+/* 에너지 그래프: K, U, E를 한 주기 동안 (오른쪽 아래 차트 캔버스) */
+function drawEnergy(api, e, t) {
+  const ch = api.chart; if (!ch) return;
+  const cv = ch.canvas, c2 = ch.ctx, cw = cv.width, chh = cv.height, sc = cw / (cv.clientWidth || cw);
+  const { K, U } = energyCurve(e), N = K.length - 1;
+  const ymax = Math.max(...K, 0.5) * 1.1, ymin = Math.min(...U) * 1.1;
+  const l = 54 * sc, r2 = cw - 16 * sc, tp = 22 * sc, bt = chh - 30 * sc;
+  const gx = v => l + v * (r2 - l), gy = y => tp + (ymax - y) / (ymax - ymin) * (bt - tp);
+  c2.save(); c2.setTransform(1, 0, 0, 1, 0, 0); c2.fillStyle = COL.bg; c2.fillRect(0, 0, cw, chh);
+  c2.font = `${12 * sc}px sans-serif`; c2.lineWidth = 1 * sc; c2.strokeStyle = COL.grid; c2.fillStyle = COL.dim;
+  c2.beginPath(); c2.moveTo(l, gy(0)); c2.lineTo(r2, gy(0)); c2.stroke(); c2.fillText('0', l - 14 * sc, gy(0) + 4 * sc);
+  c2.fillText('에너지 (GMm/a)', 4 * sc, 14 * sc); c2.fillText('근일점 → 한 주기(T) → 근일점', l, chh - 8 * sc);
+  const curve = (arr, col, lw) => { c2.strokeStyle = col; c2.lineWidth = lw * sc; c2.beginPath(); arr.forEach((y, i) => { const x = gx(i / N), yy = gy(y); i ? c2.lineTo(x, yy) : c2.moveTo(x, yy); }); c2.stroke(); };
+  curve(K, COL.v, 2.5); curve(U, COL.F, 2.5); curve(K.map((k, i) => k + U[i]), COL.net, 2.5);
+  c2.fillStyle = COL.v; c2.fillText('K', r2 - 14 * sc, gy(K[N]) - 6 * sc);
+  c2.fillStyle = COL.F; c2.fillText('U', r2 - 14 * sc, gy(U[N]) + 14 * sc);
+  c2.fillStyle = COL.net; c2.fillText('K+U = −0.5 (일정)', r2 - 120 * sc, gy(-0.5) - 6 * sc);
+  const ph = ((t % 1) + 1) % 1, x = gx(ph);
+  c2.strokeStyle = 'rgba(255,255,255,.45)'; c2.lineWidth = 1.5 * sc; c2.beginPath(); c2.moveTo(x, tp); c2.lineTo(x, bt); c2.stroke();
+  const i = Math.round(ph * N); [[K[i], COL.v], [U[i], COL.F], [K[i] + U[i], COL.net]].forEach(([y, col]) => { c2.fillStyle = col; c2.beginPath(); c2.arc(x, gy(y), 5 * sc, 0, TAU); c2.fill(); });
+  c2.restore();
 }
 
 /* ===== ② 제3법칙: 데이터 · 그래프 ===== */
@@ -687,6 +759,14 @@ const SIM = {
     resetState();
     api.setPlaying && api.setPlaying(!!ANIM[api.scenario.id]);
     if (api.scenario.id === 'quiz' && api.custom) renderQuiz(api.custom);
+    if (api.scenario.id === 'ellipse' && api.custom) {
+      S.pre = null; api.custom.innerHTML = '';
+      const b = document.createElement('b'); b.style.fontSize = '0.9em'; b.textContent = '실제 천체의 e로 설정'; api.custom.appendChild(b);
+      const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'margin-top:6px;flex-wrap:wrap;gap:6px';
+      BODIES.forEach(bd => { const bt = document.createElement('button'); bt.textContent = `${bd[0]} (e = ${bd[2]})`;
+        bt.onclick = () => { S.pre = bd; api.setParam('ecc', bd[2]); api.refresh(); }; row.appendChild(bt); });
+      api.custom.appendChild(row);
+    }
   },
   reset(api) { resetState(); api.refresh(); },
   update(api) { (DRAW[api.scenario.id] || drawEllipse)(api); },
@@ -709,6 +789,12 @@ const SIM = {
     const e1 = 0.7; let worst = 0;
     for (let k = 0; k < 12; k++) { const A = KEP.area(KEP.nu(k / 12, e1), KEP.nu((k + 1) / 12, e1), e1); worst = Math.max(worst, Math.abs(A / (Math.PI * Math.sqrt(1 - e1 * e1) / 12) - 1)); }
     T.push(['제2법칙: 같은 시간(T/12) 구간 면적 = πab/12 (e = 0.7)', worst < 1e-5, '최대 상대오차 ' + worst.toExponential(1)]);
+    const e4 = 0.9671; let w4 = 0; for (let k = 0; k < 12; k++) { const A = KEP.area(KEP.nu(k / 12, e4), KEP.nu((k + 1) / 12, e4), e4); w4 = Math.max(w4, Math.abs(A / (Math.PI * Math.sqrt(1 - e4 * e4) / 12) - 1)); }
+    T.push(['제2법칙: 핼리 혜성 e = 0.9671에서도 구간 면적 일정', w4 < 1e-4, '최대 상대오차 ' + w4.toExponential(1)]);
+    const hv = [KEP.speed(17.83 * (1 - 0.9671), 17.83), KEP.speed(17.83 * (1 + 0.9671), 17.83)];
+    T.push(['핼리 혜성 근일점 ≈ 54.5 km/s, 원일점 ≈ 0.91 km/s', Math.abs(hv[0] - 54.5) < 0.6 && Math.abs(hv[1] - 0.91) < 0.03, hv.map(f2).join(' · ')]);
+    const ec = energyCurve(0.7), ed = Math.max(...ec.K.map((k, i) => Math.abs(k + ec.U[i] + 0.5)));
+    T.push(['K + U = −GMm/2a (e = 0.7, 한 주기)', ed < 1e-12, ed.toExponential(1)]);
     const e2 = 0.5, ar = [0.02, 0.25, 0.5, 0.9].map(t => KEP.areaRate(t, e2));
     T.push(['면적속도 dA/dt = π√(1−e²) AU²/yr 일정', ar.every(x => near(x, Math.PI * Math.sqrt(1 - e2 * e2), 1e-6)), ar.map(f3).join(', ')]);
     const e3 = 0.6, rp = 1 - e3, ra = 1 + e3, L = 2 * Math.PI * Math.sqrt(1 - e3 * e3), k2 = V0 / TAU; // L: 각운동량/질량의 절반이 면적속도
@@ -727,7 +813,7 @@ const SIM = {
     T.push(['역제곱: r 2배 → F 1/4배', near(gravCalc(2, 1, 1).Fg / gravCalc(1, 1, 1).Fg, 0.25) && near(gravCalc(2, 1, 1).Fc / gravCalc(1, 1, 1).Fc, 0.25), '']);
     T.push(['문제 4: a = 4 AU → T = 8년', near(Tof(4, 1), 8), '']);
     const fin = [[0.4, 3, 0.2], [4, 0.5, 3], [1, 1, 1]].every(([r, M, m]) => Object.values(gravCalc(r, M, m)).every(Number.isFinite)) &&
-      [0, 0.8].every(e => Number.isFinite(KEP.areaRate(0, e)) && Number.isFinite(KEP.nu(0.37, e)) && Number.isFinite(KEP.speed(1 - e, 1)));
+      [0, 0.97].every(e => Number.isFinite(KEP.areaRate(0, e)) && Number.isFinite(KEP.nu(0.37, e)) && Number.isFinite(KEP.speed(1 - e, 1)));
     T.push(['슬라이더 양 끝값에서 NaN·Infinity 없음', fin, '']);
     return T;
   },

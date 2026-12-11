@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>중력 발사 실험과 슬링샷</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --accent2: #e11d48; --ok: #059669;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px;
+  }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:6px 14px; border-radius:999px; font-size:0.9em; white-space:nowrap; background:#fff; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 1em; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .layout { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+  .sim-col { flex: 2 1 480px; display: flex; flex-direction: column; gap: 12px; }
+  .side-col { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
+
+  .scene-scroll { overflow-x: auto; border-radius: 12px; }
+  #sceneWrap { position: relative; width: 100%; aspect-ratio: 16/10; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #16233a, #060a12 75%); }
+  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hoverHint { position:absolute; left:8px; bottom:8px; color:#9fb3d9; font-size:0.78em; background:rgba(6,10,18,0.55); padding:4px 8px; border-radius:6px; pointer-events:none; }
+  #hoverHint:empty { display: none; }
+  #simError { position:absolute; left:8px; right:8px; top:8px; color:#fff; background:rgba(214,69,69,0.92); padding:6px 10px; border-radius:6px; font-size:0.82em; white-space:pre-wrap; }
+
+  /* 빠른 조작줄: 장면 바로 아래 */
+  .quickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 10px; padding: 8px 12px; background: #f1f4fb; border-radius: 12px; }
+  .quickbar .param { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .quickbar .param label { display: flex; gap: 8px; margin: 0; white-space: nowrap; font-size: .9em; }
+  .quickbar .param input[type=range] { width: 170px; max-width: 38vw; }
+  .quickbar .row { margin: 0 !important; gap: 6px; }
+  .quickbar .row button { padding: 5px 12px; font-size: .86em; }
+  /* 학습 페이지(이론·실제 실험·의미·보고서) */
+  .pagenav { position: sticky; top: 0; z-index: 30; display: flex; gap: 6px; overflow-x: auto; margin: 0 -12px 14px; padding: 8px 12px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  .pagenav button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 10px 16px; white-space: nowrap; font-weight: 600; color: var(--sub); background: transparent; border-color: transparent; }
+  .pagenav button i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e4e8f3; font-size: .78em; }
+  .pagenav button.seen i { background: #d1fae5; color: var(--ok); }
+  .pagenav button.active { background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(79,70,229,.3); }
+  .pagenav button.active i { background: rgba(255,255,255,.25); color: #fff; }
+  .pagenav .split-btn { flex: 0 0 auto; margin-left: auto; display: none; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page h2 { font-size: 1.3em; margin-bottom: 4px; }
+  .page .lead { color: var(--sub); margin-bottom: 14px; }
+  .page .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .page .card h3 { font-size: .95em; color: var(--sub); margin-bottom: 10px; }
+  .page .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .page .cmp-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #fbfcff; }
+  .page .cmp-item h4 { font-size: .95em; margin-bottom: 8px; }
+  .page img { max-width: 100%; height: auto; border-radius: 10px; }
+  .page figcaption, .page .credit { font-size: .78em; color: var(--sub); line-height: 1.5; margin-top: 5px; }
+  .page .eqgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .page .eqbox { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: linear-gradient(180deg, #fbfbff, #f3f5ff); }
+  .page .eqbox .eq { font-family: Georgia, serif; font-size: 1.3em; color: var(--accent); margin-bottom: 4px; }
+  .page ul.diff { padding-left: 18px; line-height: 1.75; font-size: .92em; }
+  .page ol.steps { counter-reset: s; list-style: none; display: grid; gap: 8px; }
+  .page ol.steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: .92em; line-height: 1.6; }
+  .page ol.steps li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85em; }
+  .page .work { background: #fff8e6; border: 1px solid #f0d99a; border-radius: 12px; padding: 10px 14px; }
+  .page .pane-next { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
+  #workarea { display: block; }
+  #reportPage { display: none; }
+  body[data-page="report"] #reportPage { display: block; }
+  #reportPage h2 { font-size: 1.2em; }
+  #reportPage .rfield { margin: 10px 0; }
+  #reportPage .rfield label { display: block; font-weight: 700; margin-bottom: 3px; }
+  #reportPage textarea, #reportPage input[type=text] { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 10px; font: inherit; line-height: 1.6; }
+  #reportPage textarea { min-height: 76px; resize: vertical; }
+  #reportPage .rauto { background: #f6f9fc; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; }
+  a.btnlink { display: inline-block; text-decoration: none; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: .95em; }
+  #reportPrint { display: none; }
+  @media (min-width: 1100px) {
+    .pagenav .split-btn.on { display: inline-block; }
+    body.split .workarea-wide, body.split #workarea { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(420px, 1fr); gap: 16px; align-items: start; }
+    body.split #reportPage { display: block; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    header, .pagenav, #pageHost, #simView, #reportPage { display: none !important; }
+    #reportPrint { display: block !important; }
+  }
+  .scenario-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .scenario-picker button { flex: 1 1 30%; min-width: 120px; padding: 8px 6px; font-size: 0.86em; border-radius: 12px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  .scenario-picker button.active { background: #eef0ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  .param { margin-bottom: 10px; }
+  .param label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; font-size: 0.92em; }
+  .param label .val { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .param input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--sub); font-size: 0.83em; margin-top: 2px; line-height: 1.5; }
+
+  button { font-size: 1em; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.warn { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .controls-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.82em; color: var(--sub); margin-top: 8px; }
+  .legend:empty { display: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .swatch.bar { border-radius: 2px; }
+
+  table.readout { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+  table.readout td { padding: 4px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  table.readout td:first-child { color: var(--sub); }
+  table.readout td:last-child { text-align: right; font-weight: 700; }
+
+  details { margin-top: 6px; }
+  summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+  .formula-body { padding: 8px 2px; line-height: 1.8; font-size: 0.92em; }
+  .formula-body .eq { font-size: 1.08em; text-align: center; margin: 6px 0; font-family: Georgia, serif; }
+  .note { border-left: 3px solid var(--accent); background: #eef0ff; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+  .note:empty { display: none; }
+  .misconception { border-left: 3px solid var(--accent2); background: #fff0f3; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+
+  canvas.chart { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+
+  body.projector { font-size: 19px; }
+  body.projector button { padding: 12px 18px; }
+  body.projector .scenario-picker button { font-size: 1em; padding: 12px 8px; }
+
+  @media (max-width: 720px) {
+    body { font-size: 16px; padding: 8px; }
+    .layout { flex-direction: column; }
+    .sim-col, .side-col { flex: 1 1 100%; }
+    button { padding: 11px 14px; }
+    input[type=range] { height: 26px; }
+  }
+/* ---- 레시피 입력 extra_css ---- */
+.sim-col,.side-col{min-width:0;max-width:100%}@media(max-width:1099px){.sim-col,.side-col{width:100%}}.scene-scroll{overflow-x:auto;max-width:100%}.panel{min-width:0}
+</style>
+</head>
+<body>
+
+<header>
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <h1>🚀 중력 발사 실험과 슬링샷</h1>
+  <span class="spacer"></span>
+  <button id="projectorBtn" title="프로젝터용 큰 글씨 모드">🖥 큰 글씨 모드</button>
+</header>
+
+<nav class="pagenav" id="pageNav" hidden></nav>
+<div id="workarea">
+<div id="mainArea">
+<div id="pageHost"></div>
+<div id="simView">
+<div class="tabs" id="tabs"></div>
+
+<div class="layout">
+
+  <div class="sim-col">
+    <div class="panel">
+      <div class="scene-scroll"><div id="sceneWrap">
+        <div id="hoverHint"></div>
+        <div id="simError" hidden></div>
+      </div></div>
+      <div class="quickbar" id="quickbar" hidden></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="panel" id="graphPanel" hidden>
+      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <div class="hint" id="chartHint"></div>
+    </div>
+  </div>
+
+  <div class="side-col">
+
+    <div class="panel" id="scenarioPanel">
+      <div class="scenario-picker" id="scenarioPicker"></div>
+      <div id="scenarioBody"></div>
+      <div id="customPanel"></div>
+    </div>
+
+    <div class="panel" id="readoutPanel">
+      <b id="readoutTitle"></b>
+      <table class="readout" id="readout"></table>
+      <div class="note" id="readoutNote"></div>
+    </div>
+
+    <div class="panel">
+      <details id="formulaDetails">
+        <summary>📐 관련 공식 보기</summary>
+        <div class="formula-body" id="formulaBody"></div>
+      </details>
+    </div>
+
+    <div class="panel" id="misconceptionPanel"></div>
+
+  </div>
+</div>
+</div><!-- /simView -->
+</div><!-- /mainArea -->
+<section class="panel" id="reportPage"></section>
+</div><!-- /workarea -->
+<div id="reportPrint"></div>
+
+
+<script>
+const WS_CONFIG = {
+ "title": "중력 발사 실험과 슬링샷",
+ "renderer": "canvas2d",
+ "scene": {
+  "aspect": "16/10",
+  "hint": "",
+  "min_width": 560
+ },
+ "legend": [
+  {
+   "label": "탐사선 경로",
+   "color": "#5eead4"
+  },
+  {
+   "label": "초기 속도·나가는 속도",
+   "color": "#ffd166"
+  },
+  {
+   "label": "들어오는 속도",
+   "color": "#5eead4"
+  },
+  {
+   "label": "행성",
+   "color": "#ff8f7a"
+  }
+ ],
+ "tabs": [
+  {
+   "id": "t1",
+   "label": "① 발사 실험: 속력과 궤도"
+  },
+  {
+   "id": "t2",
+   "label": "② 중력 슬링샷"
+  }
+ ],
+ "scenarios": [
+  {
+   "id": "launch",
+   "tab": "t1",
+   "name": "1 AU에서 쏘아 올리기",
+   "section": "발사 실험",
+   "desc": "지구 궤도(태양에서 1 AU) 위의 한 점에서 탐사선을 쏜다. 속력 v를 원궤도 속력 v꜀의 몇 배로 할지, 방향을 어디로 할지 정해 보세요. 점선이 이론(원뿔곡선), 초록 선이 실제로 계산한 경로입니다.",
+   "misconception_title": "오개념: 탈출하려면 위로 곧장 쏴야 하고, v꜀보다 느리면 바로 떨어진다",
+   "misconception": "탈출 속력 √2 v꜀ 이상이면 어느 방향으로 쏘아도 탈출한다(태양에 부딪히지 않는 한). 반대로 v꜀보다 느려도 접선 방향이면 떨어지지 않고 더 찌그러진 타원을 돈다. 'v꜀로 바깥쪽 80°'처럼 방향이 바깥을 향하면 타원이 길게 늘어나 태양 가까이로 떨어진다. 궤도 종류는 속력과 방향이 정하는 에너지·각운동량의 값이다.",
+   "formula": [
+    {
+     "eq_html": "E = ½mv² − GMm/r",
+     "text_html": "역학적 에너지는 궤도 위에서 일정"
+    },
+    {
+     "eq_html": "v꜀ = √(GM/r),  v_esc = √(2GM/r) = √2 v꜀",
+     "text_html": "1 AU에서 v꜀ ≈ 29.8 km/s, v_esc ≈ 42.1 km/s"
+    },
+    {
+     "eq_html": "E &lt; 0: 원·타원,  E = 0: 포물선,  E &gt; 0: 쌍곡선",
+     "text_html": "E의 부호가 묶인 궤도와 탈출을 가른다"
+    },
+    {
+     "eq_html": "T² = (4π²/GM) a³,   E = −GMm/(2a)",
+     "text_html": "묶인 궤도의 주기는 장반지름 a만으로 결정 (케플러 제3법칙)"
+    }
+   ],
+   "params": [
+    {
+     "key": "vr",
+     "label": "발사 속력 (v꜀의 배수)",
+     "min": 0.2,
+     "max": 1.6,
+     "step": 0.01,
+     "value": 1.2,
+     "unit": "v꜀"
+    },
+    {
+     "key": "ang",
+     "label": "발사 방향 (접선에서 바깥쪽으로 기운 각)",
+     "min": -85,
+     "max": 90,
+     "step": 5,
+     "value": 0,
+     "unit": "°"
+    },
+    {
+     "key": "sp",
+     "label": "재생 속도 (1초당 흐르는 년수)",
+     "min": 0.05,
+     "max": 1,
+     "step": 0.05,
+     "value": 0.3,
+     "unit": "yr/s"
+    }
+   ],
+   "animated": true,
+   "chart": true,
+   "status_hint": "▶ 재생 / ⏸ 멈춤: 속력·방향을 바꾸면 다시 발사됩니다"
+  },
+  {
+   "id": "sling",
+   "tab": "t2",
+   "name": "행성을 이용한 가속과 감속",
+   "section": "중력 슬링샷",
+   "desc": "탐사선이 행성 옆을 지나면 행성에서 보면 속력은 그대로이고 방향만 꺾인다. 그런데 태양에서 보면 속력이 변한다. 행성의 뒤쪽/앞쪽 통과, 접근 거리, 행성을 바꿔 보며 두 그림의 변화를 비교하세요. 수치는 예시용 값입니다.",
+   "misconception_title": "오개념: 슬링샷은 에너지를 공짜로 얻는다 / 행성 기준에서도 빨라진다",
+   "misconception": "행성 기준에서는 속력이 그대로이다(왼쪽 그림의 두 화살표 길이가 같다). 태양 기준의 속력이 변하는 것은 행성이 빠르게 움직이기 때문이고, 탐사선이 얻은 운동량·에너지만큼 행성이 아주 조금 느려진다. 행성 질량이 너무 커서 그 변화는 측정할 수 없을 만큼 작다(측정값의 마지막 줄).",
+   "formula": [
+    {
+     "eq_html": "v⃗ = U⃗ + u⃗",
+     "text_html": "태양 기준 속도 = 행성의 속도 + 행성 기준 속도"
+    },
+    {
+     "eq_html": "|u_out| = |u_in|,   tan(δ/2) = GM_p/(b u²)",
+     "text_html": "행성 기준에서는 속력 보존, 꺾임각 δ는 접근 거리 b와 속력 u로 결정"
+    },
+    {
+     "eq_html": "ΔK = m U⃗·(u⃗_out − u⃗_in)",
+     "text_html": "태양 기준 운동에너지 변화 (행성 뒤쪽 통과면 양수)"
+    },
+    {
+     "eq_html": "|v_out| − |v_in| ≤ 2U",
+     "text_html": "한 번의 만남에서 얻을 수 있는 속력 증가의 한계"
+    }
+   ],
+   "params": [
+    {
+     "key": "vin",
+     "label": "탐사선의 태양 기준 속력",
+     "min": 3,
+     "max": 60,
+     "step": 1,
+     "value": 20,
+     "unit": "km/s"
+    },
+    {
+     "key": "psi",
+     "label": "탐사선 진행 방향 (행성 진행 방향 = 0°)",
+     "min": -180,
+     "max": 180,
+     "step": 5,
+     "value": 60,
+     "unit": "°"
+    },
+    {
+     "key": "bR",
+     "label": "행성에 가장 가까워지는 거리 (행성 반지름의 배수)",
+     "min": 1.1,
+     "max": 40,
+     "step": 0.1,
+     "value": 10,
+     "unit": "R"
+    }
+   ],
+   "choices": [
+    {
+     "key": "pl",
+     "label": "행성",
+     "value": "jup",
+     "options": [
+      {
+       "value": "jup",
+       "label": "목성"
+      },
+      {
+       "value": "sat",
+       "label": "토성"
+      },
+      {
+       "value": "ear",
+       "label": "지구"
+      }
+     ]
+    },
+    {
+     "key": "side",
+     "label": "지나가는 쪽",
+     "value": "back",
+     "options": [
+      {
+       "value": "back",
+       "label": "뒤쪽 (가속)"
+      },
+      {
+       "value": "front",
+       "label": "앞쪽 (감속)"
+      }
+     ]
+    }
+   ],
+   "animated": false
+  }
+ ],
+ "common_params": null,
+ "readout_title": "측정값",
+ "pages": [],
+ "report": null,
+ "sim_label": null
+};
+</script>
+<script>
+/* ============================ 시뮬레이션 코드 (레시피 입력 sim_js) ============================ */
+const TAU = 2 * Math.PI, DEG = Math.PI / 180;
+/* 단위: 거리 AU, 시간 yr, GM☉ = 4π² (1 AU 원궤도 속력 = 2π AU/yr = 29.78 km/s) */
+const GM = 4 * Math.PI * Math.PI, AUKM = 1.495978707e8, YRS = 3.15576e7, KMS = AUKM / YRS; // 1 AU/yr = 4.7404 km/s
+const VC = Math.sqrt(GM), VC_KMS = VC * KMS, VESC_KMS = Math.SQRT2 * VC_KMS;
+const COL = { bg: '#0f1a33', grid: 'rgba(160,190,255,.15)', text: '#e3ecff', dim: '#9db0d8', v: '#5eead4', F: '#ffd166', area: '#7aa9ff', sun: '#ff8f7a', net: '#ff5d73', ok: '#8be28b' };
+const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), f3 = v => v.toFixed(3);
+/* 행성 자료: 태양 공전 속력 U(km/s), GM_p(km³/s²), 반지름 R(km), 질량(kg). 반올림 값(NASA 팩트시트 계열, 예시용) */
+const PL = { jup: { name: '목성', U: 13.07, gm: 1.2669e8, R: 71492, M: 1.898e27 }, sat: { name: '토성', U: 9.69, gm: 3.793e7, R: 60268, M: 5.683e26 }, ear: { name: '지구', U: 29.78, gm: 3.986e5, R: 6371, M: 5.972e24 } };
+
+/* ---------- 이체 문제(탭 ①) ---------- */
+function launchState(vr, angDeg) { // 발사점 (1, 0) AU, 접선은 +y, 바깥은 +x. vr: v_c 배수, angDeg: 접선에서 바깥쪽으로 기운 각
+  const s = vr * VC, a = angDeg * DEG; return { x: 1, y: 0, vx: s * Math.sin(a), vy: s * Math.cos(a) };
+}
+function orbitOf(st) { // 해석적 궤도 요소
+  const r = Math.hypot(st.x, st.y), v2 = st.vx * st.vx + st.vy * st.vy, eps = 0.5 * v2 - GM / r, h = st.x * st.vy - st.y * st.vx;
+  const ex = ((v2 - GM / r) * st.x - (st.x * st.vx + st.y * st.vy) * st.vx) / GM, ey = ((v2 - GM / r) * st.y - (st.x * st.vx + st.y * st.vy) * st.vy) / GM;
+  const e = Math.hypot(ex, ey), p = h * h / GM, w = Math.atan2(ey, ex);
+  let kind = e < 0.004 ? '원' : e < 0.996 ? '타원' : e <= 1.004 ? '포물선' : '쌍곡선';
+  if (Math.abs(h) < 1e-6) kind = eps < 0 ? '직선 낙하(타원의 극한)' : '직선 탈출';
+  const out = { r, eps, h, e, p, w, kind, a: eps < 0 ? -GM / (2 * eps) : Infinity };
+  out.rp = Math.abs(h) < 1e-6 ? 0 : p / (1 + e); out.ra = e < 1 ? p / (1 - e) : Infinity; out.T = eps < 0 ? Math.pow(out.a, 1.5) : Infinity; // 케플러 제3법칙, yr
+  return out;
+}
+function accel(x, y) { const r2 = x * x + y * y, r3 = r2 * Math.sqrt(r2); return [-GM * x / r3, -GM * y / r3]; }
+function rk4(st, dt) {
+  const { x, y, vx, vy } = st, a1 = accel(x, y);
+  const x2 = x + 0.5 * dt * vx, y2 = y + 0.5 * dt * vy, vx2 = vx + 0.5 * dt * a1[0], vy2 = vy + 0.5 * dt * a1[1], a2 = accel(x2, y2);
+  const x3 = x + 0.5 * dt * vx2, y3 = y + 0.5 * dt * vy2, vx3 = vx + 0.5 * dt * a2[0], vy3 = vy + 0.5 * dt * a2[1], a3 = accel(x3, y3);
+  const x4 = x + dt * vx3, y4 = y + dt * vy3, vx4 = vx + dt * a3[0], vy4 = vy + dt * a3[1], a4 = accel(x4, y4);
+  st.x += dt / 6 * (vx + 2 * vx2 + 2 * vx3 + vx4); st.y += dt / 6 * (vy + 2 * vy2 + 2 * vy3 + vy4);
+  st.vx += dt / 6 * (a1[0] + 2 * a2[0] + 2 * a3[0] + a4[0]); st.vy += dt / 6 * (a1[1] + 2 * a2[1] + 2 * a3[1] + a4[1]);
+}
+function conicPoints(o, rcut) { // 해석적 원뿔곡선 점들 (rcut AU 안쪽만)
+  const pts = []; if (o.p < 1e-9) return pts;
+  const lim = o.e >= 1 ? Math.acos(-1 / o.e) - 1e-3 : Math.PI;
+  const n = 360; for (let i = 0; i <= n; i++) {
+    const nu = o.e >= 1 ? -lim + 2 * lim * i / n : TAU * i / n, den = 1 + o.e * Math.cos(nu); if (den <= 1e-9) continue;
+    const r = o.p / den; if (r > rcut) { if (pts.length && pts[pts.length - 1] !== null) pts.push(null); continue; }
+    pts.push([r * Math.cos(nu + o.w), r * Math.sin(nu + o.w)]);
+  } return pts;
+}
+
+/* ---------- 슬링샷(탭 ②): 행성 기준에서 속력 유지·방향만 회전 ---------- */
+function slingCalc(pl, vin, psiDeg, bR, back) {
+  const U = pl.U, psi = psiDeg * DEG, vix = vin * Math.cos(psi), viy = vin * Math.sin(psi);
+  const ux = vix - U, uy = viy, u = Math.hypot(ux, uy), b = bR * pl.R;
+  const delta = u < 1e-9 ? 0 : Math.min(2 * Math.atan(pl.gm / (b * u * u)), 175 * DEG); // tan(δ/2) = GM/(b u²)
+  const th = Math.atan2(uy, ux), sgn = th > 0 ? 1 : th < 0 ? -1 : 1;
+  const rot = (back ? -sgn : sgn) * delta; // back: 행성 진행 방향(+x) 쪽으로 휜다
+  const uox = ux * Math.cos(rot) - uy * Math.sin(rot), uoy = ux * Math.sin(rot) + uy * Math.cos(rot);
+  const vox = U + uox, voy = uoy, vout = Math.hypot(vox, voy);
+  return { U, ux, uy, u, delta, uox, uoy, vix, viy, vin, vox, voy, vout, dK: 0.5 * (vout * vout - vin * vin), b };
+}
+
+/* ---------- 상태·그리기 도우미 ---------- */
+const S = { st: null, t: 0, sig: '', done: '', trail: [] };
+function clear(ctx, w, h) { ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, w, h); }
+function text(ctx, s, x, y, col = COL.text, size = 16, align = 'left') { ctx.font = `600 ${size}px sans-serif`; ctx.fillStyle = col; ctx.textAlign = align; ctx.fillText(s, x, y); ctx.textAlign = 'left'; }
+function fit(ctx, s, x, y, col, size, maxW, align = 'left') { ctx.font = `600 ${size}px sans-serif`; const mw = ctx.measureText(s).width; text(ctx, s, x, y, col, mw > maxW ? Math.max(10, Math.floor(size * maxW / mw)) : size, align); }
+function disc(ctx, x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+function star(ctx, x, y, r) { const g = ctx.createRadialGradient(x, y, 1, x, y, r * 2.4); g.addColorStop(0, 'rgba(255,200,110,.85)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, TAU); ctx.fill(); disc(ctx, x, y, r, '#ffc766'); }
+function arrow(ctx, x0, y0, x1, y1, col, label, lw = 4) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  const ux = dx / L, uy = dy / L, hl = Math.min(14, L * 0.4); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - hl * ux + hl * 0.5 * uy, y1 - hl * uy - hl * 0.5 * ux); ctx.lineTo(x1 - hl * ux - hl * 0.5 * uy, y1 - hl * uy + hl * 0.5 * ux); ctx.closePath(); ctx.fill();
+  if (label) text(ctx, label, x1 + 8 * (ux >= 0 ? 1 : -2.2), y1 - 8, col, 15);
+}
+function resetLaunch(P) { S.st = launchState(P.vr, P.ang); S.t = 0; S.trail = []; S.done = ''; S.sig = P.vr + '|' + P.ang; }
+
+/* ===== ① 발사 실험 ===== */
+function drawLaunch(api) {
+  const { ctx, width: w, height: h, P } = api; clear(ctx, w, h);
+  if (S.sig !== P.vr + '|' + P.ang || !S.st) resetLaunch(P);
+  const o = orbitOf(launchState(P.vr, P.ang)), cur = orbitOf(S.st);
+  const Rv = o.e < 1 && o.ra < 5.5 ? Math.max(1.4, o.ra * 1.12) : (o.e < 1 ? 5.5 : 4), sc = 0.46 * Math.min(h, w * 0.62) / Rv, cx = w * 0.5, cy = h * 0.5;
+  const X = x => cx + sc * x, Y = y => cy - sc * y;
+  // 거리 눈금(동심원)
+  ctx.lineWidth = 1; ctx.strokeStyle = COL.grid; for (let k = 1; k <= Math.floor(Rv); k++) { ctx.beginPath(); ctx.arc(cx, cy, sc * k, 0, TAU); ctx.stroke(); text(ctx, k + ' AU', cx + sc * k * 0.7 + 3, cy - sc * k * 0.7 - 3, COL.dim, 12); }
+  ctx.setLineDash([5, 6]); ctx.strokeStyle = 'rgba(160,190,255,.35)'; ctx.beginPath(); ctx.arc(cx, cy, sc, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  text(ctx, '지구 궤도(1 AU)', X(-0.72) - 40, Y(-0.72) + 18, COL.dim, 12);
+  // 해석적 궤도(점선) — 원뿔곡선
+  const pts = conicPoints(o, Rv * 1.25);
+  ctx.strokeStyle = o.eps < 0 ? COL.area : o.e <= 1.004 ? COL.F : COL.net; ctx.lineWidth = 2; ctx.setLineDash([2, 5]); ctx.beginPath(); let pen = false;
+  pts.forEach(p => { if (!p) { pen = false; return; } pen ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])); pen = true; }); ctx.stroke(); ctx.setLineDash([]);
+  if (o.p < 1e-9) { ctx.strokeStyle = COL.net; ctx.lineWidth = 2; ctx.setLineDash([2, 5]); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(X(Rv * 1.2), Y(0)); ctx.stroke(); ctx.setLineDash([]); }
+  star(ctx, cx, cy, 10); text(ctx, '태양', cx - 14, cy + 28, COL.sun, 13);
+  // 이동 자취와 탐사선
+  if (S.trail.length > 1) { ctx.strokeStyle = COL.v; ctx.lineWidth = 3; ctx.beginPath(); S.trail.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); ctx.stroke(); }
+  disc(ctx, X(1), Y(0), 6, '#9bd0ff'); text(ctx, '발사점', X(1) + 10, Y(0) + 4, '#9bd0ff', 13);
+  const L = 70 * Math.min(1.6, P.vr) / 1.0, a = P.ang * DEG; arrow(ctx, X(1), Y(0), X(1) + L * Math.sin(a), Y(0) - L * Math.cos(a), COL.F, 'v₀', 3);
+  disc(ctx, X(S.st.x), Y(S.st.y), 8, COL.v);
+  fit(ctx, `발사 속력 ${f1(P.vr * VC_KMS)} km/s = ${f2(P.vr)} v꜀ → ${cur.kind === o.kind ? o.kind : o.kind} 궤도`, 16, 28, COL.text, 17, w - 32);
+  fit(ctx, '점선: 해석적 궤도(원뿔곡선) · 초록 실선: 실제로 적분한 이동 경로 · 화살표 길이는 속력에 비례(선형)', 16, h - 14, COL.dim, 13, w - 32);
+  // 속도 눈금: v_c, v_esc 위치 표시 바
+  const bx = 16, bw = w - 32, by = 62, vmax = 1.7; ctx.fillStyle = 'rgba(160,190,255,.2)'; ctx.fillRect(bx, by, bw, 8);
+  const gxv = v => bx + bw * v / vmax; ctx.fillStyle = o.eps < 0 ? COL.area : COL.net; ctx.fillRect(bx, by, gxv(P.vr) - bx, 8);
+  [[1, 'v꜀ 원궤도'], [Math.SQRT2, 'v_esc = √2 v꜀ 탈출']].forEach(([v, t]) => { ctx.fillStyle = COL.F; ctx.fillRect(gxv(v) - 1, by - 5, 3, 18); fit(ctx, t, gxv(v), by - 9, COL.F, 12, 150, v > 1.2 ? 'right' : 'center'); });
+  const dr = S.st ? Math.hypot(S.st.x, S.st.y) : 1, v2 = S.st.vx * S.st.vx + S.st.vy * S.st.vy, vk = Math.sqrt(v2) * KMS;
+  const K = 0.5 * vk * vk, U = -GM * 0 - (GM / dr) * KMS * KMS, E = K + U; // MJ/kg
+  api.setStatus(S.done || `t = ${f2(S.t)} yr — 거리 ${f2(dr)} AU, 속력 ${f1(vk)} km/s`);
+  const Tstr = o.T === Infinity ? '—(열린 궤도)' : (o.T < 10 ? f2(o.T) : f1(o.T)) + ' yr';
+  api.setReadout([['궤도 종류', o.kind], ['이심률 e', f3(o.e)], ['역학적 에너지 E (MJ/kg)', f1(0.5 * (P.vr * VC_KMS) ** 2 - GM * KMS * KMS)], ['v꜀ · v_esc (1 AU)', `${f1(VC_KMS)} · ${f1(VESC_KMS)} km/s`],
+    ['근일점 · 원일점', `${f2(o.rp)} · ${o.ra === Infinity ? '∞' : f2(o.ra)} AU`], ['공전 주기 (제3법칙)', Tstr], ['지금 거리 · 속력', `${f2(dr)} AU · ${f1(vk)} km/s`], ['K · U (MJ/kg)', `${f1(K)} · ${f1(U)}`], ['K + U (일정)', f1(E)]]);
+  api.setNote('태양만 있고 다른 천체·공기저항·행성 섭동은 없는 이체 문제이다. 에너지 E의 부호가 궤도 종류를 정한다: E<0 묶인 궤도(원·타원), E=0 포물선, E>0 쌍곡선(탈출). 속력이 v_esc 이상이면 방향과 관계없이 탈출한다(태양에 부딪히지 않는 한). 슬라이더의 1.41 v꜀는 √2 = 1.4142보다 조금 작아서 아주 긴 타원(주기 수백 년)이다. 정확한 탈출 속력은 대표 값 단추로 설정한다.');
+  const ch = api.chart; if (!ch) return; drawBars(ch, K, U, E);
+}
+function drawBars(ch, K, U, E) { // 에너지 막대: K, U, E
+  const cv = ch.canvas, c2 = ch.ctx, dpr = window.devicePixelRatio || 1, W = Math.round((cv.clientWidth || 440) * dpr); if (cv.width !== W) { cv.width = W; cv.height = Math.round(W / 2); }
+  const cw = cv.width, chh = cv.height, sc = cw / (cv.clientWidth || cw);
+  c2.save(); c2.setTransform(1, 0, 0, 1, 0, 0); c2.fillStyle = COL.bg; c2.fillRect(0, 0, cw, chh);
+  const l = 20 * sc, r2 = cw - 20 * sc, mid = chh * 0.5, M = 1000, k = (chh * 0.4) / M; // MJ/kg 눈금
+  c2.font = `${12 * sc}px sans-serif`; c2.fillStyle = COL.dim; c2.strokeStyle = COL.grid; c2.lineWidth = sc; c2.beginPath(); c2.moveTo(l, mid); c2.lineTo(r2, mid); c2.stroke();
+  c2.fillText('에너지 (MJ/kg, 질량 1 kg당)', l, 14 * sc); c2.fillText('0', 4 * sc, mid + 4 * sc);
+  const bw = (r2 - l) / 5; [['운동 K', K, COL.v], ['위치 U', U, COL.F], ['합 E', E, E < -1 ? COL.area : E > 1 ? COL.net : COL.ok]].forEach(([n, v, col], i) => {
+    const x = l + bw * (0.5 + i * 1.5), y = mid - Math.max(-M, Math.min(M, v)) * k; c2.fillStyle = col; c2.fillRect(x, Math.min(y, mid), bw, Math.abs(y - mid)); c2.fillStyle = COL.text;
+    c2.fillText(n, x + 2 * sc, chh - 8 * sc); c2.fillText(Math.round(v) + '', x + 2 * sc, v >= 0 ? y - 4 * sc : y + 14 * sc); });
+  c2.restore();
+}
+
+/* ===== ② 중력 슬링샷 ===== */
+function drawSling(api) {
+  const { ctx, width: w, height: h, P } = api; clear(ctx, w, h);
+  const pl = PL[P.pl], c = slingCalc(pl, P.vin, P.psi, P.bR, P.side === 'back');
+  const half = w / 2, R = 0.38 * Math.min(h, half), vmaxv = Math.max(c.u, c.U, c.vin, c.vout), k = R / vmaxv;
+  const panel = (ox, oy, title) => { fit(ctx, title, ox, 30, COL.text, 16, half - 16, 'center'); ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ox - half * 0.46, oy); ctx.lineTo(ox + half * 0.46, oy); ctx.moveTo(ox, oy - h * 0.38); ctx.lineTo(ox, oy + h * 0.38); ctx.stroke(); };
+  const oy = h * 0.55, o1 = half * 0.5, o2 = half * 1.5;
+  ctx.strokeStyle = 'rgba(160,190,255,.2)'; ctx.beginPath(); ctx.moveTo(half, 10); ctx.lineTo(half, h - 10); ctx.stroke();
+  // 왼쪽: 행성 기준
+  panel(o1, oy, '행성 기준: 방향만 회전'); 
+  ctx.setLineDash([4, 5]); ctx.strokeStyle = 'rgba(160,190,255,.45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(o1, oy, k * c.u, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  arrow(ctx, o1, oy, o1 + k * c.ux, oy - k * c.uy, COL.v, 'u 들어옴'); arrow(ctx, o1, oy, o1 + k * c.uox, oy - k * c.uoy, COL.F, 'u 나감');
+  disc(ctx, o1, oy, 5, '#9bd0ff'); fit(ctx, `|u| = ${f1(c.u)} km/s (들어올 때 = 나갈 때)`, o1, h - 40, COL.text, 14, half - 20, 'center'); fit(ctx, `꺾임각 δ = ${f1(c.delta / DEG)}°`, o1, h - 18, COL.F, 15, half - 20, 'center');
+  // 오른쪽: 태양 기준
+  panel(o2, oy, '태양 기준: 속력이 달라진다');
+  const cxu = o2 + k * c.U; ctx.setLineDash([4, 5]); ctx.strokeStyle = 'rgba(160,190,255,.45)'; ctx.beginPath(); ctx.arc(cxu, oy, k * c.u, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  arrow(ctx, o2, oy, cxu, oy, COL.sun, 'U 행성', 3); arrow(ctx, o2, oy, o2 + k * c.vix, oy - k * c.viy, COL.v, 'v 들어옴'); arrow(ctx, o2, oy, o2 + k * c.vox, oy - k * c.voy, COL.F, 'v 나감');
+  disc(ctx, o2, oy, 4, '#fff'); fit(ctx, `|v| : ${f1(c.vin)} → ${f1(c.vout)} km/s  (${c.vout >= c.vin ? '+' : ''}${f1(c.vout - c.vin)})`, o2, h - 40, c.vout >= c.vin ? COL.ok : COL.net, 15, half - 20, 'center');
+  fit(ctx, '화살표는 모두 같은 배율(선형)', o2, h - 18, COL.dim, 13, half - 20, 'center');
+  const mK = 1000, dvP = mK * (c.vout - c.vin) / pl.M; // km/s, 운동량 보존으로 행성이 받는 속도 변화
+  api.setStatus(`${pl.name} 접근 거리 ${f1(P.bR)} R (${Math.round(c.b).toLocaleString('ko-KR')} km) — δ = ${f1(c.delta / DEG)}°`);
+  api.setReadout([['행성', `${pl.name} (공전 U = ${pl.U} km/s)`], ['행성 기준 속력 |u|', f1(c.u) + ' km/s'], ['꺾임각 δ = 2·atan(GM/(b·u²))', f1(c.delta / DEG) + '°'], ['태양 기준 속력 변화', `${f1(c.vin)} → ${f1(c.vout)} km/s`],
+    ['운동에너지 변화 ΔK (MJ/kg)', (c.dK >= 0 ? '+' : '') + f1(c.dK)], ['이 행성에서 얻는 최대치', '≈ 2U = ' + f1(2 * pl.U) + ' km/s'], ['행성의 속도 변화 (탐사선 1000 kg)', '≈ ' + Math.abs(dvP).toExponential(1) + ' km/s ' + (c.vout > c.vin ? '감소' : '증가')]]);
+  api.setNote('행성 기준에서는 중력이 보존력이라 속력이 같고 방향만 δ만큼 돈다. 태양 기준에서는 행성의 속도 U가 더해져 속력이 바뀐다. 행성의 뒤쪽으로 지나가면 진행 방향 쪽으로 끌려 빨라지고, 앞쪽으로 지나가면 느려진다. 에너지는 행성이 아주 조금 느려지면서(운동량 보존) 공급된다. 근사: 만나는 동안 태양 중력·행성의 곡선 운동은 무시, 접근 거리 b는 쌍곡선의 이심률이 아니라 충돌 변수로 쓴 단순 모형, 행성 반지름보다 가깝게는 못 간다.');
+  if (api.chart) { api.chart.ctx.clearRect(0, 0, api.chart.canvas.width, api.chart.canvas.height); }
+}
+
+const DRAW = { launch: drawLaunch, sling: drawSling };
+const SIM = {
+  init(api) { if (api.canvas) api.canvas.setAttribute('role', 'img'); },
+  enter(api) {
+    S.sig = ''; S.st = null;
+    const id = api.scenario.id; if (api.canvas) api.canvas.setAttribute('aria-label', id === 'launch' ? '태양 주위 발사 실험: 속력과 방향에 따라 달라지는 궤도' : '중력 슬링샷: 행성 기준과 태양 기준의 속도 벡터');
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    api.setPlaying && api.setPlaying(id === 'launch' && !reduce);
+    if (id === 'launch' && api.custom) {
+      api.custom.innerHTML = ''; const b = document.createElement('b'); b.style.fontSize = '0.9em'; b.textContent = '대표 발사 값'; api.custom.appendChild(b);
+      const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'margin-top:6px;flex-wrap:wrap;gap:6px';
+      [['원궤도 (1.00 v꜀)', 1, 0], ['타원 (1.20 v꜀)', 1.2, 0], ['탈출 속력 √2 v꜀ (포물선)', Math.SQRT2, 0], ['탈출 속력, 바깥쪽 45°', Math.SQRT2, 45], ['쌍곡선 (1.60 v꜀)', 1.6, 0], ['v꜀로 바깥 방향 (낙하)', 1, 80]].forEach(([n, v, a]) => {
+        const bt = document.createElement('button'); bt.textContent = n; bt.onclick = () => { api.setParam('vr', +v.toFixed(2)); if (v === Math.SQRT2) api.P.vr = v; /* 슬라이더 표시는 1.41, 계산은 정확한 √2 */ api.setParam('ang', a); S.sig = ''; api.setPlaying(true); api.refresh(); }; row.appendChild(bt); });
+      api.custom.appendChild(row);
+    }
+  },
+  reset(api) { S.sig = ''; api.refresh(); },
+  update(api) { (DRAW[api.scenario.id] || drawLaunch)(api); },
+  frame(api, dt) {
+    const id = api.scenario.id; const playing = typeof api.playing === 'function' ? api.playing() : api.playing;
+    if (id === 'launch' && playing !== false) {
+      if (S.sig !== api.P.vr + '|' + api.P.ang || !S.st) resetLaunch(api.P);
+      dt = Math.min(dt, 1 / 30); let sim = dt * api.P.sp; const nst = Math.max(1, Math.ceil(sim / 0.0004)), h = sim / nst;
+      if (!S.done) for (let i = 0; i < nst; i++) {
+        rk4(S.st, h); S.t += h; const r = Math.hypot(S.st.x, S.st.y);
+        if (r < 0.03) { S.done = '태양에 너무 가까이 떨어졌다(0.03 AU 이내) — 리셋하세요'; break; } if (r > 14) { S.done = '14 AU 밖으로 나갔다 — 리셋하세요'; break; }
+        if (i % 4 === 0) { S.trail.push([S.st.x, S.st.y]); if (S.trail.length > 4000) S.trail.shift(); }
+      }
+    }
+    (DRAW[id] || drawLaunch)(api);
+  },
+  tests() {
+    const T = [], near = (a, b, e = 1e-9) => Math.abs(a - b) <= e * Math.max(1, Math.abs(b));
+    T.push(['1 AU 원궤도 속력 29.78 km/s, 탈출 속력 42.12 km/s', Math.abs(VC_KMS - 29.78) < 0.02 && Math.abs(VESC_KMS - 42.12) < 0.03, f2(VC_KMS) + ' · ' + f2(VESC_KMS)]);
+    const c = orbitOf(launchState(1, 0)); T.push(['v = v꜀, 접선: e = 0 (원)', c.e < 1e-9 && c.kind === '원', c.e.toExponential(1)]);
+    const p = orbitOf(launchState(Math.SQRT2, 0)); T.push(['v = √2 v꜀: E = 0, e = 1 (포물선)', Math.abs(p.eps) < 1e-9 && Math.abs(p.e - 1) < 1e-9 && p.kind === '포물선', p.e.toFixed(9)]);
+    const dirs = [-60, -20, 0, 30, 80].map(a => Math.abs(orbitOf(launchState(Math.SQRT2, a)).eps) < 1e-9); T.push(['탈출 속력에서는 방향과 관계없이 E = 0', dirs.every(Boolean), '']);
+    const hyp = orbitOf(launchState(1.6, 0)), ell = orbitOf(launchState(1.2, 0)); T.push(['1.6 v꜀ 쌍곡선(e>1), 1.2 v꜀ 타원(e<1)', hyp.kind === '쌍곡선' && ell.kind === '타원' && near(ell.e, 0.44, 1e-9), `e=${f3(hyp.e)}, ${f3(ell.e)}`]);
+    T.push(['타원: T = a^{3/2} (케플러 제3법칙), a = 1/(2−v²/v꜀²)', near(ell.a, 1 / (2 - 1.44), 1e-9) && near(ell.T, Math.pow(ell.a, 1.5), 1e-12), `a=${f3(ell.a)} AU, T=${f2(ell.T)} yr`]);
+    const st = launchState(1.2, 25), o = orbitOf(st), E0 = 0.5 * (st.vx ** 2 + st.vy ** 2) - GM / Math.hypot(st.x, st.y); let t = 0, worst = 0, rmaxR = 0;
+    const dt = 2e-4, N = Math.round(3 * o.T / dt); for (let i = 0; i < N; i++) { rk4(st, dt); if (i % 500 === 0) { const E = 0.5 * (st.vx ** 2 + st.vy ** 2) - GM / Math.hypot(st.x, st.y); worst = Math.max(worst, Math.abs(E / E0 - 1)); } }
+    const o2 = orbitOf(st); T.push(['RK4 3주기: E 상대 변화 < 1e-6, 궤도 요소(e, a) 유지', worst < 1e-6 && near(o2.e, o.e, 1e-6) && near(o2.a, o.a, 1e-6), `ΔE/E ≤ ${worst.toExponential(1)}`]);
+    const st2 = launchState(1.2, 25); for (let i = 0, n = Math.round(o.T / dt); i < n; i++) rk4(st2, dt); const back = Math.hypot(st2.x - 1, st2.y);
+    T.push(['한 주기(해석적 T) 뒤 출발점으로 복귀', back < 2e-3, back.toExponential(1) + ' AU']);
+    const j = PL.jup, s0 = slingCalc(j, 20, 60, 10, true), s1 = slingCalc(j, 20, 60, 10, false);
+    T.push(['행성 기준 |u_in| = |u_out| (속력 보존)', near(Math.hypot(s0.ux, s0.uy), Math.hypot(s0.uox, s0.uoy), 1e-12) && near(Math.hypot(s1.ux, s1.uy), Math.hypot(s1.uox, s1.uoy), 1e-12), f2(s0.u)]);
+    T.push(['뒤쪽 통과는 가속, 앞쪽 통과는 감속', s0.vout > s0.vin && s1.vout < s1.vin, `${f1(s0.vout)} / ${f1(s1.vout)} km/s`]);
+    T.push(['ΔK = U·(u_out − u_in)', near(s0.dK, j.U * (s0.uox - s0.ux), 1e-9), f2(s0.dK) + ' MJ/kg']);
+    let gain = 0; for (const pl of Object.values(PL)) for (let v = 3; v <= 60; v += 3) for (let psi = -180; psi <= 180; psi += 15) for (const bR of [1.1, 3, 10, 30]) for (const bk of [true, false]) { const q = slingCalc(pl, v, psi, bR, bk); gain = Math.max(gain, (q.vout - q.vin) / (2 * pl.U)); }
+    T.push(['속력 증가는 2U를 넘지 못함', gain <= 1 + 1e-9, '최대 ' + f3(gain) + ' × 2U']);
+    const hd = { U: 10, gm: 1e12, R: 1, M: 1e27 }; const ho = slingCalc(hd, 5, 180, 1, true); T.push(['정면 U턴(δ→180°) 극한: v_out → v_in + 2U', Math.abs(ho.vout - 25) < 0.1, `${f2(ho.vout)} (δ=${f1(ho.delta / DEG)}°, 상한 175° 때문에 25보다 약간 작음)`]);
+    const fin = [[0.2, -90], [1.6, 90], [1, 0]].every(([v, a]) => { const q = orbitOf(launchState(v, a)); return [q.e, q.eps, q.p].every(Number.isFinite); }) && Object.values(PL).every(pl => [[3, -180, 1.1], [60, 180, 30]].every(([v, psi, b]) => Object.values(slingCalc(pl, v, psi, b, true)).every(Number.isFinite)));
+    T.push(['슬라이더 양 끝값에서 NaN·Infinity 없음', fin, '']);
+    return T;
+  },
+};
+
+</script>
+<script>
+"use strict";
+/* ============================ 공용 UI 프레임워크 (템플릿) ============================ */
+(function () {
+  const C = WS_CONFIG;
+  const $ = (id) => document.getElementById(id);
+  const P = {};
+  const ui = { tab: C.tabs[0].id, scenarioId: null, playing: false };
+  const lastScenarioOfTab = {};
+
+  function addDefaults(params) { (params || []).forEach(p => { if (!(p.key in P)) P[p.key] = p.value; }); }
+  C.scenarios.forEach(s => { addDefaults(s.params); addDefaults(s.choices); });
+  if (C.common_params) addDefaults(C.common_params.params);
+
+  function current() { return C.scenarios.find(s => s.id === ui.scenarioId); }
+  function scenariosOfTab(tab) { return C.scenarios.filter(s => s.tab === tab); }
+  function fmtVal(v, unit) {
+    if (!unit) return String(v);
+    return /^[°%′″]/.test(unit) ? v + unit : v + " " + unit;
+  }
+
+  function showError(where, e) {
+    const box = $("simError");
+    box.hidden = false;
+    box.textContent = "시뮬레이션 오류 (" + where + "): " + (e && e.message ? e.message : e);
+    console.error(e);
+  }
+  const SIMOBJ = (typeof SIM !== "undefined") ? SIM : null;
+  function call(hook, ...args) {
+    if (!SIMOBJ || typeof SIMOBJ[hook] !== "function") return undefined;
+    try { return SIMOBJ[hook](api, ...args); } catch (e) { showError(hook, e); return undefined; }
+  }
+
+  /* ---------- 렌더러 ---------- */
+  const wrap = $("sceneWrap");
+  const api = {
+    config: C, P,
+    get scenario() { return current(); },
+    get tab() { return ui.tab; },
+    get playing() { return ui.playing; },
+    setPlaying(b) { ui.playing = !!b; updatePlayButton(); },
+    boxHalf: (C.scene && C.scene.box_half) || 16,
+    sceneEl: wrap,
+    THREE: window.THREE || null,
+    scene: null, camera: null, renderer: null, controls: null,
+    canvas: null, ctx: null, width: 0, height: 0,
+    custom: $("customPanel"),
+    chart: {
+      canvas: $("chartCanvas"),
+      ctx: $("chartCanvas").getContext("2d"),
+      setHint(html) { $("chartHint").innerHTML = html; },
+    },
+    setReadout(rows) {
+      const tbl = $("readout");
+      tbl.innerHTML = "";
+      (rows || []).forEach(r => {
+        const tr = document.createElement("tr");
+        const a = document.createElement("td"); a.textContent = r[0];
+        const b = document.createElement("td"); b.textContent = r[1];
+        tr.append(a, b); tbl.appendChild(tr);
+      });
+    },
+    setNote(text) { $("readoutNote").textContent = text || ""; },
+    setStatus(text) { const el = $("wsStatus"); if (el) el.textContent = text || ""; },
+    setChoice(key, v) {
+      P[key] = v;
+      document.querySelectorAll('[data-ckey="' + key + '"] button').forEach(b => { b.className = b.dataset.val === String(v) ? "primary" : ""; });
+    },
+    goto(page) { showPage(page); },
+    setParam(key, v) {
+      P[key] = v;
+      const el = $("p_" + key); if (el) el.value = v;
+      const vEl = $("p_" + key + "_val"); if (vEl) vEl.textContent = fmtVal(v, vEl.dataset.unit);
+    },
+    refresh() { call("update"); },
+  };
+
+  function initRenderer() {
+    const sc = C.scene || {};
+    if (C.renderer === "three") {
+      if (!window.THREE) { showError("init", "Three.js를 불러오지 못했습니다 (인터넷 연결 확인)"); return false; }
+      const T = window.THREE;
+      api.scene = new T.Scene();
+      api.camera = new T.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 500);
+      const cp = sc.camera || [26, 20, 30];
+      api.camera.position.set(cp[0], cp[1], cp[2]);
+      api.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+      api.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      wrap.insertBefore(api.renderer.domElement, wrap.firstChild);
+      api.controls = new T.OrbitControls(api.camera, api.renderer.domElement);
+      api.controls.enableDamping = true;
+      api.controls.dampingFactor = 0.08;
+      api.controls.target.set(0, 0, 0);
+      api.scene.add(new T.AmbientLight(0xffffff, 0.55));
+      const dl = new T.DirectionalLight(0xffffff, 0.9);
+      dl.position.set(20, 30, 15);
+      api.scene.add(dl);
+      if (sc.grid !== false) api.scene.add(new T.GridHelper(api.boxHalf * 2, 16, 0x3a5a8a, 0x1f3352));
+      if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
+    } else {
+      api.canvas = document.createElement("canvas");
+      if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
+      wrap.insertBefore(api.canvas, wrap.firstChild);
+      api.ctx = api.canvas.getContext("2d");
+    }
+    window.addEventListener("resize", onResize);
+    onResize();
+    return true;
+  }
+
+  function onResize() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    api.width = w; api.height = h;
+    if (api.renderer) {
+      api.camera.aspect = w / h;
+      api.camera.updateProjectionMatrix();
+      api.renderer.setSize(w, h);
+    } else if (api.canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      api.canvas.width = Math.round(w * dpr);
+      api.canvas.height = Math.round(h * dpr);
+      api.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (ui.scenarioId) call("update");
+    }
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    if (api.controls) api.controls.update();
+    call("frame", 1 / 60);
+    if (api.renderer) api.renderer.render(api.scene, api.camera);
+  }
+
+  /* ---------- UI ---------- */
+  function renderTabs() {
+    const box = $("tabs");
+    box.innerHTML = "";
+    box.hidden = C.tabs.length < 2;
+    C.tabs.forEach(t => {
+      const b = document.createElement("button");
+      b.textContent = t.label;
+      b.className = t.id === ui.tab ? "active" : "";
+      b.addEventListener("click", () => switchTab(t.id));
+      box.appendChild(b);
+    });
+  }
+
+  function renderPicker() {
+    const box = $("scenarioPicker");
+    const list = scenariosOfTab(ui.tab);
+    box.innerHTML = "";
+    box.hidden = list.length < 2;
+    list.forEach(s => {
+      const b = document.createElement("button");
+      b.textContent = s.name;
+      b.className = s.id === ui.scenarioId ? "active" : "";
+      b.addEventListener("click", () => selectScenario(s.id));
+      box.appendChild(b);
+    });
+  }
+
+  function sliderEl(p) {
+    const div = document.createElement("div");
+    div.className = "param";
+    const label = document.createElement("label");
+    label.textContent = p.label + " ";
+    const val = document.createElement("span");
+    val.className = "val"; val.id = "p_" + p.key + "_val"; val.dataset.unit = p.unit || "";
+    val.textContent = fmtVal(P[p.key], p.unit);
+    label.appendChild(val);
+    const inp = document.createElement("input");
+    inp.type = "range"; inp.id = "p_" + p.key;
+    inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = P[p.key];
+    inp.addEventListener("input", () => {
+      const v = parseFloat(inp.value);
+      P[p.key] = v;
+      val.textContent = fmtVal(v, p.unit);
+      call("update");
+    });
+    div.append(label, inp);
+    return div;
+  }
+
+  function choiceEl(c) {
+    const row = document.createElement("div");
+    row.className = "row"; row.style.marginBottom = "8px"; row.dataset.ckey = c.key;
+    if (c.label) { const l = document.createElement("b"); l.style.fontSize = "0.9em"; l.textContent = c.label; row.appendChild(l); }
+    c.options.forEach(o => {
+      const b = document.createElement("button");
+      b.textContent = o.label;
+      b.className = P[c.key] === o.value ? "primary" : ""; b.dataset.val = String(o.value);
+      b.addEventListener("click", () => {
+        P[c.key] = o.value;
+        row.querySelectorAll("button").forEach(x => x.className = "");
+        b.className = "primary";
+        call("update");
+      });
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  function renderControls() {
+    const s = current();
+    const body = $("scenarioBody");
+    body.innerHTML = "";
+    if (s.desc || s.section) {
+      const p = document.createElement("p");
+      p.className = "hint"; p.style.marginBottom = "10px";
+      if (s.section) { const b = document.createElement("b"); b.textContent = s.section; p.appendChild(b); if (s.desc) p.appendChild(document.createTextNode(" — ")); }
+      if (s.desc) p.appendChild(document.createTextNode(s.desc));
+      body.appendChild(p);
+    }
+    const qk = new Set(s.quick || []);
+    const qbar = $("quickbar"); qbar.innerHTML = "";
+    const place = (key, el) => (qk.has(key) ? qbar : body).appendChild(el);
+    (s.choices || []).forEach(c => place(c.key, choiceEl(c)));
+    (s.params || []).forEach(p => place(p.key, sliderEl(p)));
+    if (s.animated) {
+      const st = document.createElement("div");
+      st.className = "hint"; st.id = "wsStatus";
+      st.textContent = s.status_hint || "";
+      body.appendChild(st);
+      const row = document.createElement("div");
+      row.className = "controls-row";
+      const play = document.createElement("button");
+      play.id = "playBtn"; play.className = "primary";
+      play.addEventListener("click", () => { ui.playing = !ui.playing; updatePlayButton(); });
+      const reset = document.createElement("button");
+      reset.textContent = "↺ 리셋";
+      reset.addEventListener("click", () => { ui.playing = false; updatePlayButton(); call("reset"); call("update"); });
+      row.append(play, reset);
+      body.appendChild(row);
+      updatePlayButton();
+    }
+    const cp = C.common_params;
+    if (cp && s.use_common !== false) {
+      const hr = document.createElement("hr");
+      hr.style.cssText = "margin:10px 0;border:none;border-top:1px solid var(--border)";
+      body.appendChild(hr);
+      if (cp.title) { const b = document.createElement("b"); b.style.fontSize = "0.9em"; b.textContent = cp.title; body.appendChild(b); }
+      cp.params.forEach(p => place(p.key, sliderEl(p)));
+    }
+    qbar.hidden = !qbar.children.length;
+  }
+
+  function updatePlayButton() {
+    const b = $("playBtn");
+    if (b) b.textContent = ui.playing ? "⏸ 일시정지" : "▶ 재생";
+  }
+
+  function renderFormula() {
+    const s = current();
+    const body = $("formulaBody");
+    body.innerHTML = (s.formula || []).map(f =>
+      (f.eq_html ? `<div class="eq">${f.eq_html}</div>` : "") + (f.text_html || "")
+    ).join("");
+  }
+
+  function renderMisconception() {
+    const s = current();
+    const panel = $("misconceptionPanel");
+    panel.innerHTML = "";
+    panel.hidden = !s.misconception;
+    if (!s.misconception) return;
+    const box = document.createElement("div");
+    box.className = "misconception";
+    const b = document.createElement("b");
+    b.textContent = s.misconception_title || "💡 흔한 오개념";
+    box.append(b, document.createElement("br"), document.createTextNode(s.misconception));
+    panel.appendChild(box);
+  }
+
+  function enterScenario() {
+    ui.playing = false;
+    const s = current();
+    $("graphPanel").hidden = !s.chart;
+    $("chartHint").innerHTML = "";
+    api.custom.innerHTML = "";
+    api.setReadout([]); api.setNote("");
+    renderPicker(); renderControls(); renderFormula(); renderMisconception();
+    call("enter");
+    call("update");
+  }
+
+  function selectScenario(id) {
+    ui.scenarioId = id;
+    lastScenarioOfTab[ui.tab] = id;
+    enterScenario();
+  }
+
+  function switchTab(tab) {
+    ui.tab = tab;
+    renderTabs();
+    selectScenario(lastScenarioOfTab[tab] || scenariosOfTab(tab)[0].id);
+  }
+
+  function renderLegend() {
+    const box = $("legend");
+    (C.legend || []).forEach(l => {
+      const span = document.createElement("span");
+      const sw = document.createElement("i");
+      sw.className = "swatch" + (l.shape === "bar" ? " bar" : "");
+      sw.style.background = l.color;
+      span.append(sw, document.createTextNode(l.label));
+      box.appendChild(span);
+    });
+  }
+
+  function runSelfTests() {
+    if (!SIMOBJ || typeof SIMOBJ.tests !== "function") { console.log("물리 검증 항목 없음"); return; }
+    let results = [];
+    try { results = SIMOBJ.tests() || []; } catch (e) { showError("tests", e); return; }
+    console.log("=== " + C.title + " 물리 검증 ===");
+    let pass = 0;
+    for (const [name, ok, detail] of results) {
+      console.log(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? " — " + detail : ""}`);
+      if (ok) pass++;
+    }
+    console.log(pass === results.length ? "모든 검증 통과" : "일부 검증 실패 — 콘솔 확인 필요");
+    window.__wsSelfTest = { pass, total: results.length };
+  }
+
+
+  /* ---------- 학습 페이지 · 보고서 (선택) ---------- */
+  const PAGES = C.pages || [];
+  const REPORT = C.report || null;
+  const pageIds = [];
+  let curPage = "sim";
+  function showPage(id) {
+    if (!pageIds.includes(id)) id = "sim";
+    curPage = id; document.body.dataset.page = id;
+    document.querySelectorAll("#pageHost .page").forEach(el => el.classList.toggle("active", el.dataset.page === id));
+    $("simView").style.display = id === "sim" ? "" : "none";
+    document.querySelectorAll("#pageNav button[data-page]").forEach(b => { b.classList.toggle("active", b.dataset.page === id); if (b.dataset.page === id) b.classList.add("seen"); });
+    if (id === "sim") onResize();
+    if (id === "report" || document.body.classList.contains("split")) refreshReport();
+    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+    window.scrollTo({ top: 0 });
+  }
+  function setSplit(on) {
+    if (on && window.innerWidth < 1100) { alert("분할뷰는 화면 가로 1100px 이상에서 쓸 수 있어요."); return; }
+    document.body.classList.toggle("split", on);
+    const b = $("splitBtn"); if (b) b.textContent = on ? "◫ 분할뷰 끄기" : "◫ 보고서 나란히 쓰기";
+    if (on) { if (curPage === "report") showPage("sim"); refreshReport(); }
+    onResize();
+  }
+  function buildPages() {
+    if (!PAGES.length && !REPORT) { pageIds.push("sim"); return; }
+    const nav = $("pageNav"); nav.hidden = false;
+    const order = [];
+    PAGES.filter(p => p.position !== "after").forEach(p => order.push(p));
+    order.push({ id: "sim", label: C.sim_label || "🕹 시뮬레이션" });
+    PAGES.filter(p => p.position === "after").forEach(p => order.push(p));
+    if (REPORT) order.push({ id: "report", label: REPORT.label || "📝 보고서" });
+    order.forEach((p, i) => {
+      pageIds.push(p.id);
+      const b = document.createElement("button"); b.dataset.page = p.id;
+      b.innerHTML = "<i>" + (i + 1) + "</i>" + p.label;
+      b.addEventListener("click", () => showPage(p.id));
+      nav.appendChild(b);
+      if (p.id !== "sim" && p.id !== "report") {
+        const sec = document.createElement("section"); sec.className = "page"; sec.dataset.page = p.id; sec.innerHTML = p.html || "";
+        $("pageHost").appendChild(sec);
+      }
+    });
+    if (REPORT) {
+      const sb = document.createElement("button"); sb.className = "split-btn on"; sb.id = "splitBtn"; sb.textContent = "◫ 보고서 나란히 쓰기";
+      sb.addEventListener("click", () => setSplit(!document.body.classList.contains("split")));
+      nav.appendChild(sb);
+      buildReport();
+    }
+    document.body.addEventListener("click", (ev) => {
+      const t = ev.target.closest("[data-go]"); if (!t) return;
+      ev.preventDefault(); const g = t.dataset.go;
+      if (g === "split") setSplit(true); else showPage(g);
+    });
+    window.addEventListener("resize", () => { if (window.innerWidth < 1100 && document.body.classList.contains("split")) setSplit(false); });
+    const h = (location.hash || "").slice(1);
+    showPage(pageIds.includes(h) ? h : order[0].id);
+  }
+  /* 보고서: 입력칸은 이 브라우저(localStorage)에만 저장. 이름·학번 칸은 두지 않는다. */
+  const REP_KEY = "wsreport:" + (C.title || "sim");
+  function repFields() { return (REPORT.sections || []).map(s => s.id); }
+  function buildReport() {
+    const R = REPORT, root = $("reportPage");
+    let h = "<h2>" + (R.title || "📝 실험보고서") + "</h2>" + (R.intro ? '<p class="hint">' + R.intro + "</p>" : "");
+    h += '<div class="rfield"><label>자동으로 들어오는 결과</label><div class="rauto" id="reportAuto">시뮬레이션에서 측정하면 여기에 나타나요.</div></div>';
+    (R.sections || []).forEach(sec => {
+      h += '<div class="rfield"><label for="rf_' + sec.id + '">' + sec.label + '</label><textarea id="rf_' + sec.id + '" placeholder="' + (sec.placeholder || "").replace(/"/g, "&quot;") + '"></textarea></div>';
+    });
+    h += '<div class="controls-row">' + (R.template_href ? '<a class="btnlink" href="' + R.template_href + '" download="' + (R.template_name || "") + '">⬇ 한글(.hwpx) 양식 받기</a>' : "") +
+      '<button class="primary" id="repPrint">🖨 인쇄 / PDF</button><button id="repHtml">⬇ HTML 저장</button><button id="repClear">초안 지우기</button></div>';
+    root.innerHTML = h;
+    try { const o = JSON.parse(localStorage.getItem(REP_KEY) || "null"); if (o) repFields().forEach(k => { if (typeof o[k] === "string") $("rf_" + k).value = o[k]; }); } catch (e) {}
+    repFields().forEach(k => $("rf_" + k).addEventListener("input", () => {
+      const o = {}; repFields().forEach(x => o[x] = $("rf_" + x).value);
+      try { localStorage.setItem(REP_KEY, JSON.stringify(o)); } catch (e) {}
+    }));
+    $("repPrint").addEventListener("click", () => { $("reportPrint").innerHTML = reportDoc(); window.print(); });
+    $("repHtml").addEventListener("click", () => {
+      const doc = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>' + (R.title || "보고서") + '</title></head><body>' + reportDoc() + "</body></html>";
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([doc], { type: "text/html" })); a.download = (R.file_name || "report") + ".html"; a.click(); URL.revokeObjectURL(a.href);
+    });
+    $("repClear").addEventListener("click", () => { if (confirm("쓴 내용을 모두 지울까요?")) { repFields().forEach(k => $("rf_" + k).value = ""); try { localStorage.removeItem(REP_KEY); } catch (e) {} } });
+    window.addEventListener("afterprint", () => { $("reportPrint").innerHTML = ""; });
+  }
+  const escH = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  function reportDoc() {
+    const R = REPORT;
+    return '<style>body{font-family:"Malgun Gothic",sans-serif;line-height:1.7}h2{border-bottom:1px solid #999;margin-top:1.1em}table{border-collapse:collapse}th,td{border:1px solid #999;padding:3px 8px}</style><h1>' + escH(R.title || "보고서") +
+      '</h1><p>반 · 번호 · 이름: ________________</p>' + '<h2>결과</h2>' + ($("reportAuto").innerHTML) +
+      (R.sections || []).map(s => "<h2>" + s.label + "</h2><p>" + (escH($("rf_" + s.id).value).replace(/\n/g, "<br>") || "&nbsp;") + "</p>").join("");
+  }
+  function refreshReport() {
+    if (!REPORT) return;
+    const html = call("reportAuto");
+    if (typeof html === "string") $("reportAuto").innerHTML = html;
+  }
+  api.report = { refresh: refreshReport };
+
+  /* ---------- 시작 ---------- */
+  if (C.scene && C.scene.min_width) wrap.style.minWidth = C.scene.min_width + "px";
+  $("readoutTitle").textContent = C.readout_title || "측정값";
+  $("hoverHint").textContent = (C.scene && C.scene.hint != null) ? C.scene.hint
+    : (C.renderer === "three" ? "마우스 드래그: 회전 · 휠: 확대/축소" : "");
+  $("projectorBtn").addEventListener("click", () => document.body.classList.toggle("projector"));
+  renderLegend();
+  if (!SIMOBJ) showError("load", "sim_js에 SIM 객체가 정의되지 않았습니다");
+  if (initRenderer()) {
+    call("init");
+    renderTabs();
+    switchTab(ui.tab);
+    animate();
+  }
+  buildPages();
+  runSelfTests();
+})();
+</script>
+
+</body>
+</html>
+<!--claude-meta
+category: mechanics
+slug: launch-slingshot
+icon: 🚀
+title: 중력 발사 실험과 슬링샷
+desc: 태양 주위에서 속력·방향에 따라 원·타원·포물선·쌍곡선이 되는 이유와 중력 도움(스윙바이)의 원리
+-->

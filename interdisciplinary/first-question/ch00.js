@@ -128,7 +128,7 @@ function sources() {
   const notes = Object.entries(G.notes).filter(([k]) => !k.startsWith('c1.')).map(e => e[1]).join('\n'), cards = G.cards.join('\n');
   return [notes && { title: '📝 노트', text: notes }, ...DIARY.filter(d => flag(d.need) && d.id !== 'd3').map(d => ({ title: '📖 ' + d.title, text: d.text })), cards && { title: '🗂 근거 카드', text: cards }].filter(Boolean);
 }
-const calc = (insert, back) => Calc.open({ sources: sources(), insert, back });
+const calc = (insert, back, question) => Calc.open({ sources: sources(), insert, back, question });
 function codePanel(id, prefill = '') {
   const L = LOCKS[id];
   S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">열기</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="hint">💬 힌트</button></div>`, {
@@ -138,7 +138,7 @@ function codePanel(id, prefill = '') {
       if (L.ans.includes(n)) return solve(id);
       $('react').textContent = L.wrong[n] || '철컥… 열리지 않는다. 단서를 다시 살펴보자.'; SFX.play('wrong');
     },
-    calc: () => calc(v => codePanel(id, v), () => codePanel(id)),
+    calc: () => calc(v => codePanel(id, v), () => codePanel(id), L.q),
     hint: () => hintPanel(id)
   });
   $('code').value = prefill;
@@ -165,9 +165,10 @@ function solve(id) {
 function rationStep() {
   S.talk([['해설', '73일. 다음 수확까지는 120일. 47일이 모자란다.'], ['도윤', '그럼 하루에 한 사람이 얼마를 먹으면 120일을 버티지?']], () => rationPanel());
 }
+const RATION_Q = '320명이 <b>120일</b>을 버티려면 한 사람이 하루에 몇 kg을 먹어야 하나? (소수 둘째 자리)';
 function rationPanel(prefill = '') {
-    S.modal('✏️ 배급량 계산', `<p>320명이 <b>120일</b>을 버티려면 한 사람이 하루에 몇 kg을 먹어야 하나? (소수 둘째 자리)</p><div class="code"><input id="code" type="text" inputmode="decimal" aria-label="배급량"><span style="align-self:center">kg</span><button class="primary" data-act="ok">계산 확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button></div>`, {
-      calc: () => calc(v => rationPanel(v), () => rationPanel()),
+    S.modal('✏️ 배급량 계산', `<p>${RATION_Q}</p><div class="code"><input id="code" type="text" inputmode="decimal" aria-label="배급량"><span style="align-self:center">kg</span><button class="primary" data-act="ok">계산 확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button></div>`, {
+      calc: () => calc(v => rationPanel(v), () => rationPanel(), RATION_Q),
       ok: () => {
         const x = parseFloat($('code').value);
         if (x >= 0.3 && x <= 0.31) {

@@ -152,7 +152,7 @@ const calcSources = () => {
   const notes = Object.entries(G.notes).filter(([k]) => k.startsWith('c1.')).map(e => e[1]).join('\n');
   return [notes && { title: '📝 노트', text: notes }, ...DIARY.filter(d => flag(d.need)).map(d => ({ title: '📖 ' + d.title, text: d.text })), G.cards1.length && { title: '🗂 근거 카드', text: G.cards1.join('\n') }].filter(Boolean);
 };
-const calc = (insert, back) => Calc.open({ sources: calcSources(), insert, back });
+const calc = (insert, back, question) => Calc.open({ sources: calcSources(), insert, back, question });
 function codePanel(id, prefill = '') {
   const L = LOCKS[id];
   S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="note">📝 노트</button><button data-act="hint">💬 힌트</button></div>`, {
@@ -162,7 +162,7 @@ function codePanel(id, prefill = '') {
       if (L.ans.includes(n)) return solve(id);
       $('react').textContent = L.wrong[n] || '아직 아니야. 노트의 숫자를 다시 살펴보자.'; SFX.play('wrong');
     },
-    calc: () => calc(v => codePanel(id, v), () => codePanel(id)), note: () => PANELS.note(), hint: () => hintPanel(id)
+    calc: () => calc(v => codePanel(id, v), () => codePanel(id), L.q), note: () => PANELS.note(), hint: () => hintPanel(id)
   });
   $('code').value = prefill;
   $('code').addEventListener('keydown', e => { if (e.key === 'Enter') document.querySelector('#modal [data-act="ok"]').click(); });

@@ -1,4 +1,4 @@
-/* 『다시, 첫 번째 질문』 공용 엔진: 저장·불러오기, 창(모달), 대화 */
+/* 『마루 연대기: 다음 사람을 위한 기록』 공용 엔진: 저장·불러오기, 창(모달), 대화 */
 window.Story = (() => {
   const VERSION = 1, AUTO = 'crstory.auto', SLOTS = ['crstory.slot1', 'crstory.slot2', 'crstory.slot3'];
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,7 +53,7 @@ window.Story = (() => {
   function exportFile(d) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
-    a.download = `첫번째질문_저장_${d.t.slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove();
+    a.download = `마루연대기_저장_${d.t.slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   function importFile(done) {

@@ -11,7 +11,7 @@ addEventListener('pagehide', () => { if (!G._drop) save(); });
 const has = id => !!G.solved['ch00.' + id];
 const flag = id => !!G.flags[id];
 const note = (id, text) => { if (!G.notes[id]) { G.notes[id] = text; save(); } };
-const give = id => { if (!G.inv.includes(id)) { G.inv.push(id); save(); } };
+const give = id => { if (!G.inv.includes(id)) { G.inv.push(id); save(); SFX.play('item'); } };
 const ITEMS = { bottle: '🍶 1 L 병', tape: '📏 접자', string: '🪨 줄과 돌', clock: '🕰️ 진자 시계' };
 
 /* ===== 자물쇠 ===== */
@@ -124,17 +124,24 @@ function refreshGoal() {
   need = true;
 }
 
-function codePanel(id) {
+function sources() {
+  const notes = Object.values(G.notes).join('\n'), cards = G.cards.join('\n');
+  return [notes && { title: '📝 노트', text: notes }, ...DIARY.filter(d => flag(d.need) && d.id !== 'd3').map(d => ({ title: '📖 ' + d.title, text: d.text })), cards && { title: '🗂 근거 카드', text: cards }].filter(Boolean);
+}
+const calc = (insert, back) => Calc.open({ sources: sources(), insert, back });
+function codePanel(id, prefill = '') {
   const L = LOCKS[id];
-  S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">열기</button></div><div class="react" id="react"></div><div class="btns"><button data-act="hint">💬 힌트</button></div>`, {
+  S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">열기</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="hint">💬 힌트</button></div>`, {
     ok: () => {
       const v = $('code').value.trim().replace(/,/g, '').replace(/(kg|t|일|번)$/i, '').trim(); if (!v) return;
       const n = String(parseFloat(v));
       if (L.ans.includes(n)) return solve(id);
-      $('react').textContent = L.wrong[n] || '철컥… 열리지 않는다. 단서를 다시 살펴보자.';
+      $('react').textContent = L.wrong[n] || '철컥… 열리지 않는다. 단서를 다시 살펴보자.'; SFX.play('wrong');
     },
+    calc: () => calc(v => codePanel(id, v), () => codePanel(id)),
     hint: () => hintPanel(id)
   });
+  $('code').value = prefill;
   $('code').addEventListener('keydown', e => { if (e.key === 'Enter') document.querySelector('#modal [data-act="ok"]').click(); });
 }
 function solve(id) {
@@ -142,22 +149,25 @@ function solve(id) {
   const card = { lock1: '북쪽 40통 = 360 kg', lock2: '남쪽 30자루 = 747 kg', lock3: '저장통 = 10.6 t', lock4: '지금대로면 73일' }[id];
   if (card && !G.cards.includes(card)) G.cards.push(card);
   if (id === 'lock5') give('clock');
-  save(); setSpots(); refreshGoal(); S.close();
+  save(); setSpots(); refreshGoal(); S.close(); SFX.play(id === 'lock5' ? 'item' : 'solve');
   if (id === 'lock4') return rationStep();
   S.talk(LOCKS[id].done, () => S.toast('자동 저장했습니다.'));
 }
 function rationStep() {
-  S.talk([['해설', '73일. 다음 수확까지는 120일. 47일이 모자란다.'], ['도윤', '그럼 하루에 한 사람이 얼마를 먹으면 120일을 버티지?']], () => {
-    S.modal('✏️ 배급량 계산', `<p>320명이 <b>120일</b>을 버티려면 한 사람이 하루에 몇 kg을 먹어야 하나? (소수 둘째 자리)</p><div class="code"><input id="code" type="text" inputmode="decimal" aria-label="배급량"><span style="align-self:center">kg</span><button class="primary" data-act="ok">계산 확인</button></div><div class="react" id="react"></div>`, {
+  S.talk([['해설', '73일. 다음 수확까지는 120일. 47일이 모자란다.'], ['도윤', '그럼 하루에 한 사람이 얼마를 먹으면 120일을 버티지?']], () => rationPanel());
+}
+function rationPanel(prefill = '') {
+    S.modal('✏️ 배급량 계산', `<p>320명이 <b>120일</b>을 버티려면 한 사람이 하루에 몇 kg을 먹어야 하나? (소수 둘째 자리)</p><div class="code"><input id="code" type="text" inputmode="decimal" aria-label="배급량"><span style="align-self:center">kg</span><button class="primary" data-act="ok">계산 확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button></div>`, {
+      calc: () => calc(v => rationPanel(v), () => rationPanel()),
       ok: () => {
         const x = parseFloat($('code').value);
         if (x >= 0.3 && x <= 0.31) {
           const c = '120일 버티려면 하루 0.30 kg'; if (!G.cards.includes(c)) G.cards.push(c); G.flags.ration = true; save();
           S.talk([['미르', '0.30 kg이면 하루 1000 kcal 안팎이야. 아이들과 일하는 사람은 버티기 어려워.'], ['해온', '숫자는 나왔네. 정하는 일은 이제부터야. 문 앞으로 가세.']], () => setView(0));
-        } else $('react').textContent = '전체 곡식 ÷ (사람 수 × 날 수). 다시 해 보자.';
+        } else { $('react').textContent = '전체 곡식 ÷ (사람 수 × 날 수). 다시 해 보자.'; SFX.play('wrong'); }
       }
-    }, { noClose: false });
-  });
+    });
+    $('code').value = prefill;
 }
 
 /* ----- 저울대 ----- */
@@ -165,7 +175,7 @@ function tubPanel() {
   if (!G.inv.includes('bottle')) return S.talk([['해온', '‘통’ 하나가 얼마만 한지, 모두가 아는 것으로 재야 하네. 쓸 만한 병이 없나 보게.']]);
   let n = flag('poured') ? 12 : 0;
   S.modal('🛢 ‘통’ 채우기', `<p>1 L 병으로 물을 떠서 빈 통에 부어 보자. 몇 번이면 가득 찰까?</p><p class="big" id="cnt"></p><canvas class="mini" id="mc" width="150" height="66" aria-label="통에 물 붓기"></canvas><div class="btns"><button class="primary" data-act="pour">🍶 한 병 붓기</button></div><div class="react ok" id="react"></div>`, {
-    pour: () => { if (n >= 12) return; n++; anim = 1; draw(); if (n === 12) { G.flags.poured = true; note('tub', '북쪽의 ‘통’ 하나 = 1 L 병 12번 = 12 L'); save(); } }
+    pour: () => { if (n >= 12) return; n++; anim = 1; SFX.play('pour'); draw(); if (n === 12) { G.flags.poured = true; note('tub', '북쪽의 ‘통’ 하나 = 1 L 병 12번 = 12 L'); save(); } }
   });
   let shown = n, anim = 0;
   const mc = $('mc'), g = mc.getContext('2d'), C = PX.C;
@@ -198,7 +208,7 @@ function bucketPanel() {
 }
 function sackPanel() {
   if (!has('lock1')) return S.talk([['해온', '남쪽 장부가 아직 잠긴 상자에 있네. 북쪽의 통부터 셈해 보게.']]);
-  G.flags['d.rope'] = true; save();
+  G.flags['d.rope'] = true; note('south', '남쪽 장부: 30자루. 같은 자루를 다섯 번 단 기록 24.6, 25.1, 24.9, 27.9, 24.8 kg'); save();
   const got = [];
   S.modal('⚖️ 남쪽 자루', `<div class="clue"><b>남쪽 장부</b><br>같은 자루를 다섯 번 단 기록: 24.6, 25.1, 24.9, <b>27.9</b>, 24.8 kg · 30자루를 냄</div><div class="clue">📖 일지 여백에 낙서가 있다. (📖 일지에서 확인)</div><p>직접 다시 달아 보자. 저울은 0.1 kg까지 읽는다.</p><p style="font-size:2.2em;text-align:center" id="disp">0.0 kg</p><p id="list" class="small"></p><div class="btns"><button data-act="w">자루 올려 달기</button></div>`, {
     w: () => { const x = [24.8, 24.9, 25.0, 24.9, 24.7, 25.1][(Math.random() * 6) | 0]; got.push(x); $('disp').textContent = x.toFixed(1) + ' kg'; $('list').textContent = '내가 잰 값: ' + got.slice(-8).map(v => v.toFixed(1)).join(', ') + (got.length >= 3 ? ' — 잴 때마다 조금씩 흔들린다.' : ''); if (got.length >= 3) note('noise', '같은 자루도 잴 때마다 0.1~0.2 kg씩 흔들린다.'); }
@@ -244,7 +254,7 @@ function pendPanel() {
   function loop(t) {
     if (!cv.isConnected) return;
     let dt = last == null ? 0 : Math.min(0.05, (t - last) / 1000); last = t;
-    for (; dt > 1e-6; dt -= 0.004) { const h = Math.min(0.004, dt); prevA = A.om; prevB = B.om; step(A, h); step(B, h); tA += h; if (prevA > 0 && A.om <= 0) nA++; if (prevB > 0 && B.om <= 0) nB++; if (tA > nextEcho) { echo++; nextEcho += 0.55 + Math.random() * 0.95; } }
+    for (; dt > 1e-6; dt -= 0.004) { const h = Math.min(0.004, dt); prevA = A.om; prevB = B.om; step(A, h); step(B, h); tA += h; if (prevA > 0 && A.om <= 0) { nA++; SFX.play('tick'); } if (prevB > 0 && B.om <= 0) nB++; if (tA > nextEcho) { echo++; nextEcho += 0.55 + Math.random() * 0.95; } }
     g.clearRect(0, 0, 260, 100);
     const pend = (x, p, m, col) => { const C = PX.C, px = Math.round(x + Math.sin(p.th) * p.L * 46), py = Math.round(8 + Math.cos(p.th) * p.L * 46), rad = Math.round(3 + m * 2); PX.r(g, x - 8, 5, 17, 3, C.stone); PX.line(g, x, 8, px, py, C.paper); PX.disc(g, px, py, rad + 1, C.k); PX.disc(g, px, py, rad, col); };
     pend(70, A, 1, PX.C.stone); pend(180, B, +$('m').value, PX.C.flameD);
@@ -268,7 +278,7 @@ function council() {
       if (picked.size < 2) return $('react').textContent = '근거 카드를 두 장 이상 골라야 한다.';
       if (!plan) return $('react').textContent = '안을 하나 고르자.';
       const own = $('own').value.trim(); if (plan[0] === 'own' && own.length < 10) return $('react').textContent = '어떤 안인지, 근거가 무엇인지 조금 더 적어 보자.';
-      G.meeting = { plan: plan[0], title: plan[1], own: plan[0] === 'own' ? own : '', cards: [...picked].map(i => G.cards[i]) }; G.flags.end = true; G.flags['d.end'] = true; save(); S.close(); refreshGoal();
+      G.meeting = { plan: plan[0], title: plan[1], own: plan[0] === 'own' ? own : '', cards: [...picked].map(i => G.cards[i]) }; G.flags.end = true; G.flags['d.end'] = true; save(); S.close(); refreshGoal(); SFX.play('door');
       S.talk([['도윤', `‘${esc(plan[1])}’. 근거까지 들었으니 그렇게 해 보지.`], ['미르', '봄에 사람들이 얼마나 버티는지는 내가 적어 둘게.'], ['해설', '창고 문이 열렸다. 바깥에서 누군가 외친다. “우물가에 쓰러진 사람이 있어!”'], ['해설', `0장 끝 — ${esc(G.name)}의 첫 기록이 남았습니다. 1장 「물」은 준비 중입니다.`]], () => S.toast('자동 저장했습니다.'));
     }
   }, { wide: true });
@@ -306,6 +316,7 @@ function hintPanel(id) {
   });
 }
 const PANELS = {
+  calc: () => calc(),
   inv: () => S.modal('🎒 가방', G.inv.length ? G.inv.map(i => `<div class="clue">${ITEMS[i] || esc(i)}</div>`).join('') : '<p>아직 비어 있다.</p>'),
   diary: () => { const open = DIARY.filter(d => flag(d.need)); S.modal('📖 서린의 일지', open.length ? open.map(d => `<div class="clue"><b>${d.title}</b><br>${d.text.replace(/\n/g, '<br>')}</div>`).join('') : '<p>20년 전 견습생의 일지. 아직 읽을 수 있는 쪽이 없다.</p>'); },
   hint: () => hintPanel(),
@@ -315,7 +326,8 @@ document.querySelectorAll('#bar button').forEach(b => { b.onclick = () => PANELS
 
 /* ----- 메뉴 ----- */
 function reload(data) { G._drop = true; if (data) S.put(S.AUTO, data); location.reload(); }
-$('menu').onclick = () => S.modal('☰ 메뉴', '<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button><button data-act="new">✨ 새로 시작</button><button data-act="title">🏷 첫 화면으로</button></div>', {
+$('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button>${SFX.buttons()}<button data-act="new">✨ 새로 시작</button><button data-act="title">🏷 첫 화면으로</button></div>`, {
+  bgm: b => { b.textContent = '🎵 배경음 ' + (SFX.toggle('bgm') ? '켬' : '끔'); }, sfx: b => { b.textContent = '🔔 효과음 ' + (SFX.toggle('sfx') ? '켬' : '끔'); },
   save: () => S.saveMenu(G, d => reload(d)),
   new: () => S.ask('지금의 진행을 지우고 처음부터 시작할까요? (칸에 저장한 것은 남습니다)', () => reload(S.blank(G.name))),
   title: () => { save(); location.href = 'index.html'; }
@@ -324,7 +336,8 @@ $('menu').onclick = () => S.modal('☰ 메뉴', '<div class="btns" style="flex-d
 /* ----- 시작 ----- */
 window.__game = { get state() { return G; }, get scale() { return sc; }, toScreen(x, y) { const b = cv.getBoundingClientRect(); return [b.left + css(ox + x), b.top + css(oy + y)]; }, act, setView, solve, period, LOCKS, tests() {
   const T = L => 2 * Math.PI * Math.sqrt(L / gAcc), a = period(1, 0.09), b = period(1, Math.PI / 2);
-  return [['작은 폭 주기 1% 이내', Math.abs(a / T(1) - 1) < 0.01, a.toFixed(3)], ['길이 4배면 주기 2배', Math.abs(period(2, 0.09) / period(0.5, 0.09) - 2) < 0.01, ''], ['큰 폭은 더 느림', b > a * 1.15, b.toFixed(3)]];
+  const calcOk = (e, v) => { try { return Math.abs(Calc.evaluate(e) - v) < 0.05; } catch (x) { return false; } }, throws = e => { try { Calc.evaluate(e); return false; } catch (x) { return true; } };
+  return [['계산기: 저장통 식', calcOk('π×1.5²×2×750÷1000', 10.6), ''], ['계산기: 음수', calcOk('−3+5', 2), ''], ['계산기: 0 나누기·잘못된 식', throws('1÷0') && throws('2××3') && throws('(1+2'), ''], ['작은 폭 주기 1% 이내', Math.abs(a / T(1) - 1) < 0.01, a.toFixed(3)], ['길이 4배면 주기 2배', Math.abs(period(2, 0.09) / period(0.5, 0.09) - 2) < 0.01, ''], ['큰 폭은 더 느림', b > a * 1.15, b.toFixed(3)]];
 } };
 setView(0); resize(); requestAnimationFrame(frame);
 if (!flag('intro')) {

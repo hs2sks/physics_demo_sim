@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>충격량과 안전장치</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --accent2: #e11d48; --ok: #059669;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px;
+  }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:6px 14px; border-radius:999px; font-size:0.9em; white-space:nowrap; background:#fff; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 1em; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .layout { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+  .sim-col { flex: 2 1 480px; display: flex; flex-direction: column; gap: 12px; }
+  .side-col { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
+
+  .scene-scroll { overflow-x: auto; border-radius: 12px; }
+  #sceneWrap { position: relative; width: 100%; aspect-ratio: 16/11; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #16233a, #060a12 75%); }
+  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hoverHint { position:absolute; left:8px; bottom:8px; color:#9fb3d9; font-size:0.78em; background:rgba(6,10,18,0.55); padding:4px 8px; border-radius:6px; pointer-events:none; }
+  #hoverHint:empty { display: none; }
+  #simError { position:absolute; left:8px; right:8px; top:8px; color:#fff; background:rgba(214,69,69,0.92); padding:6px 10px; border-radius:6px; font-size:0.82em; white-space:pre-wrap; }
+
+  /* 빠른 조작줄: 장면 바로 아래 */
+  .quickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 10px; padding: 8px 12px; background: #f1f4fb; border-radius: 12px; }
+  .quickbar .param { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .quickbar .param label { display: flex; gap: 8px; margin: 0; white-space: nowrap; font-size: .9em; }
+  .quickbar .param input[type=range] { width: 170px; max-width: 38vw; }
+  .quickbar .row { margin: 0 !important; gap: 6px; }
+  .quickbar .row button { padding: 5px 12px; font-size: .86em; }
+  /* 학습 페이지(이론·실제 실험·의미·보고서) */
+  .pagenav { position: sticky; top: 0; z-index: 30; display: flex; gap: 6px; overflow-x: auto; margin: 0 -12px 14px; padding: 8px 12px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  .pagenav button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 10px 16px; white-space: nowrap; font-weight: 600; color: var(--sub); background: transparent; border-color: transparent; }
+  .pagenav button i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e4e8f3; font-size: .78em; }
+  .pagenav button.seen i { background: #d1fae5; color: var(--ok); }
+  .pagenav button.active { background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(79,70,229,.3); }
+  .pagenav button.active i { background: rgba(255,255,255,.25); color: #fff; }
+  .pagenav .split-btn { flex: 0 0 auto; margin-left: auto; display: none; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page h2 { font-size: 1.3em; margin-bottom: 4px; }
+  .page .lead { color: var(--sub); margin-bottom: 14px; }
+  .page .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .page .card h3 { font-size: .95em; color: var(--sub); margin-bottom: 10px; }
+  .page .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .page .cmp-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #fbfcff; }
+  .page .cmp-item h4 { font-size: .95em; margin-bottom: 8px; }
+  .page img { max-width: 100%; height: auto; border-radius: 10px; }
+  .page figcaption, .page .credit { font-size: .78em; color: var(--sub); line-height: 1.5; margin-top: 5px; }
+  .page .eqgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .page .eqbox { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: linear-gradient(180deg, #fbfbff, #f3f5ff); }
+  .page .eqbox .eq { font-family: Georgia, serif; font-size: 1.3em; color: var(--accent); margin-bottom: 4px; }
+  .page ul.diff { padding-left: 18px; line-height: 1.75; font-size: .92em; }
+  .page ol.steps { counter-reset: s; list-style: none; display: grid; gap: 8px; }
+  .page ol.steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: .92em; line-height: 1.6; }
+  .page ol.steps li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85em; }
+  .page .work { background: #fff8e6; border: 1px solid #f0d99a; border-radius: 12px; padding: 10px 14px; }
+  .page .pane-next { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
+  #workarea { display: block; }
+  #reportPage { display: none; }
+  body[data-page="report"] #reportPage { display: block; }
+  #reportPage h2 { font-size: 1.2em; }
+  #reportPage .rfield { margin: 10px 0; }
+  #reportPage .rfield label { display: block; font-weight: 700; margin-bottom: 3px; }
+  #reportPage textarea, #reportPage input[type=text] { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 10px; font: inherit; line-height: 1.6; }
+  #reportPage textarea { min-height: 76px; resize: vertical; }
+  #reportPage .rauto { background: #f6f9fc; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; }
+  a.btnlink { display: inline-block; text-decoration: none; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: .95em; }
+  #reportPrint { display: none; }
+  @media (min-width: 1100px) {
+    .pagenav .split-btn.on { display: inline-block; }
+    body.split .workarea-wide, body.split #workarea { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(420px, 1fr); gap: 16px; align-items: start; }
+    body.split #reportPage { display: block; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    header, .pagenav, #pageHost, #simView, #reportPage { display: none !important; }
+    #reportPrint { display: block !important; }
+  }
+  .scenario-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .scenario-picker button { flex: 1 1 30%; min-width: 120px; padding: 8px 6px; font-size: 0.86em; border-radius: 12px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  .scenario-picker button.active { background: #eef0ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  .param { margin-bottom: 10px; }
+  .param label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; font-size: 0.92em; }
+  .param label .val { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .param input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--sub); font-size: 0.83em; margin-top: 2px; line-height: 1.5; }
+
+  button { font-size: 1em; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.warn { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .controls-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.82em; color: var(--sub); margin-top: 8px; }
+  .legend:empty { display: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .swatch.bar { border-radius: 2px; }
+
+  table.readout { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+  table.readout td { padding: 4px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  table.readout td:first-child { color: var(--sub); }
+  table.readout td:last-child { text-align: right; font-weight: 700; }
+
+  details { margin-top: 6px; }
+  summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+  .formula-body { padding: 8px 2px; line-height: 1.8; font-size: 0.92em; }
+  .formula-body .eq { font-size: 1.08em; text-align: center; margin: 6px 0; font-family: Georgia, serif; }
+  .note { border-left: 3px solid var(--accent); background: #eef0ff; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+  .note:empty { display: none; }
+  .misconception { border-left: 3px solid var(--accent2); background: #fff0f3; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+
+  canvas.chart { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+
+  body.projector { font-size: 19px; }
+  body.projector button { padding: 12px 18px; }
+  body.projector .scenario-picker button { font-size: 1em; padding: 12px 8px; }
+
+  @media (max-width: 720px) {
+    body { font-size: 16px; padding: 8px; }
+    .layout { flex-direction: column; }
+    .sim-col, .side-col { flex: 1 1 100%; }
+    button { padding: 11px 14px; }
+    input[type=range] { height: 26px; }
+  }
+/* ---- 레시피 입력 extra_css ---- */
+.sim-col,.side-col{min-width:0;max-width:100%}@media(max-width:1099px){.sim-col,.side-col{width:100%}}.scene-scroll{overflow-x:auto;max-width:100%}.panel{min-width:0}@media(max-width:600px){#sceneWrap{aspect-ratio:1/1}}
+</style>
+</head>
+<body>
+
+<header>
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <h1>🥚 충격량과 안전장치</h1>
+  <span class="spacer"></span>
+  <button id="projectorBtn" title="프로젝터용 큰 글씨 모드">🖥 큰 글씨 모드</button>
+</header>
+
+<nav class="pagenav" id="pageNav" hidden></nav>
+<div id="workarea">
+<div id="mainArea">
+<div id="pageHost"></div>
+<div id="simView">
+<div class="tabs" id="tabs"></div>
+
+<div class="layout">
+
+  <div class="sim-col">
+    <div class="panel">
+      <div class="scene-scroll"><div id="sceneWrap">
+        <div id="hoverHint"></div>
+        <div id="simError" hidden></div>
+      </div></div>
+      <div class="quickbar" id="quickbar" hidden></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="panel" id="graphPanel" hidden>
+      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <div class="hint" id="chartHint"></div>
+    </div>
+  </div>
+
+  <div class="side-col">
+
+    <div class="panel" id="scenarioPanel">
+      <div class="scenario-picker" id="scenarioPicker"></div>
+      <div id="scenarioBody"></div>
+      <div id="customPanel"></div>
+    </div>
+
+    <div class="panel" id="readoutPanel">
+      <b id="readoutTitle"></b>
+      <table class="readout" id="readout"></table>
+      <div class="note" id="readoutNote"></div>
+    </div>
+
+    <div class="panel">
+      <details id="formulaDetails">
+        <summary>📐 관련 공식 보기</summary>
+        <div class="formula-body" id="formulaBody"></div>
+      </details>
+    </div>
+
+    <div class="panel" id="misconceptionPanel"></div>
+
+  </div>
+</div>
+</div><!-- /simView -->
+</div><!-- /mainArea -->
+<section class="panel" id="reportPage"></section>
+</div><!-- /workarea -->
+<div id="reportPrint"></div>
+
+
+<script>
+const WS_CONFIG = {
+ "title": "충격량과 안전장치",
+ "renderer": "canvas2d",
+ "scene": {
+  "aspect": "16/11",
+  "hint": ""
+ },
+ "legend": [
+  {
+   "label": "주황: 왼쪽 경우",
+   "color": "#ff9a6b"
+  },
+  {
+   "label": "청록: 오른쪽 경우",
+   "color": "#5eead4"
+  }
+ ],
+ "tabs": [
+  {
+   "id": "t1",
+   "label": "① 같은 달걀, 다른 바닥"
+  },
+  {
+   "id": "t2",
+   "label": "② 생활 속 충격량"
+  },
+  {
+   "id": "t3",
+   "label": "③ 달걀 살리기 대회"
+  }
+ ],
+ "scenarios": [
+  {
+   "id": "floor",
+   "tab": "t1",
+   "name": "같은 달걀, 다른 바닥",
+   "section": "왜 푹신하면 안 깨질까?",
+   "desc": "바닥을 고르고 ▶ 재생을 누르세요. 왼쪽은 늘 콘크리트, 오른쪽이 고른 바닥입니다. 아래 그림의 두 사각형 넓이(충격량)를 비교해 보세요.",
+   "misconception_title": "오개념: 푹신한 바닥은 충격량을 줄여 준다",
+   "misconception": "같은 속력으로 부딪혀 멈추면 충격량(운동량의 변화)은 바닥과 상관없이 같다. 푹신한 바닥은 멈추는 시간을 늘려 힘을 줄인다.",
+   "formula": [
+    {
+     "eq_html": "충격량 = 힘 × 시간 = 운동량의 변화",
+     "text_html": "I = F·Δt = Δp = mv"
+    },
+    {
+     "eq_html": "F = Δp / Δt",
+     "text_html": "운동량의 변화가 같으면 시간이 길수록 힘이 작다"
+    }
+   ],
+   "choices": [
+    {
+     "key": "fl",
+     "label": "오른쪽 바닥",
+     "value": "wrap",
+     "options": [
+      {
+       "value": "paper",
+       "label": "신문지"
+      },
+      {
+       "value": "wrap",
+       "label": "뽁뽁이"
+      },
+      {
+       "value": "sponge",
+       "label": "푹신한 솜"
+      },
+      {
+       "value": "concrete",
+       "label": "콘크리트"
+      }
+     ]
+    }
+   ],
+   "animated": true,
+   "chart": true,
+   "status_hint": "▶ 재생: 두 달걀을 동시에 떨어뜨립니다"
+  },
+  {
+   "id": "life",
+   "tab": "t2",
+   "name": "생활 속 충격량",
+   "section": "내 주변의 안전장치",
+   "desc": "장면을 고르고 ▶ 재생을 누르세요. 왼쪽과 오른쪽은 무엇이 다를까요? 힘이 몸무게의 몇 배인지 비교해 보세요.",
+   "misconception_title": "오개념: 안전벨트는 몸을 묶어 두기만 한다",
+   "misconception": "안전벨트와 에어백은 몸이 차체와 함께 긴 거리에 걸쳐 멈추게 해 시간을 늘리고 힘을 줄인다. 힘을 넓은 부위에 나누어 주는 효과(압력 감소)도 있지만 이 시뮬에서는 시간만 다룬다.",
+   "formula": [
+    {
+     "eq_html": "F = Δp / Δt",
+     "text_html": "멈추는 시간 Δt를 늘리면 힘이 작아진다"
+    },
+    {
+     "eq_html": "Δp가 커지려면 F·Δt가 커야 한다",
+     "text_html": "배트·골프채는 접촉 시간을 늘려 공에 큰 충격량을 준다"
+    }
+   ],
+   "choices": [
+    {
+     "key": "sc",
+     "label": "장면",
+     "value": "car",
+     "options": [
+      {
+       "value": "car",
+       "label": "🚗 자동차"
+      },
+      {
+       "value": "land",
+       "label": "🤸 착지"
+      },
+      {
+       "value": "catch",
+       "label": "⚾ 공 받기"
+      },
+      {
+       "value": "bat",
+       "label": "🏏 배트"
+      }
+     ]
+    },
+    {
+     "key": "fast",
+     "label": "속력",
+     "value": "off",
+     "options": [
+      {
+       "value": "off",
+       "label": "보통"
+      },
+      {
+       "value": "on",
+       "label": "2배 빠르게"
+      }
+     ]
+    }
+   ],
+   "animated": true,
+   "chart": true,
+   "status_hint": "▶ 재생: 두 경우를 동시에 비교합니다"
+  },
+  {
+   "id": "eggs",
+   "tab": "t3",
+   "name": "달걀 살리기 대회",
+   "section": "택배 완충재 설계",
+   "desc": "완충재의 단단함과 두께를 골라 달걀을 살리세요. 택배를 보낼 때처럼 되도록 얇게 하는 것이 목표입니다. 막히면 힌트(성공 지도)를 켜 보세요.",
+   "misconception_title": "오개념: 푹신할수록 무조건 안전하다",
+   "misconception": "너무 푹신하면 완충재가 끝까지 눌려 바닥에 부딪힌다. 너무 단단하면 멈추는 시간이 짧아 힘이 크다. 두께에 맞는 알맞은 단단함이 있다.",
+   "formula": [
+    {
+     "eq_html": "F × (눌린 거리) ≈ 떨어지며 얻은 운동 에너지",
+     "text_html": "눌리는 거리를 길게 할수록 작은 힘으로 멈출 수 있다"
+    },
+    {
+     "eq_html": "F = Δp / Δt",
+     "text_html": "눌리는 거리가 길면 시간도 길어진다"
+    }
+   ],
+   "params": [
+    {
+     "key": "qF",
+     "label": "완충재 단단함 (찌그러뜨리는 힘)",
+     "min": 2,
+     "max": 59,
+     "step": 1,
+     "value": 45,
+     "unit": "N"
+    },
+    {
+     "key": "qt",
+     "label": "완충재 두께",
+     "min": 1,
+     "max": 30,
+     "step": 1,
+     "value": 4,
+     "unit": "cm"
+    }
+   ],
+   "choices": [
+    {
+     "key": "hint",
+     "label": "힌트",
+     "value": "off",
+     "options": [
+      {
+       "value": "off",
+       "label": "끄기"
+      },
+      {
+       "value": "on",
+       "label": "성공 지도 보기"
+      }
+     ]
+    }
+   ],
+   "animated": true,
+   "chart": true,
+   "status_hint": "단단함·두께를 고르고 🥚 떨어뜨리기"
+  }
+ ],
+ "common_params": null,
+ "readout_title": "결과",
+ "pages": [],
+ "report": null,
+ "sim_label": null
+};
+</script>
+<script>
+/* ============================ 시뮬레이션 코드 (레시피 입력 sim_js) ============================ */
+/* 충격량과 안전장치. 모형: 멈추는 동안 바닥(안전장치)이 일정한 힘으로 민다(평균 힘), 튀어 오름 없음. 예시 수치. */
+const G = 9.8, TAU = 2 * Math.PI, EGG = 0.06, BREAK = 30, HARD = 0.001; // 달걀 60 g, 깨지는 힘 30 N(예시), 딱딱한 바닥에서 눌리는 거리 1 mm
+const COL = { bg: '#0f1a33', grid: 'rgba(160,190,255,.15)', text: '#e3ecff', dim: '#9db0d8', ok: '#8be28b', bad: '#ff5d73', a: '#ff9a6b', b: '#5eead4', gold: '#ffd166' };
+const f1 = v => v.toFixed(1), f0 = v => Math.round(v).toLocaleString('ko-KR'), ms = t => (t < 0.01 ? (t * 1000).toFixed(1) : Math.round(t * 1000)) + ' ms';
+const FLOORS = { concrete: { name: '콘크리트', Fc: null, t: 0, col: '#7b8494' }, paper: { name: '신문지 뭉치(3 cm)', Fc: 60, t: 0.03, col: '#c9c3a8' }, wrap: { name: '뽁뽁이 여러 겹(5 cm)', Fc: 20, t: 0.05, col: '#8fd3f4' }, sponge: { name: '아주 푹신한 솜(5 cm)', Fc: 8, t: 0.05, col: '#f3b6d0' } };
+/* 낙하 → 완충재(일정한 힘 Fc, 두께 t의 80%까지 눌림) → 다 눌리면 딱딱한 바닥 */
+function drop(m, h, Fc, t) {
+  const v = Math.sqrt(2 * G * h), smax = 0.8 * t;
+  if (!Fc) { const d = HARD, N = m * G + m * v * v / (2 * d); return { v, peak: N, time: 2 * d / v, d, bottom: false, impulse: m * v, phases: [{ N, T: 2 * d / v }] }; }
+  const d = Fc > m * G ? 0.5 * m * v * v / (Fc - m * G) : Infinity;
+  if (d <= smax) { const T = m * v / (Fc - m * G); return { v, peak: Fc, time: T, d, bottom: false, impulse: m * v, phases: [{ N: Fc, T }] }; }
+  const a = Fc / m - G, v2 = Math.sqrt(Math.max(0, v * v - 2 * a * smax)), T1 = a !== 0 ? (v - v2) / a : smax / v, N2 = m * G + m * v2 * v2 / (2 * HARD), T2 = v2 > 0 ? 2 * HARD / v2 : 0;
+  return { v, peak: Math.max(Fc, N2), time: T1 + T2, d: smax + HARD, bottom: true, impulse: m * v, phases: [{ N: Fc, T: T1 }, { N: N2, T: T2 }] };
+}
+const broke = r => r.peak > BREAK;
+const eggVerdict = r => broke(r) ? (r.bottom ? '💥 깨짐 — 완충재가 다 눌려 바닥에 쿵' : '💥 깨짐 — 너무 딱딱해서 힘이 큼') : '🥚 살았다!';
+/* 생활 장면: A(위험)와 B(안전). kind: stop(수평/수직 정지) | hit(배트) */
+const SCENES = {
+  car: { name: '🚗 자동차 충돌', m: 60, v: 50 / 3.6, vert: false, A: { label: '안전장치 없음', d: 0.05 }, B: { label: '안전벨트 + 에어백', d: 0.7 }, unit: '몸무게', note: '차가 벽에 부딪혀도 안전벨트와 에어백, 찌그러지는 차체(크럼플 존)가 몸이 멈추는 거리와 시간을 늘린다. 벨트가 없으면 몸은 계기판에 부딪혀 아주 짧은 시간에 멈춘다.' },
+  land: { name: '🤸 뛰어내려 착지', m: 60, v: Math.sqrt(2 * G * 1), h: 1, vert: true, A: { label: '다리를 곧게 펴고', d: 0.02 }, B: { label: '무릎을 굽히며', d: 0.3 }, unit: '몸무게', note: '1 m 높이에서 뛰어내릴 때 무릎을 굽히면 몸이 멈추는 거리가 길어져 다리에 걸리는 힘이 훨씬 작아진다. 체육 시간에 배우는 착지 자세의 이유다.' },
+  catch: { name: '⚾ 야구공 받기', m: 0.145, v: 30, vert: false, A: { label: '손을 고정하고', d: 0.015 }, B: { label: '손을 뒤로 빼며', d: 0.2 }, unit: '공 무게', note: '글러브를 낀 손을 뒤로 빼면서 받으면 공이 멈추는 시간이 길어져 손이 받는 힘이 작아진다.' },
+  bat: { name: '🏏 배트로 치기 (반대 상황)', m: 0.145, v: 30, F: 5000, hit: true, A: { label: '톡 갖다 대기', T: 0.0014 }, B: { label: '끝까지 휘두르기', T: 0.0022 }, unit: '공 무게', note: '여기서는 반대로 접촉 시간을 늘려 충격량을 크게 만든다. 같은 힘이라도 끝까지 밀어 주면(팔로스루) 공에 주는 충격량이 커져 더 빠르게 날아간다. 골프·테니스도 같다.' },
+};
+function sceneCalc(id, fast, side) {
+  const s = SCENES[id], o = s[side], k = fast ? 2 : 1;
+  if (s.hit) { const v = s.v * k, J = s.F * o.T, vout = J / s.m - v; return { F: s.F, T: o.T, J, v, vout }; }
+  const v = s.v * k, F = s.m * v * v / (2 * o.d) + (s.vert ? s.m * G : 0), T = 2 * o.d / v; return { F, T, J: s.m * v, v, d: o.d };
+}
+const times = r => r.F / (r.m * G);
+
+/* ---------- 그리기 도우미 ---------- */
+function clear(ctx, w, h) { ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, w, h); }
+function text(ctx, s, x, y, col = COL.text, size = 16, align = 'left') { ctx.font = `600 ${size}px sans-serif`; ctx.fillStyle = col; ctx.textAlign = align; ctx.fillText(s, x, y); ctx.textAlign = 'left'; }
+function fit(ctx, s, x, y, col, size, maxW, align = 'left') { ctx.font = `600 ${size}px sans-serif`; const w = ctx.measureText(s).width; text(ctx, s, x, y, col, w > maxW ? Math.max(10, Math.floor(size * maxW / w)) : size, align); }
+function disc(ctx, x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+function line(ctx, pts, c, lw) { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
+function egg(ctx, x, y, r, cracked) { // (x,y) = 달걀 바닥
+  if (cracked) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(x, y - 3, r * 1.9, r * 0.35, 0, 0, TAU); ctx.fill(); disc(ctx, x + r * 0.2, y - 6, r * 0.45, '#ffc233'); ctx.fillStyle = '#f7ead3'; [[-1.3, -0.2], [1.2, -0.3]].forEach(([dx, dy]) => { ctx.beginPath(); ctx.moveTo(x + dx * r - r * 0.5, y + dy * r); ctx.lineTo(x + dx * r, y + dy * r - r * 0.9); ctx.lineTo(x + dx * r + r * 0.5, y + dy * r); ctx.closePath(); ctx.fill(); }); return; }
+  ctx.fillStyle = '#f7ead3'; ctx.beginPath(); ctx.ellipse(x, y - r * 1.25, r, r * 1.3, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = '#b89c70'; ctx.lineWidth = 1.5; ctx.stroke();
+}
+/* 달걀이 떨어지는 한 칸. prog: 0~1 낙하, 1~2 접촉 */
+function eggLane(ctx, x, w, h, r, floor, t, prog, label) {
+  const base = h - 76, thickPx = floor.Fc ? Math.min(base * 0.45, floor.t * 900) : 14, top = base - thickPx, start = 84;
+  const press = floor.Fc ? Math.min(0.8, r.d / floor.t) * thickPx : 0; let ey = top, dent = 0, cracked = false;
+  if (prog < 1) ey = start + (top - start) * prog * prog; else { const q = Math.min(1, prog - 1); dent = press * (1 - (1 - q) * (1 - q)); ey = top + dent; cracked = broke(r) && q > (r.bottom ? 0.85 : 0.3); }
+  ctx.fillStyle = floor.col; ctx.fillRect(x + w * 0.12, top + dent, w * 0.76, thickPx - dent); ctx.fillStyle = '#4a5266'; ctx.fillRect(x, base, w, 8);
+  egg(ctx, x + w / 2, ey, Math.max(13, Math.min(28, w * 0.075)), cracked);
+  fit(ctx, label, x + w / 2, base + 30, COL.text, 16, w - 12, 'center');
+  if (prog >= 2) { const [head, why] = eggVerdict(r).split(' — '), c = broke(r) ? COL.bad : COL.ok; fit(ctx, head, x + w / 2, base + 52, c, 17, w - 8, 'center'); if (why) fit(ctx, why, x + w / 2, base + 68, c, 13, w - 4, 'center'); }
+}
+/* 힘-시간 사각형 (넓이 = 충격량). list: [{label,color,phases:[{N,T}]}] */
+function areaChart(ch, list, unitNote) {
+  const cv = ch.canvas, c = ch.ctx, dpr = window.devicePixelRatio || 1, W = Math.round((cv.clientWidth || 440) * dpr); if (cv.width !== W) { cv.width = W; cv.height = Math.round(W * 0.55); }
+  const cw = cv.width, chh = cv.height, s = cw / (cv.clientWidth || cw); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = COL.bg; c.fillRect(0, 0, cw, chh);
+  const l = 14 * s, r = cw - 14 * s, t = 54 * s, b = chh - 26 * s, Tm = Math.max(...list.map(o => o.phases.reduce((a, p) => a + p.T, 0))), Fm = Math.max(...list.map(o => Math.max(...o.phases.map(p => p.N))));
+  c.font = `${13 * s}px sans-serif`; c.fillStyle = COL.text; c.fillText('색칠한 넓이 = 힘 × 시간 = 충격량', l, 16 * s); c.fillStyle = COL.dim; c.font = `${11 * s}px sans-serif`; c.fillText(unitNote, l, 32 * s);
+  c.strokeStyle = COL.grid; c.lineWidth = s; c.beginPath(); c.moveTo(l, t); c.lineTo(l, b); c.lineTo(r, b); c.stroke(); c.fillText('↑ 힘', l + 3 * s, t + 2 * s); c.fillText('시간 →', r - 40 * s, b + 16 * s);
+  [...list].sort((a, z) => Math.max(...z.phases.map(p => p.N)) - Math.max(...a.phases.map(p => p.N))).forEach(o => { let x = l; o.phases.forEach(p => { const wd = Math.max(2 * s, p.T / Tm * (r - l)), ht = Math.max(2 * s, p.N / Fm * (b - t)); c.globalAlpha = 0.55; c.fillStyle = o.color; c.fillRect(x, b - ht, wd, ht); c.globalAlpha = 1; c.strokeStyle = o.color; c.lineWidth = 2 * s; c.strokeRect(x, b - ht, wd, ht); x += p.T / Tm * (r - l); }); });
+  let lx = l; c.font = `${11 * s}px sans-serif`; list.forEach(o => { c.fillStyle = o.color; c.fillText('■ ' + o.label, lx, b + 17 * s); lx += c.measureText('■ ' + o.label).width + 12 * s; });
+  c.restore();
+}
+
+/* ---------- 상태 ---------- */
+const A = { t: null, sig: '' }; // t: 애니메이션 진행(초). null = 시작 전
+function progOf(t, T, Tmax) { if (t === null) return 0; if (t < 1) return t; return 1 + (T <= 0 ? 1 : Math.min(1, (t - 1) / (3 * T / Tmax))); } // 낙하 1초 + 접촉은 시간 비율(최대 3초)
+function eggPair(P) { return [drop(EGG, 1, null, 0), drop(EGG, 1, FLOORS[P.fl].Fc, FLOORS[P.fl].t)]; }
+function drawFloor(api) {
+  const { ctx, width: w, height: h, P } = api; clear(ctx, w, h); const fl = FLOORS[P.fl], [r0, r1] = eggPair(P), Tm = Math.max(r0.time, r1.time);
+  fit(ctx, '1 m 높이에서 같은 달걀을 떨어뜨리면?', 16, 30, COL.text, 20, w - 32);
+  const p0 = progOf(A.t, r0.time, Tm), p1 = progOf(A.t, r1.time, Tm);
+  if (A.t !== null && A.t >= 1) fit(ctx, `슬로 모션 — 실제로는 ${ms(r0.time)} / ${ms(r1.time)} 만에 끝난다`, 16, 56, COL.gold, 14, w - 32);
+  eggLane(ctx, 8, w / 2 - 12, h, r0, FLOORS.concrete, null, p0, FLOORS.concrete.name); eggLane(ctx, w / 2 + 4, w / 2 - 12, h, r1, fl, null, p1, fl.name);
+  api.setStatus(A.t === null ? '▶ 재생: 두 달걀을 동시에 떨어뜨립니다' : p1 >= 2 ? '끝 — 아래 그림에서 두 사각형의 넓이를 비교하세요' : '떨어지는 중');
+  api.setReadout([['떨어지는 속력 (둘 다 같음)', f1(r0.v) + ' m/s'], ['멈출 때 받는 충격량 (둘 다 같음)', (r0.impulse).toFixed(2) + ' N·s'], ['콘크리트: 멈추는 시간 · 힘', `${ms(r0.time)} · ${f0(r0.peak)} N`], [`${fl.name}: 시간 · 최대 힘`, `${ms(r1.time)} · ${f0(r1.peak)} N`], ['달걀이 깨지는 힘 (예시)', BREAK + ' N']]);
+  api.setNote('두 달걀은 같은 속력으로 부딪히므로 멈추는 데 필요한 충격량(운동량의 변화)은 같다. 완충재는 충격량을 줄이는 것이 아니라 멈추는 시간을 늘려 힘을 작게 만든다. 푹신해도 너무 얇아 다 눌리면 바닥에 부딪혀 깨진다. 콘크리트에서 달걀이 눌리는 거리(1 mm)와 깨지는 힘은 모형을 위한 예시 값이다.');
+  areaChart(api.chart, [{ label: '콘크리트', color: COL.a, phases: r0.phases }, { label: fl.name.split('(')[0], color: COL.b, phases: r1.phases }], '콘크리트 = 좁고 높은 막대, 완충재 = 넓고 낮은 막대');
+}
+
+/* ---------- ② 생활 장면 ---------- */
+function person(ctx, x, footY, knee, col) { // knee 0(곧게)~1(깊이 굽힘)
+  const hip = footY - 90 + knee * 40, kx = x + knee * 30, ky = footY - 45 + knee * 18; line(ctx, [[x - 6, footY], [kx - 6, ky], [x - 6, hip]], col, 9); line(ctx, [[x + 8, footY], [kx + 8, ky], [x + 4, hip]], col, 9);
+  line(ctx, [[x, hip], [x + knee * 14, hip - 55]], col, 11); disc(ctx, x + knee * 18, hip - 74, 16, col); line(ctx, [[x + knee * 12, hip - 45], [x + 30, hip - 30 + knee * 10]], col, 7);
+}
+function sceneArt(ctx, id, x, w, h, side, prog, fast) {
+  const s = SCENES[id], col = side === 'A' ? COL.a : COL.b, base = h - 80, q = Math.max(0, Math.min(1, prog - 1)), ap = Math.min(1, prog), ease = q * (2 - q), safe = side === 'B';
+  ctx.save();
+  if (id === 'car') {
+    const wall = x + w - 26, travel = w * 0.3, crush = safe ? 26 * ease : 6 * ease, fx = wall - travel * (1 - ap) + 0; const cw = Math.min(170, w - 60) - crush, cx = fx - cw;
+    ctx.fillStyle = '#6b5b4b'; ctx.fillRect(wall, base - 130, 20, 130); ctx.fillStyle = safe ? '#3f86c9' : '#c9653f'; ctx.fillRect(cx, base - 52, cw, 34); ctx.fillRect(cx + 24, base - 92, cw * 0.55, 42); ctx.fillStyle = '#bfe3ff'; ctx.fillRect(cx + 30, base - 86, cw * 0.55 - 14, 30);
+    disc(ctx, cx + 30, base - 14, 14, '#222'); disc(ctx, cx + cw - 34, base - 14, 14, '#222');
+    const lean = safe ? 14 * ease : 46 * ease, hx = cx + cw * 0.38 + lean, hy = base - 72 + (safe ? 0 : 6 * ease);
+    line(ctx, [[cx + cw * 0.32, base - 46], [hx, hy + 8]], '#ffe0bd', 9); disc(ctx, hx, hy - 2, 11, '#ffe0bd');
+    if (safe) { line(ctx, [[cx + cw * 0.3, base - 74], [cx + cw * 0.42, base - 44]], '#222', 4); if (prog > 1) disc(ctx, cx + cw * 0.38 + 30, base - 70, 20 * Math.min(1, q * 3), 'rgba(255,255,255,.92)'); }
+    else if (q > 0.35) text(ctx, '💥', hx - 4, hy + 6, '#fff', 30);
+  } else if (id === 'land') {
+    const cx = x + w / 2, drop = Math.min(70, h - 250 > 0 ? 70 : 30) * (1 - ap * ap); person(ctx, cx, base - drop, safe ? ease : 0.04 * ease, col); if (!safe && q > 0.2) text(ctx, '💥', cx - 18, base + 4, '#fff', 34);
+  } else if (id === 'catch') {
+    const hx = x + w * 0.62 + (safe ? 70 * ease : 4 * ease), by = base - 70, bx = prog < 1 ? x + 10 + (w * 0.62 - 34) * ap : hx - 24;
+    line(ctx, [[x + w - 6, by + 34], [hx + 12, by + 4]], '#ffe0bd', 14); disc(ctx, hx, by, 24, '#8a5a2b'); disc(ctx, bx, by, 11, '#fff'); if (!safe && q > 0.2) text(ctx, '💥', hx - 40, by - 24, '#fff', 30);
+    if (prog < 1) line(ctx, [[bx - 34, by], [bx - 16, by]], 'rgba(255,255,255,.5)', 3);
+  } else {
+    const c = sceneCalc(id, fast, side), px = x + w * 0.42, by = base - 80, swing = prog < 1 ? -1.3 + 1.3 * ap : (safe ? 1.3 : 0.3) * ease;
+    line(ctx, [[px - 40, by + 30], [px - 40 + 60 * Math.cos(swing - 0.5), by + 30 + 60 * Math.sin(swing - 0.5)]], '#c8965a', 13);
+    const bx = prog < 1 ? x + w - 12 - (w - 12 - w * 0.42 - 22) * ap : px + 22 + Math.min(1, Math.max(0, prog - 1.3) / 0.7) * (c.vout / 80) * (w * 0.55);
+    disc(ctx, bx, by, 11, '#fff'); if (prog >= 2) fit(ctx, `날아가는 속력 ${f0(c.vout)} m/s`, x + w / 2, by - 34, col, 17, w - 10, 'center');
+  }
+  ctx.fillStyle = '#4a5266'; ctx.fillRect(x, base, w, 6); ctx.restore();
+}
+function drawLife(api) {
+  const { ctx, width: w, height: h, P } = api; clear(ctx, w, h); const id = P.sc, s = SCENES[id], fast = P.fast === 'on';
+  const ra = sceneCalc(id, fast, 'A'), rb = sceneCalc(id, fast, 'B'), Tm = Math.max(ra.T, rb.T), pa = progOf(A.t, ra.T, Tm), pb = progOf(A.t, rb.T, Tm), W = s.m * G;
+  fit(ctx, s.name + (fast ? '  (속력 2배)' : ''), 16, 30, COL.text, 20, w - 32); if (A.t !== null && A.t >= 1) fit(ctx, `슬로 모션 — 실제 시간 ${ms(ra.T)} / ${ms(rb.T)}`, 16, 54, COL.gold, 14, w - 32);
+  [['A', ra, pa, COL.a, 8], ['B', rb, pb, COL.b, w / 2 + 4]].forEach(([side, r, p, col, x]) => { const wd = w / 2 - 12; const base = h - 80, k = Math.max(0.55, Math.min(1.7, wd / 230, (base - 66) / 185)); ctx.save(); ctx.beginPath(); ctx.rect(x, 62, wd, h - 62); ctx.clip(); ctx.translate(x, base); ctx.scale(k, k); ctx.translate(0, -base); sceneArt(ctx, id, 0, wd / k, h, side, p, fast); ctx.restore(); fit(ctx, s[side].label, x + wd / 2, h - 48, col, 18, wd, 'center');
+    if (p >= 2) fit(ctx, s.hit ? `접촉 ${ms(r.T)} → 충격량 ${f1(r.J)} N·s` : `힘 = ${s.unit}의 ${f0(r.F / W)}배`, x + wd / 2, h - 22, col, 18, wd, 'center'); });
+  ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(w / 2, 66); ctx.lineTo(w / 2, h - 8); ctx.stroke();
+  api.setStatus(A.t === null ? '▶ 재생: 두 경우를 동시에 비교합니다' : pa >= 2 && pb >= 2 ? '끝' : '진행 중');
+  const rows = s.hit
+    ? [['공의 처음 속력', f0(ra.v) + ' m/s'], ['배트가 미는 힘 (둘 다 같게 가정)', f0(ra.F) + ' N'], [s.A.label, `접촉 ${ms(ra.T)} · 충격량 ${f1(ra.J)} N·s · ${f0(ra.vout)} m/s로 날아감`], [s.B.label, `접촉 ${ms(rb.T)} · 충격량 ${f1(rb.J)} N·s · ${f0(rb.vout)} m/s로 날아감`]]
+    : [['부딪히는 속력', `${f1(ra.v)} m/s (${f0(ra.v * 3.6)} km/h)`], ['충격량 (둘 다 같음)', `${f1(ra.J)} N·s`], [`${s.A.label}: ${f0(s.A.d * 100)} cm 만에 멈춤`, `${ms(ra.T)} · ${f0(ra.F)} N (${f0(ra.F / 9.8)} kg을 올려놓은 것 같음)`], [`${s.B.label}: ${f0(s.B.d * 100)} cm에 걸쳐 멈춤`, `${ms(rb.T)} · ${f0(rb.F)} N (${f0(rb.F / 9.8)} kg)`], ['힘의 차이', `${f0(ra.F / rb.F)}배`]];
+  api.setReadout(rows);
+  api.setNote(s.note + (fast ? (s.hit ? ' 더 빠른 공은 되돌려 보내는 데 충격량이 더 많이 들어 같은 스윙으로는 느리게 날아간다.' : ' 속력이 2배면 충격량은 2배, 멈추는 거리가 같으면 시간은 절반이 되어 힘은 약 4배가 된다. 과속이 위험한 이유다.') : '') + ' 수치는 이해를 위한 예시이며, 힘은 멈추는 동안의 평균값이다.');
+  areaChart(api.chart, [{ label: s.A.label, color: COL.a, phases: [{ N: ra.F, T: ra.T }] }, { label: s.B.label, color: COL.b, phases: [{ N: rb.F, T: rb.T }] }], s.hit ? '같은 힘: 시간이 긴 쪽이 넓이(충격량)가 크다' : '같은 넓이: 시간이 길수록 힘(높이)이 낮다');
+}
+
+/* ---------- ③ 달걀 낙하 대회 ---------- */
+const LEVELS = [['1단계 책상 높이 1 m', 1], ['2단계 2층 창문 4 m', 4], ['3단계 4층 옥상 10 m', 10]];
+const Q = { lv: 0, tries: 0, best: {} };
+function qRes(P) { return drop(EGG, LEVELS[Q.lv][1], P.qF, P.qt / 100); }
+function drawEggGame(api) {
+  const { ctx, width: w, height: h, P } = api; clear(ctx, w, h); const H = LEVELS[Q.lv][1], r = qRes(P), prog = progOf(A.t, r.time, r.time);
+  fit(ctx, `임무: ${H} m에서 떨어뜨려도 달걀이 살아남게 하라 (가능한 얇게!)`, 16, 30, COL.text, 18, w - 32);
+  if (A.t !== null && A.t >= 1) fit(ctx, `슬로 모션 — 실제로는 ${ms(r.time)}`, 16, 56, COL.gold, 14, w - 32);
+  eggLane(ctx, w * 0.2, w * 0.6, h, r, { name: '', Fc: P.qF, t: P.qt / 100, col: `hsl(${200 - P.qF * 2.5},60%,62%)` }, null, prog, `완충재 두께 ${P.qt} cm · 단단함 ${P.qF} N`);
+  const best = Q.best[Q.lv];
+  api.setStatus(A.t === null ? '단단함과 두께를 고르고 ▶ 또는 🥚 떨어뜨리기' : prog >= 2 ? eggVerdict(r) : '떨어지는 중');
+  const rows = [['높이', H + ' m'], ['시도', Q.tries + '번'], ['지금까지 가장 얇은 성공', best ? best + ' cm' : '아직 없음']];
+  if (prog >= 2) rows.push(['결과', eggVerdict(r)], ['달걀이 받은 가장 큰 힘', `${f0(r.peak)} N (깨지는 힘 ${BREAK} N)`], ['완충재가 눌린 정도', r.bottom ? '끝까지 다 눌림' : `${f1(r.d * 100)} cm (두께 ${P.qt} cm)`], ['멈추는 데 걸린 시간', ms(r.time)]);
+  api.setReadout(rows);
+  api.setNote(prog >= 2 ? (broke(r) ? (r.bottom ? '완충재가 다 눌려 버려 남은 속력으로 바닥에 부딪혔다. 더 두껍게 하거나 조금 더 단단하게 해 보자.' : '완충재가 너무 단단해서 멈추는 시간이 짧고 힘이 컸다. 더 말랑한 것을 골라 보자.') : `성공. 달걀이 ${f0(r.d * 1000)} mm에 걸쳐 천천히 멈춰서 힘이 ${f0(r.peak)} N에 그쳤다. 더 얇게도 될까?`) : '단단함은 완충재를 찌그러뜨리는 데 필요한 힘이다. 택배 상자의 완충재, 운동화 밑창, 놀이터 바닥, 자전거 헬멧이 모두 같은 원리를 쓴다. 공기 저항은 무시한다.');
+  const ch = api.chart; if (P.hint === 'on') drawMap(ch, H, P); else { const c = ch.ctx, cv = ch.canvas; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = COL.bg; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = COL.dim; c.font = `${Math.round(cv.width / 30)}px sans-serif`; c.textAlign = 'center'; c.fillText('힌트를 켜면 성공 지도가 보입니다', cv.width / 2, cv.height / 2); c.textAlign = 'left'; c.restore(); }
+}
+function drawMap(ch, H, P) { // 가로: 단단함, 세로: 두께
+  const cv = ch.canvas, c = ch.ctx, dpr = window.devicePixelRatio || 1, W = Math.round((cv.clientWidth || 440) * dpr); if (cv.width !== W) { cv.width = W; cv.height = Math.round(W * 0.55); }
+  const cw = cv.width, chh = cv.height, s = cw / (cv.clientWidth || cw); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = COL.bg; c.fillRect(0, 0, cw, chh);
+  const l = 40 * s, r = cw - 10 * s, t = 22 * s, b = chh - 30 * s, nx = 58, ny = 30;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const F = 2 + i, th = 1 + j, res = drop(EGG, H, F, th / 100); c.fillStyle = !broke(res) ? COL.ok : res.bottom ? '#ff5d73' : '#ffb86b'; c.fillRect(l + i * (r - l) / nx, b - (j + 1) * (b - t) / ny, (r - l) / nx + 1, (b - t) / ny + 1); }
+  disc(c, l + (P.qF - 2 + 0.5) / nx * (r - l), b - (P.qt - 1 + 0.5) / ny * (b - t), 6 * s, '#fff');
+  c.fillStyle = COL.text; c.font = `${12 * s}px sans-serif`; c.fillText('초록=성공  빨강=다 눌림  주황=너무 딱딱', l, 15 * s); c.fillText('단단함 →', r - 60 * s, b + 20 * s); c.save(); c.translate(14 * s, b); c.rotate(-Math.PI / 2); c.fillText('두께 →', 0, 0); c.restore(); c.restore();
+}
+
+const DRAW = { floor: drawFloor, life: drawLife, eggs: drawEggGame };
+function sigOf(api) { const P = api.P, id = api.scenario.id; return id === 'floor' ? P.fl : id === 'life' ? P.sc + P.fast : [Q.lv, P.qF, P.qt].join(); }
+function endTime() { return 4.2; }
+const SIM = {
+  enter(api) {
+    A.t = null; A.sig = ''; api.setPlaying && api.setPlaying(false); if (api.canvas) api.canvas.setAttribute('aria-label', api.scenario.name);
+    if (api.scenario.id === 'eggs' && api.custom) {
+      api.custom.innerHTML = ''; const b = document.createElement('b'); b.style.fontSize = '0.9em'; b.textContent = '높이 고르기'; api.custom.appendChild(b);
+      const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'margin:6px 0;flex-wrap:wrap;gap:6px';
+      LEVELS.forEach((l, i) => { const bt = document.createElement('button'); bt.textContent = l[0]; bt.className = i === Q.lv ? 'primary' : ''; bt.onclick = () => { Q.lv = i; row.querySelectorAll('button').forEach(x => x.className = ''); bt.className = 'primary'; A.t = null; api.setPlaying(false); api.refresh(); }; row.appendChild(bt); }); api.custom.appendChild(row);
+      const go = document.createElement('button'); go.className = 'primary'; go.textContent = '🥚 떨어뜨리기'; go.onclick = () => { A.t = 0; A.sig = sigOf(api); A.counted = false; api.setPlaying(true); }; api.custom.appendChild(go);
+    }
+  },
+  reset(api) { A.t = null; api.setPlaying(false); api.refresh(); },
+  update(api) { const sg = sigOf(api); if (A.sig !== sg) { A.sig = sg; A.t = null; api.setPlaying(false); } (DRAW[api.scenario.id] || drawFloor)(api); },
+  frame(api, dt) {
+    const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (!playing) return;
+    if (A.t === null || A.t >= endTime()) { A.t = 0; A.counted = false; }
+    A.t += Math.min(dt, 1 / 30);
+    if (A.t >= endTime()) { A.t = endTime(); api.setPlaying(false); if (api.scenario.id === 'eggs' && !A.counted) { A.counted = true; Q.tries++; const r = qRes(api.P); if (!broke(r) && !(Q.best[Q.lv] <= api.P.qt)) Q.best[Q.lv] = api.P.qt; } }
+    (DRAW[api.scenario.id] || drawFloor)(api);
+  },
+  tests() {
+    const T = [], near = (a, b, e = 1e-9) => Math.abs(a - b) <= e * Math.max(1, Math.abs(b));
+    const imp = r => r.phases.reduce((a, p) => a + (p.N - EGG * G) * p.T, 0);
+    const cases = [drop(EGG, 1, null, 0), drop(EGG, 1, 20, 0.05), drop(EGG, 1, 60, 0.03), drop(EGG, 4, 25, 0.2)];
+    T.push(['바닥이 달라도 같은 높이면 충격량 ∫(N−mg)dt = mv', cases.slice(0, 3).every(r => near(imp(r), r.impulse, 1e-6)) && near(imp(cases[3]), cases[3].impulse, 1e-6), cases.map(r => imp(r).toFixed(3)).join(', ')]);
+    const bot = drop(EGG, 1, 8, 0.05); T.push(['다 눌리는 경우에도 충격량은 mv 근처 (바닥 구간 1 mm의 중력 무시 오차 이내)', Math.abs(imp(bot) - bot.impulse) / bot.impulse < 0.02 && bot.bottom, imp(bot).toFixed(3) + ' vs ' + bot.impulse.toFixed(3)]);
+    T.push(['세 바닥의 결과: 콘크리트·신문지·솜은 깨짐, 뽁뽁이는 생존', broke(drop(EGG, 1, null, 0)) && broke(drop(EGG, 1, 60, 0.03)) && broke(bot) && !broke(drop(EGG, 1, 20, 0.05)), '']);
+    T.push(['눌리는 거리가 길수록(단단함이 작을수록) 시간이 길다', drop(EGG, 1, 15, 0.1).time > drop(EGG, 1, 30, 0.1).time, '']);
+    const ok = h => { let n = 0, thin = 99; for (let F = 2; F <= 59; F++) for (let th = 1; th <= 30; th++) if (!broke(drop(EGG, h, F, th / 100))) { n++; thin = Math.min(thin, th); } return { n, thin }; };
+    const l1 = ok(1), l2 = ok(4), l3 = ok(10); T.push(['단계가 높을수록 성공 조합이 줄고, 3단계도 성공 가능', l1.n > l2.n && l2.n > l3.n && l3.n > 0, `${l1.n}(${l1.thin} cm) > ${l2.n}(${l2.thin} cm) > ${l3.n}(${l3.thin} cm)`]);
+    for (const id of ['car', 'land', 'catch']) { const a = sceneCalc(id, false, 'A'), b = sceneCalc(id, false, 'B'), m = SCENES[id].m, v = SCENES[id].vert ? m * G : 0; T.push([`${SCENES[id].name}: 충격량 같고, 시간↑ 힘↓`, near(a.J, b.J) && near((a.F - v) * a.T, a.J) && near((b.F - v) * b.T, b.J) && b.T > a.T && b.F < a.F, `${f0(a.F)} → ${f0(b.F)} N`]); }
+    const c1 = sceneCalc('car', false, 'A'), c2 = sceneCalc('car', true, 'A'); T.push(['속력 2배: 충격량 2배, 같은 거리면 힘 4배', near(c2.J, 2 * c1.J) && near(c2.F, 4 * c1.F), '']);
+    const b1 = sceneCalc('bat', false, 'A'), b2 = sceneCalc('bat', false, 'B'); T.push(['배트: 같은 힘이면 접촉 시간이 긴 쪽이 충격량·속력이 크다', b2.J > b1.J && b2.vout > b1.vout && b1.vout > 0 && sceneCalc('bat', true, 'A').vout < b1.vout, `${f1(b1.vout)} → ${f1(b2.vout)} m/s`]);
+    T.push(['착지: N = mg(h/d + 1)', near(sceneCalc('land', false, 'B').F, 60 * G * (1 / 0.3 + 1), 1e-9), '']);
+    T.push(['슬라이더 양 끝값에서 NaN·Infinity 없음', [2, 60].every(F => [1, 30].every(th => LEVELS.every(l => { const r = drop(EGG, l[1], F, th / 100); return [r.peak, r.time, r.d].every(Number.isFinite); }))), '']);
+    return T;
+  },
+};
+
+</script>
+<script>
+"use strict";
+/* ============================ 공용 UI 프레임워크 (템플릿) ============================ */
+(function () {
+  const C = WS_CONFIG;
+  const $ = (id) => document.getElementById(id);
+  const P = {};
+  const ui = { tab: C.tabs[0].id, scenarioId: null, playing: false };
+  const lastScenarioOfTab = {};
+
+  function addDefaults(params) { (params || []).forEach(p => { if (!(p.key in P)) P[p.key] = p.value; }); }
+  C.scenarios.forEach(s => { addDefaults(s.params); addDefaults(s.choices); });
+  if (C.common_params) addDefaults(C.common_params.params);
+
+  function current() { return C.scenarios.find(s => s.id === ui.scenarioId); }
+  function scenariosOfTab(tab) { return C.scenarios.filter(s => s.tab === tab); }
+  function fmtVal(v, unit) {
+    if (!unit) return String(v);
+    return /^[°%′″]/.test(unit) ? v + unit : v + " " + unit;
+  }
+
+  function showError(where, e) {
+    const box = $("simError");
+    box.hidden = false;
+    box.textContent = "시뮬레이션 오류 (" + where + "): " + (e && e.message ? e.message : e);
+    console.error(e);
+  }
+  const SIMOBJ = (typeof SIM !== "undefined") ? SIM : null;
+  function call(hook, ...args) {
+    if (!SIMOBJ || typeof SIMOBJ[hook] !== "function") return undefined;
+    try { return SIMOBJ[hook](api, ...args); } catch (e) { showError(hook, e); return undefined; }
+  }
+
+  /* ---------- 렌더러 ---------- */
+  const wrap = $("sceneWrap");
+  const api = {
+    config: C, P,
+    get scenario() { return current(); },
+    get tab() { return ui.tab; },
+    get playing() { return ui.playing; },
+    setPlaying(b) { ui.playing = !!b; updatePlayButton(); },
+    boxHalf: (C.scene && C.scene.box_half) || 16,
+    sceneEl: wrap,
+    THREE: window.THREE || null,
+    scene: null, camera: null, renderer: null, controls: null,
+    canvas: null, ctx: null, width: 0, height: 0,
+    custom: $("customPanel"),
+    chart: {
+      canvas: $("chartCanvas"),
+      ctx: $("chartCanvas").getContext("2d"),
+      setHint(html) { $("chartHint").innerHTML = html; },
+    },
+    setReadout(rows) {
+      const tbl = $("readout");
+      tbl.innerHTML = "";
+      (rows || []).forEach(r => {
+        const tr = document.createElement("tr");
+        const a = document.createElement("td"); a.textContent = r[0];
+        const b = document.createElement("td"); b.textContent = r[1];
+        tr.append(a, b); tbl.appendChild(tr);
+      });
+    },
+    setNote(text) { $("readoutNote").textContent = text || ""; },
+    setStatus(text) { const el = $("wsStatus"); if (el) el.textContent = text || ""; },
+    setChoice(key, v) {
+      P[key] = v;
+      document.querySelectorAll('[data-ckey="' + key + '"] button').forEach(b => { b.className = b.dataset.val === String(v) ? "primary" : ""; });
+    },
+    goto(page) { showPage(page); },
+    setParam(key, v) {
+      P[key] = v;
+      const el = $("p_" + key); if (el) el.value = v;
+      const vEl = $("p_" + key + "_val"); if (vEl) vEl.textContent = fmtVal(v, vEl.dataset.unit);
+    },
+    refresh() { call("update"); },
+  };
+
+  function initRenderer() {
+    const sc = C.scene || {};
+    if (C.renderer === "three") {
+      if (!window.THREE) { showError("init", "Three.js를 불러오지 못했습니다 (인터넷 연결 확인)"); return false; }
+      const T = window.THREE;
+      api.scene = new T.Scene();
+      api.camera = new T.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 500);
+      const cp = sc.camera || [26, 20, 30];
+      api.camera.position.set(cp[0], cp[1], cp[2]);
+      api.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+      api.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      wrap.insertBefore(api.renderer.domElement, wrap.firstChild);
+      api.controls = new T.OrbitControls(api.camera, api.renderer.domElement);
+      api.controls.enableDamping = true;
+      api.controls.dampingFactor = 0.08;
+      api.controls.target.set(0, 0, 0);
+      api.scene.add(new T.AmbientLight(0xffffff, 0.55));
+      const dl = new T.DirectionalLight(0xffffff, 0.9);
+      dl.position.set(20, 30, 15);
+      api.scene.add(dl);
+      if (sc.grid !== false) api.scene.add(new T.GridHelper(api.boxHalf * 2, 16, 0x3a5a8a, 0x1f3352));
+      if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
+    } else {
+      api.canvas = document.createElement("canvas");
+      if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
+      wrap.insertBefore(api.canvas, wrap.firstChild);
+      api.ctx = api.canvas.getContext("2d");
+    }
+    window.addEventListener("resize", onResize);
+    onResize();
+    return true;
+  }
+
+  function onResize() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    api.width = w; api.height = h;
+    if (api.renderer) {
+      api.camera.aspect = w / h;
+      api.camera.updateProjectionMatrix();
+      api.renderer.setSize(w, h);
+    } else if (api.canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      api.canvas.width = Math.round(w * dpr);
+      api.canvas.height = Math.round(h * dpr);
+      api.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (ui.scenarioId) call("update");
+    }
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    if (api.controls) api.controls.update();
+    call("frame", 1 / 60);
+    if (api.renderer) api.renderer.render(api.scene, api.camera);
+  }
+
+  /* ---------- UI ---------- */
+  function renderTabs() {
+    const box = $("tabs");
+    box.innerHTML = "";
+    box.hidden = C.tabs.length < 2;
+    C.tabs.forEach(t => {
+      const b = document.createElement("button");
+      b.textContent = t.label;
+      b.className = t.id === ui.tab ? "active" : "";
+      b.addEventListener("click", () => switchTab(t.id));
+      box.appendChild(b);
+    });
+  }
+
+  function renderPicker() {
+    const box = $("scenarioPicker");
+    const list = scenariosOfTab(ui.tab);
+    box.innerHTML = "";
+    box.hidden = list.length < 2;
+    list.forEach(s => {
+      const b = document.createElement("button");
+      b.textContent = s.name;
+      b.className = s.id === ui.scenarioId ? "active" : "";
+      b.addEventListener("click", () => selectScenario(s.id));
+      box.appendChild(b);
+    });
+  }
+
+  function sliderEl(p) {
+    const div = document.createElement("div");
+    div.className = "param";
+    const label = document.createElement("label");
+    label.textContent = p.label + " ";
+    const val = document.createElement("span");
+    val.className = "val"; val.id = "p_" + p.key + "_val"; val.dataset.unit = p.unit || "";
+    val.textContent = fmtVal(P[p.key], p.unit);
+    label.appendChild(val);
+    const inp = document.createElement("input");
+    inp.type = "range"; inp.id = "p_" + p.key;
+    inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = P[p.key];
+    inp.addEventListener("input", () => {
+      const v = parseFloat(inp.value);
+      P[p.key] = v;
+      val.textContent = fmtVal(v, p.unit);
+      call("update");
+    });
+    div.append(label, inp);
+    return div;
+  }
+
+  function choiceEl(c) {
+    const row = document.createElement("div");
+    row.className = "row"; row.style.marginBottom = "8px"; row.dataset.ckey = c.key;
+    if (c.label) { const l = document.createElement("b"); l.style.fontSize = "0.9em"; l.textContent = c.label; row.appendChild(l); }
+    c.options.forEach(o => {
+      const b = document.createElement("button");
+      b.textContent = o.label;
+      b.className = P[c.key] === o.value ? "primary" : ""; b.dataset.val = String(o.value);
+      b.addEventListener("click", () => {
+        P[c.key] = o.value;
+        row.querySelectorAll("button").forEach(x => x.className = "");
+        b.className = "primary";
+        call("update");
+      });
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  function renderControls() {
+    const s = current();
+    const body = $("scenarioBody");
+    body.innerHTML = "";
+    if (s.desc || s.section) {
+      const p = document.createElement("p");
+      p.className = "hint"; p.style.marginBottom = "10px";
+      if (s.section) { const b = document.createElement("b"); b.textContent = s.section; p.appendChild(b); if (s.desc) p.appendChild(document.createTextNode(" — ")); }
+      if (s.desc) p.appendChild(document.createTextNode(s.desc));
+      body.appendChild(p);
+    }
+    const qk = new Set(s.quick || []);
+    const qbar = $("quickbar"); qbar.innerHTML = "";
+    const place = (key, el) => (qk.has(key) ? qbar : body).appendChild(el);
+    (s.choices || []).forEach(c => place(c.key, choiceEl(c)));
+    (s.params || []).forEach(p => place(p.key, sliderEl(p)));
+    if (s.animated) {
+      const st = document.createElement("div");
+      st.className = "hint"; st.id = "wsStatus";
+      st.textContent = s.status_hint || "";
+      body.appendChild(st);
+      const row = document.createElement("div");
+      row.className = "controls-row";
+      const play = document.createElement("button");
+      play.id = "playBtn"; play.className = "primary";
+      play.addEventListener("click", () => { ui.playing = !ui.playing; updatePlayButton(); });
+      const reset = document.createElement("button");
+      reset.textContent = "↺ 리셋";
+      reset.addEventListener("click", () => { ui.playing = false; updatePlayButton(); call("reset"); call("update"); });
+      row.append(play, reset);
+      body.appendChild(row);
+      updatePlayButton();
+    }
+    const cp = C.common_params;
+    if (cp && s.use_common !== false) {
+      const hr = document.createElement("hr");
+      hr.style.cssText = "margin:10px 0;border:none;border-top:1px solid var(--border)";
+      body.appendChild(hr);
+      if (cp.title) { const b = document.createElement("b"); b.style.fontSize = "0.9em"; b.textContent = cp.title; body.appendChild(b); }
+      cp.params.forEach(p => place(p.key, sliderEl(p)));
+    }
+    qbar.hidden = !qbar.children.length;
+  }
+
+  function updatePlayButton() {
+    const b = $("playBtn");
+    if (b) b.textContent = ui.playing ? "⏸ 일시정지" : "▶ 재생";
+  }
+
+  function renderFormula() {
+    const s = current();
+    const body = $("formulaBody");
+    body.innerHTML = (s.formula || []).map(f =>
+      (f.eq_html ? `<div class="eq">${f.eq_html}</div>` : "") + (f.text_html || "")
+    ).join("");
+  }
+
+  function renderMisconception() {
+    const s = current();
+    const panel = $("misconceptionPanel");
+    panel.innerHTML = "";
+    panel.hidden = !s.misconception;
+    if (!s.misconception) return;
+    const box = document.createElement("div");
+    box.className = "misconception";
+    const b = document.createElement("b");
+    b.textContent = s.misconception_title || "💡 흔한 오개념";
+    box.append(b, document.createElement("br"), document.createTextNode(s.misconception));
+    panel.appendChild(box);
+  }
+
+  function enterScenario() {
+    ui.playing = false;
+    const s = current();
+    $("graphPanel").hidden = !s.chart;
+    $("chartHint").innerHTML = "";
+    api.custom.innerHTML = "";
+    api.setReadout([]); api.setNote("");
+    renderPicker(); renderControls(); renderFormula(); renderMisconception();
+    call("enter");
+    call("update");
+  }
+
+  function selectScenario(id) {
+    ui.scenarioId = id;
+    lastScenarioOfTab[ui.tab] = id;
+    enterScenario();
+  }
+
+  function switchTab(tab) {
+    ui.tab = tab;
+    renderTabs();
+    selectScenario(lastScenarioOfTab[tab] || scenariosOfTab(tab)[0].id);
+  }
+
+  function renderLegend() {
+    const box = $("legend");
+    (C.legend || []).forEach(l => {
+      const span = document.createElement("span");
+      const sw = document.createElement("i");
+      sw.className = "swatch" + (l.shape === "bar" ? " bar" : "");
+      sw.style.background = l.color;
+      span.append(sw, document.createTextNode(l.label));
+      box.appendChild(span);
+    });
+  }
+
+  function runSelfTests() {
+    if (!SIMOBJ || typeof SIMOBJ.tests !== "function") { console.log("물리 검증 항목 없음"); return; }
+    let results = [];
+    try { results = SIMOBJ.tests() || []; } catch (e) { showError("tests", e); return; }
+    console.log("=== " + C.title + " 물리 검증 ===");
+    let pass = 0;
+    for (const [name, ok, detail] of results) {
+      console.log(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? " — " + detail : ""}`);
+      if (ok) pass++;
+    }
+    console.log(pass === results.length ? "모든 검증 통과" : "일부 검증 실패 — 콘솔 확인 필요");
+    window.__wsSelfTest = { pass, total: results.length };
+  }
+
+
+  /* ---------- 학습 페이지 · 보고서 (선택) ---------- */
+  const PAGES = C.pages || [];
+  const REPORT = C.report || null;
+  const pageIds = [];
+  let curPage = "sim";
+  function showPage(id) {
+    if (!pageIds.includes(id)) id = "sim";
+    curPage = id; document.body.dataset.page = id;
+    document.querySelectorAll("#pageHost .page").forEach(el => el.classList.toggle("active", el.dataset.page === id));
+    $("simView").style.display = id === "sim" ? "" : "none";
+    document.querySelectorAll("#pageNav button[data-page]").forEach(b => { b.classList.toggle("active", b.dataset.page === id); if (b.dataset.page === id) b.classList.add("seen"); });
+    if (id === "sim") onResize();
+    if (id === "report" || document.body.classList.contains("split")) refreshReport();
+    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+    window.scrollTo({ top: 0 });
+  }
+  function setSplit(on) {
+    if (on && window.innerWidth < 1100) { alert("분할뷰는 화면 가로 1100px 이상에서 쓸 수 있어요."); return; }
+    document.body.classList.toggle("split", on);
+    const b = $("splitBtn"); if (b) b.textContent = on ? "◫ 분할뷰 끄기" : "◫ 보고서 나란히 쓰기";
+    if (on) { if (curPage === "report") showPage("sim"); refreshReport(); }
+    onResize();
+  }
+  function buildPages() {
+    if (!PAGES.length && !REPORT) { pageIds.push("sim"); return; }
+    const nav = $("pageNav"); nav.hidden = false;
+    const order = [];
+    PAGES.filter(p => p.position !== "after").forEach(p => order.push(p));
+    order.push({ id: "sim", label: C.sim_label || "🕹 시뮬레이션" });
+    PAGES.filter(p => p.position === "after").forEach(p => order.push(p));
+    if (REPORT) order.push({ id: "report", label: REPORT.label || "📝 보고서" });
+    order.forEach((p, i) => {
+      pageIds.push(p.id);
+      const b = document.createElement("button"); b.dataset.page = p.id;
+      b.innerHTML = "<i>" + (i + 1) + "</i>" + p.label;
+      b.addEventListener("click", () => showPage(p.id));
+      nav.appendChild(b);
+      if (p.id !== "sim" && p.id !== "report") {
+        const sec = document.createElement("section"); sec.className = "page"; sec.dataset.page = p.id; sec.innerHTML = p.html || "";
+        $("pageHost").appendChild(sec);
+      }
+    });
+    if (REPORT) {
+      const sb = document.createElement("button"); sb.className = "split-btn on"; sb.id = "splitBtn"; sb.textContent = "◫ 보고서 나란히 쓰기";
+      sb.addEventListener("click", () => setSplit(!document.body.classList.contains("split")));
+      nav.appendChild(sb);
+      buildReport();
+    }
+    document.body.addEventListener("click", (ev) => {
+      const t = ev.target.closest("[data-go]"); if (!t) return;
+      ev.preventDefault(); const g = t.dataset.go;
+      if (g === "split") setSplit(true); else showPage(g);
+    });
+    window.addEventListener("resize", () => { if (window.innerWidth < 1100 && document.body.classList.contains("split")) setSplit(false); });
+    const h = (location.hash || "").slice(1);
+    showPage(pageIds.includes(h) ? h : order[0].id);
+  }
+  /* 보고서: 입력칸은 이 브라우저(localStorage)에만 저장. 이름·학번 칸은 두지 않는다. */
+  const REP_KEY = "wsreport:" + (C.title || "sim");
+  function repFields() { return (REPORT.sections || []).map(s => s.id); }
+  function buildReport() {
+    const R = REPORT, root = $("reportPage");
+    let h = "<h2>" + (R.title || "📝 실험보고서") + "</h2>" + (R.intro ? '<p class="hint">' + R.intro + "</p>" : "");
+    h += '<div class="rfield"><label>자동으로 들어오는 결과</label><div class="rauto" id="reportAuto">시뮬레이션에서 측정하면 여기에 나타나요.</div></div>';
+    (R.sections || []).forEach(sec => {
+      h += '<div class="rfield"><label for="rf_' + sec.id + '">' + sec.label + '</label><textarea id="rf_' + sec.id + '" placeholder="' + (sec.placeholder || "").replace(/"/g, "&quot;") + '"></textarea></div>';
+    });
+    h += '<div class="controls-row">' + (R.template_href ? '<a class="btnlink" href="' + R.template_href + '" download="' + (R.template_name || "") + '">⬇ 한글(.hwpx) 양식 받기</a>' : "") +
+      '<button class="primary" id="repPrint">🖨 인쇄 / PDF</button><button id="repHtml">⬇ HTML 저장</button><button id="repClear">초안 지우기</button></div>';
+    root.innerHTML = h;
+    try { const o = JSON.parse(localStorage.getItem(REP_KEY) || "null"); if (o) repFields().forEach(k => { if (typeof o[k] === "string") $("rf_" + k).value = o[k]; }); } catch (e) {}
+    repFields().forEach(k => $("rf_" + k).addEventListener("input", () => {
+      const o = {}; repFields().forEach(x => o[x] = $("rf_" + x).value);
+      try { localStorage.setItem(REP_KEY, JSON.stringify(o)); } catch (e) {}
+    }));
+    $("repPrint").addEventListener("click", () => { $("reportPrint").innerHTML = reportDoc(); window.print(); });
+    $("repHtml").addEventListener("click", () => {
+      const doc = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>' + (R.title || "보고서") + '</title></head><body>' + reportDoc() + "</body></html>";
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([doc], { type: "text/html" })); a.download = (R.file_name || "report") + ".html"; a.click(); URL.revokeObjectURL(a.href);
+    });
+    $("repClear").addEventListener("click", () => { if (confirm("쓴 내용을 모두 지울까요?")) { repFields().forEach(k => $("rf_" + k).value = ""); try { localStorage.removeItem(REP_KEY); } catch (e) {} } });
+    window.addEventListener("afterprint", () => { $("reportPrint").innerHTML = ""; });
+  }
+  const escH = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  function reportDoc() {
+    const R = REPORT;
+    return '<style>body{font-family:"Malgun Gothic",sans-serif;line-height:1.7}h2{border-bottom:1px solid #999;margin-top:1.1em}table{border-collapse:collapse}th,td{border:1px solid #999;padding:3px 8px}</style><h1>' + escH(R.title || "보고서") +
+      '</h1><p>반 · 번호 · 이름: ________________</p>' + '<h2>결과</h2>' + ($("reportAuto").innerHTML) +
+      (R.sections || []).map(s => "<h2>" + s.label + "</h2><p>" + (escH($("rf_" + s.id).value).replace(/\n/g, "<br>") || "&nbsp;") + "</p>").join("");
+  }
+  function refreshReport() {
+    if (!REPORT) return;
+    const html = call("reportAuto");
+    if (typeof html === "string") $("reportAuto").innerHTML = html;
+  }
+  api.report = { refresh: refreshReport };
+
+  /* ---------- 시작 ---------- */
+  if (C.scene && C.scene.min_width) wrap.style.minWidth = C.scene.min_width + "px";
+  $("readoutTitle").textContent = C.readout_title || "측정값";
+  $("hoverHint").textContent = (C.scene && C.scene.hint != null) ? C.scene.hint
+    : (C.renderer === "three" ? "마우스 드래그: 회전 · 휠: 확대/축소" : "");
+  $("projectorBtn").addEventListener("click", () => document.body.classList.toggle("projector"));
+  renderLegend();
+  if (!SIMOBJ) showError("load", "sim_js에 SIM 객체가 정의되지 않았습니다");
+  if (initRenderer()) {
+    call("init");
+    renderTabs();
+    switchTab(ui.tab);
+    animate();
+  }
+  buildPages();
+  runSelfTests();
+})();
+</script>
+
+</body>
+</html>
+<!--claude-meta
+category: mechanics
+slug: impulse-safety
+icon: 🥚
+title: 충격량과 안전장치
+desc: 달걀 낙하와 에어백·착지·공 받기·배트로 알아보는 충격량과 안전장치, 달걀 살리기 게임
+-->

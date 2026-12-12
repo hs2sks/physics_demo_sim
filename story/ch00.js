@@ -154,7 +154,7 @@ function frame(t) {
   const covered = document.getElementById('modal')?.classList.contains('show');
   if (!covered && (need || moving || (swing && t - prev > 33))) {
     camera.position.lerp(camPos, moving ? k : 1); curAt.lerp(target, moving ? k : 1); camera.lookAt(curAt);
-    bob.rotation.z = 0.28 * Math.sin(t / 1000 * Math.sqrt(9.8 / 1.0));
+    bob.rotation.z = 0.28 * Math.sin(t / 1000 * Math.sqrt(9.8 / 1.75));
     camera.updateMatrixWorld(); renderer.render(scene, camera); placeSpots(); need = false; prev = t;
   }
   requestAnimationFrame(frame);

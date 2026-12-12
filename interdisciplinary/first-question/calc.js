@@ -41,7 +41,7 @@ window.Calc = (() => {
     }
     const done = () => { document.removeEventListener('keydown', keyHandler); keyHandler = null; };
     const list = sources.map(s => `<div class="clue"><b>${esc(s.title)}</b><br>${chips(s.text)}</div>`).join('') || '<p class="small">아직 적어 둔 숫자가 없다. 창고를 살펴보면 여기에 모인다.</p>';
-    Story.modal('🧮 계산기', `${question ? `<div class="cq">🔒 ${question}</div>` : ''}<div id="cdisp" class="cdisp">0</div><div id="cmsg" class="cmsg" aria-live="polite"></div><div class="keys">${KEYS.map(k => `<button data-act="k" data-v="${k}" ${LABEL[k] ? `aria-label="${LABEL[k]}"` : ''} class="${k === '=' ? 'primary eq' : ''}">${k}</button>`).join('')}</div>
+    Story.modal('🧮 계산기', `<div class="ctop">${question ? `<div class="cq">🔒 ${question}</div>` : ''}<div id="cdisp" class="cdisp">0</div><div id="cmsg" class="cmsg" aria-live="polite"></div></div><div class="keys">${KEYS.map(k => `<button data-act="k" data-v="${k}" ${LABEL[k] ? `aria-label="${LABEL[k]}"` : ''} class="${k === '=' ? 'primary eq' : ''}">${k}</button>`).join('')}</div>
       <div class="btns">${insert ? '<button class="primary" data-act="ins">↩ 암호 칸에 넣기</button>' : ''}${back ? '<button data-act="back">돌아가기</button>' : ''}</div>
       <p class="small">아래 숫자를 누르면 식에 들어갑니다. <span id="chist"></span></p><div class="refs">${list}</div>`, {
       k: b => key(b.dataset.v), num: b => number(b.dataset.v),

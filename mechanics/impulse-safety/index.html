@@ -452,7 +452,10 @@ function sceneCalc(id, fast, side) {
   if (s.hit) { const v = s.v * k, J = s.F * o.T, vout = J / s.m - v; return { F: s.F, T: o.T, J, v, vout }; }
   const v = s.v * k, F = s.m * v * v / (2 * o.d) + (s.vert ? s.m * G : 0), T = 2 * o.d / v; return { F, T, J: s.m * v, v, d: o.d };
 }
-const times = r => r.F / (r.m * G);
+const netEgg = r => r.phases.map(p => ({ N: Math.max(0, p.N - EGG * G), T: p.T }));
+const netLife = (id, r) => [{ N: r.F - (SCENES[id].vert ? SCENES[id].m * G : 0), T: r.T }];
+const area = ph => ph.reduce((a, p) => a + p.N * p.T, 0);
+const flew = v => v > 0 ? `${f0(v)} m/s로 날아감` : '되돌려 보내지 못함';
 
 /* ---------- 그리기 도우미 ---------- */
 function clear(ctx, w, h) { ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, w, h); }
@@ -499,7 +502,7 @@ function drawFloor(api) {
   api.setStatus(A.t === null ? '▶ 재생: 두 달걀을 동시에 떨어뜨립니다' : p1 >= 2 ? '끝 — 아래 그림에서 두 사각형의 넓이를 비교하세요' : '떨어지는 중');
   api.setReadout([['떨어지는 속력 (둘 다 같음)', f1(r0.v) + ' m/s'], ['멈출 때 받는 충격량 (둘 다 같음)', (r0.impulse).toFixed(2) + ' N·s'], ['콘크리트: 멈추는 시간 · 힘', `${ms(r0.time)} · ${f0(r0.peak)} N`], [`${fl.name}: 시간 · 최대 힘`, `${ms(r1.time)} · ${f0(r1.peak)} N`], ['달걀이 깨지는 힘 (예시)', BREAK + ' N']]);
   api.setNote('두 달걀은 같은 속력으로 부딪히므로 멈추는 데 필요한 충격량(운동량의 변화)은 같다. 완충재는 충격량을 줄이는 것이 아니라 멈추는 시간을 늘려 힘을 작게 만든다. 푹신해도 너무 얇아 다 눌리면 바닥에 부딪혀 깨진다. 콘크리트에서 달걀이 눌리는 거리(1 mm)와 깨지는 힘은 모형을 위한 예시 값이다.');
-  areaChart(api.chart, [{ label: '콘크리트', color: COL.a, phases: r0.phases }, { label: fl.name.split('(')[0], color: COL.b, phases: r1.phases }], '콘크리트 = 좁고 높은 막대, 완충재 = 넓고 낮은 막대');
+  areaChart(api.chart, [{ label: '콘크리트', color: COL.a, phases: netEgg(r0) }, { label: fl.name.split('(')[0], color: COL.b, phases: netEgg(r1) }], '막대 높이 = 달걀을 멈추게 한 힘(바닥 힘 − 달걀 무게)');
 }
 
 /* ---------- ② 생활 장면 ---------- */
@@ -521,14 +524,14 @@ function sceneArt(ctx, id, x, w, h, side, prog, fast) {
   } else if (id === 'land') {
     const cx = x + w / 2, drop = Math.min(70, h - 250 > 0 ? 70 : 30) * (1 - ap * ap); person(ctx, cx, base - drop, safe ? ease : 0.04 * ease, col); if (!safe && q > 0.2) text(ctx, '💥', cx - 18, base + 4, '#fff', 34);
   } else if (id === 'catch') {
-    const hx = x + w * 0.62 + (safe ? 70 * ease : 4 * ease), by = base - 70, bx = prog < 1 ? x + 10 + (w * 0.62 - 34) * ap : hx - 24;
+    const hx = x + w * 0.52 + (safe ? 70 * ease : 4 * ease), by = base - 70, bx = prog < 1 ? x + 10 + (w * 0.52 - 34) * ap : hx - 24;
     line(ctx, [[x + w - 6, by + 34], [hx + 12, by + 4]], '#ffe0bd', 14); disc(ctx, hx, by, 24, '#8a5a2b'); disc(ctx, bx, by, 11, '#fff'); if (!safe && q > 0.2) text(ctx, '💥', hx - 40, by - 24, '#fff', 30);
     if (prog < 1) line(ctx, [[bx - 34, by], [bx - 16, by]], 'rgba(255,255,255,.5)', 3);
   } else {
     const c = sceneCalc(id, fast, side), px = x + w * 0.42, by = base - 80, swing = prog < 1 ? -1.3 + 1.3 * ap : (safe ? 1.3 : 0.3) * ease;
     line(ctx, [[px - 40, by + 30], [px - 40 + 60 * Math.cos(swing - 0.5), by + 30 + 60 * Math.sin(swing - 0.5)]], '#c8965a', 13);
-    const bx = prog < 1 ? x + w - 12 - (w - 12 - w * 0.42 - 22) * ap : px + 22 + Math.min(1, Math.max(0, prog - 1.3) / 0.7) * (c.vout / 80) * (w * 0.55);
-    disc(ctx, bx, by, 11, '#fff'); if (prog >= 2) fit(ctx, `날아가는 속력 ${f0(c.vout)} m/s`, x + w / 2, by - 34, col, 17, w - 10, 'center');
+    const bx = prog < 1 ? x + w - 12 - (w - 12 - w * 0.42 - 22) * ap : px + 22 + Math.min(1, Math.max(0, prog - 1.3) / 0.7) * (Math.max(0, c.vout) / 80) * (w * 0.55);
+    disc(ctx, bx, by, 11, '#fff'); if (prog >= 2) fit(ctx, c.vout > 0 ? `날아가는 속력 ${f0(c.vout)} m/s` : '공을 못 돌려보냈다!', x + w / 2, by - 34, col, 17, w - 10, 'center');
   }
   ctx.fillStyle = '#4a5266'; ctx.fillRect(x, base, w, 6); ctx.restore();
 }
@@ -541,11 +544,11 @@ function drawLife(api) {
   ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(w / 2, 66); ctx.lineTo(w / 2, h - 8); ctx.stroke();
   api.setStatus(A.t === null ? '▶ 재생: 두 경우를 동시에 비교합니다' : pa >= 2 && pb >= 2 ? '끝' : '진행 중');
   const rows = s.hit
-    ? [['공의 처음 속력', f0(ra.v) + ' m/s'], ['배트가 미는 힘 (둘 다 같게 가정)', f0(ra.F) + ' N'], [s.A.label, `접촉 ${ms(ra.T)} · 충격량 ${f1(ra.J)} N·s · ${f0(ra.vout)} m/s로 날아감`], [s.B.label, `접촉 ${ms(rb.T)} · 충격량 ${f1(rb.J)} N·s · ${f0(rb.vout)} m/s로 날아감`]]
+    ? [['공의 처음 속력', f0(ra.v) + ' m/s'], ['배트가 미는 힘 (둘 다 같게 가정)', f0(ra.F) + ' N'], [s.A.label, `접촉 ${ms(ra.T)} · 충격량 ${f1(ra.J)} N·s · ${flew(ra.vout)}`], [s.B.label, `접촉 ${ms(rb.T)} · 충격량 ${f1(rb.J)} N·s · ${flew(rb.vout)}`]]
     : [['부딪히는 속력', `${f1(ra.v)} m/s (${f0(ra.v * 3.6)} km/h)`], ['충격량 (둘 다 같음)', `${f1(ra.J)} N·s`], [`${s.A.label}: ${f0(s.A.d * 100)} cm 만에 멈춤`, `${ms(ra.T)} · ${f0(ra.F)} N (${f0(ra.F / 9.8)} kg을 올려놓은 것 같음)`], [`${s.B.label}: ${f0(s.B.d * 100)} cm에 걸쳐 멈춤`, `${ms(rb.T)} · ${f0(rb.F)} N (${f0(rb.F / 9.8)} kg)`], ['힘의 차이', `${f0(ra.F / rb.F)}배`]];
   api.setReadout(rows);
-  api.setNote(s.note + (fast ? (s.hit ? ' 더 빠른 공은 되돌려 보내는 데 충격량이 더 많이 들어 같은 스윙으로는 느리게 날아간다.' : ' 속력이 2배면 충격량은 2배, 멈추는 거리가 같으면 시간은 절반이 되어 힘은 약 4배가 된다. 과속이 위험한 이유다.') : '') + ' 수치는 이해를 위한 예시이며, 힘은 멈추는 동안의 평균값이다.');
-  areaChart(api.chart, [{ label: s.A.label, color: COL.a, phases: [{ N: ra.F, T: ra.T }] }, { label: s.B.label, color: COL.b, phases: [{ N: rb.F, T: rb.T }] }], s.hit ? '같은 힘: 시간이 긴 쪽이 넓이(충격량)가 크다' : '같은 넓이: 시간이 길수록 힘(높이)이 낮다');
+  api.setNote(s.note + (fast ? (s.hit ? ' 빠른 공은 먼저 멈추는 데에만 충격량이 많이 든다. 같은 스윙으로는 느리게 날아가거나, 톡 대기만 하면 충격량이 모자라 되돌려 보내지 못한다.' : ' 속력이 2배면 충격량은 2배, 멈추는 거리가 같으면 시간은 절반이 되어 힘은 약 4배가 된다. 과속이 위험한 이유다.') : '') + ' 수치는 이해를 위한 예시이며, 힘은 멈추는 동안의 평균값이다.');
+  areaChart(api.chart, [{ label: s.A.label, color: COL.a, phases: netLife(id, ra) }, { label: s.B.label, color: COL.b, phases: netLife(id, rb) }], s.hit ? '같은 힘: 시간이 긴 쪽이 넓이(충격량)가 크다' : s.vert ? '같은 넓이 (막대 높이 = 바닥 힘 − 몸무게)' : '같은 넓이: 시간이 길수록 힘(높이)이 낮다');
 }
 
 /* ---------- ③ 달걀 낙하 대회 ---------- */
@@ -609,6 +612,9 @@ const SIM = {
     for (const id of ['car', 'land', 'catch']) { const a = sceneCalc(id, false, 'A'), b = sceneCalc(id, false, 'B'), m = SCENES[id].m, v = SCENES[id].vert ? m * G : 0; T.push([`${SCENES[id].name}: 충격량 같고, 시간↑ 힘↓`, near(a.J, b.J) && near((a.F - v) * a.T, a.J) && near((b.F - v) * b.T, b.J) && b.T > a.T && b.F < a.F, `${f0(a.F)} → ${f0(b.F)} N`]); }
     const c1 = sceneCalc('car', false, 'A'), c2 = sceneCalc('car', true, 'A'); T.push(['속력 2배: 충격량 2배, 같은 거리면 힘 4배', near(c2.J, 2 * c1.J) && near(c2.F, 4 * c1.F), '']);
     const b1 = sceneCalc('bat', false, 'A'), b2 = sceneCalc('bat', false, 'B'); T.push(['배트: 같은 힘이면 접촉 시간이 긴 쪽이 충격량·속력이 크다', b2.J > b1.J && b2.vout > b1.vout && b1.vout > 0 && sceneCalc('bat', true, 'A').vout < b1.vout, `${f1(b1.vout)} → ${f1(b2.vout)} m/s`]);
+    T.push(['그래프 넓이: 착지·자동차·공 받기 A = B = mv', ['car', 'land', 'catch'].every(id => [false, true].every(fa => { const a = sceneCalc(id, fa, 'A'), b = sceneCalc(id, fa, 'B'); return near(area(netLife(id, a)), a.J, 1e-6) && near(area(netLife(id, b)), a.J, 1e-6); })), '']);
+    T.push(['그래프 넓이: 달걀 세 바닥이 mv 와 2% 이내', [[null, 0], [60, 0.03], [20, 0.05], [8, 0.05]].every(([F, t]) => { const r = drop(EGG, 1, F, t); return Math.abs(area(netEgg(r)) - r.impulse) / r.impulse < 0.02; }), '']);
+    T.push(['배트 2배 속력: 톡 대기는 되돌려 보내지 못함, 휘두르기는 성공', sceneCalc('bat', true, 'A').vout <= 0 && sceneCalc('bat', true, 'B').vout > 0 && flew(sceneCalc('bat', true, 'A').vout) === '되돌려 보내지 못함', '']);
     T.push(['착지: N = mg(h/d + 1)', near(sceneCalc('land', false, 'B').F, 60 * G * (1 / 0.3 + 1), 1e-9), '']);
     T.push(['슬라이더 양 끝값에서 NaN·Infinity 없음', [2, 60].every(F => [1, 30].every(th => LEVELS.every(l => { const r = drop(EGG, l[1], F, th / 100); return [r.peak, r.time, r.d].every(Number.isFinite); }))), '']);
     return T;

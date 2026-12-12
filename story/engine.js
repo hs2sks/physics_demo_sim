@@ -1,0 +1,77 @@
+/* 『다시, 첫 번째 질문』 공용 엔진: 저장·불러오기, 창(모달), 대화 */
+window.Story = (() => {
+  const VERSION = 1, AUTO = 'crstory.auto', SLOTS = ['crstory.slot1', 'crstory.slot2', 'crstory.slot3'];
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const blank = name => ({ version: VERSION, name: name || '견습생', chapter: 'ch00', solved: {}, inv: [], notes: {}, hints: {}, flags: {}, cards: [], meeting: null, t: new Date().toISOString() });
+  const isObj = o => o && typeof o === 'object' && !Array.isArray(o);
+  function parse(raw) {
+    if (!raw) return { ok: false, err: 'empty' };
+    try {
+      const d = JSON.parse(raw);
+      if (!isObj(d) || d.version !== VERSION || typeof d.name !== 'string' || !isObj(d.solved) || !Array.isArray(d.inv) || !isObj(d.notes) || !isObj(d.hints) || !isObj(d.flags) || !Array.isArray(d.cards)) return { ok: false, err: 'bad' };
+      return { ok: true, data: d };
+    } catch (e) { return { ok: false, err: 'bad' }; }
+  }
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const put = (k, d) => { try { d.t = new Date().toISOString(); localStorage.setItem(k, JSON.stringify(d)); return true; } catch (e) { toast('이 브라우저에서는 저장할 수 없습니다. 파일로 내보내 주세요.'); return false; } };
+  const read = k => parse(get(k));
+  const when = d => new Date(d.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const label = d => `${esc(d.name)} · 0장 · 자물쇠 ${[1, 2, 3, 4].filter(i => d.solved['ch00.lock' + i]).length}/4 · ${when(d)}`;
+
+  function toast(msg) {
+    let t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.className = 'show'; clearTimeout(t._h); t._h = setTimeout(() => { t.className = ''; }, 2600);
+  }
+  /* 창 하나. html 안의 [data-act] 단추는 acts[이름](요소)를 부른다. */
+  function modal(title, html, acts = {}, opt = {}) {
+    let m = document.getElementById('modal');
+    if (!m) { m = document.createElement('div'); m.id = 'modal'; document.body.appendChild(m); }
+    m.innerHTML = `<div class="box${opt.wide ? ' wide' : ''}" role="dialog" aria-modal="true"><div class="mhead"><b>${title}</b>${opt.noClose ? '' : '<button class="x" data-act="close" aria-label="닫기">✕</button>'}</div><div class="mbody">${html}</div></div>`;
+    m.classList.add('show');
+    m.onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act; if (a === 'close') { close(); if (opt.onClose) opt.onClose(); } else if (acts[a]) acts[a](b); };
+    return m;
+  }
+  function close() { const m = document.getElementById('modal'); if (m) { m.classList.remove('show'); m.innerHTML = ''; } }
+  const WHO = { 해온: '🧓', 도윤: '🧔', 미르: '🩺', 서린의일지: '📖', 메아리: '📟', 북쪽: '🏔️', 남쪽: '🌾', 나: '🙂', 해설: '🕯️' };
+  function talk(lines, done) {
+    let i = 0;
+    const show = () => {
+      const [who, text] = lines[i];
+      modal(`${WHO[who] || '💬'} ${who === '서린의일지' ? '서린의 일지' : who}`, `<p class="line">${text}</p><div class="btns"><button class="primary" data-act="next">${i < lines.length - 1 ? '다음 ▶' : '확인'}</button></div>`,
+        { next: () => { i++; if (i < lines.length) show(); else { close(); if (done) done(); } } }, { noClose: true });
+    };
+    show();
+  }
+  function ask(msg, yes) { modal('확인', `<p>${msg}</p><div class="btns"><button class="primary" data-act="y">예</button><button data-act="close">아니요</button></div>`, { y: () => { close(); yes(); } }); }
+
+  function exportFile(d) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
+    a.download = `첫번째질문_저장_${d.t.slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function importFile(done) {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
+    f.onchange = () => {
+      const file = f.files[0]; if (!file) return;
+      if (file.size > 200000) return toast('저장 파일이 아닙니다.');
+      file.text().then(txt => { const r = parse(txt); if (!r.ok) return toast('읽을 수 없는 저장 파일입니다.'); put(AUTO, r.data); done(r.data); });
+    };
+    f.click();
+  }
+  /* 저장/불러오기 창. current가 있으면 저장 단추도 보인다. */
+  function saveMenu(current, onLoad) {
+    const rows = SLOTS.map((k, i) => {
+      const r = read(k);
+      return `<div class="slot"><span>칸 ${i + 1}<small>${r.ok ? label(r.data) : r.err === 'empty' ? '비어 있음' : '손상된 저장'}</small></span>${current ? `<button data-act="s" data-i="${i}">여기에 저장</button>` : ''}<button data-act="l" data-i="${i}" ${r.ok ? '' : 'disabled'}>불러오기</button></div>`;
+    }).join('');
+    modal('저장 · 불러오기', `${rows}<div class="btns">${current ? '<button data-act="ex">💾 파일로 내보내기</button>' : ''}<button data-act="im">📂 파일 가져오기</button></div><p class="small">진행은 이 기기에 자동 저장됩니다. 아이폰·아이패드는 오래 들어오지 않으면 저장이 지워질 수 있으니 파일로 내보내 두세요.</p>`, {
+      s: b => { const k = SLOTS[+b.dataset.i]; const go = () => { if (put(k, current)) toast('저장했습니다.'); saveMenu(current, onLoad); }; if (read(k).ok) ask('이 칸의 저장을 덮어쓸까요?', go); else go(); },
+      l: b => { const r = read(SLOTS[+b.dataset.i]); if (r.ok) ask('지금 진행 대신 이 저장을 불러올까요?', () => { put(AUTO, r.data); onLoad(r.data); }); },
+      ex: () => exportFile(current),
+      im: () => importFile(onLoad)
+    });
+  }
+  return { AUTO, blank, read, put, parse, label, esc, toast, modal, close, talk, ask, saveMenu };
+})();

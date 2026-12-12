@@ -291,7 +291,8 @@ function render(t) {
   ctx.imageSmoothingEnabled = false; ctx.drawImage(buf, 0, 0, cv.width, cv.height);
   const W = stage.clientWidth, H = stage.clientHeight, used = [];
   spots.forEach(s => {
-    const x = css(s.o.x * T + 8 - cam.x), y = css((s.o.door ? s.o.y * T - 14 : s.o.y * T - 7) - cam.y), on = x > 0 && x < W && y > 40 && y < H;
+    const x = css(s.o.x * T + 8 - cam.x), y = css((s.o.door ? s.o.y * T - 14 : s.o.y * T - 7) - cam.y), under = !pad.hidden && y > H - 165 && (x < 200 || x > W - 125), // 패드에 가리는 이름표는 숨긴다
+      on = x > 0 && x < W && y > 40 && y < H && !under;
     s.b.hidden = !on; if (on) { s.b.style.left = x + 'px'; s.b.style.top = y + 'px'; }
   });
 }
@@ -299,9 +300,31 @@ function render(t) {
 /* ----- 조작 ----- */
 const keys = new Set(), DIRS = { ArrowUp: [0, -1, 'up'], ArrowDown: [0, 1, 'down'], ArrowLeft: [-1, 0, 'left'], ArrowRight: [1, 0, 'right'], w: [0, -1, 'up'], s: [0, 1, 'down'], a: [-1, 0, 'left'], d: [1, 0, 'right'] };
 const talking = () => S.busy();
-addEventListener('keydown', e => { if (DIRS[e.key] && !talking()) { e.preventDefault(); keys.add(e.key); me.then = null; me.route = me.route.slice(0, 1); } });
-addEventListener('keyup', e => keys.delete(e.key));
+const steer = k => { keys.add(k); me.then = null; me.route = me.route.slice(0, 1); };
+/* 바로 옆(집은 문 앞)에 있는 대상 */
+const nearby = () => spots.find(s => s.o.door ? me.x === s.o.x && me.y === s.o.y : Math.abs(me.x - s.o.x) + Math.abs(me.y - s.o.y) === 1);
+function interact() { const s = nearby(); if (s) visit(s.o); else S.toast('가까이에 살펴볼 것이 없어요.'); }
+addEventListener('keydown', e => {
+  const enter = e.key === 'Enter' || e.key === ' ';
+  if (talking()) { if (enter && !e.repeat) { const n = document.querySelector('#modal.show [data-act="next"]'); if (n) { e.preventDefault(); n.click(); } } return; }
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; // 대문자 잠금이어도 WASD
+  if (DIRS[k]) { e.preventDefault(); steer(k); }
+  else if (enter && !e.repeat && !e.target.closest?.('button, a, input, textarea')) { e.preventDefault(); interact(); }
+});
+addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
 addEventListener('blur', () => keys.clear());
+/* 가상 패드(터치 기기): 손가락을 떼지 않고 방향을 바꿀 수 있다 */
+const pad = $('pad'), dpad = $('dpad'), actBtn = $('act'), ARROWS = { ArrowUp: '.u', ArrowDown: '.d', ArrowLeft: '.l', ArrowRight: '.r' };
+let held = null, finger = null;
+function hold(k) { if (k === held) return; if (held) { keys.delete(held); dpad.querySelector(ARROWS[held]).classList.remove('on'); } held = k; if (k) { steer(k); dpad.querySelector(ARROWS[k]).classList.add('on'); } }
+function aim(e) { const b = dpad.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2; if (Math.hypot(x, y) < 10) return; hold(Math.abs(x) > Math.abs(y) ? (x > 0 ? 'ArrowRight' : 'ArrowLeft') : (y > 0 ? 'ArrowDown' : 'ArrowUp')); }
+dpad.addEventListener('pointerdown', e => { e.preventDefault(); finger = e.pointerId; dpad.setPointerCapture(finger); aim(e); });
+dpad.addEventListener('pointermove', e => { if (e.pointerId === finger) aim(e); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => dpad.addEventListener(n, e => { if (e.pointerId === finger) { finger = null; hold(null); } }));
+pad.addEventListener('contextmenu', e => e.preventDefault());
+actBtn.onclick = interact;
+if (matchMedia('(pointer: coarse)').matches) pad.hidden = false;
+addEventListener('touchstart', () => { pad.hidden = false; }, { once: true, passive: true });
 cv.addEventListener('pointerdown', e => {
   const b = cv.getBoundingClientRect(), x = Math.floor(((e.clientX - b.left) * dpr() / sc + cam.x) / T), y = Math.floor(((e.clientY - b.top) * dpr() / sc + cam.y) / T);
   const hit = spots.find(s => s.o.x === x && (s.o.door ? y === s.o.y - 1 : s.o.y === y || s.o.y === y + 1));
@@ -323,7 +346,9 @@ function frame(t) {
       else { me.px += dx / d * v; me.py += dy / d * v; me.walked += v; }
     }
   }
-  render(t); requestAnimationFrame(frame);
+  render(t);
+  if (!pad.hidden) { const s = nearby(), label = s ? '조사\n' + s.text : '조사'; if (actBtn.innerText !== label) { actBtn.innerText = label; actBtn.classList.toggle('ready', !!s); } }
+  requestAnimationFrame(frame);
 }
 /* ----- 힌트·가방·일지·노트·메뉴 ----- */
 function hintPanel(id) {
@@ -345,7 +370,7 @@ const PANELS = {
   note: () => S.modal('📝 연구 노트 · ' + esc(G.name), (Object.entries(G.notes).filter(([k]) => k.startsWith('c1.')).map(([, t]) => `<div class="clue">${esc(t).replace(/\n/g, '<br>')}</div>`).join('') || '<p>살펴본 것이 여기에 적힌다.</p>') + (G.cards1.length ? `<p><b>근거 카드</b></p>${G.cards1.map(c => `<div class="clue">${esc(c)}</div>`).join('')}` : ''))
 };
 document.querySelectorAll('#bar button').forEach(b => { b.onclick = () => { keys.clear(); PANELS[b.dataset.p](); }; });
-const HELP = '<p><b>걷기</b> · 바닥을 누르면 걸어간다. 키보드는 방향키·WASD.</p><p><b>말 걸기·조사</b> · 사람·우물·골목 이름표를 누르면 걸어가서 살펴본다. <b>주황색</b> 이름표가 다음에 갈 곳.</p>';
+const HELP = '<p><b>걷기</b> · 휴대폰·태블릿은 화면의 방향 패드(바닥을 눌러도 간다). PC는 방향키·WASD.</p><p><b>조사</b> · 가까이 가서 ‘조사’ 단추, PC는 Enter·Space(대화 넘기기도 같다).</p><p><b>말 걸기·조사</b> · 사람·우물·골목 이름표를 누르면 걸어가서 살펴본다. <b>주황색</b> 이름표가 다음에 갈 곳.</p>';
 function go(data) { G._drop = true; if (data) S.put(S.AUTO, data); location.href = data ? S.page(data) : 'index.html'; }
 $('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button>${SFX.buttons()}<button data-act="help">❓ 조작 방법</button><button data-act="new">✨ 새로 시작 (0장부터)</button><button data-act="title">🏷 첫 화면으로</button></div>`, {
   save: () => { G.pos.ch01 = [me.x, me.y]; S.saveMenu(G, go); }, help: () => S.help(HELP),

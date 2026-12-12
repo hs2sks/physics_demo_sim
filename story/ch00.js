@@ -349,6 +349,7 @@ $('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-d
 });
 
 /* ----- 시작 ----- */
+if (G.flags.end && !G.meeting) { G.flags.end = false; G.chapter = 'ch01'; save(); }
 window.__game = { get state() { return G; }, get scale() { return sc; }, toScreen(x, y) { const b = cv.getBoundingClientRect(); return [b.left + css(ox + x), b.top + css(oy + y)]; }, act, setView, solve, period, LOCKS, tests() {
   const T = L => 2 * Math.PI * Math.sqrt(L / gAcc), a = period(1, 0.09), b = period(1, Math.PI / 2);
   const calcOk = (e, v) => { try { return Math.abs(Calc.evaluate(e) - v) < 0.05; } catch (x) { return false; } }, throws = e => { try { Calc.evaluate(e); return false; } catch (x) { return true; } };

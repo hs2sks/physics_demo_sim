@@ -51,7 +51,7 @@
       const im = q('.cbg'); if (bg) { im.src = backdrop(bg); im.hidden = false; el.classList.add('scene'); } else { im.hidden = true; el.classList.remove('scene'); }
       const face = q('.cface'); face.hidden = !p; if (p) face.src = Portrait.url(st.who, st.mood || '');
       q('.cbox').className = 'cbox ' + (!p ? 'narr' : LEFT.includes(st.who) ? 'left' : 'right');
-      q('.cname').innerHTML = p ? `${p.name} <small>${p.role}</small>` : '';
+      q('.cname').innerHTML = p ? `${st.who === '나' ? S.esc(S.read(S.AUTO).data?.name || p.name) : p.name} <small>${p.role}</small>` : '';
       full = st.text; const t = q('.ctext'); clearInterval(timer); timer = 0;
       if (still) t.textContent = full;
       else { let n = 0; t.textContent = ''; timer = setInterval(() => { t.textContent = full.slice(0, ++n); if (n >= full.length) { clearInterval(timer); timer = 0; } }, 28); }

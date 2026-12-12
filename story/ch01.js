@@ -175,7 +175,16 @@ function solve(id) {
   if (id === 'lock2') setFlag('d.snow');
   if (id === 'lock4') setFlag('d.boil');
   save(); S.close(); SFX.play('solve'); refresh();
-  S.talk(id === 'lock4' ? [['해설', '끓인 물 순서가 정해졌다. 아이들도 따라 할 수 있게 문 앞에 붙였다.'], ['서린의일지', '산 위에서는 물이 낮은 온도에서 끓는다. 해발 2000 m쯤보다 높으면 3분.'], ['도윤', '좋아. 광장에서 회의를 하지.']] : LOCKS[id].done, () => S.toast('자동 저장했습니다.'));
+  const saved = () => S.toast('자동 저장했습니다.');
+  if (id === 'lock2') return S.cutscene([
+    { text: '100명당 환자 — 광장 12명, 동쪽 5명, 아랫마을 15.6명.' },
+    { who: '도윤', mood: 'angry', text: '광장이 열여덟으로 제일 많잖아. 그런데 아랫마을이라고?' },
+    { who: '나', text: '광장은 150명 가운데 18명이고, 아랫마을은 90명 가운데 14명입니다.' },
+    { who: '해온', mood: 'smile', text: '많다는 말에는 늘 ‘몇 명 가운데’가 붙어야 하네.' },
+    { who: '미르', mood: 'worry', text: '아랫마을 우물 바로 위가 거름을 준 밭이야.' },
+    { who: '해온', text: '그 우물을 쉬게 하면 아흔 명은 어디서 마시나. 광장 우물의 물살을 재 보게.' }
+  ], saved);
+  S.talk(id === 'lock4' ? [['해설', '끓인 물 순서가 정해졌다. 아이들도 따라 할 수 있게 문 앞에 붙였다.'], ['서린의일지', '산 위에서는 물이 낮은 온도에서 끓는다. 해발 2000 m쯤보다 높으면 3분.'], ['도윤', '좋아. 광장에서 회의를 하지.']] : LOCKS[id].done, saved);
 }
 function boilPanel(order = []) {
   S.modal('🔒 ' + L4.name, `<p>흐린 우물물을 마실 수 있게 하려면? <b>순서대로 세 가지</b>를 누르자.</p><div class="cards">${[2, 3, 0, 1].map(i => `<button data-act="s" data-k="${BOIL[i][0]}" ${order.includes(BOIL[i][0]) ? 'disabled' : ''}>${BOIL[i][1]}</button>`).join('')}</div><div class="clue">${order.length ? order.map((k, i) => `${i + 1}. ${BOIL.find(b => b[0] === k)[1]}`).join('<br>') : '아직 고르지 않았다.'}</div><div class="react" id="react"></div><div class="btns"><button data-act="reset">다시 고르기</button><button data-act="hint">💬 힌트</button></div>`, {
@@ -228,7 +237,14 @@ function council() {
       if (!plan) return $('react').textContent = '안을 하나 고르자.';
       const own = $('own').value.trim(); if (plan[0] === 'own' && own.length < 10) return $('react').textContent = '어떤 안인지 조금 더 적어 보자.';
       G.meeting1 = { plan: plan[0], title: plan[1], own: plan[0] === 'own' ? own : '', cards: [...picked].map(i => G.cards1[i]) }; setFlag('end'); setFlag('d.end'); save(); S.close(); SFX.play('door'); refresh();
-      S.talk([['도윤', `‘${esc(plan[1])}’. 해 보지. 열흘 뒤에도 환자를 다시 세게.`], ['서린의일지', '[역사] “1854년 런던. 존 스노의 설명 뒤 9월 8일, 브로드가 펌프의 손잡이를 뗐다. 그때 병은 이미 줄고 있었을지 모른다고 그도 적었다.”'], ['해온', '바꾼 뒤에 줄었다고 해서, 바꾼 것 때문이라고 곧바로 말할 수는 없네.'], ['해설', `1장 끝 — 2장 「하늘」은 준비 중입니다.`]], () => S.toast('자동 저장했습니다.'));
+      S.cutscene([
+        { bg: 'maru', who: '도윤', text: `‘${plan[1]}’. 해 보지. 열흘 뒤에도 환자를 다시 세게.` },
+        { who: '서린', text: '[역사] 1854년 런던. 존 스노의 설명 뒤 9월 8일, 브로드가 펌프의 손잡이를 뗐다. 그때 병은 이미 줄고 있었을지 모른다고 그도 적었다.' },
+        { who: '해온', text: '바꾼 뒤에 줄었다고 해서, 바꾼 것 때문이라고 곧바로 말할 수는 없네.' },
+        { who: '미르', mood: 'smile', text: '그래도 오늘 밤 아이들은 끓인 물을 마셔.' },
+        { bg: 'archive', who: '나', mood: 'smile', text: '열흘 뒤에 다시 세어 적겠습니다.' },
+        { text: '1장 「물」 끝. 2장 「하늘」은 준비 중입니다.' }
+      ], () => S.toast('자동 저장했습니다.'));
     }
   }, { wide: true });
 }
@@ -282,7 +298,7 @@ function render(t) {
 
 /* ----- 조작 ----- */
 const keys = new Set(), DIRS = { ArrowUp: [0, -1, 'up'], ArrowDown: [0, 1, 'down'], ArrowLeft: [-1, 0, 'left'], ArrowRight: [1, 0, 'right'], w: [0, -1, 'up'], s: [0, 1, 'down'], a: [-1, 0, 'left'], d: [1, 0, 'right'] };
-const talking = () => document.getElementById('modal')?.classList.contains('show');
+const talking = () => S.busy();
 addEventListener('keydown', e => { if (DIRS[e.key] && !talking()) { e.preventDefault(); keys.add(e.key); me.then = null; me.route = me.route.slice(0, 1); } });
 addEventListener('keyup', e => keys.delete(e.key));
 addEventListener('blur', () => keys.clear());
@@ -343,6 +359,11 @@ if (solid(me.x, me.y)) { me.x = 10; me.y = 8; me.px = 160; me.py = 128; }
 setFlag('d.start'); refresh(); resize(); requestAnimationFrame(frame);
 if (!flag('intro')) {
   const prev = { equal: '똑같이 나눈 배급 탓인지 아이들이 먼저 쓰러졌어.', need: '배급을 두고 다투는 사이에 병이 번졌어.', search: '식량을 찾으러 나간 사람들까지 앓아.' }[G.meeting?.plan] || '겨울 배급을 정한 지 며칠 만이야.';
-  S.talk([['해설', '[공상] 봄. 마루에 배앓이가 번진다. 물을 길어 마신 사람들이 앓아눕는다.'], ['미르', prev], ['도윤', '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.'], ['해온', `${esc(G.name)}, 책상에서는 알 수 없네. 골목마다 걸어가 누가 어느 물을 마시는지 적어 오게.`]], () => { setFlag('intro'); save(); S.help(HELP); });
+  S.cutscene([
+    { bg: 'maru', text: '[공상] 봄. 마루에 배앓이가 번진다. 물을 길어 마신 사람들이 앓아눕는다.' },
+    { who: '미르', mood: 'worry', text: prev + ' 사흘 새 서른 명이 넘어.' },
+    { who: '도윤', mood: 'angry', text: '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.' },
+    { who: '해온', text: `${G.name}, 책상에서는 알 수 없네. 골목마다 걸어가 누가 어느 물을 마시는지 적어 오게.` }
+  ], () => { setFlag('intro'); save(); S.help(HELP); });
 }
 })();

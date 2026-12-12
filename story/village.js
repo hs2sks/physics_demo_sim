@@ -18,7 +18,7 @@ WELLS.forEach(w => { map[w.y][w.x] = 'O'; });
 const NPCS = [
   { id: 'haeon', who: '해온', x: 13, y: 7, lines: [['해온', '창고 일이 끝나니 이번엔 물일세. 쓰러진 사람이 셋이나 나왔네.'], ['해온', '어느 우물 곁에서 아픈 사람이 많은지, 걸어 다니며 적어 보게 될 걸세. 1장에서 말이야.']] },
   { id: 'mir', who: '미르', x: 23, y: 6, lines: [['미르', '아픈 사람이 계속 늘어. 무슨 병인지보다 어디서 오는지를 먼저 알아야 해.']] },
-  { id: 'doyun', who: '도윤', x: 10, y: 9, lines: [['도윤', '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.']] }
+  { id: 'doyun', who: '도윤', x: 16, y: 9, lines: [['도윤', '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.']] }
 ];
 const wellText = { w1: '광장 우물. 물은 맑아 보인다. 맑다고 안전한 걸까?', w2: '동쪽 우물. 개울 건너라 사람들이 덜 온다.', w3: '아랫마을 우물. 바로 위에 밭이 있다.' };
 const solid = (x, y) => x < 0 || y < 0 || x >= MW || y >= MH || 'wtHO#'.includes(map[y][x]) || NPCS.some(n => n.x === x && n.y === y);
@@ -99,7 +99,7 @@ function render(t) {
   ctx.imageSmoothingEnabled = false; ctx.drawImage(buf, 0, 0, cv.width, cv.height);
   const W = stage.clientWidth, H = stage.clientHeight, used = [];
   spots.forEach(s => {
-    const x = css(s.o.x * T + 8 - cam.x), y = css(s.o.y * T - 4 - cam.y), on = x > 0 && x < W && y > 40 && y < H;
+    const x = css(s.o.x * T + 8 - cam.x), y = css(s.o.y * T - 7 - cam.y), on = x > 0 && x < W && y > 40 && y < H;
     s.b.hidden = !on; if (on) { s.b.style.left = x + 'px'; s.b.style.top = y + 'px'; }
   });
 }

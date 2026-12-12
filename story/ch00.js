@@ -125,7 +125,7 @@ function refreshGoal() {
 }
 
 function sources() {
-  const notes = Object.values(G.notes).join('\n'), cards = G.cards.join('\n');
+  const notes = Object.entries(G.notes).filter(([k]) => !k.startsWith('c1.')).map(e => e[1]).join('\n'), cards = G.cards.join('\n');
   return [notes && { title: '📝 노트', text: notes }, ...DIARY.filter(d => flag(d.need) && d.id !== 'd3').map(d => ({ title: '📖 ' + d.title, text: d.text })), cards && { title: '🗂 근거 카드', text: cards }].filter(Boolean);
 }
 const calc = (insert, back) => Calc.open({ sources: sources(), insert, back });
@@ -278,8 +278,8 @@ function council() {
       if (picked.size < 2) return $('react').textContent = '근거 카드를 두 장 이상 골라야 한다.';
       if (!plan) return $('react').textContent = '안을 하나 고르자.';
       const own = $('own').value.trim(); if (plan[0] === 'own' && own.length < 10) return $('react').textContent = '어떤 안인지, 근거가 무엇인지 조금 더 적어 보자.';
-      G.meeting = { plan: plan[0], title: plan[1], own: plan[0] === 'own' ? own : '', cards: [...picked].map(i => G.cards[i]) }; G.flags.end = true; G.flags['d.end'] = true; save(); S.close(); refreshGoal(); SFX.play('door');
-      S.talk([['도윤', `‘${esc(plan[1])}’. 근거까지 들었으니 그렇게 해 보지.`], ['미르', '봄에 사람들이 얼마나 버티는지는 내가 적어 둘게.'], ['해설', '창고 문이 열렸다. 바깥에서 누군가 외친다. “우물가에 쓰러진 사람이 있어!”'], ['해설', `0장 끝 — ${esc(G.name)}의 첫 기록이 남았습니다. 1장 「물」은 준비 중입니다.`]], () => S.toast('자동 저장했습니다.'));
+      G.meeting = { plan: plan[0], title: plan[1], own: plan[0] === 'own' ? own : '', cards: [...picked].map(i => G.cards[i]) }; G.flags.end = true; G.flags['d.end'] = true; G.chapter = 'ch01'; save(); S.close(); refreshGoal(); SFX.play('door');
+      S.talk([['도윤', `‘${esc(plan[1])}’. 근거까지 들었으니 그렇게 해 보지.`], ['미르', '봄에 사람들이 얼마나 버티는지는 내가 적어 둘게.'], ['해설', '창고 문이 열렸다. 바깥에서 누군가 외친다. “우물가에 쓰러진 사람이 있어!”'], ['해설', `0장 끝 — ${esc(G.name)}의 첫 기록이 남았습니다.`]], () => S.ask('1장 「물」로 넘어갈까요?', () => { location.href = 'ch01.html'; }));
     }
   }, { wide: true });
 }
@@ -325,10 +325,10 @@ const PANELS = {
 document.querySelectorAll('#bar button').forEach(b => { b.onclick = () => PANELS[b.dataset.p](); });
 
 /* ----- 메뉴 ----- */
-function reload(data) { G._drop = true; if (data) S.put(S.AUTO, data); location.reload(); }
-$('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button>${SFX.buttons()}<button data-act="new">✨ 새로 시작</button><button data-act="title">🏷 첫 화면으로</button></div>`, {
+function reload(data) { G._drop = true; if (data) S.put(S.AUTO, data); location.href = data && data.flags.end ? 'ch01.html' : 'ch00.html'; }
+$('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button>${SFX.buttons()}<button data-act="help">❓ 조작 방법</button><button data-act="new">✨ 새로 시작</button><button data-act="title">🏷 첫 화면으로</button></div>`, {
   bgm: b => { b.textContent = '🎵 배경음 ' + (SFX.toggle('bgm') ? '켬' : '끔'); }, sfx: b => { b.textContent = '🔔 효과음 ' + (SFX.toggle('sfx') ? '켬' : '끔'); },
-  save: () => S.saveMenu(G, d => reload(d)),
+  save: () => S.saveMenu(G, d => reload(d)), help: () => S.help(),
   new: () => S.ask('지금의 진행을 지우고 처음부터 시작할까요? (칸에 저장한 것은 남습니다)', () => reload(S.blank(G.name))),
   title: () => { save(); location.href = 'index.html'; }
 });

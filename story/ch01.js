@@ -1,26 +1,47 @@
-/* 마을 걷기 시험판: 16px 타일 지도, 눌러서 걷기(길찾기)·방향키, 따라오는 화면. 저장은 아직 없다. */
+/* 1장 「물」: 16px 타일 마을, 눌러서 걷기(길찾기)·방향키, 조사·자물쇠·우물 회의 */
 (() => {
-const PX = window.PX, S = window.Story, $ = id => document.getElementById(id), T = 16, MW = 32, MH = 24;
+const PX = window.PX, S = window.Story, $ = id => document.getElementById(id), T = 16, MW = 32, MH = 24, esc = S.esc;
+const first = S.read(S.AUTO);
+if (!first.ok || S.chapterOf(first.data) !== 'ch01') { location.replace('index.html'); return; }
+let G = first.data; G.chapter = 'ch01';
+G.pos = G.pos || {}; G.cards1 = G.cards1 || [];
+const save = () => S.put(S.AUTO, G);
+const has = id => !!G.solved['ch01.' + id], flag = id => !!G.flags['c1.' + id], setFlag = id => { G.flags['c1.' + id] = true; };
+const note = (id, text) => { if (G.notes['c1.' + id] !== text) { G.notes['c1.' + id] = text; save(); } };
+addEventListener('pagehide', () => { if (!G._drop) { G.pos.ch01 = [me.x, me.y]; save(); } });
 /* 지도: . 풀  , 길  w 물  b 다리  f 밭  t 나무  # 울타리  H 집  O 우물 */
 const map = Array.from({ length: MH }, () => Array(MW).fill('.'));
 const fill = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) map[j][i] = c; };
-const HOUSES = [{ x: 3, y: 2, w: 5, h: 4, roof: '#8a4a34', name: '식량 창고' }, { x: 12, y: 3, w: 4, h: 3, roof: '#4f6478', name: '기록관' }, { x: 22, y: 2, w: 4, h: 3, roof: '#4f7a5c', name: '치료소' }, { x: 4, y: 15, w: 4, h: 3, roof: '#7a6a34', name: '' }, { x: 11, y: 17, w: 4, h: 3, roof: '#6a4a6a', name: '' }, { x: 26, y: 16, w: 4, h: 3, roof: '#8a4a34', name: '' }];
+/* door: 문 앞 칸. home: 조사할 골목(쓰는 사람 n, 환자 s, 걸어서 가장 가까운 우물 w) */
+const HOUSES = [
+  { x: 3, y: 2, w: 5, h: 4, roof: '#8a4a34' }, { x: 12, y: 3, w: 4, h: 3, roof: '#4f6478' }, { x: 22, y: 2, w: 4, h: 3, roof: '#4f7a5c' },
+  { x: 16, y: 2, w: 3, h: 3, roof: '#9a6a3a', home: { id: 'h1', n: 60, s: 7, w: 'w1' } },
+  { x: 2, y: 11, w: 4, h: 3, roof: '#7a5a5a', home: { id: 'h2', n: 50, s: 6, w: 'w1' } },
+  { x: 13, y: 11, w: 4, h: 3, roof: '#5a6a4a', home: { id: 'h3', n: 40, s: 5, w: 'w1' } },
+  { x: 26, y: 10, w: 4, h: 3, roof: '#4a6a7a', home: { id: 'h4', n: 45, s: 3, w: 'w2' } },
+  { x: 26, y: 16, w: 4, h: 3, roof: '#8a4a34', home: { id: 'h5', n: 35, s: 1, w: 'w2' } },
+  { x: 3, y: 15, w: 4, h: 3, roof: '#7a6a34', home: { id: 'h6', n: 50, s: 8, w: 'w3' } },
+  { x: 11, y: 17, w: 4, h: 3, roof: '#6a4a6a', home: { id: 'h7', n: 40, s: 6, w: 'w3' } }
+];
+const door = h => [h.x + Math.floor(h.w / 2), h.y + h.h];
+const HOMES = HOUSES.filter(h => h.home);
+HOMES.forEach((h, i) => { h.home.name = '골목 ' + (i + 1); });
 fill(0, 0, MW, 1, 't'); fill(0, MH - 1, MW, 1, 't'); fill(0, 0, 1, MH, 't'); fill(MW - 1, 0, 1, MH, 't');
 fill(19, 1, 2, MH - 2, 'w');                       // 개울
 fill(1, 8, MW - 2, 2, ','); fill(19, 8, 2, 2, 'b'); // 큰길과 다리
 fill(9, 6, 2, 16, ','); fill(23, 5, 2, 16, ',');    // 샛길
 fill(5, 6, 1, 2, ','); fill(13, 6, 1, 2, ',');
-fill(2, 12, 6, 2, 'f'); fill(12, 12, 6, 3, 'f'); fill(26, 11, 4, 3, 'f');
-[[2, 7], [17, 2], [17, 5], [27, 4], [29, 6], [7, 20], [16, 20], [17, 17], [22, 21], [28, 21], [2, 21], [15, 11], [26, 7]].forEach(([x, y]) => { map[y][x] = 't'; });
+fill(2, 18, 6, 2, 'f'); fill(12, 14, 5, 2, 'f'); fill(12, 21, 6, 2, 'f');
+[[2, 7], [27, 4], [29, 6], [16, 20], [17, 17], [22, 21], [28, 21], [2, 21], [17, 11], [26, 7]].forEach(([x, y]) => { map[y][x] = 't'; });
 HOUSES.forEach(h => fill(h.x, h.y, h.w, h.h, 'H'));
 const WELLS = [{ id: 'w1', x: 8, y: 11, name: '광장 우물' }, { id: 'w2', x: 25, y: 14, name: '동쪽 우물' }, { id: 'w3', x: 8, y: 20, name: '아랫마을 우물' }];
 WELLS.forEach(w => { map[w.y][w.x] = 'O'; });
+const wellName = id => WELLS.find(w => w.id === id).name;
 const NPCS = [
-  { id: 'haeon', who: '해온', x: 13, y: 7, lines: [['해온', '창고 일이 끝나니 이번엔 물일세. 쓰러진 사람이 셋이나 나왔네.'], ['해온', '어느 우물 곁에서 아픈 사람이 많은지, 걸어 다니며 적어 보게 될 걸세. 1장에서 말이야.']] },
-  { id: 'mir', who: '미르', x: 23, y: 6, lines: [['미르', '아픈 사람이 계속 늘어. 무슨 병인지보다 어디서 오는지를 먼저 알아야 해.']] },
-  { id: 'doyun', who: '도윤', x: 16, y: 9, lines: [['도윤', '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.']] }
+  { id: 'haeon', who: '해온', x: 13, y: 7 },
+  { id: 'mir', who: '미르', x: 23, y: 6 },
+  { id: 'doyun', who: '도윤', x: 16, y: 9 }
 ];
-const wellText = { w1: '광장 우물. 물은 맑아 보인다. 맑다고 안전한 걸까?', w2: '동쪽 우물. 개울 건너라 사람들이 덜 온다.', w3: '아랫마을 우물. 바로 위에 밭이 있다.' };
 const solid = (x, y) => x < 0 || y < 0 || x >= MW || y >= MH || 'wtHO#'.includes(map[y][x]) || NPCS.some(n => n.x === x && n.y === y);
 
 /* ----- 길찾기 ----- */
@@ -36,9 +57,12 @@ function path(from, goals) {
 const around = (x, y) => [[x, y + 1], [x - 1, y], [x + 1, y], [x, y - 1]].filter(p => !solid(...p));
 
 let target = null;
-const me = { x: 10, y: 8, px: 10 * T, py: 8 * T, dir: 'down', route: [], then: null, walked: 0 };
+const at = Array.isArray(G.pos.ch01) ? G.pos.ch01 : [10, 8];
+const me = { x: at[0], y: at[1], px: at[0] * T, py: at[1] * T, dir: 'down', route: [], then: null, walked: 0 };
 function goTo(goals, then) { const from = target || [me.x, me.y], r = path(from, goals); if (!r) return; me.route = target ? [target, ...r] : r; me.then = then || null; }
-function visit(o, lines) { goTo(around(o.x, o.y), () => { me.dir = o.x > me.x ? 'right' : o.x < me.x ? 'left' : o.y < me.y ? 'up' : 'down'; keys.clear(); S.talk(lines); }); }
+/* o: {x, y} 옆(집 문이면 그 칸)까지 걸어간 뒤 do() */
+function visit(o) { goTo(o.door ? [[o.x, o.y]] : around(o.x, o.y), () => { me.dir = o.x > me.x ? 'right' : o.x < me.x ? 'left' : o.door || o.y < me.y ? 'up' : 'down'; keys.clear(); o.act(); }); }
+const stepsTo = (from, w) => { const p = path(from, around(w.x, w.y)); return p ? p.length : Infinity; };
 
 /* ----- 화면 ----- */
 const stage = $('stage'), cv = $('c'), ctx = cv.getContext('2d'), buf = document.createElement('canvas'), bg = buf.getContext('2d');
@@ -82,8 +106,160 @@ function mini(g, x, y, who, dir, step) {
   else if (dir === 'right') { r(g, x + 4, y - 3, 3, 6, p[0]); r(g, x + 9, y + 1, 2, 2, C.k); }
   else { r(g, x + 5, y + 1, 2, 2, C.k); r(g, x + 9, y + 1, 2, 2, C.k); }
 }
-const spots = [...NPCS.map(n => ({ id: n.id, text: n.who, o: n, lines: n.lines })), ...WELLS.map(w => ({ id: w.id, text: w.name, o: w, lines: [['해설', wellText[w.id]]] }))];
-spots.forEach(s => { const b = document.createElement('button'); b.className = 'hs'; b.textContent = s.text; b.dataset.spot = s.id; b.onclick = () => visit(s.o, s.lines); $('spots').appendChild(b); s.b = b; });
+/* ===== 조사와 자물쇠 ===== */
+const surveyed = () => HOMES.filter(h => flag(h.home.id)).length;
+function survey(h) {
+  const m = h.home;
+  if (flag(m.id)) return S.talk([['해설', `${m.name}: ${wellName(m.w)} · ${m.n}명 · 환자 ${m.s}명. 노트에 적어 두었다.`]]);
+  const d = WELLS.map(w => [w, stepsTo(door(h), w)]), best = Math.min(...d.map(x => x[1]));
+  S.modal('🚪 ' + m.name, `<div class="clue">“우리 골목엔 <b>${m.n}명</b>이 살아. 그중 <b>${m.s}명</b>이 배앓이를 해. 물은 <b>걸어서 가장 가까운</b> 우물에서 길어.”</div><p>문 앞에서 우물까지 걸음을 세어 보았다. 이 골목은 어느 우물을 쓸까?</p><div class="cards">${d.map(([w, n]) => `<button data-act="w" data-w="${w.id}">${w.name} · ${n}걸음</button>`).join('')}</div><div class="react" id="react"></div>`, {
+    w: b => {
+      const picked = d.find(x => x[0].id === b.dataset.w);
+      if (picked[1] !== best) { $('react').textContent = '걸음 수를 다시 비교해 보자.'; SFX.play('wrong'); return; }
+      setFlag(m.id); note(m.id, `${m.name}: ${wellName(m.w)} · ${m.n}명 · 환자 ${m.s}명`); save(); S.close(); SFX.play('item'); refresh();
+      S.toast(`노트에 적었습니다. (${surveyed()}/${HOMES.length})`);
+      if (surveyed() === HOMES.length) S.talk([['해설', '일곱 골목을 모두 돌았다. 기록관 앞의 해온에게 가 보자.']]);
+    }
+  });
+}
+const table = () => WELLS.map(w => { const l = HOMES.filter(h => h.home.w === w.id); return `${w.name}: 쓰는 사람 ${l.reduce((a, h) => a + h.home.n, 0)}명 · 환자 ${l.reduce((a, h) => a + h.home.s, 0)}명`; }).join('\n');
+
+const LOCKS = {
+  lock1: { name: '자물쇠 1 · 누가 어느 물을', ans: ['36'], unit: '명', q: '마루에서 배앓이를 하는 사람은 모두 <b>몇 명</b>인가?',
+    wrong: { 320: '그건 마을 사람 전체야. 아픈 사람만 세자.', 18: '한 우물만 셌군. 일곱 골목을 모두 더하게.' },
+    hints: [['해온', '골목을 빠짐없이 적었는가. 노트를 펴 보게.'], ['서린의일지', '우물별로 묶어 적으면 빠뜨리지 않는다.'], ['해온', '광장 7+6+5, 동쪽 3+1, 아랫마을 8+6.']],
+    echo: '36명. 세는 건 내가 잘해.',
+    done: [['해설', '우물별 표가 노트에 정리되었다.'], ['도윤', '광장 우물 환자가 18명으로 제일 많군! 당장 그 우물을 막자.'], ['해온', '잠깐. 18명은 몇 명 가운데 18명인가?']] },
+  lock2: { name: '자물쇠 2 · 가장 많은 곳이 범인일까', ans: ['15.6'], unit: '명', q: '우물마다 <b>쓰는 사람 100명당 환자 수</b>를 구하자. 가장 큰 값은? (소수 첫째 자리)',
+    wrong: { 12: '광장의 값이야. 다른 두 우물도 나눠 보게.', 5: '동쪽의 값이야. 다른 우물도 보게.', 18: '18은 환자 수야. 쓰는 사람 수로 나눠야 해.', 14: '14는 환자 수야. 90명 가운데 14명이면?', 15: '소수 첫째 자리까지 말해 보게.', 16: '소수 첫째 자리까지 말해 보게.' },
+    hints: [['해온', '18명은 150명 가운데, 14명은 90명 가운데일세. 그대로 견줄 수 있을까?'], ['서린의일지', '100명당 환자 = 환자 ÷ 쓰는 사람 × 100.'], ['해온', '14 ÷ 90 × 100 을 셈해 보게.']],
+    echo: '환자가 18명인 광장 우물이 범인이야. 18이 14보다 크잖아.',
+    done: [['해설', '광장 12, 동쪽 5, 아랫마을 15.6. 범인 후보는 환자 수가 가장 많은 곳이 아니었다.'], ['미르', '아랫마을 우물 바로 위가 거름을 준 밭이야.'], ['해온', '그 우물을 쉬게 하면 90명은 어디서 마시나. 광장 우물의 물살을 재 보게.']] },
+  lock3: { name: '자물쇠 3 · 우물을 막으면', ans: ['10.8'], unit: '분', q: '아랫마을 <b>90명</b>의 하루 마실 물(한 사람 <b>3 L</b>)을 광장 우물에서 더 긷는 데 <b>몇 분</b>이 걸리나?',
+    wrong: { 270: '그건 필요한 물의 양(L)이야.', 25: '그건 1분에 받는 양(L)이야.', 24: '24초는 10 L를 받는 시간이야.', 108: '1분에 몇 L인지부터 다시 보자. 60초에 맞췄나?' },
+    hints: [['해온', '1분에 몇 L가 나오는가부터.'], ['서린의일지', '진자 1번 왕복 = 2초. 1분에 받는 양 = 10 L ÷ 걸린 초 × 60. 시간 = 필요한 양 ÷ 1분에 받는 양.'], ['해온', '10 ÷ 24 × 60 = 25 L. 필요한 물은 90 × 3 L.']],
+    echo: '270 ÷ 25 = 10.8. 25가 맞는지는 네가 쟀잖아.',
+    done: [['해설', '하루 10.8분이면 된다. 아랫마을 우물을 쉬게 할 수 있다.'], ['미르', '그런데 다른 우물도 끓여 마셔야 해. 치료소로 와서 순서를 정해 줘.']] }
+};
+const BOIL = [['settle', '가라앉히거나 천에 거르기'], ['boil', '팔팔 끓여 1분 이상'], ['store', '뚜껑 있는 깨끗한 그릇에 담기'], ['look', '맑아 보이면 바로 마시기']];
+const L4 = { name: '자물쇠 4 · 맑으면 안전할까', hints: [['해온', '눈에 보이는 것만 없으면 안전한가?'], ['서린의일지', '거르기는 흙을 덜 뿐이다. 눈에 안 보이는 것은 끓여서 없앤다.'], ['해온', '거르고, 끓이고, 더러워지지 않게 담게.']], echo: '천에 걸러서 맑아지면 끝! 빨리 마셔.' };
+const lockName = id => id === 'lock4' ? L4.name : LOCKS[id].name;
+/* 지금 할 일 */
+const stage1 = () => surveyed() < HOMES.length ? 'survey' : !has('lock1') ? 'lock1' : !has('lock2') ? 'lock2' : !flag('flow') ? 'flow' : !has('lock3') ? 'lock3' : !has('lock4') ? 'lock4' : !flag('end') ? 'meet' : 'done';
+const GOAL = { survey: ['골목을 돌며 환자와 쓰는 우물을 적자', null], lock1: ['기록관 앞 해온에게 가자', 'haeon'], lock2: ['해온과 함께 따져 보자', 'haeon'], flow: ['광장 우물의 물살을 재자', 'w1'], lock3: ['광장 우물에서 셈하자', 'w1'], lock4: ['치료소 앞 미르에게 가자', 'mir'], meet: ['도윤과 우물 회의를 열자', 'doyun'], done: ['1장을 마쳤습니다', null] };
+
+const calcSources = () => {
+  const notes = Object.entries(G.notes).filter(([k]) => k.startsWith('c1.')).map(e => e[1]).join('\n');
+  return [notes && { title: '📝 노트', text: notes }, ...DIARY.filter(d => flag(d.need)).map(d => ({ title: '📖 ' + d.title, text: d.text })), G.cards1.length && { title: '🗂 근거 카드', text: G.cards1.join('\n') }].filter(Boolean);
+};
+const calc = (insert, back) => Calc.open({ sources: calcSources(), insert, back });
+function codePanel(id, prefill = '') {
+  const L = LOCKS[id];
+  S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="note">📝 노트</button><button data-act="hint">💬 힌트</button></div>`, {
+    ok: () => {
+      const x = $('code').value.trim().replace(/,/g, '').replace(/(명|분)$/, ''); if (!x) return;
+      const n = String(parseFloat(x));
+      if (L.ans.includes(n)) return solve(id);
+      $('react').textContent = L.wrong[n] || '아직 아니야. 노트의 숫자를 다시 살펴보자.'; SFX.play('wrong');
+    },
+    calc: () => calc(v => codePanel(id, v), () => codePanel(id)), note: () => PANELS.note(), hint: () => hintPanel(id)
+  });
+  $('code').value = prefill;
+  $('code').addEventListener('keydown', e => { if (e.key === 'Enter') document.querySelector('#modal [data-act="ok"]').click(); });
+}
+function solve(id) {
+  G.solved['ch01.' + id] = true;
+  const card = { lock1: '환자 36명 · 광장 18, 동쪽 4, 아랫마을 14', lock2: '100명당: 광장 12, 동쪽 5, 아랫마을 15.6', lock3: '광장에서 대신 긷기: 하루 10.8분', lock4: '거르고 → 1분 이상 끓이고 → 덮어 담기' }[id];
+  if (!G.cards1.includes(card)) G.cards1.push(card);
+  if (id === 'lock1') note('table', table());
+  if (id === 'lock2') setFlag('d.snow');
+  if (id === 'lock4') setFlag('d.boil');
+  save(); S.close(); SFX.play('solve'); refresh();
+  S.talk(id === 'lock4' ? [['해설', '끓인 물 순서가 정해졌다. 아이들도 따라 할 수 있게 문 앞에 붙였다.'], ['서린의일지', '산 위에서는 물이 낮은 온도에서 끓는다. 해발 2000 m쯤보다 높으면 3분.'], ['도윤', '좋아. 광장에서 회의를 하지.']] : LOCKS[id].done, () => S.toast('자동 저장했습니다.'));
+}
+function boilPanel(order = []) {
+  S.modal('🔒 ' + L4.name, `<p>흐린 우물물을 마실 수 있게 하려면? <b>순서대로 세 가지</b>를 누르자.</p><div class="cards">${[2, 3, 0, 1].map(i => `<button data-act="s" data-k="${BOIL[i][0]}" ${order.includes(BOIL[i][0]) ? 'disabled' : ''}>${BOIL[i][1]}</button>`).join('')}</div><div class="clue">${order.length ? order.map((k, i) => `${i + 1}. ${BOIL.find(b => b[0] === k)[1]}`).join('<br>') : '아직 고르지 않았다.'}</div><div class="react" id="react"></div><div class="btns"><button data-act="reset">다시 고르기</button><button data-act="hint">💬 힌트</button></div>`, {
+    s: b => {
+      const next = [...order, b.dataset.k];
+      if (next.length < 3) return boilPanel(next);
+      if (next.join() === 'settle,boil,store') return solve('lock4');
+      boilPanel(); $('react').textContent = next.includes('look') ? '맑아 보이는 것과 안전한 것은 같을까?' : '순서를 다시 생각해 보자. 끓인 뒤에 다시 더러워지면?'; SFX.play('wrong');
+    },
+    reset: () => boilPanel(), hint: () => hintPanel('lock4')
+  });
+}
+/* 진자 시계로 10 L 받는 시간 재기 (4배 빠르게) */
+function flowPanel() {
+  const lent = !G.inv.includes('clock');
+  if (lent && !flag('lent')) return S.talk([['해온', '시계가 없다고? 내 진자 시계를 빌려주지. 한 번 갔다 오는 데 2초일세.']], () => { setFlag('lent'); save(); flowPanel(); });
+  S.modal('🪣 광장 우물의 물살', `<p>10 L 양동이가 차는 동안 진자가 몇 번 왕복하는지 센다.</p><canvas class="mini" id="mc" width="160" height="80" aria-label="물 받기와 진자"></canvas><p class="big" id="cnt">왕복 0번</p><div class="react" id="react"></div><div class="btns"><button class="primary" data-act="go">물 받기 시작 (4배 빠르게)</button></div>`, { go: () => { if (start === null) { start = performance.now(); SFX.play('pour'); requestAnimationFrame(loop); } } });
+  const mc = $('mc'), g = mc.getContext('2d'), C = PX.C; let start = null, seen = 0;
+  const paint = sec => {
+    const k = Math.min(1, sec / 24), h = Math.round(34 * k), th = 0.45 * Math.cos(Math.PI * sec);
+    g.clearRect(0, 0, 160, 80);
+    PX.box(g, 28, 34, 36, 38, C.iron); PX.r(g, 30, 34, 32, 36, C.beam); PX.r(g, 30, 70 - h, 32, h, C.water); PX.r(g, 40, 6, 12, 6, C.stone); if (start !== null && k < 1) PX.r(g, 45, 12, 3, 58 - h, C.water);
+    PX.r(g, 108, 6, 25, 3, C.stone); const x = 120 + Math.sin(th) * 56, y = 9 + Math.cos(th) * 56; PX.line(g, 120, 9, x, y, C.paper); PX.disc(g, Math.round(x), Math.round(y), 5, C.flameD);
+  };
+  function loop(t) {
+    if (!mc.isConnected) return;
+    const sec = Math.min(24, (t - start) / 1000 * 4), n = Math.floor(sec / 2 + 1e-6);
+    if (n > seen) { seen = n; SFX.play('tick'); }
+    paint(sec); $('cnt').textContent = `왕복 ${n}번`;
+    if (sec < 24) return requestAnimationFrame(loop);
+    setFlag('flow'); note('flow', '광장 우물: 10 L 받는 동안 진자 12번 왕복 (1번 = 2초)'); note('need', '마실 물은 한 사람 하루 3 L · 아랫마을 90명'); save(); refresh();
+    $('react').innerHTML = '<span style="color:#a9e6ac">가득 찼다. 12번 왕복. 노트에 적었다.</span>'; document.querySelector('#modal .btns').innerHTML = '<button class="primary" data-act="next">🔒 셈하러 가기</button>';
+  }
+  paint(0);
+  const m = document.getElementById('modal'), old = m.onclick;
+  m.onclick = e => { if (e.target.closest('[data-act="next"]')) return codePanel('lock3'); old(e); };
+}
+
+/* ----- 회의 ----- */
+const PLANS = [['bucket', '아랫마을 우물 두레박 치우기', '의심되는 물을 끊는다', '90명이 광장까지 걷는다'], ['boil', '우물은 두고 끓여 마시기만', '걷지 않아도 된다', '땔감이 들고 한 번만 어겨도 다시 아프다'], ['dig', '밭에서 먼 곳에 새 우물 파기', '오래 안심할 수 있다', '파는 동안에도 사람이 아프다'], ['own', '직접 만든 안', '', '']];
+function council() {
+  if (flag('end')) return S.talk([['도윤', `우리가 고른 것: ${esc(G.meeting1?.title || '')}`], ['서린의일지', '“손잡이를 떼자 병이 멈췄다고 말하고 싶어진다. 순서를 확인하라.”']]);
+  if (!has('lock4')) return S.talk([['도윤', !has('lock2') ? '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.' : '대책까지 들고 오게. 대신 마실 물과 끓이는 법 말이야.']]);
+  const picked = new Set(); let plan = null;
+  S.modal('💧 우물 회의', `<p>① 근거 카드를 <b>두 장 이상</b> 내야 발언할 수 있다.</p><div class="cards">${G.cards1.map((c, i) => `<button data-act="c" data-i="${i}">${esc(c)}</button>`).join('')}</div><p>② 어떤 안을 내겠는가? 정답은 없다.</p><div class="cards">${PLANS.map(p => `<button data-act="p" data-k="${p[0]}">${p[1]}</button>`).join('')}</div><div id="pinfo" class="clue" hidden></div><textarea id="own" rows="3" maxlength="300" placeholder="직접 만든 안과 근거를 적어 보세요" hidden></textarea><div class="react" id="react"></div><div class="btns"><button class="primary" data-act="say">발언하기</button></div>`, {
+    c: b => { const i = +b.dataset.i; if (picked.has(i)) picked.delete(i); else picked.add(i); b.classList.toggle('on'); },
+    p: b => { plan = PLANS.find(p => p[0] === b.dataset.k); document.querySelectorAll('[data-act="p"]').forEach(x => x.classList.toggle('on', x === b)); $('own').hidden = plan[0] !== 'own'; $('pinfo').hidden = plan[0] === 'own'; $('pinfo').innerHTML = `얻는 것: ${plan[2]}<br>잃는 것: ${plan[3]}`; },
+    say: () => {
+      if (picked.size < 2) return $('react').textContent = '근거 카드를 두 장 이상 골라야 한다.';
+      if (!plan) return $('react').textContent = '안을 하나 고르자.';
+      const own = $('own').value.trim(); if (plan[0] === 'own' && own.length < 10) return $('react').textContent = '어떤 안인지 조금 더 적어 보자.';
+      G.meeting1 = { plan: plan[0], title: plan[1], own: plan[0] === 'own' ? own : '', cards: [...picked].map(i => G.cards1[i]) }; setFlag('end'); setFlag('d.end'); save(); S.close(); SFX.play('door'); refresh();
+      S.talk([['도윤', `‘${esc(plan[1])}’. 해 보지. 열흘 뒤에도 환자를 다시 세게.`], ['서린의일지', '[역사] “1854년 런던. 존 스노의 설명 뒤 9월 8일, 브로드가 펌프의 손잡이를 뗐다. 그때 병은 이미 줄고 있었을지 모른다고 그도 적었다.”'], ['해온', '바꾼 뒤에 줄었다고 해서, 바꾼 것 때문이라고 곧바로 말할 수는 없네.'], ['해설', `1장 끝 — 2장 「하늘」은 준비 중입니다.`]], () => S.toast('자동 저장했습니다.'));
+    }
+  }, { wide: true });
+}
+
+const DIARY = [
+  { need: 'd.start', title: '우물과 사람', text: '누가 아픈지보다 먼저, 어느 물을 마셨는지를 적어라. 많다는 말은 ‘몇 명 가운데’를 함께 말해야 한다.' },
+  { need: 'd.snow', title: '런던의 지도', text: '[역사] 1854년 런던에서 의사 존 스노는 환자가 난 집을 지도에 표시해 한 펌프 둘레에 몰려 있음을 보였다.' },
+  { need: 'd.boil', title: '끓는 물', text: '[사실] 마실 물은 팔팔 끓여 1분 이상, 해발 2000 m쯤보다 높은 곳은 3분. (미국 CDC 안내. 실제 상황에서는 지역 보건 안내를 따를 것)' },
+  { need: 'd.end', title: '마지막 쪽', text: '“손잡이를 떼자 병이 멈췄다고 말하고 싶어진다. 순서를 확인하라.”' }
+];
+
+/* ----- 사람·우물·집 ----- */
+const TALK = {
+  haeon: () => { const s = stage1(); if (s === 'lock1' || s === 'lock2') return codePanel(s); S.talk([['해온', s === 'survey' ? `골목마다 문을 두드려 보게. 지금 ${surveyed()}곳을 적었네. 모두 ${HOMES.length}곳일세.` : '근거는 걸어서 모으는 것일세.']]); },
+  mir: () => { if (stage1() === 'lock4') return boilPanel(); S.talk([['미르', has('lock4') ? '끓인 물을 마신 아이들은 내가 지켜볼게.' : '아픈 사람이 계속 늘어. 무슨 병인지보다 어디서 오는지를 먼저 알아야 해.']]); },
+  doyun: () => council(),
+  w1: () => { const s = stage1(); if (s === 'flow') return flowPanel(); if (s === 'lock3') return codePanel('lock3'); S.talk([['해설', '광장 우물. 물은 맑아 보인다. 맑다고 안전한 걸까?']]); },
+  w2: () => S.talk([['해설', '동쪽 우물. 개울 건너라 사람들이 덜 온다.']]),
+  w3: () => S.talk([['해설', '아랫마을 우물. 바로 위에 거름을 준 밭이 있다.']])
+};
+const spots = [
+  ...NPCS.map(n => ({ id: n.id, text: n.who, o: { x: n.x, y: n.y, act: TALK[n.id] } })),
+  ...WELLS.map(w => ({ id: w.id, text: w.name, o: { x: w.x, y: w.y, act: TALK[w.id] } })),
+  ...HOMES.map(h => ({ id: h.home.id, text: h.home.name, home: h, o: { x: door(h)[0], y: door(h)[1], door: true, act: () => survey(h) } }))
+];
+spots.forEach(s => { const b = document.createElement('button'); b.dataset.spot = s.id; b.onclick = () => visit(s.o); $('spots').appendChild(b); s.b = b; });
+function refresh() {
+  const [text, who] = GOAL[stage1()];
+  $('goal').textContent = '목표 — ' + text + (stage1() === 'survey' ? ` (${surveyed()}/${HOMES.length})` : '');
+  spots.forEach(s => { const done = s.home && flag(s.home.home.id); s.b.className = 'hs' + (done ? ' done' : '') + (s.id === who ? ' todo' : ''); s.b.textContent = (done ? '✔ ' : '') + s.text; });
+}
 
 function render(t) {
   const bw = buf.width, bh = buf.height;
@@ -99,7 +275,7 @@ function render(t) {
   ctx.imageSmoothingEnabled = false; ctx.drawImage(buf, 0, 0, cv.width, cv.height);
   const W = stage.clientWidth, H = stage.clientHeight, used = [];
   spots.forEach(s => {
-    const x = css(s.o.x * T + 8 - cam.x), y = css(s.o.y * T - 7 - cam.y), on = x > 0 && x < W && y > 40 && y < H;
+    const x = css(s.o.x * T + 8 - cam.x), y = css((s.o.door ? s.o.y * T - 14 : s.o.y * T - 7) - cam.y), on = x > 0 && x < W && y > 40 && y < H;
     s.b.hidden = !on; if (on) { s.b.style.left = x + 'px'; s.b.style.top = y + 'px'; }
   });
 }
@@ -112,8 +288,8 @@ addEventListener('keyup', e => keys.delete(e.key));
 addEventListener('blur', () => keys.clear());
 cv.addEventListener('pointerdown', e => {
   const b = cv.getBoundingClientRect(), x = Math.floor(((e.clientX - b.left) * dpr() / sc + cam.x) / T), y = Math.floor(((e.clientY - b.top) * dpr() / sc + cam.y) / T);
-  const hit = spots.find(s => s.o.x === x && (s.o.y === y || s.o.y === y + 1));
-  if (hit) return visit(hit.o, hit.lines);
+  const hit = spots.find(s => s.o.x === x && (s.o.door ? y === s.o.y - 1 : s.o.y === y || s.o.y === y + 1));
+  if (hit) return visit(hit.o);
   if (!solid(x, y)) goTo([[x, y]]);
 });
 let last = 0;
@@ -133,9 +309,40 @@ function frame(t) {
   }
   render(t); requestAnimationFrame(frame);
 }
-$('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column">${SFX.buttons()}<button data-act="title">🏷 첫 화면으로</button></div>`, {
-  bgm: b => { b.textContent = '🎵 배경음 ' + (SFX.toggle('bgm') ? '켬' : '끔'); }, sfx: b => { b.textContent = '🔔 효과음 ' + (SFX.toggle('sfx') ? '켬' : '끔'); }, title: () => { location.href = 'index.html'; }
+/* ----- 힌트·가방·일지·노트·메뉴 ----- */
+function hintPanel(id) {
+  const lid = id || ['lock1', 'lock2', 'lock3', 'lock4'].find(k => !has(k));
+  if (!lid) return S.talk([['해온', '자물쇠는 다 풀렸네.']]);
+  if (!id && stage1() === 'survey') return S.talk([['해온', '먼저 일곱 골목을 모두 돌게. 이름표가 초록색이 아닌 집이 남은 곳일세.']]);
+  const L = lid === 'lock4' ? L4 : LOCKS[lid], key = 'ch01.' + lid, n = G.hints[key] || 0;
+  const shown = L.hints.slice(0, n).map(([who, text]) => `<div class="clue"><b>${who === '서린의일지' ? '📖 서린의 일지' : '🧓 해온'}</b><br>${text}</div>`).join('');
+  const echo = flag('echo.' + lid) ? `<div class="clue"><b>📟 메아리</b><br>${L.echo}</div>` : '';
+  S.modal('💬 힌트 · ' + lockName(lid), `${shown || '<p>어떤 도움을 청할까? 힌트를 봐도 잃는 것은 없다.</p>'}${echo}<div class="btns">${n < L.hints.length ? `<button class="primary" data-act="more">힌트 ${n + 1} 보기</button>` : ''}<button data-act="echo">📟 메아리에게 묻기</button></div>`, {
+    more: () => { G.hints[key] = n + 1; save(); hintPanel(lid); }, echo: () => { setFlag('echo.' + lid); save(); hintPanel(lid); }
+  });
+}
+const PANELS = {
+  inv: () => S.modal('🎒 가방', `<div class="clue">${G.inv.includes('clock') ? '🕰️ 진자 시계' : flag('lent') ? '🕰️ 해온에게 빌린 진자 시계' : '📝 연구 노트'}</div>`),
+  diary: () => { const open = DIARY.filter(d => flag(d.need)); S.modal('📖 서린의 일지', open.map(d => `<div class="clue"><b>${d.title}</b><br>${d.text}</div>`).join('') || '<p>읽을 수 있는 쪽이 없다.</p>'); },
+  calc: () => calc(),
+  hint: () => hintPanel(),
+  note: () => S.modal('📝 연구 노트 · ' + esc(G.name), (Object.entries(G.notes).filter(([k]) => k.startsWith('c1.')).map(([, t]) => `<div class="clue">${esc(t).replace(/\n/g, '<br>')}</div>`).join('') || '<p>살펴본 것이 여기에 적힌다.</p>') + (G.cards1.length ? `<p><b>근거 카드</b></p>${G.cards1.map(c => `<div class="clue">${esc(c)}</div>`).join('')}` : ''))
+};
+document.querySelectorAll('#bar button').forEach(b => { b.onclick = () => { keys.clear(); PANELS[b.dataset.p](); }; });
+const HELP = '<p><b>걷기</b> · 바닥을 누르면 걸어간다. 키보드는 방향키·WASD.</p><p><b>말 걸기·조사</b> · 사람·우물·골목 이름표를 누르면 걸어가서 살펴본다. <b>주황색</b> 이름표가 다음에 갈 곳.</p>';
+function go(data) { G._drop = true; if (data) S.put(S.AUTO, data); location.href = data ? S.page(data) : 'index.html'; }
+$('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button>${SFX.buttons()}<button data-act="help">❓ 조작 방법</button><button data-act="new">✨ 새로 시작 (0장부터)</button><button data-act="title">🏷 첫 화면으로</button></div>`, {
+  save: () => { G.pos.ch01 = [me.x, me.y]; S.saveMenu(G, go); }, help: () => S.help(HELP),
+  bgm: b => { b.textContent = '🎵 배경음 ' + (SFX.toggle('bgm') ? '켬' : '끔'); }, sfx: b => { b.textContent = '🔔 효과음 ' + (SFX.toggle('sfx') ? '켬' : '끔'); },
+  new: () => S.ask('지금의 진행을 지우고 0장부터 다시 시작할까요? (칸에 저장한 것은 남습니다)', () => go(S.blank(G.name))),
+  title: () => { G.pos.ch01 = [me.x, me.y]; save(); location.href = 'index.html'; }
 });
-window.__village = { me, solid, path, spots };
-resize(); requestAnimationFrame(frame);
+
+window.__game = { get state() { return G; }, me, solid, path, spots, stepsTo, HOMES, WELLS, door, table };
+if (solid(me.x, me.y)) { me.x = 10; me.y = 8; me.px = 160; me.py = 128; }
+setFlag('d.start'); refresh(); resize(); requestAnimationFrame(frame);
+if (!flag('intro')) {
+  const prev = { equal: '똑같이 나눈 배급 탓인지 아이들이 먼저 쓰러졌어.', need: '배급을 두고 다투는 사이에 병이 번졌어.', search: '식량을 찾으러 나간 사람들까지 앓아.' }[G.meeting?.plan] || '겨울 배급을 정한 지 며칠 만이야.';
+  S.talk([['해설', '[공상] 봄. 마루에 배앓이가 번진다. 물을 길어 마신 사람들이 앓아눕는다.'], ['미르', prev], ['도윤', '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.'], ['해온', `${esc(G.name)}, 책상에서는 알 수 없네. 골목마다 걸어가 누가 어느 물을 마시는지 적어 오게.`]], () => { setFlag('intro'); save(); S.help(HELP); });
+}
 })();

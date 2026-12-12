@@ -38,7 +38,7 @@ window.Story = (() => {
     let i = 0;
     const show = () => {
       const [who, text] = lines[i];
-      modal(`${WHO[who] || '💬'} ${who === '서린의일지' ? '서린의 일지' : who}`, `<p class="line">${text}</p><div class="btns"><button class="primary" data-act="next">${i < lines.length - 1 ? '다음 ▶' : '확인'}</button></div>`,
+      modal(`${(window.PX && PX.face(who)) || WHO[who] || '💬'} ${who === '서린의일지' ? '서린의 일지' : who}`, `<p class="line">${text}</p><div class="btns"><button class="primary" data-act="next">${i < lines.length - 1 ? '다음 ▶' : '확인'}</button></div>`,
         { next: () => { i++; if (i < lines.length) show(); else { close(); if (done) done(); } } }, { noClose: true });
     };
     show();

@@ -1,9 +1,9 @@
 /* 0장 「첫 번째 눈금」 */
-import * as THREE from 'three';
-const S = window.Story, $ = id => document.getElementById(id), esc = S.esc;
+(() => {
+const S = window.Story, PX = window.PX, $ = id => document.getElementById(id), esc = S.esc;
 
 const first = S.read(S.AUTO);
-if (!first.ok) { location.replace('index.html'); await new Promise(() => {}); } // 첫 화면으로 넘어가는 동안 멈춤
+if (!first.ok) { location.replace('index.html'); return; }
 let G = first.data;
 const save = () => S.put(S.AUTO, G);
 addEventListener('pagehide', () => { if (!G._drop) save(); });
@@ -55,108 +55,65 @@ const DIARY = [
   { id: 'd5', need: 'd.end', title: '마지막 쪽', text: '“숫자는 누가 가져갈지 정해 주지 않는다. 다만 거짓말을 어렵게 만든다.”' }
 ];
 
-/* ===== 3D 창고 ===== */
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x120e0b); scene.fog = new THREE.Fog(0x120e0b, 14, 30);
-const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 60);
-scene.add(new THREE.HemisphereLight(0xffe7c4, 0x1a1410, 1.15));
-const sun = new THREE.DirectionalLight(0xbcd0ff, 0.5); sun.position.set(-4, 6, 5); scene.add(sun);
-const lamp = (x, y, z, i = 14) => { const l = new THREE.PointLight(0xffb45e, i, 12, 1.8); l.position.set(x, y, z); scene.add(l); const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd08a })); b.position.copy(l.position); scene.add(b); };
-lamp(-3.4, 2.7, -2.4); lamp(3.2, 2.7, -2.2); lamp(0, 3.2, 1.5, 9);
-const M = (color, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
-const WOOD = M(0x6b4a2c), DARK = M(0x3a2a1c), IRON = M(0x6d6a66, 0.5, 0.6), SACK = M(0xb39462), GRAIN = M(0xd9b45a), STONE = M(0x5b534a);
-function add(geo, mat, x, y, z, parent = scene) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
-const box = (w, h, d, mat, x, y, z, p) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, p);
-const cyl = (r1, r2, h, mat, x, y, z, p, seg = 24, open = false) => add(new THREE.CylinderGeometry(r1, r2, h, seg, 1, open), mat, x, y, z, p);
-box(12, 0.2, 9, M(0x2c241c), 0, -0.1, 0);
-box(12, 4.4, 0.2, M(0x43362a), 0, 2.2, -4.4);
-box(0.2, 4.4, 9, M(0x3a2f25), -6, 2.2, 0); box(0.2, 4.4, 9, M(0x3a2f25), 6, 2.2, 0);
-for (let x = -5.4; x <= 5.4; x += 1.2) box(0.08, 4.4, 0.08, DARK, x, 2.2, -4.26);
-box(12, 0.18, 0.3, DARK, 0, 3.7, -4.2);
-// 문
-const door = new THREE.Group(); door.position.set(-0.3, 0, -4.2); scene.add(door);
-box(1.8, 2.7, 0.12, WOOD, 0, 1.35, 0, door); [0.5, 1.4, 2.3].forEach(y => box(1.8, 0.1, 0.05, IRON, 0, y, 0.09, door)); cyl(0.09, 0.09, 0.05, IRON, 0.6, 1.35, 0.12, door).rotation.x = Math.PI / 2;
-// 메아리 단말
-box(0.9, 0.7, 0.3, DARK, -2.2, 1.7, -4.15); const screen = box(0.7, 0.48, 0.02, new THREE.MeshBasicMaterial({ color: 0x3f8f7a }), -2.2, 1.7, -3.98);
-// 사람
-function person(x, z, robe) { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); cyl(0.16, 0.34, 1.15, M(robe), 0, 0.6, 0, g, 12); add(new THREE.SphereGeometry(0.19, 16, 12), M(0xd7b08a), 0, 1.36, 0, g); add(new THREE.SphereGeometry(0.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M(0x9a9489), 0, 1.4, -0.02, g); return g; }
-person(1.3, -2.6, 0x4a5a6a);
-// 저울대
-box(2.6, 0.1, 1.2, WOOD, -3.6, 0.8, -1.2); [[-4.8, -1.7], [-2.4, -1.7], [-4.8, -0.7], [-2.4, -0.7]].forEach(p => box(0.1, 0.8, 0.1, DARK, p[0], 0.4, p[1]));
-cyl(0.05, 0.08, 0.7, IRON, -3.6, 1.2, -1.5); box(1.3, 0.05, 0.05, IRON, -3.6, 1.55, -1.5);
-[-0.6, 0.6].forEach(dx => { cyl(0.01, 0.01, 0.4, IRON, -3.6 + dx, 1.34, -1.5); cyl(0.28, 0.24, 0.05, IRON, -3.6 + dx, 1.13, -1.5); });
-cyl(0.09, 0.09, 0.3, M(0x8fb8c8, 0.2), -2.75, 1.0, -0.9); cyl(0.04, 0.04, 0.1, M(0x8fb8c8, 0.2), -2.75, 1.2, -0.9);
-cyl(0.34, 0.3, 0.62, M(0x7a5330), -4.5, 1.17, -0.95); [0.95, 1.38].forEach(y => cyl(0.345, 0.345, 0.05, IRON, -4.5, y, -0.95, scene, 24, true));
-cyl(0.22, 0.17, 0.3, IRON, -3.7, 1.0, -0.8); cyl(0.2, 0.2, 0.04, GRAIN, -3.7, 1.15, -0.8);
-function sack(x, y, z, s = 1) { const m = add(new THREE.SphereGeometry(0.34 * s, 12, 10), SACK, x, y + 0.34 * s, z); m.scale.set(1, 1.15, 0.85); cyl(0.07 * s, 0.11 * s, 0.14 * s, SACK, x, y + 0.76 * s, z); }
-sack(-5.2, 0, -2.7); sack(-4.6, 0, -2.9); sack(-4.0, 0, -2.75); sack(-4.9, 0.55, -2.9, 0.9); sack(-2.6, 0, 0.1);
-// 저장통 (앞을 잘라 곡식 높이가 보인다)
-const silo = new THREE.Group(); silo.position.set(3.5, 0, -2.0); scene.add(silo);
-add(new THREE.CylinderGeometry(1.32, 1.32, 2.9, 32, 1, true, Math.PI / 4, Math.PI * 1.5), new THREE.MeshStandardMaterial({ color: 0x7d7468, roughness: 0.7, metalness: 0.3, side: THREE.DoubleSide }), 0, 1.45, 0, silo);
-cyl(1.28, 1.28, 2.0, GRAIN, 0, 1.0, 0, silo, 32); [0.05, 1.0, 1.95, 2.88].forEach(y => { const t = add(new THREE.TorusGeometry(1.33, 0.035, 8, 48), IRON, 0, y, 0, silo); t.rotation.x = Math.PI / 2; });
-box(0.06, 2.6, 0.06, M(0xe0c067), 5.0, 1.3, -1.2);
-// 진자 기둥
-box(0.22, 3.0, 0.22, STONE, 5.2, 1.5, 1.8); box(1.1, 0.12, 0.16, STONE, 4.75, 2.95, 1.8);
-const bob = new THREE.Group(); bob.position.set(4.4, 2.9, 1.8); scene.add(bob);
-cyl(0.008, 0.008, 1.7, M(0xd9cfb6), 0, -0.85, 0, bob, 6); add(new THREE.SphereGeometry(0.14, 16, 12), STONE, 0, -1.75, 0, bob);
-// 바닥 소품
-for (let i = 0; i < 26; i++) { const a = i * 2.4; cyl(0.03, 0.03, 0.02, GRAIN, -1 + Math.cos(a) * (0.3 + i * 0.05), 0.02, 0.6 + Math.sin(a) * (0.2 + i * 0.03), scene, 6); }
-
-const VIEWS = [
-  { id: 'door', name: '🚪 문 앞', pos: [0, 2.3, 3.6], at: [-0.3, 1.4, -3] },
-  { id: 'scale', name: '⚖️ 저울대', pos: [-3.2, 2.5, 2.1], at: [-3.6, 1.0, -1.3] },
-  { id: 'silo', name: '🛢️ 저장통', pos: [2.0, 2.8, 3.0], at: [3.6, 1.2, -1.9] },
-  { id: 'pillar', name: '🪨 진자 기둥', pos: [3.0, 2.2, 5.2], at: [4.6, 1.6, 1.8] }
-];
+/* ===== 2D 픽셀 창고 ===== */
+const VIEWS = [{ id: 'door', name: '문 앞' }, { id: 'scale', name: '저울대' }, { id: 'silo', name: '저장통' }, { id: 'pillar', name: '진자 기둥' }];
+/* [id, 이름, 누를 영역 x,y,w,h, 이름표를 아래에 둘지] — 좌표는 장면 192×128 */
 const SPOTS = {
-  door: [['haeon', '🧓 해온', [1.3, 1.75, -2.6]], ['echo', '📟 메아리', [-2.2, 2.25, -4.0]], ['door', '🚪 문', [-0.3, 1.5, -4.0]]],
-  scale: [['ledger', '📒 북쪽 장부', [-4.6, 2.05, -1.6]], ['bottle', '🍶 1 L 병', [-2.6, 1.45, -0.9]], ['tub', '🛢 ‘통’', [-4.6, 1.6, -0.9]], ['bucket', '🪣 양동이', [-3.6, 0.7, -0.6]], ['sacks', '⚖️ 남쪽 자루', [-2.6, 0.75, 0.1]], ['lock', '🔒 자물쇠', [-2.6, 2.1, -1.4]]],
-  silo: [['silo', '📏 저장통 재기', [3.0, 1.3, -0.7]], ['tape', '📐 접자', [5.0, 2.0, -1.2]], ['card', '🗂 크기 카드', [2.0, 2.6, -2.6]], ['people', '📋 주민 기록', [4.7, 0.7, -0.6]], ['lock', '🔒 자물쇠', [3.5, 3.2, -2.0]]],
-  pillar: [['pend', '🪨 진자', [4.4, 1.1, 1.8]], ['lock', '🔒 선택 과제', [5.0, 3.0, 1.8]]]
+  door: [['haeon', '해온', [129, 72, 18, 40]], ['echo', '메아리', [28, 46, 30, 24]], ['door', '문', [78, 40, 36, 56]]],
+  scale: [['ledger', '북쪽 장부', [20, 44, 18, 14]], ['tub', '‘통’', [40, 66, 20, 22]], ['bucket', '양동이', [66, 62, 18, 26], true], ['bottle', '1 L 병', [134, 76, 14, 14], true], ['sacks', '남쪽 자루', [150, 88, 34, 34], true], ['lock', '🔒 자물쇠', [151, 41, 20, 16]]],
+  silo: [['card', '크기 카드', [14, 40, 28, 22]], ['silo', '저장통 재기', [58, 62, 72, 48], true], ['tape', '접자', [149, 48, 18, 24]], ['people', '주민 기록', [154, 80, 18, 22], true], ['lock', '🔒 자물쇠', [84, 22, 20, 16]]],
+  pillar: [['pend', '진자', [76, 62, 40, 22], true], ['lock', '🔒 선택 과제', [140, 56, 20, 16]]]
 };
-let view = 0, yaw = 0, spotEls = [], need = true;
-const target = new THREE.Vector3(), camPos = new THREE.Vector3(), curAt = new THREE.Vector3(...VIEWS[0].at);
-camera.position.set(...VIEWS[0].pos);
-const goalOf = () => { const v = VIEWS[view]; target.set(...v.at); camPos.set(...v.pos).sub(target).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(target); };
+const stage = $('stage'), cv = $('c'), ctx = cv.getContext('2d'), buf = document.createElement('canvas'), bg = buf.getContext('2d');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let view = 0, spotEls = [], need = true, sc = 1, ox = 0, oy = 0;
+const BW = 192, BH = 128, dpr = () => window.devicePixelRatio || 1;
+const css = v => v * sc / dpr();
 const lockHere = () => view === 1 ? (!has('lock1') ? 'lock1' : !has('lock2') ? 'lock2' : null) : view === 2 ? (!has('lock3') ? 'lock3' : !has('lock4') && has('lock1') && has('lock2') ? 'lock4' : null) : view === 3 ? (!has('lock5') ? 'lock5' : null) : null;
 function setSpots() {
   const host = $('spots'); host.innerHTML = '';
-  spotEls = SPOTS[VIEWS[view].id].filter(s => s[0] !== 'lock' || lockHere()).map(([id, text, p]) => {
+  spotEls = SPOTS[VIEWS[view].id].filter(s => s[0] !== 'lock' || lockHere()).map(([id, text, rc, below]) => {
     const b = document.createElement('button'); b.className = 'hs' + (id === 'lock' ? ' lockbtn' : ''); b.textContent = text; b.dataset.spot = id;
-    b.onclick = () => act(id); host.appendChild(b); return { b, p: new THREE.Vector3(...p) };
+    b.onclick = () => act(id); host.appendChild(b); return { id, b, rc, below };
   });
-  need = true;
+  placeSpots(); need = true;
 }
 function placeSpots() {
-  const w = $('stage').clientWidth, h = $('stage').clientHeight, v = new THREE.Vector3(), used = [];
+  const w = stage.clientWidth, h = stage.clientHeight, used = [];
   spotEls.forEach(s => {
-    v.copy(s.p).project(camera);
-    const hw = s.b.offsetWidth / 2 + 4, x = Math.min(w - hw, Math.max(hw, (v.x + 1) / 2 * w)); let y = Math.min(h - 26, Math.max(26, (1 - v.y) / 2 * h));
-    for (let k = 0; k < 8 && used.some(u => Math.abs(u.x - x) < u.hw + hw && Math.abs(u.y - y) < 44); k++) y = y + 46 > h - 26 ? y - 46 * (k + 1) : y + 46;
+    const [rx, ry, rw, rh] = s.rc, hw = s.b.offsetWidth / 2 + 4;
+    const x = Math.min(w - hw, Math.max(hw, css(ox + rx + rw / 2))); let y = Math.min(h - 26, Math.max(26, s.below ? css(oy + ry + rh) + 24 : css(oy + ry) - 24));
+    for (let k = 0; k < 8 && used.some(u => Math.abs(u.x - x) < u.hw + hw && Math.abs(u.y - y) < 46); k++) y = Math.min(h - 26, y + 48);
     used.push({ x, y, hw }); s.b.style.left = x + 'px'; s.b.style.top = y + 'px';
   });
 }
-function setView(i) { view = i; yaw = 0; [...$('views').children].forEach((b, k) => b.classList.toggle('on', k === i)); setSpots(); refreshGoal(); }
+function setView(i) { view = i; [...$('views').children].forEach((b, k) => b.classList.toggle('on', k === i)); setSpots(); refreshGoal(); }
 $('views').innerHTML = VIEWS.map(v => `<button>${v.name}</button>`).join('');
 [...$('views').children].forEach((b, i) => { b.onclick = () => setView(i); });
-function resize() { const w = $('stage').clientWidth, h = $('stage').clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.9 ? 68 : 50; camera.updateProjectionMatrix(); need = true; }
-new ResizeObserver(resize).observe($('stage'));
-let drag = null;
-$('stage').addEventListener('pointerdown', e => { if (e.target.id === 'c') drag = { x: e.clientX, yaw }; });
-addEventListener('pointermove', e => { if (drag) { yaw = Math.max(-0.6, Math.min(0.6, drag.yaw - (e.clientX - drag.x) * 0.004)); need = true; } });
-addEventListener('pointerup', () => { drag = null; }); addEventListener('pointercancel', () => { drag = null; });
-let prev = 0, last = 0;
+/* 화면 픽셀의 정수배로만 키운다. 남는 둘레는 벽과 바닥이 채운다. */
+function resize() {
+  const W = stage.clientWidth * dpr(), H = stage.clientHeight * dpr(); if (!W || !H) return;
+  sc = Math.max(1, Math.floor(Math.min(W / BW, H / BH)));
+  buf.width = Math.ceil(W / sc); buf.height = Math.ceil(H / sc); ox = Math.floor((buf.width - BW) / 2); oy = Math.floor((buf.height - BH) / 2);
+  cv.width = buf.width * sc; cv.height = buf.height * sc; cv.style.width = css(buf.width) + 'px'; cv.style.height = css(buf.height) + 'px';
+  placeSpots(); need = true;
+}
+new ResizeObserver(resize).observe(stage);
+function draw(t) {
+  PX.room(bg, ox, oy, buf.width, buf.height);
+  PX.SCENES[VIEWS[view].id](bg, { t, ox, oy, still, end: flag('end'), solved: has });
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(buf, 0, 0, cv.width, cv.height);
+  cv.setAttribute('aria-label', '픽셀 그림: ' + VIEWS[view].name);
+}
+cv.addEventListener('click', e => { // 물건 그림을 직접 눌러도 된다
+  const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) * dpr() / sc - ox, y = (e.clientY - b.top) * dpr() / sc - oy;
+  const hit = spotEls.find(s => x >= s.rc[0] && x <= s.rc[0] + s.rc[2] && y >= s.rc[1] && y <= s.rc[1] + s.rc[3]);
+  if (hit) act(hit.id);
+});
+let prev = 0;
 function frame(t) {
-  goalOf();
-  const k = 1 - Math.exp(-Math.min(400, t - last) / 110); last = t;
-  const moving = camera.position.distanceTo(camPos) > 0.005 || curAt.distanceTo(target) > 0.005, swing = VIEWS[view].id === 'pillar';
   const covered = document.getElementById('modal')?.classList.contains('show');
-  if (!covered && (need || moving || (swing && t - prev > 33))) {
-    camera.position.lerp(camPos, moving ? k : 1); curAt.lerp(target, moving ? k : 1); camera.lookAt(curAt);
-    bob.rotation.z = 0.28 * Math.sin(t / 1000 * Math.sqrt(9.8 / 1.75));
-    camera.updateMatrixWorld(); renderer.render(scene, camera); placeSpots(); need = false; prev = t;
-  }
+  if (need || (!still && !covered && t - prev > (VIEWS[view].id === 'pillar' ? 40 : 160))) { draw(t); need = false; prev = t; }
   requestAnimationFrame(frame);
 }
 
@@ -164,7 +121,7 @@ function frame(t) {
 function refreshGoal() {
   const step = !has('lock1') ? '⚖️ 저울대: 북쪽의 40통이 몇 kg인지 알아내자.' : !has('lock2') ? '⚖️ 저울대: 남쪽 자루 하나의 질량을 알아내자.' : !has('lock3') ? '🛢️ 저장통: 곡식이 몇 t인지 알아내자.' : !has('lock4') ? '🛢️ 저장통: 며칠을 버틸 수 있을까?' : !flag('end') ? '🚪 문 앞: 배급 회의를 열자.' : '0장을 마쳤습니다.';
   $('goal').textContent = '목표 — ' + step + (has('lock5') ? '' : '  (선택: 🪨 시계 없는 1분)');
-  door.rotation.y = flag('end') ? -0.9 : 0; need = true;
+  need = true;
 }
 
 function codePanel(id) {
@@ -207,23 +164,25 @@ function rationStep() {
 function tubPanel() {
   if (!G.inv.includes('bottle')) return S.talk([['해온', '‘통’ 하나가 얼마만 한지, 모두가 아는 것으로 재야 하네. 쓸 만한 병이 없나 보게.']]);
   let n = flag('poured') ? 12 : 0;
-  S.modal('🛢 ‘통’ 채우기', `<p>1 L 병으로 물을 떠서 빈 통에 부어 보자. 몇 번이면 가득 찰까?</p><canvas class="mini" id="mc" width="600" height="260"></canvas><div class="btns"><button class="primary" data-act="pour">🍶 한 병 붓기</button></div><div class="react ok" id="react"></div>`, {
+  S.modal('🛢 ‘통’ 채우기', `<p>1 L 병으로 물을 떠서 빈 통에 부어 보자. 몇 번이면 가득 찰까?</p><p class="big" id="cnt"></p><canvas class="mini" id="mc" width="150" height="66" aria-label="통에 물 붓기"></canvas><div class="btns"><button class="primary" data-act="pour">🍶 한 병 붓기</button></div><div class="react ok" id="react"></div>`, {
     pour: () => { if (n >= 12) return; n++; anim = 1; draw(); if (n === 12) { G.flags.poured = true; note('tub', '북쪽의 ‘통’ 하나 = 1 L 병 12번 = 12 L'); save(); } }
   });
   let shown = n, anim = 0;
-  const cv = $('mc'), g = cv.getContext('2d');
-  function draw() {
-    if (!cv.isConnected) return;
+  const mc = $('mc'), g = mc.getContext('2d'), C = PX.C;
+  function paint() {
+    if (!mc.isConnected) return;
     shown += (n - shown) * 0.15; anim = Math.max(0, anim - 0.04);
-    g.clearRect(0, 0, 600, 260);
-    const h = 180 * shown / 12; g.fillStyle = '#4f8fb0'; g.fillRect(232, 236 - h, 136, h);
-    g.strokeStyle = '#c99a5b'; g.lineWidth = 8; g.beginPath(); g.moveTo(228, 50); g.lineTo(228, 240); g.lineTo(372, 240); g.lineTo(372, 50); g.stroke();
-    g.save(); g.translate(440, 60); g.rotate(-1.9 * anim); g.fillStyle = 'rgba(160,210,230,.8)'; g.fillRect(-18, -10, 36, 70); g.fillRect(-7, -28, 14, 20); g.restore();
-    if (anim > 0.2) { g.strokeStyle = '#7fc4e6'; g.lineWidth = 6; g.beginPath(); g.moveTo(420, 52); g.quadraticCurveTo(360, 30, 320, 236 - h); g.stroke(); }
-    g.fillStyle = '#efe7da'; g.font = 'bold 30px sans-serif'; g.textAlign = 'left'; g.fillText(n + ' 병', 40, 60);
+    g.clearRect(0, 0, 150, 66);
+    const h = Math.round(44 * shown / 12);
+    PX.box(g, 56, 15, 38, 46, C.woodD); PX.r(g, 59, 15, 32, 43, C.beam); PX.r(g, 59, 58 - h, 32, h, C.water); if (h) PX.r(g, 59, 58 - h, 32, 1, C.glass); PX.r(g, 56, 22, 3, 2, C.iron); PX.r(g, 91, 22, 3, 2, C.iron); PX.r(g, 56, 50, 3, 2, C.iron); PX.r(g, 91, 50, 3, 2, C.iron);
+    const tip = anim > 0.2, bx = tip ? 92 : 112, by = tip ? 4 : 30;
+    if (tip) { PX.box(g, bx, by, 18, 9, C.glass); PX.box(g, bx - 5, by + 3, 4, 3, C.glass); PX.line(g, bx - 5, by + 5, bx - 14, by + 12, C.water); PX.r(g, bx - 15, by + 12, 2, 58 - h - by - 12, C.water); }
+    else { PX.box(g, bx, by + 8, 12, 23, C.glass); PX.r(g, bx + 1, by + 14, 10, 16, C.water); PX.box(g, bx + 4, by, 4, 7, C.glass); }
+    $('cnt').textContent = n + ' 병';
     $('react').textContent = n === 12 ? '가득 찼다! 통 하나 = 12 L. (노트에 적었다)' : '';
-    if (Math.abs(n - shown) > 0.01 || anim > 0) requestAnimationFrame(draw);
+    if (Math.abs(n - shown) > 0.01 || anim > 0) requestAnimationFrame(paint);
   }
+  const draw = paint;
   draw();
 }
 function bucketPanel() {
@@ -248,14 +207,16 @@ function sackPanel() {
 /* ----- 저장통 ----- */
 function siloPanel() {
   if (!G.inv.includes('tape')) return S.talk([['해온', '눈짐작으로는 안 되지. 잴 것을 찾아오게.']]);
-  S.modal('📏 저장통 재기', `<canvas class="mini" id="mc" width="600" height="300"></canvas><label class="sl">접자 가로 길이 <input type="range" id="w" min="0" max="3" step="0.1" value="0.5" aria-label="가로"></label><label class="sl">접자 세로 길이 <input type="range" id="h" min="0" max="2.6" step="0.1" value="0.4" aria-label="세로"></label><div class="react ok" id="react"></div><p class="small">접자를 곡식의 끝에서 끝까지 펴 보자.</p>`);
-  const g = $('mc').getContext('2d');
+  S.modal('📏 저장통 재기', `<p class="big" id="dim"></p><canvas class="mini" id="mc" width="160" height="90" aria-label="저장통에 접자 대기"></canvas><label class="sl">접자 가로 길이 <input type="range" id="w" min="0" max="3" step="0.1" value="0.5" aria-label="가로"></label><label class="sl">접자 세로 길이 <input type="range" id="h" min="0" max="2.6" step="0.1" value="0.4" aria-label="세로"></label><div class="react ok" id="react"></div><p class="small">둥근 저장통을 앞에서 본 모습이다. 접자를 곡식의 끝에서 끝까지 펴 보자.</p>`);
+  const g = $('mc').getContext('2d'), C = PX.C;
   const draw = () => {
-    const w = +$('w').value, h = +$('h').value;
-    g.clearRect(0, 0, 600, 300); g.fillStyle = '#d9b45a'; g.fillRect(150, 70, 300, 200); g.strokeStyle = '#8c8478'; g.lineWidth = 6; g.strokeRect(147, 20, 306, 253);
-    g.strokeStyle = '#fff4c2'; g.lineWidth = 4; g.beginPath(); g.moveTo(150, 60); g.lineTo(150 + w * 100, 60); g.stroke(); g.beginPath(); g.moveTo(130, 270); g.lineTo(130, 270 - h * 100); g.stroke();
-    g.fillStyle = '#fff4df'; g.font = '24px sans-serif'; g.textAlign = 'center'; g.fillText(w.toFixed(1) + ' m', 150 + w * 50, 48); g.textAlign = 'right'; g.fillText(h.toFixed(1) + ' m', 118, 270 - h * 50);
-    g.textAlign = 'center'; g.fillStyle = '#3a2a10'; g.fillText('둥근 저장통을 앞에서 본 모습', 300, 180);
+    const w = +$('w').value, h = +$('h').value; // 1 m = 30px
+    g.clearRect(0, 0, 160, 90);
+    PX.box(g, 40, 6, 90, 78, C.ironD); PX.r(g, 40, 6, 90, 18, C.beam); PX.r(g, 40, 24, 90, 60, C.grain); PX.dots(g, 42, 26, 86, 56, C.grainD, 6);
+    const tw = Math.round(w * 30), th = Math.round(h * 30);
+    PX.r(g, 40, 15, tw, 3, C.flame); PX.r(g, 40, 12, 1, 9, C.white); PX.r(g, 40 + tw - 1, 12, 1, 9, C.white);
+    PX.r(g, 31, 84 - th, 3, th, C.flame); PX.r(g, 28, 84 - th, 9, 1, C.white); PX.r(g, 28, 83, 9, 1, C.white);
+    $('dim').textContent = `가로 ${w.toFixed(1)} m · 세로 ${h.toFixed(1)} m`;
     const okW = w === 3, okH = h === 2;
     $('react').textContent = (okW ? '가로: 끝에서 끝까지 3.0 m (원의 지름). ' : '') + (okH ? '곡식 높이 2.0 m.' : '');
     if (okW) note('dia', '저장통의 지름 = 3.0 m'); if (okH) note('height', '곡식 높이 = 2.0 m');
@@ -272,7 +233,7 @@ function step(p, dt) { // RK4, p = {th, om, L}
 function period(L, amp) { const p = { th: amp, om: 0, L }; const dt = 0.001; let t = 0, prevOm = 0; while (t < 30) { prevOm = p.om; step(p, dt); t += dt; if (t > 0.1 && prevOm > 0 && p.om <= 0) return t - dt + dt * prevOm / (prevOm - p.om); } return NaN; }
 function pendPanel() {
   G.flags['d.pend'] = true; give('string');
-  S.modal('🪨 줄과 돌', `<canvas class="mini" id="mc" width="600" height="300"></canvas><label class="sl">내 진자의 줄 길이 <b id="Lt"></b><input type="range" id="L" min="0.25" max="1.75" step="0.05" value="0.5" aria-label="줄 길이"></label><label class="sl">돌의 무게 <b id="mt"></b><input type="range" id="m" min="0.2" max="2" step="0.2" value="1" aria-label="돌 무게"></label><label class="sl">흔드는 폭 <b id="at"></b><input type="range" id="a" min="5" max="90" step="5" value="15" aria-label="폭"></label><div class="btns"><button class="primary" data-act="go">함께 놓기</button></div><p id="count" class="react ok"></p><p class="small">왼쪽은 일지에 적힌 ‘1 m 진자’, 오른쪽은 내 진자. 메아리는 옆에서 ‘초’를 센다.</p>`, { go: () => reset() }, { wide: true });
+  S.modal('🪨 줄과 돌', `<canvas class="mini" id="mc" width="260" height="100" aria-label="두 진자 비교"></canvas><div class="pair"><span>일지의 1 m</span><span>내 진자</span></div><label class="sl">내 진자의 줄 길이 <b id="Lt"></b><input type="range" id="L" min="0.25" max="1.75" step="0.05" value="0.5" aria-label="줄 길이"></label><label class="sl">돌의 무게 <b id="mt"></b><input type="range" id="m" min="0.2" max="2" step="0.2" value="1" aria-label="돌 무게"></label><label class="sl">흔드는 폭 <b id="at"></b><input type="range" id="a" min="5" max="90" step="5" value="15" aria-label="폭"></label><div class="btns"><button class="primary" data-act="go">함께 놓기</button></div><p id="count" class="react ok"></p><p class="small">왼쪽은 일지에 적힌 ‘1 m 진자’, 오른쪽은 내 진자. 메아리는 옆에서 ‘초’를 센다.</p>`, { go: () => reset() }, { wide: true });
   const cv = $('mc'), g = cv.getContext('2d'); let A, B, last = null, tA, nA, nB, prevA, prevB, echo = 0, nextEcho = 0.8;
   function reset() {
     const amp = +$('a').value * Math.PI / 180; A = { th: 15 * Math.PI / 180, om: 0, L: 1 }; B = { th: amp, om: 0, L: +$('L').value };
@@ -284,9 +245,9 @@ function pendPanel() {
     if (!cv.isConnected) return;
     let dt = last == null ? 0 : Math.min(0.05, (t - last) / 1000); last = t;
     for (; dt > 1e-6; dt -= 0.004) { const h = Math.min(0.004, dt); prevA = A.om; prevB = B.om; step(A, h); step(B, h); tA += h; if (prevA > 0 && A.om <= 0) nA++; if (prevB > 0 && B.om <= 0) nB++; if (tA > nextEcho) { echo++; nextEcho += 0.55 + Math.random() * 0.95; } }
-    g.clearRect(0, 0, 600, 300);
-    const pend = (x, p, m, col, name) => { const px = x + Math.sin(p.th) * p.L * 140, py = 30 + Math.cos(p.th) * p.L * 140; g.strokeStyle = '#d9cfb6'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, 30); g.lineTo(px, py); g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(px, py, 9 + m * 7, 0, 7); g.fill(); g.fillStyle = '#efe7da'; g.font = '20px sans-serif'; g.textAlign = 'center'; g.fillText(name, x, 22); };
-    pend(170, A, 1, '#8a8074', '일지의 1 m'); pend(430, B, +$('m').value, '#c9842b', '내 진자');
+    g.clearRect(0, 0, 260, 100);
+    const pend = (x, p, m, col) => { const C = PX.C, px = Math.round(x + Math.sin(p.th) * p.L * 46), py = Math.round(8 + Math.cos(p.th) * p.L * 46), rad = Math.round(3 + m * 2); PX.r(g, x - 8, 5, 17, 3, C.stone); PX.line(g, x, 8, px, py, C.paper); PX.disc(g, px, py, rad + 1, C.k); PX.disc(g, px, py, rad, col); };
+    pend(70, A, 1, PX.C.stone); pend(180, B, +$('m').value, PX.C.flameD);
     $('count').textContent = `왕복 — 1 m: ${nA}번 · 내 것: ${nB}번 ｜ 📟 메아리: “${echo}초!”`;
     if (nA >= 10) { note('pend', '1 m 진자가 10번 왕복할 때마다 메아리의 ‘초’는 다르게 나온다. 진자는 무게를 바꿔도 박자가 같고, 길이를 바꾸면 달라진다.'); }
     requestAnimationFrame(loop);
@@ -361,7 +322,7 @@ $('menu').onclick = () => S.modal('☰ 메뉴', '<div class="btns" style="flex-d
 });
 
 /* ----- 시작 ----- */
-window.__game = { get state() { return G; }, act, setView, solve, period, LOCKS, tests() {
+window.__game = { get state() { return G; }, get scale() { return sc; }, toScreen(x, y) { const b = cv.getBoundingClientRect(); return [b.left + css(ox + x), b.top + css(oy + y)]; }, act, setView, solve, period, LOCKS, tests() {
   const T = L => 2 * Math.PI * Math.sqrt(L / gAcc), a = period(1, 0.09), b = period(1, Math.PI / 2);
   return [['작은 폭 주기 1% 이내', Math.abs(a / T(1) - 1) < 0.01, a.toFixed(3)], ['길이 4배면 주기 2배', Math.abs(period(2, 0.09) / period(0.5, 0.09) - 2) < 0.01, ''], ['큰 폭은 더 느림', b > a * 1.15, b.toFixed(3)]];
 } };
@@ -369,3 +330,4 @@ setView(0); resize(); requestAnimationFrame(frame);
 if (!flag('intro')) {
   S.talk([['해설', '[공상] 밤. 마루의 식량 창고 앞에서 북쪽 마을과 남쪽 마을 사람들이 다툰다.'], ['북쪽', '우리는 40통이나 냈어!'], ['남쪽', '우리는 30자루야. 그게 어디가 적어?'], ['도윤', '아침까지 겨울 배급량을 정해야 해. 못 정하면 힘센 쪽이 다 가져갈 거다.'], ['해온', `${esc(G.name)}, 40이 30보다 크다는 건 알지. 40통이 30자루보다 많은지도 아는가?`], ['해설', '등 뒤에서 창고 문이 닫혔다. 아침까지, 이 안에서 근거를 찾아야 한다.']], () => { G.flags.intro = true; save(); setView(1); });
 }
+})();

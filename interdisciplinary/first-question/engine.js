@@ -2,13 +2,15 @@
 window.Story = (() => {
   const VERSION = 1, AUTO = 'crstory.auto', SLOTS = ['crstory.slot1', 'crstory.slot2', 'crstory.slot3'];
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const blank = name => ({ version: VERSION, name: name || '견습생', chapter: 'ch00', solved: {}, inv: [], notes: {}, hints: {}, flags: {}, cards: [], meeting: null, t: new Date().toISOString() });
+  const HERO = '마루'; // 주인공 이름은 고정
+  const blank = () => ({ version: VERSION, name: HERO, chapter: 'ch00', solved: {}, inv: [], notes: {}, hints: {}, flags: {}, cards: [], meeting: null, t: new Date().toISOString() });
   const isObj = o => o && typeof o === 'object' && !Array.isArray(o);
   function parse(raw) {
     if (!raw) return { ok: false, err: 'empty' };
     try {
       const d = JSON.parse(raw);
       if (!isObj(d) || d.version !== VERSION || typeof d.name !== 'string' || !isObj(d.solved) || !Array.isArray(d.inv) || !isObj(d.notes) || !isObj(d.hints) || !isObj(d.flags) || !Array.isArray(d.cards)) return { ok: false, err: 'bad' };
+      d.name = HERO; // 이름을 직접 적던 때의 저장도 맞춘다
       return { ok: true, data: d };
     } catch (e) { return { ok: false, err: 'bad' }; }
   }

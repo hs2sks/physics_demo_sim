@@ -51,7 +51,7 @@
       const im = q('.cbg'); if (bg) { im.src = backdrop(bg); im.hidden = false; el.classList.add('scene'); } else { im.hidden = true; el.classList.remove('scene'); }
       const face = q('.cface'); face.hidden = !p; if (p) face.src = Portrait.url(st.who, st.mood || '');
       q('.cbox').className = 'cbox ' + (!p ? 'narr' : LEFT.includes(st.who) ? 'left' : 'right');
-      q('.cname').innerHTML = p ? `${st.who === '나' ? S.esc(S.read(S.AUTO).data?.name || p.name) : p.name} <small>${p.role}</small>` : '';
+      q('.cname').innerHTML = p ? `${p.name} <small>${p.role}</small>` : '';
       full = st.text; const t = q('.ctext'); clearInterval(timer); timer = 0;
       if (still) t.textContent = full;
       else { let n = 0; t.textContent = ''; timer = setInterval(() => { t.textContent = full.slice(0, ++n); if (n >= full.length) { clearInterval(timer); timer = 0; } }, 28); }
@@ -72,6 +72,7 @@
     { bg: 'climb', text: '살아남은 이들은 더 서늘한 곳을 찾아 산을 올랐다. 가져갈 수 있는 책은 많지 않았다.' },
     { bg: 'maru', text: '그리고 2180년 무렵. 산지의 작은 마을 ‘마루’. 몇백 명이 모여 산다. 말은 남았지만, 왜 그런지를 아는 사람은 드물다.' },
     { bg: 'archive', who: '해온', text: '책은 반이 젖고 반이 탔네. 남은 것을 외우기만 해서는 안 돼. 왜 그런지를 다시 물어야 하네.' },
+    { who: '해온', mood: 'smile', text: '마루야. 마을 이름을 받은 아이에게 첫 기록을 맡기게 되었구나.' },
     { who: '나', text: '제가 무엇을 하면 됩니까?' },
     { who: '해온', mood: 'smile', text: '적게. 재고, 세고, 틀린 것도 적게. 다음 사람이 확인할 수 있게 말일세.' },
     { who: '해온', text: '옛사람들이 했던 실수를 되풀이하지 않으려면, 첫 번째 질문부터 다시 해야 하네. “그것을 어떻게 아는가?”' },

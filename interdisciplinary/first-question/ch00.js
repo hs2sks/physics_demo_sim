@@ -291,7 +291,7 @@ function council() {
       S.cutscene([
         { bg: 'warehouse', who: '도윤', text: `‘${plan[1]}’. 근거까지 들었으니 그렇게 해 보지.` },
         { who: '미르', mood: 'worry', text: '봄까지 사람들이 얼마나 버티는지는 내가 적어 둘게.' },
-        { who: '해온', mood: 'smile', text: `${G.name}, 자네의 첫 기록일세. 숫자는 누가 가져갈지 정해 주지 않네. 다만 거짓말을 어렵게 만들지.` },
+        { who: '해온', mood: 'smile', text: `${G.name}야, 자네의 첫 기록일세. 숫자는 누가 가져갈지 정해 주지 않네. 다만 거짓말을 어렵게 만들지.` },
         { bg: 'maru', text: '창고 문이 열렸다. 바깥에서 누군가 외친다. “우물가에 사람이 쓰러졌어!”' },
         { text: '0장 「첫 번째 눈금」 끝.' }
       ], () => S.ask('1장 「물」로 넘어갈까요?', () => { location.href = 'ch01.html'; }));
@@ -344,7 +344,7 @@ function reload(data) { G._drop = true; if (data) S.put(S.AUTO, data); location.
 $('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button>${SFX.buttons()}<button data-act="help">❓ 조작 방법</button><button data-act="new">✨ 새로 시작</button><button data-act="title">🏷 첫 화면으로</button></div>`, {
   bgm: b => { b.textContent = '🎵 배경음 ' + (SFX.toggle('bgm') ? '켬' : '끔'); }, sfx: b => { b.textContent = '🔔 효과음 ' + (SFX.toggle('sfx') ? '켬' : '끔'); },
   save: () => S.saveMenu(G, d => reload(d)), help: () => S.help(),
-  new: () => S.ask('지금의 진행을 지우고 처음부터 시작할까요? (칸에 저장한 것은 남습니다)', () => reload(S.blank(G.name))),
+  new: () => S.ask('지금의 진행을 지우고 처음부터 시작할까요? (칸에 저장한 것은 남습니다)', () => reload(S.blank())),
   title: () => { save(); location.href = 'index.html'; }
 });
 
@@ -361,7 +361,7 @@ if (!flag('intro')) {
     { who: '북쪽', mood: 'angry', text: '우리는 40통이나 냈어!' },
     { who: '남쪽', mood: 'angry', text: '우리는 30자루야. 그게 어디가 적어?' },
     { who: '도윤', text: '아침까지 겨울 배급량을 정해야 해. 못 정하면 힘센 쪽이 다 가져갈 거다.' },
-    { who: '해온', text: `${G.name}, 40이 30보다 크다는 건 알지. 40통이 30자루보다 많은지도 아는가?` },
+    { who: '해온', text: `${G.name}야, 40이 30보다 크다는 건 알지. 40통이 30자루보다 많은지도 아는가?` },
     { who: '나', mood: 'worry', text: '…모릅니다. 통이 얼마만 한지, 자루가 얼마나 무거운지 모르니까요.' },
     { text: '등 뒤에서 창고 문이 닫혔다. 아침까지, 이 안에서 근거를 찾아야 한다.' }
   ], () => { G.flags.intro = true; save(); setView(1); });

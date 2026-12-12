@@ -350,7 +350,7 @@ function go(data) { G._drop = true; if (data) S.put(S.AUTO, data); location.href
 $('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button>${SFX.buttons()}<button data-act="help">❓ 조작 방법</button><button data-act="new">✨ 새로 시작 (0장부터)</button><button data-act="title">🏷 첫 화면으로</button></div>`, {
   save: () => { G.pos.ch01 = [me.x, me.y]; S.saveMenu(G, go); }, help: () => S.help(HELP),
   bgm: b => { b.textContent = '🎵 배경음 ' + (SFX.toggle('bgm') ? '켬' : '끔'); }, sfx: b => { b.textContent = '🔔 효과음 ' + (SFX.toggle('sfx') ? '켬' : '끔'); },
-  new: () => S.ask('지금의 진행을 지우고 0장부터 다시 시작할까요? (칸에 저장한 것은 남습니다)', () => go(S.blank(G.name))),
+  new: () => S.ask('지금의 진행을 지우고 0장부터 다시 시작할까요? (칸에 저장한 것은 남습니다)', () => go(S.blank())),
   title: () => { G.pos.ch01 = [me.x, me.y]; save(); location.href = 'index.html'; }
 });
 
@@ -363,7 +363,7 @@ if (!flag('intro')) {
     { bg: 'maru', text: '[공상] 봄. 마루에 배앓이가 번진다. 물을 길어 마신 사람들이 앓아눕는다.' },
     { who: '미르', mood: 'worry', text: prev + ' 사흘 새 서른 명이 넘어.' },
     { who: '도윤', mood: 'angry', text: '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.' },
-    { who: '해온', text: `${G.name}, 책상에서는 알 수 없네. 골목마다 걸어가 누가 어느 물을 마시는지 적어 오게.` }
+    { who: '해온', text: `${G.name}야, 책상에서는 알 수 없네. 골목마다 걸어가 누가 어느 물을 마시는지 적어 오게.` }
   ], () => { setFlag('intro'); save(); S.help(HELP); });
 }
 })();

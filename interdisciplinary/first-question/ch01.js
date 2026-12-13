@@ -201,7 +201,8 @@ function council() {
   }, { wide: true });
 }
 
-function toNext() { S.ask('2장 「하늘」로 넘어갈까요?', () => { G.pos.ch01 = [town.me.x, town.me.y]; G.chapter = 'ch02'; save(); G._drop = true; location.href = S.page(G); }); }
+function toNext() { Quiz.offer('1', G, save, askNext); }
+function askNext() { S.ask('2장 「하늘」로 넘어갈까요?', () => { G.pos.ch01 = [town.me.x, town.me.y]; G.chapter = 'ch02'; save(); G._drop = true; location.href = S.page(G); }); }
 
 const DIARY = [
   { need: 'd.start', title: '우물과 사람', text: '누가 아픈지보다 먼저, 어느 물을 마셨는지를 적어라. 많다는 말은 ‘몇 명 가운데’를 함께 말해야 한다.' },

@@ -365,7 +365,7 @@ function council() {
         { who: '해온', mood: 'smile', text: '달력은 한 번 고치고 끝나는 것이 아닐세. 하늘과 견주는 사람이 있어야 하지.' },
         { bg: 'archive', who: '나', mood: 'smile', text: '해마다 재어 적겠습니다. 다음 사람이 확인할 수 있게.' },
         { text: '2장 「하늘」 끝. 3장 「뜨거워진 지구」는 준비 중입니다.' }
-      ], () => S.toast('자동 저장했습니다.'));
+      ], () => Quiz.offer('2', G, save, () => S.toast('자동 저장했습니다.')));
     }
   }, { wide: true });
 }

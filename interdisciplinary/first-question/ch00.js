@@ -313,7 +313,7 @@ function council() {
         { who: '해온', mood: 'smile', text: `${G.name}야, 자네의 첫 기록일세. 숫자는 누가 가져갈지 정해 주지 않네. 다만 거짓말을 어렵게 만들지.` },
         { bg: 'maru', text: '창고 문이 열렸다. 바깥에서 누군가 외친다. “우물가에 사람이 쓰러졌어!”' },
         { text: '0장 「첫 번째 눈금」 끝.' }
-      ], () => S.ask('1장 「물」로 넘어갈까요?', () => { location.href = 'ch01.html'; }));
+      ], () => Quiz.offer('0', G, save, () => S.ask('1장 「물」로 넘어갈까요?', () => { location.href = 'ch01.html'; })));
     }
   }, { wide: true });
 }

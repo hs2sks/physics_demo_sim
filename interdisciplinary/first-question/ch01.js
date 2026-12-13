@@ -31,9 +31,11 @@ fill(19, 1, 2, MH - 2, 'w');                       // 개울
 fill(1, 8, MW - 2, 2, ','); fill(19, 8, 2, 2, 'b'); // 큰길과 다리
 fill(9, 6, 2, 16, ','); fill(23, 5, 2, 16, ',');    // 샛길
 fill(5, 6, 1, 2, ','); fill(13, 6, 1, 2, ',');
+fill(9, 4, 2, 2, ',');                             // 언덕 위 물탱크 가는 길
 fill(2, 18, 6, 2, 'f'); fill(12, 14, 5, 2, 'f'); fill(12, 21, 6, 2, 'f');
 [[2, 7], [27, 4], [29, 6], [16, 20], [17, 17], [22, 21], [28, 21], [2, 21], [17, 11], [26, 7]].forEach(([x, y]) => { map[y][x] = 't'; });
 HOUSES.forEach(h => fill(h.x, h.y, h.w, h.h, 'H'));
+fill(9, 2, 2, 2, 'H');                             // 물탱크(지나갈 수 없음)
 const WELLS = [{ id: 'w1', x: 8, y: 11, name: '광장 우물' }, { id: 'w2', x: 25, y: 14, name: '동쪽 우물' }, { id: 'w3', x: 8, y: 20, name: '아랫마을 우물' }];
 WELLS.forEach(w => { map[w.y][w.x] = 'O'; });
 const wellName = id => WELLS.find(w => w.id === id).name;
@@ -139,14 +141,20 @@ const LOCKS = {
     wrong: { 270: '그건 필요한 물의 양(L)이야.', 25: '그건 1분에 받는 양(L)이야.', 24: '24초는 10 L를 받는 시간이야.', 108: '1분에 몇 L인지부터 다시 보자. 60초에 맞췄나?' },
     hints: [['해온', '1분에 몇 L가 나오는가부터.'], ['서린의일지', '진자 1번 왕복 = 2초. 1분에 받는 양 = 10 L ÷ 걸린 초 × 60. 시간 = 필요한 양 ÷ 1분에 받는 양.'], ['해온', '10 ÷ 24 × 60 = 25 L. 필요한 물은 90 × 3 L.']],
     echo: '270 ÷ 25 = 10.8. 25가 맞는지는 네가 쟀잖아.',
-    done: [['해설', '하루 10.8분이면 된다. 아랫마을 우물을 쉬게 할 수 있다.'], ['미르', '그런데 다른 우물도 끓여 마셔야 해. 치료소로 와서 순서를 정해 줘.']] }
+    done: [['해설', '하루 10.8분이면 된다. 아랫마을 우물을 쉬게 할 수 있다.'], ['미르', '하지만 앓는 사람이 날마다 그 길을 지고 다니긴 힘들어.'], ['도윤', '언덕 위에 옛 물탱크가 있네. 관만 이으면 아랫마을까지 물이 갈까?'], ['해온', '닿는지부터 알아야지. 올라가서 높이를 재게.']] }  ,
+  tank: { name: '자물쇠 4 · 높은 물탱크', ans: ['117.6', '118', '120'], unit: 'kPa', q: '아랫마을 꼭지를 잠갔을 때, 물탱크의 물이 꼭지를 미는 <b>압력은 몇 kPa</b>인가?',
+    wrong: { 12: '12는 높이(m)야. 1 m마다 압력이 얼마씩 커졌지?', 11: '11 m는 탱크 바닥까지야. 물은 어디까지 차 있지?', 107.8: '탱크 바닥까지만 쟀군. 물 표면까지를 봐야 해.', 108: '탱크 바닥까지만 쟀군. 물 표면까지를 봐야 해.', 110: '탱크 바닥까지만 쟀군. 물 표면까지를 봐야 해.', 588: '60 m는 관의 길이야. 관 실험에서 긴 관은 어땠지?', 9.8: '그건 1 m일 때의 값이야.' },
+    hints: [['해온', '관 실험을 다시 보게. 무엇을 바꿨을 때만 압력계가 달라졌나?'], ['서린의일지', '압력은 물 표면에서 꼭지까지의 높이 차를 따른다. 1 m마다 약 9.8 kPa.'], ['해온', '비탈 11 m에 물 깊이 1 m를 더하게. 그다음 9.8을 곱하지.']],
+    echo: '탱크 너비가 3 m나 되잖아! 물이 많을수록 세게 밀지. 관도 60 m나 되니 더 세고.',
+    done: [] }
 };
 const BOIL = [['settle', '가라앉히거나 천에 거르기'], ['boil', '팔팔 끓여 1분 이상'], ['store', '뚜껑 있는 깨끗한 그릇에 담기'], ['look', '맑아 보이면 바로 마시기']];
-const L4 = { name: '자물쇠 4 · 맑으면 안전할까', hints: [['해온', '눈에 보이는 것만 없으면 안전한가?'], ['서린의일지', '거르기는 흙을 덜 뿐이다. 눈에 안 보이는 것은 끓여서 없앤다.'], ['해온', '거르고, 끓이고, 더러워지지 않게 담게.']], echo: '천에 걸러서 맑아지면 끝! 빨리 마셔.' };
+const L4 = { name: '자물쇠 5 · 맑으면 안전할까', hints: [['해온', '눈에 보이는 것만 없으면 안전한가?'], ['서린의일지', '거르기는 흙을 덜 뿐이다. 눈에 안 보이는 것은 끓여서 없앤다.'], ['해온', '거르고, 끓이고, 더러워지지 않게 담게.']], echo: '천에 걸러서 맑아지면 끝! 빨리 마셔.' };
 const lockName = id => id === 'lock4' ? L4.name : LOCKS[id].name;
+const ORDER = ['lock1', 'lock2', 'lock3', 'tank', 'lock4'];
 /* 지금 할 일 */
-const stage1 = () => surveyed() < HOMES.length ? 'survey' : !has('lock1') ? 'lock1' : !has('lock2') ? 'lock2' : !flag('flow') ? 'flow' : !has('lock3') ? 'lock3' : !has('lock4') ? 'lock4' : !flag('end') ? 'meet' : 'done';
-const GOAL = { survey: ['골목을 돌며 환자와 쓰는 우물을 적자', null], lock1: ['기록관 앞 해온에게 가자', 'haeon'], lock2: ['해온과 함께 따져 보자', 'haeon'], flow: ['광장 우물의 물살을 재자', 'w1'], lock3: ['광장 우물에서 셈하자', 'w1'], lock4: ['치료소 앞 미르에게 가자', 'mir'], meet: ['도윤과 우물 회의를 열자', 'doyun'], done: ['1장을 마쳤습니다', null] };
+const stage1 = () => surveyed() < HOMES.length ? 'survey' : !has('lock1') ? 'lock1' : !has('lock2') ? 'lock2' : !flag('flow') ? 'flow' : !has('lock3') ? 'lock3' : !has('tank') && !has('lock4') ? 'tank' : !has('lock4') ? 'lock4' : !flag('end') ? 'meet' : 'done';
+const GOAL = { survey: ['골목을 돌며 환자와 쓰는 우물을 적자', null], lock1: ['기록관 앞 해온에게 가자', 'haeon'], lock2: ['해온과 함께 따져 보자', 'haeon'], flow: ['광장 우물의 물살을 재자', 'w1'], lock3: ['광장 우물에서 셈하자', 'w1'], tank: ['언덕 위 물탱크를 살펴보자', 'tank'], lock4: ['치료소 앞 미르에게 가자', 'mir'], meet: ['도윤과 우물 회의를 열자', 'doyun'], done: ['1장을 마쳤습니다', null] };
 
 const calcSources = () => {
   const notes = Object.entries(G.notes).filter(([k]) => k.startsWith('c1.')).map(e => e[1]).join('\n');
@@ -157,7 +165,7 @@ function codePanel(id, prefill = '') {
   const L = LOCKS[id];
   S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="note">📝 노트</button><button data-act="hint">💬 힌트</button></div>`, {
     ok: () => {
-      const x = $('code').value.trim().replace(/,/g, '').replace(/(명|분)$/, ''); if (!x) return;
+      const x = $('code').value.trim().replace(/,/g, '').replace(/\s*(명|분|kPa)$/i, ''); if (!x) return;
       const n = String(parseFloat(x));
       if (L.ans.includes(n)) return solve(id);
       $('react').textContent = L.wrong[n] || '아직 아니야. 노트의 숫자를 다시 살펴보자.'; SFX.play('wrong');
@@ -169,11 +177,12 @@ function codePanel(id, prefill = '') {
 }
 function solve(id) {
   G.solved['ch01.' + id] = true;
-  const card = { lock1: '환자 36명 · 광장 18, 동쪽 4, 아랫마을 14', lock2: '100명당: 광장 12, 동쪽 5, 아랫마을 15.6', lock3: '광장에서 대신 긷기: 하루 10.8분', lock4: '거르고 → 1분 이상 끓이고 → 덮어 담기' }[id];
+  const card = { lock1: '환자 36명 · 광장 18, 동쪽 4, 아랫마을 14', lock2: '100명당: 광장 12, 동쪽 5, 아랫마을 15.6', lock3: '광장에서 대신 긷기: 하루 10.8분', tank: '탱크 물 표면은 꼭지보다 12 m 위 → 약 118 kPa', lock4: '거르고 → 1분 이상 끓이고 → 덮어 담기' }[id];
   if (!G.cards1.includes(card)) G.cards1.push(card);
   if (id === 'lock1') note('table', table());
   if (id === 'lock2') setFlag('d.snow');
   if (id === 'lock4') setFlag('d.boil');
+  if (id === 'tank') setFlag('d.tank');
   save(); S.close(); SFX.play('solve'); refresh();
   const saved = () => S.toast('자동 저장했습니다.');
   if (id === 'lock2') return S.cutscene([
@@ -183,6 +192,14 @@ function solve(id) {
     { who: '해온', mood: 'smile', text: '많다는 말에는 늘 ‘몇 명 가운데’가 붙어야 하네.' },
     { who: '미르', mood: 'worry', text: '아랫마을 우물 바로 위가 거름을 준 밭이야.' },
     { who: '해온', text: '그 우물을 쉬게 하면 아흔 명은 어디서 마시나. 광장 우물의 물살을 재 보게.' }
+  ], saved);
+  if (id === 'tank') return S.cutscene([
+    { text: '꼭지를 잠갔을 때의 압력, 약 118 kPa.' },
+    { who: '도윤', mood: 'angry', text: '관이 60 m나 되고 탱크도 널찍한데, 그건 왜 셈에 안 넣나?' },
+    { who: '나', text: '멈춘 물의 압력은 관의 길이나 탱크의 너비가 아니라, 물 표면에서 꼭지까지의 높이로 정해집니다.' },
+    { who: '해온', mood: 'smile', text: '재어 본 사람의 말이군. 다만 물이 흐르기 시작하면 관에 쓸려 압력이 줄어드네. 긴 관일수록 더.' },
+    { who: '도윤', text: '100은 넘고 150은 안 넘는다. 관을 잇지.' },
+    { who: '미르', mood: 'worry', text: '탱크 물도 샘물일 뿐이야. 끓여 마시는 순서를 정해 줘. 치료소로 와.' }
   ], saved);
   S.talk(id === 'lock4' ? [['해설', '끓인 물 순서가 정해졌다. 아이들도 따라 할 수 있게 문 앞에 붙였다.'], ['서린의일지', '산 위에서는 물이 낮은 온도에서 끓는다. 해발 2000 m쯤보다 높으면 3분.'], ['도윤', '좋아. 광장에서 회의를 하지.']] : LOCKS[id].done, saved);
 }
@@ -223,8 +240,30 @@ function flowPanel() {
   m.onclick = e => { if (e.target.closest('[data-act="next"]')) return codePanel('lock3'); old(e); };
 }
 
+/* ----- 물탱크: 높이 재기 + 관 실험 ----- */
+const RIGS = [['wide', '넓은 통 · 짧은 관 · 높이 1 m', 1, 26, 0, 9.8], ['thin', '가는 통 · 긴 비탈 관 · 높이 1 m', 1, 8, 1, 9.8], ['high', '가는 통 · 긴 비탈 관 · 높이 2 m', 2, 8, 1, 19.6]];
+function tankPanel(rig) {
+  const at = document.querySelector('#modal #rc')?.closest('.mbody').scrollTop || 0; // 다시 그려도 보던 자리를 지킨다
+  const seen = RIGS.filter(x => flag('rig.' + x[0])), ready = flag('height') && seen.length === RIGS.length;
+  S.modal('🛢 언덕 위 물탱크', `<p>샘물이 차는 옛 탱크다. 아랫마을까지 옛 관 <b>60 m</b>. 쪽지: “꼭지를 잠근 압력이 <b>100 kPa</b>는 넘어야 거름통까지 쓸 만하고, <b>150 kPa</b>를 넘으면 옛 관이 터진다.” (바깥 공기 압력에 더해진 값)</p>
+  <div class="btns"><button data-act="h">📏 비탈 높이 재기</button></div>${flag('height') ? '<div class="clue">수평으로 줄을 치며 다섯 번 내려 재었다: 2.5, 2.0, 3.0, 1.5, 2.0 m (탱크 바닥 → 아랫마을 꼭지).<br>탱크 안 물 깊이 1.0 m · 탱크 너비 3 m</div>' : ''}
+  <p><b>관 실험</b> · 통에 물을 채우고 꼭지를 잠근 채 압력계를 읽는다.</p><div class="cards">${RIGS.map(x => `<button data-act="r" data-k="${x[0]}">${x[1]}</button>`).join('')}</div><canvas class="mini" id="rc" width="160" height="80" aria-label="통과 관, 압력계"></canvas><div class="clue" id="rread">${seen.map(x => `${x[1]} → <b>${x[5]} kPa</b>`).join('<br>') || '아직 읽은 값이 없다.'}</div>
+  <div class="btns">${ready ? '<button class="primary" data-act="go">🔒 셈하러 가기</button>' : ''}<button data-act="hint">💬 힌트</button></div>`, {
+    h: () => { setFlag('height'); note('height', '비탈 높이 2.5 + 2.0 + 3.0 + 1.5 + 2.0 m (탱크 바닥 → 꼭지) · 탱크 안 물 깊이 1.0 m · 관 길이 60 m'); save(); tankPanel(rig); },
+    r: b => { const x = RIGS.find(v => v[0] === b.dataset.k); setFlag('rig.' + x[0]); note('rigs', '압력계(꼭지 잠금)\n' + RIGS.filter(v => flag('rig.' + v[0])).map(v => `${v[1]}: ${v[5]} kPa`).join('\n')); save(); SFX.play('pour'); tankPanel(x[0]); },
+    go: () => codePanel('tank'), hint: () => hintPanel('tank')
+  });
+  $('rc').closest('.mbody').scrollTop = at; if (rig) $('rread').scrollIntoView({ block: 'nearest' });
+  const g = $('rc').getContext('2d'), C = PX.C, x = RIGS.find(v => v[0] === rig) || RIGS[0], m = x[2], w = x[3], long = x[4], top = 64 - m * 24;
+  PX.r(g, 0, 70, 160, 10, C.woodD);
+  PX.box(g, 22 - w / 2, top, w, 12, C.iron); PX.r(g, 23 - w / 2, top + 2, w - 2, 9, C.water);
+  if (long) PX.line(g, 22, top + 12, 112, 64, C.water); else { PX.r(g, 21, top + 12, 3, 64 - top - 11, C.water); PX.r(g, 22, 63, 90, 3, C.water); }
+  PX.disc(g, 120, 62, 9, C.paper); if (rig) { const a = Math.PI * (1 + x[5] / 24); PX.line(g, 120, 62, Math.round(120 + Math.cos(a) * 7), Math.round(62 + Math.sin(a) * 7), C.k); }
+  for (let y = top; y < 64; y += 3) PX.r(g, 142, y, 1, 1, C.flame); PX.r(g, 138, top, 9, 1, C.flame); PX.r(g, 138, 64, 9, 1, C.flame);
+}
+
 /* ----- 회의 ----- */
-const PLANS = [['bucket', '아랫마을 우물 두레박 치우기', '의심되는 물을 끊는다', '90명이 광장까지 걷는다'], ['boil', '우물은 두고 끓여 마시기만', '걷지 않아도 된다', '땔감이 들고 한 번만 어겨도 다시 아프다'], ['dig', '밭에서 먼 곳에 새 우물 파기', '오래 안심할 수 있다', '파는 동안에도 사람이 아프다'], ['own', '직접 만든 안', '', '']];
+const PLANS = [['bucket', '아랫마을 우물 두레박 치우기', '의심되는 물을 끊는다', '관을 놓기 전까지 90명이 광장까지 걷는다'], ['boil', '우물은 두고 끓여 마시기만', '걷지 않아도 된다', '땔감이 들고 한 번만 어겨도 다시 아프다'], ['dig', '밭에서 먼 곳에 새 우물 파기', '오래 안심할 수 있다', '파는 동안에도 사람이 아프다'], ['own', '직접 만든 안', '', '']];
 function council() {
   if (flag('end')) return S.talk([['도윤', `우리가 고른 것: ${esc(G.meeting1?.title || '')}`], ['서린의일지', '“손잡이를 떼자 병이 멈췄다고 말하고 싶어진다. 순서를 확인하라.”']]);
   if (!has('lock4')) return S.talk([['도윤', !has('lock2') ? '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.' : '대책까지 들고 오게. 대신 마실 물과 끓이는 법 말이야.']]);
@@ -252,6 +291,7 @@ function council() {
 const DIARY = [
   { need: 'd.start', title: '우물과 사람', text: '누가 아픈지보다 먼저, 어느 물을 마셨는지를 적어라. 많다는 말은 ‘몇 명 가운데’를 함께 말해야 한다.' },
   { need: 'd.snow', title: '런던의 지도', text: '[역사] 1854년 런던에서 의사 존 스노는 환자가 난 집을 지도에 표시해 한 펌프 둘레에 몰려 있음을 보였다.' },
+  { need: 'd.tank', title: '높이와 압력', text: '[사실] 멈춘 물의 압력은 그릇의 모양이 아니라 깊이를 따른다. 10 m 깊어지면 대략 바깥 공기가 누르는 만큼(약 100 kPa)이 더해진다.' },
   { need: 'd.boil', title: '끓는 물', text: '[사실] 마실 물은 팔팔 끓여 1분 이상, 해발 2000 m쯤보다 높은 곳은 3분. (미국 CDC 안내. 실제 상황에서는 지역 보건 안내를 따를 것)' },
   { need: 'd.end', title: '마지막 쪽', text: '“손잡이를 떼자 병이 멈췄다고 말하고 싶어진다. 순서를 확인하라.”' }
 ];
@@ -263,11 +303,13 @@ const TALK = {
   doyun: () => council(),
   w1: () => { const s = stage1(); if (s === 'flow') return flowPanel(); if (s === 'lock3') return codePanel('lock3'); S.talk([['해설', '광장 우물. 물은 맑아 보인다. 맑다고 안전한 걸까?']]); },
   w2: () => S.talk([['해설', '동쪽 우물. 개울 건너라 사람들이 덜 온다.']]),
-  w3: () => S.talk([['해설', '아랫마을 우물. 바로 위에 거름을 준 밭이 있다.']])
+  w3: () => S.talk([['해설', '아랫마을 우물. 바로 위에 거름을 준 밭이 있다.']]),
+  tank: () => { if (stage1() === 'tank') return tankPanel(); S.talk([['해설', has('tank') ? '물탱크. 관을 이을 채비가 한창이다.' : '언덕 위의 옛 물탱크. 샘물이 고여 있다.']]); }
 };
 const spots = [
   ...NPCS.map(n => ({ id: n.id, text: n.who, o: { x: n.x, y: n.y, act: TALK[n.id] } })),
   ...WELLS.map(w => ({ id: w.id, text: w.name, o: { x: w.x, y: w.y, act: TALK[w.id] } })),
+  { id: 'tank', text: '물탱크', o: { x: 10, y: 3, top: 2, act: TALK.tank } },
   ...HOMES.map(h => ({ id: h.home.id, text: h.home.name, home: h, o: { x: door(h)[0], y: door(h)[1], door: true, act: () => survey(h) } }))
 ];
 spots.forEach(s => { const b = document.createElement('button'); b.dataset.spot = s.id; b.onclick = () => visit(s.o); $('spots').appendChild(b); s.b = b; });
@@ -285,13 +327,14 @@ function render(t) {
   for (let j = Math.max(0, Math.floor(cam.y / T)); j < Math.min(MH, Math.ceil((cam.y + bh) / T)); j++)
     for (let i = Math.max(0, Math.floor(cam.x / T)); i < Math.min(MW, Math.ceil((cam.x + bw) / T)); i++) tile(bg, map[j][i], i * T - cam.x, j * T - cam.y, i, j, t);
   HOUSES.forEach(h => house(bg, h, cam.x, cam.y));
+  { const x = 9 * T - cam.x, y = 2 * T - cam.y; PX.disc(bg, x + 16, y + 26, 13, '#6f6a55'); PX.box(bg, x + 3, y + 2, 26, 22, C.iron); PX.r(bg, x + 5, y + 4, 22, 5, C.water); for (let k = 12; k < 22; k += 5) PX.r(bg, x + 3, y + k, 26, 1, C.k); PX.r(bg, x + 7, y + 24, 3, 7, C.woodD); PX.r(bg, x + 22, y + 24, 3, 7, C.woodD); }
   const actors = [...NPCS.map(n => ({ y: n.y * T, f: () => mini(bg, n.x * T - cam.x, n.y * T - cam.y, n.who, 'down', 0) })),
     { y: me.py, f: () => mini(bg, Math.round(me.px) - cam.x, Math.round(me.py) - cam.y, '나', me.dir, me.route.length ? 1 + Math.floor(me.walked / 6) % 2 : 0) }];
   actors.sort((a, b) => a.y - b.y).forEach(a => a.f());
   ctx.imageSmoothingEnabled = false; ctx.drawImage(buf, 0, 0, cv.width, cv.height);
   const W = stage.clientWidth, H = stage.clientHeight, used = [];
   spots.forEach(s => {
-    const x = css(s.o.x * T + 8 - cam.x), y = css((s.o.door ? s.o.y * T - 14 : s.o.y * T - 7) - cam.y), under = !pad.hidden && y > H - 165 && (x < 200 || x > W - 125), // 패드에 가리는 이름표는 숨긴다
+    const x = css(s.o.x * T + 8 - cam.x), y = css((s.o.door ? s.o.y * T - 14 : (s.o.top ?? s.o.y) * T - 7) - cam.y), under = !pad.hidden && y > H - 165 && (x < 200 || x > W - 125), // 패드에 가리는 이름표는 숨긴다
       on = x > 0 && x < W && y > 40 && y < H && !under;
     s.b.hidden = !on; if (on) { s.b.style.left = x + 'px'; s.b.style.top = y + 'px'; }
   });
@@ -352,7 +395,7 @@ function frame(t) {
 }
 /* ----- 힌트·가방·일지·노트·메뉴 ----- */
 function hintPanel(id) {
-  const lid = id || ['lock1', 'lock2', 'lock3', 'lock4'].find(k => !has(k));
+  const lid = id || ORDER.find(k => !has(k) && !(k === 'tank' && has('lock4')));
   if (!lid) return S.talk([['해온', '자물쇠는 다 풀렸네.']]);
   if (!id && stage1() === 'survey') return S.talk([['해온', '먼저 일곱 골목을 모두 돌게. 이름표가 초록색이 아닌 집이 남은 곳일세.']]);
   const L = lid === 'lock4' ? L4 : LOCKS[lid], key = 'ch01.' + lid, n = G.hints[key] || 0;

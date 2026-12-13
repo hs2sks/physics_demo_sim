@@ -188,6 +188,7 @@ td,th{font-size:13.5px}
 .figbox{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 #iso{position:absolute;inset:0;z-index:1;pointer-events:none;background:transparent}#iso .iso-svg{width:100%;height:100%}
 #cv.drag{touch-action:none;cursor:grab}
+#cv.zoomv{touch-action:pan-y;cursor:grab}
 .lead{stroke:#8f9bb8;stroke-width:1.5;stroke-dasharray:4 4;fill:none}.bdg{fill:#ffd54a;stroke:#111}.bn{font:700 22px system-ui;fill:#111;text-anchor:middle}.nm{font:700 27px system-ui,'Malgun Gothic',sans-serif;fill:#e8eefc}
 .c-membrane{--anatomy-paper:#7a6520;--anatomy-shade-0:#5a4a14;--anatomy-shade-1:#7a6520;--anatomy-shade-2:#9b812c;--anatomy-shade-3:#bd9d38;--anatomy-top:#d9b84a;--anatomy-mid:#ffe79a;--anatomy-faint:#ffe79a55}
 .c-cyto{--anatomy-paper:#1f3a63;--anatomy-shade-0:#162a49;--anatomy-shade-1:#1f3a63;--anatomy-shade-2:#2a4c7e;--anatomy-shade-3:#356099;--anatomy-top:#3f6fae;--anatomy-mid:#8fb4e8;--anatomy-faint:#8fb4e855}
@@ -658,8 +659,8 @@ const PARTS = {
   plant: [["세포벽", "세포막 바깥의 단단한 벽"], ["세포막", "물질 출입을 조절"], ["세포질", "큰 액포와 엽록체가 있음"], ["핵막", "핵을 싸는 막"], ["염색사", "DNA+단백질"]],
 };
 const ZOOM = [
-  ["염색체", "복제 후 응축한 염색체입니다.", [["염색 분체", "복제되어 유전 정보가 같은 두 가닥"], ["동원체", "두 가닥이 붙어 있고 방추사가 붙는 곳"]]],
-  ["응축된 염색사", "한 가닥을 확대하면 실이 여러 번 접히고 감긴 구조입니다.", [["염색사", "뉴클레오솜이 이어진 실이 접힌 것"]]],
+  ["염색체", "복제 후 응축한 염색체입니다. 염색 분체마다 긴 실 한 가닥이 빽빽이 감겨 있습니다. <b>돋보기</b>를 눌러 들어가 보세요.", [["염색 분체", "복제되어 유전 정보가 같은 두 가닥"], ["동원체", "두 가닥이 붙어 있고 방추사가 붙는 곳"]]],
+  ["염색사", "실 한 부분을 확대하면 뉴클레오솜이 이어진 실이 다시 나선으로 감겨 있습니다. 실제 세포 안에서는 이보다 불규칙합니다.", [["염색사", "뉴클레오솜이 이어진 실"]]],
   ["뉴클레오솜", "DNA가 히스톤 단백질에 감긴 구슬 같은 단위가 이어집니다.", [["히스톤 단백질", "DNA가 감기는 실패 역할"], ["DNA", "히스톤을 감고 다음 구슬로 이어짐"], ["뉴클레오솜", "히스톤+감긴 DNA 한 단위"]]],
   ["DNA 이중 나선", "두 가닥이 꼬인 구조이며 염기가 짝을 이룹니다(A–T, G–C).", [["당-인산 골격", "이중 나선의 바깥 줄"], ["염기쌍", "A–T, G–C"], ["유전자", "DNA 중 특정 유전 정보를 담은 구간(실제로는 훨씬 김)"]]],
 ];
@@ -669,6 +670,7 @@ function reset1() {
   const v = t1.view, cell = v === "animal" || v === "plant";
   $("#explode-box").hidden = !cell; $("#iso").hidden = !cell; $("#zoom-nav").hidden = v !== "zoom";
   $("#back").hidden = v !== "zoom";
+  cv.classList.toggle("zoomv", v === "zoom");
   $("#t1-say").innerHTML = cell ? "분해 정도를 움직여 겹겹이 떼었다 합쳐 보세요. <b>이름을 누르면</b> 그 부분이 강조됩니다." : v === "zoom" ? `<b>${t1.z + 1}/4 ${ZOOM[t1.z][0]}</b><br>${ZOOM[t1.z][1]}`
     : v === "homolog" ? "<b>상동 염색체</b>는 크기·모양·동원체 위치가 같고, 같은 자리에 같은 형질의 유전자가 있습니다. 대립유전자는 다를 수 있습니다(A와 a)."
     : "<b>사람의 체세포</b>는 2n=46: 상염색체 22쌍(44개) + 성염색체 2개(XX 또는 XY). 크기순으로 짝지어 배열한 것이 <b>핵형 분석</b>입니다. 생식세포는 23개입니다.";
@@ -685,36 +687,10 @@ function xshape(X, Y, L, w, col, col2) {
   }
   disc(X, Y, w * .4, "#fff");
 }
-function drawZoom() {
-  const x = W / 2, y = H / 2, s = Math.min(W, H);
-  if (t1.z === 0) {
-    xshape(x, y, s * .62, s * .11, COL.p);
-    badge(1, x - s * .24, y - s * .2); path([[x - s * .22, y - s * .2], [x - s * .1, y - s * .18]], "#ffd54a", 1.5);
-    badge(2, x + s * .2, y); path([[x + s * .18, y], [x + s * .03, y]], "#ffd54a", 1.5);
-  } else if (t1.z === 1) {
-    const pts = Array.from({ length: 500 }, (_, i) => { const u = i / 499; return [x + Math.sin(u * 62) * s * .17 + Math.sin(u * 9) * s * .04, y + (u - .5) * s * .78 + Math.cos(u * 62) * s * .035]; });
-    path(pts, "#0008", 9); path(pts, COL.p, 6); pts.forEach((p, i) => i % 7 || disc(p[0], p[1], 4, "#cfe0ff"));
-    badge(1, x + s * .28, y - s * .18);
-  } else if (t1.z === 2) {
-    const n = 5, pos = Array.from({ length: n }, (_, i) => [x + (i - 2) * s * .19, y + Math.sin(i * 1.7) * s * .09]);
-    path(pos.flatMap(([a, b], i) => i < n - 1 ? [[a, b + s * .06], [(a + pos[i + 1][0]) / 2, (b + pos[i + 1][1]) / 2 + s * .02], [pos[i + 1][0], pos[i + 1][1] - s * .06]] : [[a, b + s * .06]]), "#ffd54a", 3);
-    pos.forEach(([a, b]) => { disc(a, b, s * .065, "#8d6bd0", "#e3d7ff", 2); for (const k of [-.55, 0, .55]) { cx.beginPath(); cx.ellipse(a, b + k * s * .065, s * .072, s * .02, -.2, 0, Math.PI); cx.strokeStyle = "#ffd54a"; cx.lineWidth = 3.5; cx.stroke(); } });
-    badge(1, pos[0][0], pos[0][1] - s * .12); badge(2, (pos[1][0] + pos[2][0]) / 2, (pos[1][1] + pos[2][1]) / 2 + s * .08); badge(3, pos[4][0], pos[4][1] + s * .13);
-  } else {
-    const N = 22, A = s * .16, L = W * .84, ph = t1.c * .8, at = (i, d) => [W * .08 + L * i / N, y + Math.sin(i * .62 + ph + d) * A];
-    for (let i = 0; i <= N; i++) { const a = at(i, 0), b = at(i, Math.PI), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], at_ = i % 4 < 2; path([a, m], at_ ? "#4fe0a0" : "#c08bff", 4); path([m, b], at_ ? "#ff9a3d" : "#4da3ff", 4); }
-    for (const d of [0, Math.PI]) path(Array.from({ length: 111 }, (_, i) => at(i / 5, d)), "#e8eefc", 5);
-    rect(W * .08 + L * .35, y - A - 14, L * .35, A * 2 + 28, "#ffd54a14", 8, "#ffd54a", 1.5);
-    badge(1, W * .08, y - A - 22); badge(2, W * .08 + L * .18, y + A + 24); badge(3, W * .08 + L * .52, y - A - 30);
-    word("A–T", W * .3, H * .84, 14, "#4fe0a0"); word("G–C", W * .7, H * .84, 14, "#c08bff");
-  }
-  word(`${"①②③④"[t1.z]} ${ZOOM[t1.z][0]}`, x, 20, 17, "#ffd54a");
-  word(ZOOM.map((z, i) => i === t1.z ? "●" : "○").join(" "), x, H - 16, 14);
-}
 function draw1(dt) {
   t1.c += dt;
   if (t1.view === "animal" || t1.view === "plant") drawCell(t1.view === "plant");
-  else if (t1.view === "zoom") drawZoom();
+  else if (t1.view === "zoom") drawZoom(dt);
   else if (t1.view === "homolog") {
     const s = Math.min(W, H), L = s * .55, w = s * .085, y = H * .46;
     xshape(W * .32, y, L, w, COL.p); xshape(W * .68, y, L, w, COL.m);
@@ -759,14 +735,14 @@ function draw5(dt) {
 const TITLES = ["기본 개념", "구조 뜯어보기", "체세포 분열", "생식세포 분열(감수 분열)", "생식세포의 조합과 통계", "두 분열 비교", "동물 세포와 식물 세포"];
 const DRAW = [draw0, draw1, (d) => drawPlayer("mi", d), (d) => drawPlayer("me", d), drawCombo, draw4, draw5];
 function go(n) {
-  tab = n; playing = null; sync2 = false; spin(false); $("#iso").hidden = true;
+  tab = n; playing = null; sync2 = false; spin(false); $("#iso").hidden = true; cv.classList.remove("zoomv");
   $$("[data-go]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.go === n)));
   $$(".tab").forEach((s) => { s.hidden = +s.dataset.tab !== n; });
   $(".side").scrollTop = 0; $("#title").textContent = TITLES[n]; $("#back").hidden = true; resize();
   if (n === 0) reset0(); if (n === 1) reset1(); if (n === 2) describe("mi"); if (n === 3) describe("me"); if (n === 4) say5(); if (n === 6) describe("pl");
 }
 choices("basic", [["why", "왜 나눌까"], ["cycle", "세포 주기"], ["two", "두 가지 분열"]], "why", (v) => { t0.mode = v; t0.c = 0; reset0(); });
-choices("part", [["animal", "동물 세포 분해도"], ["plant", "식물 세포 분해도"], ["zoom", "🔍 염색체 확대"], ["homolog", "상동 염색체"], ["karyo", "사람의 핵형"]], "animal", (v) => { t1.view = v; t1.z = 0; reset1(); });
+choices("part", [["animal", "동물 세포 분해도"], ["plant", "식물 세포 분해도"], ["zoom", "🔍 염색체 확대"], ["homolog", "상동 염색체"], ["karyo", "사람의 핵형"]], "animal", (v) => { t1.view = v; t1.z = 0; zc.shown = 0; zc.yaw = 0; zc.pitch = .28; zc.touched = false; reset1(); });
 $("#size").oninput = (e) => { t0.size = +e.target.value; reset0(); };
 const highlight = (i) => { t1.hi = t1.hi === i ? -1 : i; $$("[data-part]").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.part === t1.hi))); };
 $("#t1-list").onclick = (e) => { const p = e.target.closest("[data-part]"); if (p) highlight(+p.dataset.part); };
@@ -825,6 +801,191 @@ new ResizeObserver(() => { resize(); if (tab === 2) graph("mi"); if (tab === 3) 
 go(0);
 window.__sim = { go, go2, PL, t0, t1, t3d, t5, count };
 requestAnimationFrame(frameLoop);
+// ── ② 염색체 확대: 돋보기로 이어지는 3D 네 단계 ──
+// 모형 좌표: x 오른쪽, y 위, z 앞. 각 단계의 focus 지점이 다음 단계의 원점이 된다.
+const Z3 = (() => {
+  const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  const unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const line = (out, pts, col, w) => { for (let i = 1; i < pts.length; i++) out.push({ a: pts[i - 1], b: pts[i], col, w }); };
+  const ball = (out, p, r, col) => out.push({ a: p, r, col });
+
+  // ① 염색체: 염색 분체 두 개 = 빽빽이 감긴 실
+  function chromosome() {
+    const out = [], R = .14;
+    let focus = null;
+    for (const d of [-1, 1]) {
+      for (const [from, mid, to] of [[[d * .07, .15, 0], [d * .2, .5, 0], [d * .44, .98, 0]], [[d * .07, .15, 0], [d * .2, -.35, 0], [d * .5, -1.05, 0]]]) {
+        const at = (u) => [0, 1, 2].map((i) => (1 - u) * (1 - u) * from[i] + 2 * u * (1 - u) * mid[i] + u * u * to[i]);
+        const turns = 15, n = turns * 14, pts = [];
+        for (let j = 0; j <= n; j++) {
+          const u = j / n, t = unit(add(at(Math.min(1, u + .01)), at(Math.max(0, u - .01)), -1)), e = unit(cross(t, [0, 0, 1])), f = cross(t, e);
+          const r = R * Math.min(1, .45 + u * 2.4) * (u > .93 ? 1 - (u - .93) * 6 : 1), a = u * turns * Math.PI * 2;
+          pts.push(add(add(at(u), e, Math.cos(a) * r), f, Math.sin(a) * r));
+        }
+        line(out, pts, d < 0 ? "#4f8ff0" : "#6aa6ff", .05);
+        // 돋보기 자리: 오른쪽 위 팔의 앞쪽 실
+        if (d > 0 && mid[1] > 0) focus = pts.slice(n * .5 - 8, n * .5 + 8).reduce((a, b) => (b[2] > a[2] ? b : a));
+      }
+    }
+    ball(out, [0, .15, .1], .09, "#f4f7ff");
+    return { prims: out, focus, labels: [[1, [-.36, .72, .1], -46, -6], [2, [0, .15, .2], -64, 8]] };
+  }
+  // ② 염색사: 뉴클레오솜이 이어진 실이 다시 나선으로 감김
+  function fiber() {
+    const out = [], R = .36, N = 6, mid = 18, beads = [];
+    for (let i = 0; i <= 36; i++) { const a = (i - mid) / N * Math.PI * 2; beads.push([(i - mid) * .075, R * Math.sin(a), R * Math.cos(a)]); }
+    line(out, beads, "#ffb13d", .045);
+    beads.forEach((p, i) => {
+      ball(out, p, .145, "#9a78e0");
+      const a = (i - mid) / N * Math.PI * 2, e = [1, 0, 0], f = unit([0, Math.sin(a), Math.cos(a)]);
+      for (const s of [-.05, .05]) line(out, Array.from({ length: 13 }, (_, k) => { const b = k / 12 * Math.PI * 2; return add(add(add(p, e, Math.cos(b) * .15), f, Math.sin(b) * .15), cross(e, f), s); }), "#ffb13d", .025);
+    });
+    return { prims: out, focus: [0, 0, R], labels: [[1, beads[9], -20, 62]] };
+  }
+  // ③ 뉴클레오솜: 히스톤 8개에 DNA 가 왼쪽 방향으로 약 1.65바퀴
+  function beads3() {
+    const out = [], R = .3, path3 = [[-1.6, .1, 0]];
+    for (const x of [-1, 0, 1]) {
+      for (const h of [-.085, .085]) for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + (h > 0 ? .78 : 0); ball(out, [x + Math.sin(a) * .11, h, Math.cos(a) * .11], .135, k % 2 ? "#8d6bd0" : "#a98be8"); }
+      for (let k = 0; k <= 60; k++) { const a = -Math.PI / 2 + k / 60 * 1.65 * Math.PI * 2; path3.push([x + Math.sin(a) * R, .13 - .26 * k / 60, Math.cos(a) * R]); }
+    }
+    path3.push([1.6, -.1, 0]);
+    // 길 전체를 잘게 나눠 두 가닥으로 꼰다
+    const fine = [];
+    for (let i = 1; i < path3.length; i++) { const a = path3[i - 1], b = path3[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / .025); for (let k = 0; k < n; k++) fine.push(a.map((v, j) => v + (b[j] - v) * k / n)); }
+    for (const ph of [0, 2.6]) {
+      let len = 0;
+      line(out, fine.map((p, i) => { if (i) len += Math.hypot(...add(p, fine[i - 1], -1)); const t = unit(add(fine[Math.min(fine.length - 1, i + 1)], fine[Math.max(0, i - 1)], -1)), e = unit(cross(t, [0, 0, 1])), f = cross(t, e), a = len * 26 + ph; return add(add(p, e, Math.cos(a) * .035), f, Math.sin(a) * .035); }), ph ? "#ffd27a" : "#ff9a3d", .032);
+    }
+    const link = fine.filter((p) => p[0] > .42 && p[0] < .58).sort((a, b) => b[2] - a[2])[0];
+    return { prims: out, focus: link, labels: [[1, [-1, 0, .25], -10, 74], [2, link, 0, -66], [3, [1, .14, .2], 30, -62]] };
+  }
+  // ④ DNA: 오른쪽으로 감긴 이중 나선과 염기쌍
+  function helix() {
+    const out = [], R = .36, pitch = 1.22, rnd = seeded(5);
+    const at = (x, ph) => { const a = x / pitch * Math.PI * 2 + ph; return [x, R * Math.cos(a), R * Math.sin(a)]; };
+    for (const ph of [0, 2.6]) line(out, Array.from({ length: 161 }, (_, i) => at(-1.45 + i / 160 * 2.9, ph)), ph ? "#b9c8ea" : "#eef3ff", .085);
+    const PAIRS = [["#4fe0a0", "#f0605a"], ["#f0605a", "#4fe0a0"], ["#ffd54a", "#4da3ff"], ["#4da3ff", "#ffd54a"]];
+    for (let i = 0; i < 24; i++) {
+      const x = -1.4 + i * .122, a = at(x, 0), b = at(x, 2.6), m = a.map((v, j) => (v + b[j]) / 2), [c1, c2] = PAIRS[Math.floor(rnd() * 4)];
+      line(out, [a, a.map((v, j) => (v + m[j]) / 2), m], c1, .05); line(out, [m, b.map((v, j) => (v + m[j]) / 2), b], c2, .05);
+    }
+    return { prims: out, focus: null, labels: [[1, at(-.95, 0), -14, -52], [2, [-.3, 0, 0], -26, 82], [3, [.45, .4, 0], 20, -50]], gene: [-.1, 1.0] };
+  }
+  return [chromosome(), fiber(), beads3(), helix()];
+})();
+const ZSIZE = ["폭 약 1.4 μm", "굵기 약 30 nm (교과서 모형)", "지름 약 11 nm", "지름 약 2 nm"];
+const zc = { shown: 0, yaw: 0, pitch: .28, touched: false };
+const ZYAW = [0, .6, 0, 0];
+const smooth01 = (t) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
+function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; }
+// 모형 점 anchor 가 화면 (X, Y)에 오도록 그린다
+function zCam(anchor, X, Y, s) {
+  const cy = Math.cos(zc.yaw), sy = Math.sin(zc.yaw), cp = Math.cos(zc.pitch), sp = Math.sin(zc.pitch);
+  const rot = ([x, y, z]) => { const rx = x * cy + z * sy, rz = -x * sy + z * cy; return [rx, y * cp - rz * sp, y * sp + rz * cp]; };
+  const o = rot(anchor);
+  return (p) => { const q = rot(p); return [X + (q[0] - o[0]) * s, Y - (q[1] - o[1]) * s, q[2]]; };
+}
+function zPaint(model, P, s, alpha, lite) {
+  if (alpha < .02) return;
+  const items = model.prims.map((m) => { const A = P(m.a), B = m.b ? P(m.b) : A; return { m, A, B, z: (A[2] + B[2]) / 2 }; }).sort((a, b) => a.z - b.z);
+  cx.save(); cx.globalAlpha = alpha; cx.lineCap = "round";
+  const stroke = (A, B, col, w, dx = 0) => { cx.strokeStyle = col; cx.lineWidth = w; cx.beginPath(); cx.moveTo(A[0] + dx, A[1] + dx); cx.lineTo(B[0] + dx, B[1] + dx); cx.stroke(); };
+  for (const { m, A, B, z } of items) {
+    const k = clamp(z * .9, -.5, .28);
+    if (m.r) {
+      const r = m.r * s, g = cx.createRadialGradient(A[0] - r * .35, A[1] - r * .4, r * .1, A[0], A[1], r);
+      g.addColorStop(0, shade(m.col, .65)); g.addColorStop(.45, shade(m.col, k)); g.addColorStop(1, shade(m.col, -.6));
+      cx.fillStyle = g; cx.beginPath(); cx.arc(A[0], A[1], r, 0, 7); cx.fill();
+    } else {
+      const w = Math.max(1, m.w * s);
+      if (!lite) { cx.lineCap = "butt"; stroke(A, B, "#06101f", w * 1.35); cx.lineCap = "round"; }
+      stroke(A, B, shade(m.col, k - .12), w);
+      if (!lite && w > 3) stroke(A, B, shade(m.col, clamp(k + .45, 0, .8)), w * .3, -w * .16);
+    }
+  }
+  cx.restore();
+}
+function lens(X, Y, r, pulse) {
+  cx.save();
+  cx.beginPath(); cx.moveTo(X + r * .72, Y + r * .72); cx.lineTo(X + r * 1.7, Y + r * 1.7); cx.strokeStyle = "#c9a227"; cx.lineWidth = r * .34; cx.lineCap = "round"; cx.stroke();
+  cx.beginPath(); cx.arc(X, Y, r, 0, 7); cx.fillStyle = "#ffffff1c"; cx.fill(); cx.strokeStyle = "#ffd54a"; cx.lineWidth = 4; cx.stroke();
+  cx.beginPath(); cx.arc(X, Y, r + 6 + pulse * 8, 0, 7); cx.strokeStyle = `rgba(255,213,74,${.6 * (1 - pulse)})`; cx.lineWidth = 2; cx.stroke();
+  cx.restore();
+}
+function drawZoom(dt) {
+  const gap = t1.z - zc.shown;
+  zc.shown = reduced ? t1.z : zc.shown + Math.sign(gap) * Math.min(Math.abs(gap), dt * .9);
+  const moving = Math.abs(t1.z - zc.shown) > .001;
+  if (moving) { zc.yaw += (ZYAW[t1.z] - zc.yaw) * .1; zc.pitch += (.28 - zc.pitch) * .1; zc.touched = false; }
+  else if (!zc.touched) zc.yaw += (ZYAW[t1.z] + (reduced ? 0 : Math.sin(t1.c * .6) * .25) - zc.yaw) * .05;
+  const a = Math.min(3, Math.floor(zc.shown + .001)), f = clamp(zc.shown - a, 0, 1), e = smooth01(f);
+  const X = W / 2, Y = H / 2 + 8, s = Math.min(W / 3.2, H / 2.7);
+  t1.lensAt = null; t1.miniAt = null;
+  if (f > .001) {
+    const m = Z3[a], F = zCam([0, 0, 0], X, Y, s)(m.focus), at = [F[0] + (X - F[0]) * e, F[1] + (Y - F[1]) * e];
+    const big = s * (1 + e * e * 7), small_ = s * (.12 + .88 * e);
+    zPaint(m, zCam(m.focus, at[0], at[1], big), big, 1 - smooth01((f - .3) / .55), true);
+    zPaint(Z3[a + 1], zCam([0, 0, 0], at[0], at[1], small_), small_, smooth01((f - .15) / .55), f < .8);
+  } else {
+    const m = Z3[a], P = zCam([0, 0, 0], X, Y, s);
+    if (m.gene) {
+      const pts = [[m.gene[0], .52, 0], [m.gene[1], .52, 0], [m.gene[1], -.52, 0], [m.gene[0], -.52, 0]].map(P);
+      cx.beginPath(); pts.forEach((p, i) => (i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]))); cx.closePath(); cx.fillStyle = "#ffd54a1f"; cx.fill(); cx.strokeStyle = "#ffd54a"; cx.lineWidth = 1.5; cx.stroke();
+    }
+    zPaint(m, P, s, 1, false);
+    const level0 = Math.round(zc.shown);
+    for (const [n, p, dx, dy] of m.labels) {
+      const q = P(p), k = small() ? .65 : 1, x = clamp(q[0] + dx * k, 16, W - 16), y = clamp(q[1] + dy * k, 52, H - 46), side = Math.min(W, H) * .26, hidden = level0 > 0 && x < side + 24 && y > H - side - 56;
+      const bx = hidden ? side + 28 : x;
+      path([[bx, y], [q[0], q[1]]], "#ffd54a", 1.5); disc(q[0], q[1], 3, "#ffd54a"); badge(n, bx, y);
+    }
+    if (m.focus) {
+      const q = P(m.focus), r = Math.max(22, s * .15);
+      t1.lensAt = [q[0], q[1], r]; lens(q[0], q[1], r, reduced ? 0 : (t1.c * .8) % 1);
+      word("🔍 돋보기를 누르면 확대", W / 2, H - 32, 13, "#ffd54a");
+    } else {
+      // 염기 색 범례
+      [["A", "#4fe0a0"], ["–T", "#f0605a"], ["G", "#ffd54a"], ["–C", "#4da3ff"]].forEach(([t, c], i) => word(t, W / 2 + [-40, -24, 22, 38][i], H - 32, 15, c));
+    }
+  }
+  // 직전 단계의 어디를 확대했는지 보여 주는 작은 그림
+  const level = Math.round(zc.shown);
+  if (!moving && level > 0) {
+    const m = Z3[level - 1], side = Math.min(W, H) * .26, bx = 10, by = H - side - 30, ms = side / 3;
+    rect(bx, by, side, side, "#0b1428", 10, "#8fb4e8", 1.5);
+    cx.save(); cx.beginPath(); cx.rect(bx, by, side, side); cx.clip();
+    const P = zCam([0, 0, 0], bx + side / 2, by + side / 2, ms);
+    zPaint(m, P, ms, 1, true);
+    const q = P(m.focus); cx.beginPath(); cx.arc(q[0], q[1], 8, 0, 7); cx.strokeStyle = "#ffd54a"; cx.lineWidth = 2.5; cx.stroke();
+    cx.restore();
+    word("◀ 누르면 이전 단계", bx + side / 2, by - 11, 11, "#b9c6e4");
+    t1.miniAt = [bx, by, side];
+  }
+  word(`${"①②③④"[t1.z]} ${ZOOM[t1.z][0]}`, W / 2, 20, 17, "#ffd54a");
+  word(ZSIZE[t1.z], W / 2, 42, 13, "#b9c6e4");
+  word(ZOOM.map((z, i) => (i === t1.z ? "●" : "○")).join(" "), W / 2, H - 12, 14);
+  $("#readout").textContent = "끌어서 돌리기";
+}
+// 끌면 돌고, 살짝 누르면 돋보기·작은 그림
+let zd = null;
+const zoomOn = () => tab === 1 && t1.view === "zoom";
+cv.addEventListener("pointerdown", (e) => { if (zoomOn()) { zd = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }; cv.setPointerCapture(e.pointerId); } });
+cv.addEventListener("pointermove", (e) => {
+  if (!zd || Math.hypot(e.clientX - zd.x0, e.clientY - zd.y0) < 8) return;
+  zc.touched = true; zc.yaw += (e.clientX - zd.x) * .01; zc.pitch = clamp(zc.pitch + (e.clientY - zd.y) * .01, -1.2, 1.2); zd.x = e.clientX; zd.y = e.clientY;
+});
+cv.addEventListener("pointerup", (e) => {
+  if (!zd) return;
+  const tap = Math.hypot(e.clientX - zd.x0, e.clientY - zd.y0) < 8, r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  zd = null;
+  if (!tap) return;
+  const l = t1.lensAt, m = t1.miniAt;
+  if (m && x >= m[0] && x <= m[0] + m[2] && y >= m[1] && y <= m[1] + m[2]) zoomTo(t1.z - 1);
+  else if (l && Math.hypot(x - l[0], y - l[1]) < l[2] + 14) zoomTo(t1.z + 1);
+});
+cv.addEventListener("pointercancel", () => { zd = null; });
 
 </script>
 </body></html>

@@ -1,4 +1,4 @@
-/* 2장 「하늘」: 마을 걷기(town.js) + 대화 단서(clues.js) + 실험 5곳(+선택 셈판) + 회의 */
+/* 2장 「하늘」: 마을 걷기(town-phaser.js) + 대화 단서(clues.js) + 실험 5곳(+선택 셈판) + 회의 */
 (() => {
 const PX = window.PX, S = window.Story, $ = id => document.getElementById(id), C = PX.C, esc = S.esc;
 const first = S.read(S.AUTO);

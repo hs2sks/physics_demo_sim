@@ -345,7 +345,7 @@
     
     var side = [navLink({ href: hashOf([base]), ic: '☰', label: '전체', n: items.length, cur: !sSub && !open })];
     trees.forEach(function (s) {
-      var d = h('details', { open: sSub === s.name || (!sSub && kind === 'motion') }, [h('summary', { title: s.name }, [h('span', { class: 'ic', text: SUBJ_IC[s.name] || '📘' }), h('span', { class: 'lb', text: s.name }), h('span', { class: 'n', text: String(s.count) })])]);
+      var d = h('details', { open: sSub === s.name }, [h('summary', { title: s.name }, [h('span', { class: 'ic', text: SUBJ_IC[s.name] || '📘' }), h('span', { class: 'lb', text: s.name }), h('span', { class: 'n', text: String(s.count) })])]);
       d.appendChild(navLink({ href: hashOf([base, s.name]), ic: '≡', label: '이 교과 전체', cls: 'u', cur: sSub === s.name && !sUnit && !open }));
       s.units.forEach(function (u) {
         d.appendChild(navLink({ href: hashOf([base, s.name, u.name]), ic: romanIc(u.name), roman: true, label: u.name, n: u.items.length, cls: 'u', cur: sSub === s.name && sUnit === u.name && !open }));
@@ -372,8 +372,7 @@
         var to = wrap;
         if (!sSub) {
           var st = h('h2', { class: 'st', text: s.name }, [h('small', { text: s.count + '개' })]);
-          if (kind === 'motion') wrap.appendChild(st);
-          else wrap.appendChild(to = h('details', { class: 'subj' }, [h('summary', null, [st])]));
+          wrap.appendChild(to = h('details', { class: 'subj' }, [h('summary', null, [st])]));
         }
         s.units.forEach(function (u) {
           if (sUnit && sUnit !== u.name) return;

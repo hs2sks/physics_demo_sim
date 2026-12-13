@@ -78,7 +78,7 @@ tr.me{background:#1f4a7a;font-weight:700}
     { sd: 0.092, read: 0.64, react: 0.24, serve: ['float', 'top', 'top'], sets: [0, 1, 1, 2, 3], dink: 0.12, smart: 0.85 },
   ];
   const SERVES = { safe: { name: '안전 서브', v: 12.5, spin: 0, diff: 0, k: 3.5 }, float: { name: '플로터(무회전)', v: 16, spin: 0, diff: 0.14, k: 5 }, top: { name: '스파이크 서브(톱스핀)', v: 19, spin: 4, diff: 0.24, k: 7 } };
-  const RATE = { toss: 0.8, recv: 0.65, pass: 0.65, set: 0.62, atk: 0.36, free: 0.7, dead: 0.8 };   // 화면 재생 배속(사람이 누를 수 있게 느리게)
+  const RATE = { toss: 0.6, recv: 0.48, pass: 0.65, set: 0.45, atk: 0.27, free: 0.55, dead: 0.8 };   // 화면 재생 배속(사람이 누를 수 있게 느리게)
   const WIN_AT = 11, CAP = 15, PROMOTE = 15;
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -397,7 +397,7 @@ const View = (function () {
   function ring(b, remain) {                                                          // 타이밍 고리: 안쪽 원에 겹칠 때 누른다
     const q = pt(b[0], b[1], Math.max(0.11, b[2])), r0 = Math.max(11, q[2] * 0.34), r = r0 + Math.max(0, remain) * 90;
     c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(q[0], q[1], r0, 0, 7); c.stroke();
-    c.strokeStyle = Math.abs(remain) <= 0.07 ? '#3dff7a' : '#ffe14d'; c.beginPath(); c.arc(q[0], q[1], r, 0, 7); c.stroke();
+    c.strokeStyle = Math.abs(remain) <= 0.12 ? '#3dff7a' : '#ffe14d'; c.beginPath(); c.arc(q[0], q[1], r, 0, 7); c.stroke();
   }
   function side(b, trail) {
     const w = Math.min(230, W * 0.52), h = Math.min(90, H * 0.19), x0 = W - w - 6, y0 = 6;
@@ -479,6 +479,7 @@ const View = (function () {
   /* ---------- 경기 ---------- */
   let M = null, mode = 'practice', open = null, ph = null, t = 0, sent = null, hold = 0, pre = null, picked = null, course = 0, ai = null, trail = [], from = [[], []], last = 0, exitArm = false;
   const human = team => team === 0;
+  const EASE = 0.55, EARLY = 0.5;
   const lv = () => M.level;
 
   function start(kind, level) {
@@ -519,8 +520,8 @@ const View = (function () {
       if (human(p.team)) { if (p.can) { hint(p.info.touch ? '블로커에 맞고 뜬 공! 받으세요.' : p.info.serve ? `${p.info.name} · ${p.info.speed.toFixed(0)} m/s. 고리가 겹칠 때 받기!` : `스파이크 ${p.info.speed.toFixed(0)} m/s! 고리가 겹칠 때 받기!`); tapLabel('🤲 받기'); } else hint('빈 곳으로 온 공… 닿지 않습니다.'); }
       else ai = { err: E.aiErr(lv(), M.r) };
     } else if (p.kind === 'pass') {
-      if (human(p.team)) { picked = p.opts[0]; hint(p.good ? '좋은 리시브! 어디로 토스할까요?' : '리시브가 흔들렸습니다. 높은 토스만 됩니다.'); btns(p.opts.map(i => [i, E.SETS[i].name]), v => { picked = v; }, picked); }
-      else { hint('상대 공격 준비. 블로킹 위치를 미리 골라도 됩니다(읽기 승부).'); btns(lanes(), v => { pre = v; }, pre === null ? undefined : pre); ai = { choice: E.aiSet(lv(), M.r, p.opts) }; }
+      if (human(p.team)) { picked = null; hint((p.good ? '좋은 리시브! 어디로 토스할까요?' : '리시브가 흔들렸습니다. 높은 토스만 됩니다.') + ' 고를 때까지 기다립니다.'); btns(p.opts.map(i => [i, E.SETS[i].name]), v => { picked = v; }); }
+      else { pre = null; hint('상대 공격 준비. 블로킹 위치를 고르면 토스가 올라옵니다(읽기 승부).'); btns(lanes(), v => { pre = v; }); ai = { choice: E.aiSet(lv(), M.r, p.opts) }; }
     } else if (p.kind === 'set') {
       if (human(p.team)) {
         ai = E.aiBlock(lv(), M.r, p.atkY); course = 0;
@@ -528,8 +529,8 @@ const View = (function () {
         btns([[0, '직선'], [1, '대각'], [2, '페인트']], v => { course = v; }, 0); tapLabel('💥 스파이크');
       } else {
         picked = pre; ai = { err: E.aiErr(lv(), M.r), blockT: 0 };
-        hint('블로킹! 공이 가는 쪽을 고르세요. 늦게 고르면 손이 덜 올라갑니다.');
-        btns(lanes(), v => { picked = v; ai.blockT = t; }, pre === null ? undefined : pre);
+        hint('블로킹! 공이 다른 쪽으로 가면 바꿀 수 있습니다. 늦게 바꾸면 손이 덜 올라갑니다.');
+        btns(lanes(), v => { if (v !== picked) { picked = v; ai.blockT = t; } }, pre === null ? undefined : pre);
       }
     } else if (p.kind === 'dead') {
       hint((p.winner === 0 ? '🎉 우리 득점 — ' : '상대 득점 — ') + p.why);
@@ -556,7 +557,9 @@ const View = (function () {
     if (ph.kind === 'dead') { if (hold > 0.25 && M.winner === null) next(); return; }
     const mine = (ph.kind === 'toss' || ph.kind === 'set' || (ph.kind === 'recv' && ph.can)) && human(ph.team);
     if (!mine || sent !== null) return;
-    sent = (t - ph.tap) / ph.rate;
+    const raw = (t - ph.tap) / ph.rate;
+    if (raw < -EARLY) { flash('아직!', false); return; }                          // 너무 이른 누름은 기회를 쓰지 않는다
+    sent = raw * EASE;                                                           // 사람의 오차는 줄여서 판정(컴퓨터는 그대로)
     const q = E.tapQ(sent);
     flash(q >= 0.99 ? '완벽!' : q > 0.55 ? '좋아요' : sent < 0 ? '빨라요' : '늦어요', q > 0.55);
     tapLabel('');
@@ -590,7 +593,8 @@ const View = (function () {
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   function how() {
     showPanel(`<h2>하는 방법</h2><ul>
-      <li><b>고리</b>가 안쪽 원과 겹치는 순간 큰 단추(또는 공 화면·스페이스)를 누릅니다.</li>
+      <li><b>고리</b>가 안쪽 원과 겹치는 순간(초록색) 큰 단추(또는 공 화면·스페이스)를 누릅니다.</li>
+      <li>토스 방향과 블로킹 위치는 <b>천천히 골라도</b> 됩니다.</li>
       <li><b>서브</b> 종류 → <b>받기</b> → <b>토스</b> 방향 → <b>스파이크</b> 코스·타이밍 → 상대 공격 때 <b>블로킹</b> 위치.</li>
       <li>잘 맞힐수록 <b>타점이 높아</b> 네트를 넘기 쉽고 빠릅니다.</li>
       <li><b>속공</b>은 공이 뜬 시간이 짧아 블로커가 늦습니다. 대신 타이밍이 급합니다.</li>
@@ -665,7 +669,7 @@ const View = (function () {
       else {
         t += dt * ph.rate;
         if (ph.kind === 'dead') { hold += dt; if (M.winner !== null ? hold > 2.2 : hold > 4) { next(); return; } }
-        else if (ph.kind === 'pass') { if (t >= ph.dur) { next(); return; } }
+        else if (ph.kind === 'pass') { if (t >= ph.dur) { if ((human(ph.team) ? picked : pre) !== null) { next(); return; } t = ph.dur; } }
         else {
           const mine = human(ph.team) && !(ph.kind === 'recv' && !ph.can);
           if (mine ? (sent !== null && t >= ph.tap) || t >= ph.dur : t >= ph.tap) { next(); return; }

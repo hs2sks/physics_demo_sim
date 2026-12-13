@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>6인제 배구 한판</title>
+<meta name="description" content="서브·리시브·토스·스파이크·블로킹을 직접 하는 6인제 배구 게임. 5개 리그 승급과 랭킹.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#101c2c;color:#eef4fb;font-family:"Segoe UI","Malgun Gothic",sans-serif}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:1000px;margin:0 auto}
+header{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#0b1522}
+header a,header button{color:#eef4fb;background:#22354d;border:0;border-radius:8px;padding:7px 10px;font-size:14px;text-decoration:none;cursor:pointer;white-space:nowrap}
+#board{flex:1;text-align:center;font-size:20px;font-weight:700;white-space:nowrap}
+#board i{font-style:normal;color:#ffe14d;font-size:12px;display:inline-block;width:14px}
+.u{color:#64b5f6}.t{color:#ff8a80}
+#stage{position:relative;flex:1;min-height:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#flash{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:34px;font-weight:800;text-shadow:0 2px 6px #000;opacity:0;pointer-events:none}
+#flash.go{animation:fl .8s ease-out}
+@keyframes fl{0%{opacity:1;transform:scale(1.25)}70%{opacity:1}100%{opacity:0;transform:translateY(-18px)}}
+footer{padding:6px 8px 8px;background:#0b1522}
+#hint{min-height:2.7em;font-size:14px;line-height:1.35;margin-bottom:6px}
+#choices{display:flex;gap:6px;min-height:42px;margin-bottom:6px}
+#choices button{flex:1;border:2px solid #3b5578;background:#1b2c43;color:#eef4fb;border-radius:10px;font-size:14px;padding:4px 2px;cursor:pointer}
+#choices button.on{background:#1f6fd6;border-color:#8ec5ff;font-weight:700}
+#tap{width:100%;height:64px;border:0;border-radius:14px;background:#ffcf33;color:#1b2330;font-size:22px;font-weight:800;cursor:pointer;touch-action:none;user-select:none}
+#tap:disabled{background:#2a3b52;color:#6f849e}
+#over{position:fixed;inset:0;background:rgba(8,14,24,.93);z-index:20;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:12px}
+#panel{width:100%;max-width:520px;margin:auto;text-align:center}
+#panel h1{font-size:24px;margin:6px 0 10px}#panel h2{margin:8px 0}
+#panel p{margin:7px 0;line-height:1.5}
+#panel ul{text-align:left;padding-left:20px;line-height:1.6;font-size:14px}
+.card{background:#16263b;border:1px solid #2c4466;border-radius:14px;padding:10px;margin:8px 0}
+.s{font-size:13px;color:#a9bdd6}
+#panel button{background:#22354d;color:#eef4fb;border:0;border-radius:10px;padding:10px 12px;margin:3px;font-size:15px;cursor:pointer}
+#panel button.big{display:block;width:100%;margin:8px 0;background:#ffcf33;color:#1b2330;font-weight:800;font-size:18px;padding:13px}
+.row{display:flex;flex-wrap:wrap;justify-content:center}
+.lg{display:flex;gap:3px}.lg span{flex:1;background:#22354d;border-radius:6px;padding:5px 0;font-size:13px;color:#8aa0bb}
+.lg span.done{background:#2e6b47;color:#fff}.lg span.on{background:#ffcf33;color:#1b2330;font-weight:800}
+label{display:block;text-align:left;margin:8px 0;font-size:14px}
+input{display:block;width:100%;padding:10px;font-size:16px;border-radius:8px;border:1px solid #3b5578;background:#0f1c2e;color:#fff;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
+td,th{padding:6px 3px;border-bottom:1px solid #2c4466}
+tr.me{background:#1f4a7a;font-weight:700}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a href="../../index.html" target="_top" aria-label="홈으로">🏠 홈</a>
+    <div id="board"><i id="serveUs"></i><span class="u">우리 <span id="us">0</span></span> : <span class="t"><span id="them">0</span> 상대</span><i id="serveThem"></i></div>
+    <button id="exit" type="button">나가기</button>
+  </header>
+  <main id="stage"><canvas id="cv" aria-label="배구 코트"></canvas><div id="flash" aria-live="polite"></div></main>
+  <footer>
+    <div id="hint" aria-live="polite"></div>
+    <div id="choices"></div>
+    <button id="tap" type="button" disabled>지금!</button>
+  </footer>
+</div>
+<div id="over"><div id="panel"></div></div>
+<script>
+/* engine.js — 경기 규칙·공 운동·컴퓨터 선수. 화면(DOM)을 모른다.
+   한 랠리 = '장면(phase)'의 연속. 화면은 입력을 모아 resolve(m, inputs) 만 부른다(선택과 공 운동 분리). */
+(function (root) {
+  'use strict';
+  const G = 9.8, NET = 2.43, L = 18, W = 9;
+  const LANE = [1.2, 4.5, 7.8];                 // 세계 좌표 y: 화면 왼쪽·가운데·오른쪽
+  const LANE_NAME = ['왼쪽', '가운데', '오른쪽'];
+  const LEAGUES = ['새싹', '동네', '학교', '지역', '전국'];
+  const AI = [
+    { sd: 0.185, read: 0.15, react: 0.55, serve: ['safe', 'safe', 'safe', 'float'], sets: [0, 2], dink: 0.05, smart: 0 },
+    { sd: 0.152, read: 0.27, react: 0.46, serve: ['safe', 'safe', 'float'], sets: [0, 2, 0, 2, 1], dink: 0.08, smart: 0.2 },
+    { sd: 0.124, read: 0.40, react: 0.38, serve: ['safe', 'float', 'float'], sets: [0, 1, 2], dink: 0.10, smart: 0.4 },
+    { sd: 0.101, read: 0.56, react: 0.30, serve: ['float', 'float', 'top'], sets: [0, 1, 2, 3], dink: 0.12, smart: 0.65 },
+    { sd: 0.092, read: 0.64, react: 0.24, serve: ['float', 'top', 'top'], sets: [0, 1, 1, 2, 3], dink: 0.12, smart: 0.85 },
+  ];
+  const SERVES = { safe: { name: '안전 서브', v: 12.5, spin: 0, diff: 0, k: 3.5 }, float: { name: '플로터(무회전)', v: 16, spin: 0, diff: 0.14, k: 5 }, top: { name: '스파이크 서브(톱스핀)', v: 19, spin: 4, diff: 0.24, k: 7 } };
+  const RATE = { toss: 0.8, recv: 0.65, pass: 0.65, set: 0.62, atk: 0.36, free: 0.7, dead: 0.8 };   // 화면 재생 배속(사람이 누를 수 있게 느리게)
+  const WIN_AT = 11, CAP = 15, PROMOTE = 15;
+
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+  const gauss = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+
+  /* 타이밍 오차(화면 시간 초) → 품질 0~1. null = 안 누름 */
+  function tapQ(err) { if (err === null || err === undefined) return 0; const e = Math.abs(err); return e <= 0.07 ? 1 : clamp((0.32 - e) / 0.25, 0, 1); }
+
+  /* 포물선: p0 에서 (x1,y1,z1) 까지 T 초. spin = 톱스핀이 더하는 아래쪽 가속도 */
+  function flight(p0, p1, T, spin) {
+    const a = G + (spin || 0);
+    return { p0: p0.slice(), vx: (p1[0] - p0[0]) / T, vy: (p1[1] - p0[1]) / T, vz: (p1[2] - p0[2] + a * T * T / 2) / T, a, T };
+  }
+  function at(f, t) { return [f.p0[0] + f.vx * t, f.p0[1] + f.vy * t, f.p0[2] + f.vz * t - f.a * t * t / 2]; }
+  function netCross(f) { if (!f.vx) return null; const t = (L / 2 - f.p0[0]) / f.vx; if (t <= 0) return null; const p = at(f, t); return { t, y: p[1], z: p[2] }; }
+  function landTime(f) { return (f.vz + Math.sqrt(f.vz * f.vz + 2 * f.a * Math.max(0, f.p0[2]))) / f.a; }
+  const inCourt = (team, p) => p[1] >= 0 && p[1] <= W && (team === 0 ? p[0] >= 0 && p[0] <= L / 2 : p[0] >= L / 2 && p[0] <= L);
+
+  /* 팀 0 기준 좌표를 팀별 좌표로 */
+  const mir = (team, x, y) => team === 0 ? [x, y] : [L - x, W - y];
+  const SPOTS = [[2.8, 7.4], [7.2, 7.6], [7.2, 4.5], [7.2, 1.4], [2.8, 1.6], [2.2, 4.5]];    // 자리 1~6
+  const baseSpots = team => SPOTS.map(([x, y]) => mir(team, x, y));
+  const other = t => 1 - t;
+
+  function newMatch(opt) {
+    const m = { level: opt.level, seed: opt.seed >>> 0, score: [0, 0], rot: [0, 0], serving: 0, rally: 0, winner: null };
+    m.r = rng(m.seed); m.serving = m.r() < 0.5 ? 0 : 1;
+    m.ph = servePhase(m);
+    return m;
+  }
+  /* players[team][i] : i번 선수의 자리 번호 = (i + rot) % 6 */
+  function formation(m, team) { const s = baseSpots(team), out = []; for (let i = 0; i < 6; i++) out.push(s[(i + m.rot[team]) % 6].slice()); return out; }
+  const slotOf = (m, team, i) => (i + m.rot[team]) % 6;
+  const playerAt = (m, team, slot) => (slot - m.rot[team] + 60) % 6;
+
+  function servePhase(m) {
+    const t = m.serving, pos = [formation(m, 0), formation(m, 1)], who = playerAt(m, t, 0);
+    pos[t][who] = mir(t, -0.6, 6.5);
+    return { kind: 'serve', team: t, actor: who, pos, attacks: 0 };
+  }
+
+  function end(m, ph, winner, why, f, from) {
+    m.score[winner]++;
+    const [a, b] = m.score;
+    if ((a >= WIN_AT || b >= WIN_AT) && (Math.abs(a - b) >= 2 || a >= CAP || b >= CAP)) m.winner = a > b ? 0 : 1;
+    const dur = f ? Math.max(0.05, Math.min(landTime(f), 2) - (from || 0)) : 0.3;
+    return { kind: 'dead', team: ph.team, winner, why, flight: f || ph.flight, from: from || 0, dur: dur + 0.45, pos: ph.pos, rate: RATE.dead };
+  }
+
+  /* ---------- 서브 ---------- */
+  function startToss(m, ph, type) {
+    const t = ph.team, s = mir(t, -0.6, 6.5), p0 = [s[0], s[1], 1.6], hit = 3.0;
+    const f = { p0, vx: 0, vy: 0, vz: Math.sqrt(2 * G * (hit + 0.6 - p0[2])), a: G };
+    const tap = (f.vz + Math.sqrt(f.vz * f.vz - 2 * G * (hit - p0[2]))) / G;          // 내려오며 3.0 m
+    f.T = tap;
+    return { kind: 'toss', team: t, actor: ph.actor, type, flight: f, tap, dur: tap + 0.3, rate: RATE.toss, pos: ph.pos, attacks: 0 };
+  }
+  function doServe(m, ph, err) {
+    const t = ph.team, S = SERVES[ph.type];
+    const p0 = at(ph.flight, ph.tap);
+    if (err === null || tapQ(err) === 0) return end(m, ph, other(t), '서브 실패: 공을 맞히지 못했습니다. 공이 손 높이(3.0 m)에 올 때 누르세요.', ph.flight, ph.tap);
+    const tx = 12.2 + m.r() * 4.4, ty = 1 + m.r() * 7, tgt = mir(t, tx, ty);
+    let v = S.v, f, nc;
+    for (let i = 0; i < 30; i++) {                                                   // 네트를 넘는 가장 빠른 속력을 찾는다
+      const d = Math.hypot(tgt[0] - p0[0], tgt[1] - p0[1]);
+      f = flight(p0, [tgt[0], tgt[1], 0], d / v, S.spin); nc = netCross(f);
+      if (nc.z >= NET + 0.32) break; v -= 0.5;
+    }
+    const miss = Math.sign(err) * Math.max(0, Math.abs(err) - 0.07);                // 늦으면(+) 낮게, 빠르면(−) 높게
+    f.vz -= miss * S.k;
+    f.T = landTime(f); nc = netCross(f);
+    if (!nc || nc.z < NET) { const hitT = nc ? nc.t : f.T; return end(m, ph, other(t), `서브 네트: 늦게 맞아 공이 낮게 나갔습니다(네트 위치 높이 ${Math.max(0, nc ? nc.z : 0).toFixed(2)} m < ${NET} m).`, Object.assign(f, { T: hitT }), 0); }
+    const land = at(f, f.T);
+    if (!inCourt(other(t), land)) return end(m, ph, other(t), '서브 아웃: 일찍 맞아 공이 높게 떠서 코트를 벗어났습니다.', f, 0);
+    return receivePhase(m, ph.pos, other(t), f, { serve: true, speed: v, diff: S.diff + (v - 12) / 60, name: S.name, attacks: 0 });
+  }
+
+  /* ---------- 받기(서브 리시브·디그) ---------- */
+  function receivePhase(m, prevPos, team, f, info) {
+    const land = at(f, f.T), catchZ = 0.8;
+    let tap = f.T; for (let t = f.T; t > 0; t -= 0.01) if (at(f, t)[2] >= catchZ) { tap = t; break; }
+    const hitPt = at(f, tap), pos = [prevPos[0].map(p => p.slice()), prevPos[1].map(p => p.slice())];
+    let best = 0, bd = 1e9;
+    for (let i = 0; i < 6; i++) {
+      if (i === info.blocker) continue;
+      const d = Math.hypot(pos[team][i][0] - hitPt[0], pos[team][i][1] - hitPt[1]);
+      if (d < bd) { bd = d; best = i; }
+    }
+    const reach = 2.0 + 5 * Math.max(0, tap - 0.15);                   // 몸을 던져 닿는 거리 + 뛰어간 거리
+    const can = bd <= reach;
+    pos[team][best] = can ? [hitPt[0], hitPt[1]] : [pos[team][best][0] + (hitPt[0] - pos[team][best][0]) * reach / bd, pos[team][best][1] + (hitPt[1] - pos[team][best][1]) * reach / bd];
+    return { kind: 'recv', team, actor: best, flight: f, tap, dur: tap + 0.3 * (info.rate || RATE.recv), rate: info.rate || RATE.recv, pos, info, can, dist: bd, land, attacks: info.attacks };
+  }
+  function doReceive(m, ph, err) {
+    const t = ph.team, i = ph.info;
+    if (!ph.can) return end(m, ph, other(t), i.serve ? `서브 득점: 공이 ${ph.tap.toFixed(2)}초 만에 와서 ${ph.dist.toFixed(1)} m 떨어진 선수가 닿지 못했습니다.` : `공격 성공: 빈 곳! ${ph.tap.toFixed(2)}초 동안 ${ph.dist.toFixed(1)} m 를 움직일 수 없었습니다.`, ph.flight, ph.tap);
+    const q = tapQ(err), eff = q - i.diff - Math.max(0, ph.attacks - 8) * 0.06;
+    if (q === 0) return end(m, ph, other(t), '리시브 실패: 타이밍을 놓쳤습니다. 팔에 공이 닿는 순간에 누르세요.', ph.flight, ph.tap);
+    if (eff < 0.08) return end(m, ph, other(t), `리시브 실패: 공이 너무 빨라(${i.speed.toFixed(0)} m/s) 팔에서 튕겨 나갔습니다. 충격량이 클수록 조절이 어렵습니다.`, flight(at(ph.flight, ph.tap), [ph.land[0] + (t === 0 ? -5 : 5), ph.land[1] + (m.r() - 0.5) * 6, 0], 1.0), 0);
+    return passPhase(m, ph, eff >= 0.5);
+  }
+
+  /* ---------- 리시브 → 세터 ---------- */
+  function passPhase(m, ph, good) {
+    const t = ph.team, p0 = at(ph.flight, ph.tap);
+    const sp = good ? mir(t, 8.0, 5.0) : mir(t, 5.6 + m.r(), 3 + m.r() * 3);
+    const f = flight(p0, [sp[0], sp[1], 2.3], good ? 1.15 : 1.35);
+    const pos = [ph.pos[0].map(p => p.slice()), ph.pos[1].map(p => p.slice())];
+    /* 세터: 받은 선수가 아닌 선수 중 가장 가까운 앞줄 */
+    let setter = -1, bd = 1e9;
+    for (let i = 0; i < 6; i++) { if (i === ph.actor) continue; const d = Math.hypot(pos[t][i][0] - sp[0], pos[t][i][1] - sp[1]); if (d < bd) { bd = d; setter = i; } }
+    pos[t][setter] = [sp[0], sp[1]];
+    return { kind: 'pass', team: t, actor: ph.actor, setter, good, flight: f, dur: f.T, rate: RATE.pass, pos, opts: good ? [0, 1, 2, 3] : [0, 2], attacks: ph.attacks };
+  }
+  const SETS = [{ name: '왼쪽', lane: 0, x: 8.1, T: 1.15, apex: 0 }, { name: '속공', lane: 1, x: 8.3, T: 0.6 }, { name: '오른쪽', lane: 2, x: 8.1, T: 1.15 }, { name: '후위', lane: 1, x: 5.8, T: 1.0 }];
+  function doSet(m, ph, choice) {
+    const t = ph.team, c = ph.opts.includes(choice) ? choice : ph.opts[0], s = SETS[c];
+    const y = t === 0 ? LANE[s.lane] : W - LANE[s.lane];                              // 공격 팀이 보는 왼쪽
+    const p = [mir(t, s.x, 0)[0], y], p0 = at(ph.flight, ph.flight.T);
+    const f = flight(p0, [p[0], p[1], 2.9], s.T);
+    const pos = [ph.pos[0].map(a => a.slice()), ph.pos[1].map(a => a.slice())];
+    let hitter = -1, bd = 1e9;
+    for (let i = 0; i < 6; i++) {
+      if (i === ph.setter) continue;
+      const front = [1, 2, 3].includes(slotOf(m, t, i)), want = c !== 3;
+      const d = Math.hypot(pos[t][i][0] - p[0], pos[t][i][1] - p[1]) + (front === want ? 0 : 20);
+      if (d < bd) { bd = d; hitter = i; }
+    }
+    pos[t][hitter] = [p[0] - (t === 0 ? 0.3 : -0.3), p[1]];
+    return { kind: 'set', team: t, setter: ph.setter, actor: hitter, choice: c, atkY: y, flight: f, tap: s.T, dur: s.T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
+  }
+
+  /* 블로커가 늦지 않게 뛰었는가: 공이 뜬 뒤 고른 시각 + 옮겨 가는 시간 */
+  function blockReady(setT, tChoose, y) {
+    const move = Math.abs(y - 4.5) > 1 ? 0.5 : 0.12;
+    return clamp((setT - Math.max(0, tChoose) - move) / 0.3 + 0.15, 0, 1);
+  }
+  /* in: {err, course: 0 직선 1 대각 2 페인트, block: 0~2, blockT} */
+  function doSpike(m, ph, inp) {
+    const t = ph.team, d = other(t), q = tapQ(inp.err);
+    const p0 = at(ph.flight, ph.tap);
+    const block = inp.block === undefined || inp.block === null ? 1 : inp.block, by = LANE[block];
+    const ready = blockReady(ph.tap, inp.blockT || 0, by);
+    const front = [1, 2, 3].map(s => playerAt(m, d, s));
+    let blocker = front[0], bd = 1e9;
+    for (const i of front) { const dd = Math.abs(ph.pos[d][i][1] - by); if (dd < bd) { bd = dd; blocker = i; } }
+    const pos = [ph.pos[0].map(a => a.slice()), ph.pos[1].map(a => a.slice())];
+    pos[d][blocker] = [L / 2 + (d === 1 ? 0.45 : -0.45), by];
+    /* 수비 대형: 뒤 3명은 넓게, 블로킹을 안 하는 앞줄 2명은 뒤로 물러난다 */
+    [[0, 3.6, 7.6], [5, 1.8, 4.5], [4, 3.6, 1.4]].forEach(([s, x, y]) => { pos[d][playerAt(m, d, s)] = mir(d, x, y); });
+    front.filter(i => i !== blocker).forEach((i, k) => { pos[d][i] = [mir(d, 6.0, 0)[0], (pos[d][i][1] < by) ? 2.2 : 6.8]; });
+    const ph2 = Object.assign({}, ph, { pos, blocker, blockY: by, ready });
+    if (q === 0) return end(m, ph2, d, inp.err === null ? '공격 실패: 점프 타이밍을 놓쳤습니다.' : '공격 실패: 타이밍이 크게 어긋나 헛손질했습니다.', ph.flight, ph.tap);
+    p0[2] = 2.55 + 0.75 * q;                                                         // 타이밍이 좋을수록 높은 곳에서 친다
+    const course = inp.course || 0, cy = ph.atkY;
+    let ty, tx, v;
+    if (course === 2) { tx = 10.3; ty = clamp(cy + (m.r() - 0.5) * 2, 0.8, 8.2); }
+    else if (course === 1) { tx = 14 + m.r() * 1.5; ty = cy < 4 ? 7.3 + m.r() : cy > 5 ? 0.7 + m.r() : (m.r() < 0.5 ? 1 : 8); }
+    else { tx = 14.5 + m.r() * 2; ty = clamp(cy + (m.r() - 0.5), 0.6, 8.4); }
+    if (ph.choice === 3) tx = Math.max(tx, course === 2 ? 11 : 15.5);
+    const tg = mir(t, tx, course === 2 || t === 0 ? ty : ty);
+    const tgt = [tg[0], ty, 0];
+    let f, nc;
+    if (course === 2) { v = 6; f = flight(p0, tgt, ph.choice === 3 ? 1.0 : 0.75); nc = netCross(f); }
+    else {
+      v = 13 + 11 * q;
+      for (let k = 0; k < 40; k++) {
+        f = flight(p0, tgt, Math.hypot(tgt[0] - p0[0], tgt[1] - p0[1]) / v); nc = netCross(f);
+        if (q < 0.45 || nc.z >= NET + 0.18) break; v -= 0.5;                          // 잘 맞았으면 네트를 넘기게 힘 조절
+      }
+    }
+    if (nc.z < NET) return end(m, ph2, d, `네트: 타점이 낮았습니다(${p0[2].toFixed(2)} m). 네트를 지날 때 높이 ${Math.max(0, nc.z).toFixed(2)} m < ${NET} m.`, Object.assign(f, { T: nc.t }), 0);
+    /* 블로킹 */
+    const covered = Math.abs(nc.y - by) <= 1.35 && ready > 0.05;
+    const top = NET + 0.05 + 0.45 * ready;
+    if (covered && nc.z < top + 0.16) {
+      const hit = at(f, nc.t);
+      if (nc.z < top - 0.12 && m.r() < 0.45) {
+        const down = mir(t, 6.8 + m.r(), 0)[0];
+        return end(m, ph2, d, `블로킹 성공! 공이 네트를 ${nc.z.toFixed(2)} m 높이로 지나는데 블로커 손은 ${top.toFixed(2)} m 까지 올라갔습니다.`, flight(hit, [down, clamp(hit[1] + (m.r() - 0.5), 0.5, 8.5), 0], 0.55), 0);
+      }
+      const bx = mir(d, 2.5 + m.r() * 4, 0)[0];
+      const soft = flight(hit, [bx, 1.5 + m.r() * 6, 0], 1.25);
+      return receivePhase(m, pos, d, soft, { speed: 7, diff: 0, attacks: ph.attacks + 1, blocker: -1, touch: true, rate: RATE.free });
+    }
+    f.T = landTime(f);
+    if (!inCourt(d, at(f, f.T))) return end(m, ph2, d, '아웃: 공이 코트를 벗어났습니다.', f, 0);
+    const spd = Math.hypot(f.vx, f.vy);
+    return receivePhase(m, pos, d, f, { speed: spd, diff: course === 2 ? 0 : clamp((spd - 11) / 34, 0, 0.42) + 0.05, attacks: ph.attacks + 1, blocker, rate: course === 2 ? RATE.free : RATE.atk });
+  }
+
+  /* 장면 하나를 끝내고 다음 장면으로 */
+  function resolve(m, inp) {
+    const ph = m.ph;
+    if (ph.kind === 'serve') m.ph = startToss(m, ph, SERVES[inp.type] ? inp.type : 'safe');
+    else if (ph.kind === 'toss') m.ph = doServe(m, ph, inp.err === undefined ? null : inp.err);
+    else if (ph.kind === 'recv') m.ph = doReceive(m, ph, inp.err === undefined ? null : inp.err);
+    else if (ph.kind === 'pass') m.ph = doSet(m, ph, inp.choice);
+    else if (ph.kind === 'set') m.ph = doSpike(m, ph, inp);
+    else if (ph.kind === 'dead') {
+      if (m.winner !== null) { m.ph = { kind: 'over', pos: ph.pos }; return m.ph; }
+      if (ph.winner !== m.serving) { m.serving = ph.winner; m.rot[ph.winner] = (m.rot[ph.winner] + 5) % 6; }   // 사이드아웃 → 로테이션(자리 2 → 1)
+      m.rally++; m.ph = servePhase(m);
+    }
+    return m.ph;
+  }
+
+  /* ---------- 컴퓨터 선수 ---------- */
+  function aiErr(level, r) { const e = gauss(r) * AI[level - 1].sd; return Math.abs(e) > 0.33 ? null : e; }
+  const pick = (a, r) => a[Math.floor(r() * a.length)];
+  function aiServe(level, r) { return pick(AI[level - 1].serve, r); }
+  function aiSet(level, r, opts) { const c = pick(AI[level - 1].sets, r); return opts.includes(c) ? c : pick(opts, r); }
+  function aiCourse(level, r, blockY, atkY) {
+    const a = AI[level - 1];
+    if (r() < a.dink) return 2;
+    if (r() < a.smart && blockY !== undefined && blockY !== null) return Math.abs(blockY - atkY) < 1.5 ? 1 : 0;
+    return r() < 0.5 ? 0 : 1;
+  }
+  /* 컴퓨터 블로커: 읽으면 맞는 쪽, 아니면 아무 쪽 */
+  function aiBlock(level, r, atkY) {
+    const a = AI[level - 1];
+    const lane = r() < a.read ? (atkY < 3 ? 0 : atkY > 6 ? 2 : 1) : Math.floor(r() * 3);
+    return { block: lane, blockT: a.react * (0.8 + r() * 0.4) };
+  }
+
+  /* ---------- 리그 ---------- */
+  function validScore(a, b) {
+    const w = Math.max(a, b), l = Math.min(a, b);
+    if (!Number.isInteger(a) || !Number.isInteger(b) || l < 0 || w > CAP || w === l) return false;
+    if (w === WIN_AT) return l <= WIN_AT - 2;
+    if (w > WIN_AT && w < CAP) return w - l === 2;
+    if (w === CAP) return l === CAP - 1 || l === CAP - 2;
+    return false;
+  }
+  /* state = {league:1~5, points} → 결과 반영한 새 상태. abandoned = 중도 이탈(패배) */
+  function applyResult(state, my, op, abandoned) {
+    const win = !abandoned && my > op;
+    const delta = win ? (my - op >= 5 ? 4 : 3) : -2;
+    let league = state.league, points = Math.max(0, state.points + delta), promoted = false;
+    if (league < 5 && points >= PROMOTE) { league++; points = 0; promoted = true; }
+    return { league, points, delta, promoted };
+  }
+
+  const E = { G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, aiErr, aiServe, aiSet, aiCourse, aiBlock, validScore, applyResult };
+  if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.VB = E;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+/* view.js — 2.5D 코트 그리기 + 옆모습 작은 창 */
+'use strict';
+const View = (function () {
+  const E = window.VB, cv = document.getElementById('cv'), c = cv.getContext('2d');
+  const CAM = { x: -10.5, z: 10.5, th: 34 * Math.PI / 180 };
+  const WIDE = { x: -10.5, z: 10.5, th: 34 * Math.PI / 180 }, TALL = { x: -5.5, z: 17, th: 52 * Math.PI / 180 };   // 세로 화면은 더 위에서
+  let W = 0, H = 0, F = 1, OX = 0, OY = 0;
+  const raw = (x, y, z) => { const dx = x - CAM.x, dz = z - CAM.z, d = dx * Math.cos(CAM.th) - dz * Math.sin(CAM.th), up = dz * Math.cos(CAM.th) + dx * Math.sin(CAM.th); return [(y - 4.5) / d, -up / d, d]; };
+  const pt = (x, y, z) => { const r = raw(x, y, z || 0); return [OX + F * r[0], OY + F * r[1], F / r[2]]; };   // [화면x, 화면y, 1 m 당 px]
+  function fit() {
+    const box = cv.parentElement.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(200, box.width); H = Math.max(200, box.height);
+    Object.assign(CAM, W / H < 0.85 ? TALL : WIDE);
+    cv.width = W * dpr; cv.height = H * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pts = [raw(-1, -0.2, 0), raw(-1, 9.2, 0), raw(18, 0, 0), raw(18, 9, 0), raw(9, 4.5, 5), raw(18, 4.5, 2.2), raw(-1, 4.5, 2)];
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const inset = Math.min(96, H * 0.2);                                             // 옆모습 창 자리
+    F = Math.min((W - 10) / (x1 - x0), (H - inset - 14) / (y1 - y0));
+    OX = W / 2 - F * (x0 + x1) / 2; OY = inset + (H - inset) / 2 - F * (y0 + y1) / 2;
+  }
+  function poly(ps, fill, stroke, lw) { c.beginPath(); ps.forEach((p, i) => { const q = pt(p[0], p[1], p[2]); if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 2; c.stroke(); } }
+  const line = (a, b, col, lw) => { const p = pt(...a), q = pt(...b); c.strokeStyle = col; c.lineWidth = lw || 2; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); };
+
+  function floor(st) {
+    c.fillStyle = '#1d3b5c'; c.fillRect(0, 0, W, H);
+    poly([[-3, -2.5, 0], [21, -2.5, 0], [21, 11.5, 0], [-3, 11.5, 0]], '#2f6d8f');
+    poly([[0, 0, 0], [18, 0, 0], [18, 9, 0], [0, 9, 0]], '#e0924e', '#fff', 2);
+    for (const x of [6, 9, 12]) line([x, 0, 0], [x, 9, 0], '#fff', x === 9 ? 3 : 1.5);
+    if (st.lane !== null && st.lane !== undefined) { const y = E.LANE[st.lane]; poly([[7.9, y - 1.3, 0], [8.95, y - 1.3, 0], [8.95, y + 1.3, 0], [7.9, y + 1.3, 0]], 'rgba(46,160,255,.45)'); }
+    if (st.land) { const q = pt(st.land[0], st.land[1], 0), r = q[2] * 0.45; c.strokeStyle = '#fff'; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.ellipse(q[0], q[1], r, r * 0.55, 0, 0, 7); c.stroke(); c.setLineDash([]); }
+  }
+  function net() {
+    for (const y of [-0.3, 9.3]) line([9, y, 0], [9, y, 2.6], '#d8d8d8', 4);
+    poly([[9, -0.3, 1.45], [9, 9.3, 1.45], [9, 9.3, E.NET], [9, -0.3, E.NET]], 'rgba(20,30,45,.20)');
+    for (let y = 0; y <= 9; y += 0.6) line([9, y, 1.45], [9, y, E.NET], 'rgba(255,255,255,.28)', 1);
+    line([9, -0.3, E.NET], [9, 9.3, E.NET], '#fff', 4);
+  }
+  function player(p) {
+    const s = pt(p.x, p.y, 0), q = pt(p.x, p.y, p.jump), m = q[2];
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(s[0], s[1], m * 0.34, m * 0.17, 0, 0, 7); c.fill();
+    const X = q[0], Y = q[1], col = p.team === 0 ? '#1565c0' : '#c62828';
+    c.lineCap = 'round';
+    c.strokeStyle = '#3b2a20'; c.lineWidth = Math.max(2, m * 0.14);
+    for (const k of [-1, 1]) { c.beginPath(); c.moveTo(X + k * m * 0.13, Y - m * 0.8); c.lineTo(X + k * m * 0.19, Y); c.stroke(); }
+    c.strokeStyle = col; c.lineWidth = m * 0.5; c.beginPath(); c.moveTo(X, Y - m * 1.35); c.lineTo(X, Y - m * 0.85); c.stroke();
+    c.strokeStyle = '#f2c7a0'; c.lineWidth = Math.max(2, m * 0.11);
+    for (const k of [-1, 1]) {
+      c.beginPath(); c.moveTo(X + k * m * 0.24, Y - m * 1.4);
+      if (p.arms === 'up') c.lineTo(X + k * m * 0.28, Y - m * 2.25);
+      else if (p.arms === 'dig') c.lineTo(X + k * m * 0.05, Y - m * 0.8);
+      else c.lineTo(X + k * m * 0.42, Y - m * 0.95);
+      c.stroke();
+    }
+    c.fillStyle = '#f2c7a0'; c.beginPath(); c.arc(X, Y - m * 1.78, m * 0.22, 0, 7); c.fill();
+    c.fillStyle = '#4a342a'; c.beginPath(); c.arc(X, Y - m * 1.83, m * 0.22, Math.PI, 0); c.fill();
+    c.fillStyle = '#fff'; c.font = `bold ${Math.max(9, m * 0.34)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, X, Y - m * 1.12);
+    if (p.active) { c.fillStyle = '#ffe14d'; c.beginPath(); const t = Y - m * 2.45; c.moveTo(X, t + 8); c.lineTo(X - 7, t - 3); c.lineTo(X + 7, t - 3); c.fill(); }
+  }
+  function ball(b) {
+    const s = pt(b[0], b[1], 0); c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(s[0], s[1], s[2] * 0.2, s[2] * 0.1, 0, 0, 7); c.fill();
+    const q = pt(b[0], b[1], Math.max(0.11, b[2])), r = Math.max(5, q[2] * 0.19);
+    c.setLineDash([2, 4]); c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 1; c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(q[0], q[1]); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#fff6c8'; c.beginPath(); c.arc(q[0], q[1], r, 0, 7); c.fill(); c.strokeStyle = '#b8860b'; c.lineWidth = 1.5; c.stroke();
+    c.beginPath(); c.arc(q[0] - r * 0.6, q[1], r, -0.9, 0.9); c.stroke();
+  }
+  function ring(b, remain) {                                                          // 타이밍 고리: 안쪽 원에 겹칠 때 누른다
+    const q = pt(b[0], b[1], Math.max(0.11, b[2])), r0 = Math.max(11, q[2] * 0.34), r = r0 + Math.max(0, remain) * 90;
+    c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(q[0], q[1], r0, 0, 7); c.stroke();
+    c.strokeStyle = Math.abs(remain) <= 0.07 ? '#3dff7a' : '#ffe14d'; c.beginPath(); c.arc(q[0], q[1], r, 0, 7); c.stroke();
+  }
+  function side(b, trail) {
+    const w = Math.min(230, W * 0.52), h = Math.min(90, H * 0.19), x0 = W - w - 6, y0 = 6;
+    const X = x => x0 + 8 + (x + 2) / 22 * (w - 16), Y = z => y0 + h - 8 - Math.min(z, 6) / 6 * (h - 22);
+    c.fillStyle = 'rgba(10,20,35,.82)'; c.fillRect(x0, y0, w, h);
+    c.strokeStyle = '#8fa9c4'; c.lineWidth = 1; c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(18), Y(0)); c.stroke();
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(9), Y(0)); c.lineTo(X(9), Y(E.NET)); c.stroke();
+    c.strokeStyle = '#ffe14d'; c.lineWidth = 1.5; c.beginPath(); trail.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[2])) : c.moveTo(X(p[0]), Y(p[2]))); c.stroke();
+    c.fillStyle = '#fff6c8'; c.beginPath(); c.arc(X(b[0]), Y(Math.max(0, b[2])), 3.5, 0, 7); c.fill();
+    c.fillStyle = '#cfe0f2'; c.font = '11px sans-serif'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(`옆모습 · 공 높이 ${Math.max(0, b[2]).toFixed(1)} m`, x0 + 6, y0 + 4);
+  }
+  /* st = {players, ball, trail, lane, land, ring} */
+  function draw(st) {
+    floor(st);
+    const items = st.players.map(p => ({ d: raw(p.x, p.y, 1)[2], f: () => player(p) }));
+    items.push({ d: raw(9, 4.5, 1.7)[2], f: net }, { d: raw(st.ball[0], st.ball[1], st.ball[2])[2], f: () => ball(st.ball) });
+    items.sort((a, b) => b.d - a.d).forEach(i => i.f());
+    if (st.ring !== null && st.ring !== undefined) ring(st.ball, st.ring);
+    side(st.ball, st.trail);
+  }
+  return { fit, draw };
+})();
+</script>
+<script>
+/* app.js — 화면 흐름·입력·리그 기록·랭킹 */
+'use strict';
+(function () {
+  const E = window.VB, $ = id => document.getElementById(id);
+  const API = (new URLSearchParams(location.search).get('api') || 'https://board.crazyray.uk/api/vb').replace(/\/$/, '');
+
+  /* ---------- 저장 ---------- */
+  const mem = {};
+  const get = (k, d) => { if (!(k in mem)) { try { const v = localStorage.getItem('vb.' + k); mem[k] = v ? JSON.parse(v) : d; } catch (e) { mem[k] = d; } } return mem[k]; };
+  const put = (k, v) => { mem[k] = v; try { localStorage.setItem('vb.' + k, JSON.stringify(v)); } catch (e) { /* 저장 불가면 이번 접속만 */ } };
+  const state = () => get('state', { league: 1, points: 0, wins: 0, losses: 0 });
+  const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+
+  /* 리그전 한 경기의 결과를 기록(같은 mid 는 한 번만) */
+  function record(open, my, op, abandoned) {
+    const done = get('done', []);
+    if (done.includes(open.mid)) return null;
+    const s = state(), r = E.applyResult(s, my, op, abandoned);
+    const win = !abandoned && my > op;
+    put('state', { league: r.league, points: r.points, wins: s.wins + (win ? 1 : 0), losses: s.losses + (win ? 0 : 1) });
+    put('done', done.concat(open.mid).slice(-50));
+    put('queue', get('queue', []).concat({ mid: open.mid, league: open.league, my, op, abandoned: !!abandoned }).slice(-200));
+    put('open', null);
+    return r;
+  }
+  function closeAbandoned() { const o = get('open', null); return o ? record(o, 0, 0, true) : null; }
+
+  /* ---------- 서버 ---------- */
+  async function call(method, path, body) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 7000);
+    try {
+      const r = await fetch(API + path, { method, signal: ctl.signal, body: body ? JSON.stringify(body) : undefined, headers: body ? { 'Content-Type': 'text/plain;charset=UTF-8' } : undefined });
+      const j = await r.json().catch(() => ({}));
+      return Object.assign(j, { ok: r.ok, status: r.status });
+    } catch (e) { return { ok: false, status: 0 }; } finally { clearTimeout(to); }
+  }
+  let flushing = null;
+  const flush = () => flushing || (flushing = doFlush().finally(() => { flushing = null; }));
+  async function doFlush() {
+    const pf = get('profile', null); if (!pf) return { ok: false, error: 'noprofile' };
+    let r = await call('POST', '/register', { token: pf.token, nick: pf.nick, cls: pf.cls });
+    if (!r.ok) return r;
+    let server = r.state;
+    while (get('queue', []).length) {
+      const it = get('queue', [])[0];
+      r = await call('POST', '/result', Object.assign({ token: pf.token }, it));
+      if (!r.ok && r.status !== 400 && r.status !== 409) return r;            // 통신 오류는 남겨 두고 다음에
+      put('queue', get('queue', []).slice(1));
+      if (r.state) server = r.state;
+    }
+    if (server) put('state', server);                                          // 서버 기록이 기준
+    return { ok: true };
+  }
+
+  /* ---------- 경기 ---------- */
+  let M = null, mode = 'practice', open = null, ph = null, t = 0, sent = null, hold = 0, pre = null, picked = null, course = 0, ai = null, trail = [], from = [[], []], last = 0, exitArm = false;
+  const human = team => team === 0;
+  const lv = () => M.level;
+
+  function start(kind, level) {
+    if (kind === 'league') { closeAbandoned(); level = state().league; open = { mid: hex(12), league: level }; put('open', open); const pf = get('profile', null); if (pf) flush().then(r => r.ok && open && call('POST', '/start', { token: pf.token, mid: open.mid })); }
+    else open = null;
+    mode = kind;
+    M = E.newMatch({ level, seed: parseInt(hex(4), 16) });
+    from = [E.formation(M, 0), E.formation(M, 1)];
+    $('over').hidden = true; $('exit').textContent = '나가기'; exitArm = false;
+    View.fit(); enter(M.ph);
+  }
+
+  function btns(list, onPick, sel) {
+    const box = $('choices'); box.innerHTML = '';
+    list.forEach(([val, label]) => { const b = document.createElement('button'); b.textContent = label; b.dataset.v = val; if (val === sel) b.className = 'on'; b.onclick = () => { onPick(val); [...box.children].forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); });
+  }
+  const hint = s => { $('hint').textContent = s; };
+  const tapLabel = s => { $('tap').textContent = s || '지금!'; $('tap').disabled = !s; };
+  const lanes = () => [[0, '⬅ 블로킹 왼쪽'], [1, '블로킹 가운데'], [2, '블로킹 오른쪽 ➡']];
+
+  function enter(p) {
+    const prev = ph; ph = p; sent = null; t = 0; hold = 0; ai = null;
+    if (p.kind === 'over') return finish();
+    if (prev && prev.pos) from = cur.length ? [cur[0].map(a => a.slice()), cur[1].map(a => a.slice())] : prev.pos;
+    trail = [];
+    $('us').textContent = M.score[0]; $('them').textContent = M.score[1];
+    $('serveUs').textContent = M.serving === 0 ? '●' : ''; $('serveThem').textContent = M.serving === 1 ? '●' : '';
+    tapLabel(''); btns([], () => {});
+    if (p.kind === 'serve') {
+      pre = picked = null; course = 0;
+      if (human(p.team)) { hint('우리 서브! 어떤 서브를 넣을까요? 고르면 공을 띄웁니다.'); btns(Object.entries(E.SERVES).map(([k, s]) => [k, s.name]), v => { picked = v; }); }
+      else { hint('상대 서브. 공이 오면 고리가 겹칠 때 누르세요.'); ai = { type: E.aiServe(lv(), M.r) }; }
+    } else if (p.kind === 'toss') {
+      if (human(p.team)) { hint('고리가 겹치는 순간 누르면 서브! 늦으면 네트, 빠르면 아웃.'); tapLabel('🏐 서브 치기'); }
+      else ai = { err: E.aiErr(lv(), M.r) };
+    } else if (p.kind === 'recv') {
+      pre = null;
+      if (human(p.team)) { if (p.can) { hint(p.info.touch ? '블로커에 맞고 뜬 공! 받으세요.' : p.info.serve ? `${p.info.name} · ${p.info.speed.toFixed(0)} m/s. 고리가 겹칠 때 받기!` : `스파이크 ${p.info.speed.toFixed(0)} m/s! 고리가 겹칠 때 받기!`); tapLabel('🤲 받기'); } else hint('빈 곳으로 온 공… 닿지 않습니다.'); }
+      else ai = { err: E.aiErr(lv(), M.r) };
+    } else if (p.kind === 'pass') {
+      if (human(p.team)) { picked = p.opts[0]; hint(p.good ? '좋은 리시브! 어디로 토스할까요?' : '리시브가 흔들렸습니다. 높은 토스만 됩니다.'); btns(p.opts.map(i => [i, E.SETS[i].name]), v => { picked = v; }, picked); }
+      else { hint('상대 공격 준비. 블로킹 위치를 미리 골라도 됩니다(읽기 승부).'); btns(lanes(), v => { pre = v; }, pre === null ? undefined : pre); ai = { choice: E.aiSet(lv(), M.r, p.opts) }; }
+    } else if (p.kind === 'set') {
+      if (human(p.team)) {
+        ai = E.aiBlock(lv(), M.r, p.atkY); course = 0;
+        hint(`${E.SETS[p.choice].name} 토스! 코스를 고르고, 공이 내려와 고리가 겹칠 때 치세요.`);
+        btns([[0, '직선'], [1, '대각'], [2, '페인트']], v => { course = v; }, 0); tapLabel('💥 스파이크');
+      } else {
+        picked = pre; ai = { err: E.aiErr(lv(), M.r), blockT: 0 };
+        hint('블로킹! 공이 가는 쪽을 고르세요. 늦게 고르면 손이 덜 올라갑니다.');
+        btns(lanes(), v => { picked = v; ai.blockT = t; }, pre === null ? undefined : pre);
+      }
+    } else if (p.kind === 'dead') {
+      hint((p.winner === 0 ? '🎉 우리 득점 — ' : '상대 득점 — ') + p.why);
+      if (M.winner === null) { tapLabel('다음 ▶'); }
+    }
+  }
+
+  function input() {
+    if (ph.kind === 'set') {
+      if (human(ph.team)) return { err: sent, course, block: ai.block, blockT: ai.blockT };
+      const block = picked === null || picked === undefined ? 1 : picked;
+      return { err: ai.err, course: E.aiCourse(lv(), M.r, E.LANE[block], ph.atkY), block, blockT: ai.blockT };
+    }
+    if (ph.kind === 'toss' || ph.kind === 'recv') return { err: human(ph.team) ? sent : ai.err };
+    if (ph.kind === 'pass') return { choice: human(ph.team) ? picked : ai.choice };
+    if (ph.kind === 'serve') return { type: human(ph.team) ? picked : ai.type };
+    return {};
+  }
+  const next = () => enter(E.resolve(M, input()));
+
+  function flash(s, good) { const f = $('flash'); f.textContent = s; f.style.color = good ? '#3dff7a' : '#ffe14d'; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+  function tap() {
+    if (!M || !ph || !$('over').hidden) return;
+    if (ph.kind === 'dead') { if (hold > 0.25 && M.winner === null) next(); return; }
+    const mine = (ph.kind === 'toss' || ph.kind === 'set' || (ph.kind === 'recv' && ph.can)) && human(ph.team);
+    if (!mine || sent !== null) return;
+    sent = (t - ph.tap) / ph.rate;
+    const q = E.tapQ(sent);
+    flash(q >= 0.99 ? '완벽!' : q > 0.55 ? '좋아요' : sent < 0 ? '빨라요' : '늦어요', q > 0.55);
+    tapLabel('');
+  }
+
+  function finish() {
+    const [a, b] = M.score, win = M.winner === 0;
+    let html = `<h2>${win ? '🏆 승리!' : '아쉬운 패배'} ${a} : ${b}</h2>`;
+    if (mode === 'league') {
+      const r = record(open, a, b, false);
+      if (r) html += `<p>리그 점수 <b>${r.delta > 0 ? '+' : ''}${r.delta}</b>${r.promoted ? `<br>🎊 <b>${E.LEAGUES[r.league - 1]} 리그로 승급!</b>` : ''}</p>`;
+      const s = state();
+      html += `<p>${E.LEAGUES[s.league - 1]} 리그 · ${s.points}점${s.league < 5 ? ` / ${E.PROMOTE}점` : ''}</p>`;
+      flush();
+    } else html += '<p>연습 경기는 점수에 들어가지 않습니다.</p>';
+    M = null; showPanel(html + '<button class="big" data-go="again">한 판 더</button><button data-go="home">처음 화면</button>');
+  }
+
+  /* ---------- 처음 화면·랭킹 ---------- */
+  function showPanel(html) { $('panel').innerHTML = html; $('over').hidden = false; $('panel').scrollTop = 0; }
+  function home() {
+    M = null; const s = state(), pf = get('profile', null);
+    showPanel(`<h1>🏐 6인제 배구 한판</h1>
+      <div class="card"><div class="lg">${E.LEAGUES.map((n, i) => `<span class="${i + 1 === s.league ? 'on' : i + 1 < s.league ? 'done' : ''}">${n}</span>`).join('')}</div>
+        <p><b>${E.LEAGUES[s.league - 1]} 리그</b> · ${s.points}점${s.league < 5 ? ` (승급 ${E.PROMOTE}점)` : ' (최상위)'} · ${s.wins}승 ${s.losses}패</p>
+        <button class="big" data-go="league">리그전 시작</button>
+        <p class="s">승리 +3(5점 차 이상 +4), 패배 −2. 중간에 나가면 패배로 처리됩니다. 11점 선취(듀스는 15점까지).</p></div>
+      <div class="card"><b>연습 경기</b> <span class="s">점수에 안 들어감</span><div class="row">${E.LEAGUES.map((n, i) => `<button data-go="p${i + 1}">${i + 1}. ${n}</button>`).join('')}</div></div>
+      <div class="row"><button data-go="rank">📊 랭킹</button><button data-go="how">❓ 방법</button><button data-go="name">${pf ? '✏ ' + esc(pf.nick) : '✏ 닉네임 정하기'}</button></div>`);
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  function how() {
+    showPanel(`<h2>하는 방법</h2><ul>
+      <li><b>고리</b>가 안쪽 원과 겹치는 순간 큰 단추(또는 공 화면·스페이스)를 누릅니다.</li>
+      <li><b>서브</b> 종류 → <b>받기</b> → <b>토스</b> 방향 → <b>스파이크</b> 코스·타이밍 → 상대 공격 때 <b>블로킹</b> 위치.</li>
+      <li>잘 맞힐수록 <b>타점이 높아</b> 네트를 넘기 쉽고 빠릅니다.</li>
+      <li><b>속공</b>은 공이 뜬 시간이 짧아 블로커가 늦습니다. 대신 타이밍이 급합니다.</li>
+      <li><b>톱스핀 서브</b>는 마그누스 힘으로 뚝 떨어지지만 타이밍이 어긋나면 실패가 큽니다.</li>
+      <li>공의 움직임은 화면에서 누를 수 있도록 실제보다 느리게 보여 줍니다. 가정: 선수 이동 4.6 m/s, 반응 0.2 초, 공기 저항 무시.</li></ul>
+      <button class="big" data-go="home">돌아가기</button>`);
+  }
+  function nameForm(msg) {
+    const pf = get('profile', null) || {};
+    showPanel(`<h2>닉네임</h2><p class="s">실명·학번은 쓰지 마세요. 랭킹에 보입니다.</p>
+      <label>닉네임(2~10자)<input id="nick" maxlength="10" value="${esc(pf.nick || '')}"></label>
+      <label>반 코드(선택)<input id="cls" maxlength="12" value="${esc(pf.cls || '')}" placeholder="예: 물리A"></label>
+      <p id="msg" class="s">${msg || ''}</p><button class="big" data-go="save">저장</button><button data-go="home">취소</button>`);
+  }
+  async function save() {
+    const nick = $('nick').value.trim(), cls = $('cls').value.trim();
+    if (!/^[0-9A-Za-z가-힣_\- ]{2,10}$/.test(nick) || /\d{4,}/.test(nick)) { $('msg').textContent = '닉네임은 2~10자의 한글·영문·숫자이고, 숫자를 4자리 이상 쓸 수 없어요.'; return; }
+    if (cls && !/^[0-9A-Za-z가-힣_\- ]{1,12}$/.test(cls)) { $('msg').textContent = '반 코드는 한글·영문·숫자 12자까지예요.'; return; }
+    const old = get('profile', null);
+    put('profile', { nick, cls, token: old ? old.token : hex(20) });
+    const r = await flush();
+    if (r.status === 409) { put('profile', old); nameForm(esc(r.msg || '이미 쓰는 닉네임이에요.')); return; }
+    home();
+  }
+  async function rank(mineOnly) {
+    const s = state(), pf = get('profile', null);
+    const me = `<p>내 기록: <b>${E.LEAGUES[s.league - 1]} 리그</b> ${s.points}점 · ${s.wins}승 ${s.losses}패</p>`;
+    showPanel(`<h2>📊 랭킹</h2>${me}<p class="s">불러오는 중…</p><button class="big" data-go="home">돌아가기</button>`);
+    await flush();
+    const q = new URLSearchParams(); if (pf) q.set('token', pf.token); if (mineOnly && pf && pf.cls) q.set('cls', pf.cls);
+    const r = await call('GET', '/ranking?' + q);
+    if (M || !$('panel').querySelector('h2') || $('panel').querySelector('h2').textContent !== '📊 랭킹') return;
+    let body;
+    if (!r.ok || !r.rows) body = '<p class="s">랭킹 준비 중입니다. 내 기록은 이 기기에 저장되고, 랭킹이 열리면 함께 올라갑니다.</p>';
+    else body = (pf && pf.cls ? `<div class="row"><button data-go="rank">전체</button><button data-go="rankc">우리 반</button></div>` : '') +
+      (r.rows.length ? '<table><tr><th>순위</th><th>닉네임</th><th>리그</th><th>점수</th><th>승-패</th></tr>' + r.rows.map((x, i) => `<tr class="${x.me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.nick)}</td><td>${E.LEAGUES[x.league - 1]}</td><td>${x.points}</td><td>${x.wins}-${x.losses}</td></tr>`).join('') + '</table>' : '<p class="s">아직 기록이 없어요.</p>') +
+      (pf ? '' : '<p class="s">닉네임을 정하면 랭킹에 올라갑니다.</p>');
+    showPanel(`<h2>📊 랭킹</h2>${me}${body}<button class="big" data-go="home">돌아가기</button>`);
+  }
+
+  let lastStart = ['practice', 1];
+  $('panel').addEventListener('click', e => {
+    const b = e.target.closest('[data-go]'); if (!b) return; const g = b.dataset.go;
+    if (g === 'league') { lastStart = ['league']; start('league'); }
+    else if (/^p\d$/.test(g)) { lastStart = ['practice', +g[1]]; start('practice', +g[1]); }
+    else if (g === 'again') start(...lastStart);
+    else if (g === 'home') home(); else if (g === 'how') how(); else if (g === 'name') nameForm(); else if (g === 'save') save(); else if (g === 'rank') rank(); else if (g === 'rankc') rank(true);
+  });
+  $('tap').addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
+  $('tap').addEventListener('click', e => { if (e.detail === 0) tap(); });
+  $('cv').addEventListener('pointerdown', tap);
+  document.addEventListener('keydown', e => {
+    if (!M || e.repeat) return;
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); tap(); }
+    else if (/^[1-4]$/.test(e.key)) { const b = $('choices').children[+e.key - 1]; if (b) b.click(); }
+  });
+  $('exit').onclick = () => {
+    if (!M) return home();
+    if (mode === 'league' && !exitArm) { exitArm = true; $('exit').textContent = '패배 처리하고 나가기?'; setTimeout(() => { exitArm = false; if (M) $('exit').textContent = '나가기'; }, 3000); return; }
+    if (mode === 'league') { closeAbandoned(); flush(); }
+    $('exit').textContent = '나가기'; home();
+  };
+  window.addEventListener('resize', () => { View.fit(); });
+
+  /* ---------- 그리기 ---------- */
+  let cur = [];
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    if (M && ph && ph.kind !== 'over') {
+      if (ph.kind === 'serve') { hold += dt; if (human(ph.team) ? picked : hold > 0.8) { next(); return; } }
+      else {
+        t += dt * ph.rate;
+        if (ph.kind === 'dead') { hold += dt; if (M.winner !== null ? hold > 2.2 : hold > 4) { next(); return; } }
+        else if (ph.kind === 'pass') { if (t >= ph.dur) { next(); return; } }
+        else {
+          const mine = human(ph.team) && !(ph.kind === 'recv' && !ph.can);
+          if (mine ? (sent !== null && t >= ph.tap) || t >= ph.dur : t >= ph.tap) { next(); return; }
+        }
+      }
+    }
+    render(dt);
+  }
+  function render() {
+    const P = M ? ph : null;
+    const pos = P && P.pos ? P.pos : [[[2.8, 7.4], [7.2, 7.6], [7.2, 4.5], [7.2, 1.4], [2.8, 1.6], [2.2, 4.5]], [[15.2, 1.6], [10.8, 1.4], [10.8, 4.5], [10.8, 7.6], [15.2, 7.4], [15.8, 4.5]]];
+    const span = !P ? 1 : P.kind === 'serve' ? 0.7 : (P.tap || P.dur || 1) * 0.85, k = !P ? 1 : Math.min(1, (P.kind === 'serve' ? hold : t) / Math.max(0.1, span));
+    cur = [0, 1].map(team => pos[team].map((p, i) => { const a = (from[team] && from[team][i]) || p; return [a[0] + (p[0] - a[0]) * k, a[1] + (p[1] - a[1]) * k]; }));
+    const jumpAt = (tc, h) => Math.max(0, h * (1 - Math.pow((t - tc) / 0.32, 2)));
+    const players = [];
+    for (let team = 0; team < 2; team++) for (let i = 0; i < 6; i++) {
+      const o = { team, x: cur[team][i][0], y: cur[team][i][1], jump: 0, arms: '', num: i + 1, active: false };
+      if (P && P.team === team && P.actor === i) {
+        o.active = team === 0;
+        if (P.kind === 'toss') { o.jump = jumpAt(P.tap, 0.6); o.arms = 'up'; }
+        if (P.kind === 'set') { o.jump = jumpAt(P.tap, 0.85); o.arms = o.jump > 0.1 ? 'up' : ''; }
+        if (P.kind === 'recv') o.arms = 'dig';
+      }
+      if (P && P.kind === 'pass' && P.team === team && P.setter === i) { o.arms = 'up'; o.active = team === 0; }
+      if (P && P.kind === 'set' && team !== P.team && M) {                                  // 블로커
+        const lane = human(team) ? picked : ai && ai.block, y = lane === null || lane === undefined ? 4.5 : E.LANE[lane];
+        const front = [1, 2, 3].map(s => (s - M.rot[team] + 60) % 6).reduce((a, b) => Math.abs(P.pos[team][a][1] - y) <= Math.abs(P.pos[team][b][1] - y) ? a : b);
+        if (i === front) { const since = t - ((human(team) ? ai.blockT : ai.blockT) || 0), go = Math.min(1, Math.max(0, since / 0.4)); o.x += ((team === 1 ? 9.45 : 8.55) - o.x) * go; o.y += (y - o.y) * go; o.jump = jumpAt(P.tap + 0.03, 0.7 * E.blockReady(P.tap, ai.blockT || 0, y)); o.arms = 'up'; o.active = team === 0; }
+      }
+      players.push(o);
+    }
+    let ball = [-0.6, 6.5, 1.6], ring = null, land = null, lane = null;
+    if (P) {
+      if (P.kind === 'serve') ball = [P.team === 0 ? -0.4 : 18.4, P.team === 0 ? 6.5 : 2.5, 1.6];
+      else if (P.flight) { const lt = E.landTime(P.flight); const tt = P.kind === 'dead' ? P.from + Math.min(t, Math.max(0, lt - P.from)) : t; ball = E.at(P.flight, tt); if (ball[2] < 0) ball[2] = 0; }
+      if (human(P.team) && (P.kind === 'toss' || P.kind === 'set' || (P.kind === 'recv' && P.can)) && sent === null) ring = (P.tap - t) / P.rate;
+      if (P.kind === 'recv') land = [P.land[0], P.land[1]];
+      if (P.team === 1 && (P.kind === 'pass' || P.kind === 'set')) lane = P.kind === 'pass' ? pre : picked;
+      if (trail.length === 0 || Math.hypot(ball[0] - trail[trail.length - 1][0], ball[2] - trail[trail.length - 1][2]) > 0.25) { trail.push(ball.slice()); if (trail.length > 45) trail.shift(); }
+    }
+    View.draw({ players, ball, trail, lane, land, ring });
+  }
+
+  window.VBGame = { get state() { return { M, ph, t, sent, mode }; }, tap, API };   // 시험용
+  closeAbandoned(); View.fit(); home(); flush();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body>
+</html>

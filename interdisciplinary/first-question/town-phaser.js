@@ -161,7 +161,10 @@ function render(t) {
   waters.forEach(w => w.s.setTexture('water' + (Math.floor(a / 280 + w.p) % 4)));
   trees.forEach(o => o.s.setAngle(Math.sin(a / 900 + o.p) * 2));
   crops.forEach(o => o.s.setAngle(Math.sin(a / 600 + o.p) * 6));
-  npcs.forEach(n => n.s.setScale(1, 1 + Math.max(0, Math.sin(a / 500 + n.p)) * .05));
+  npcs.forEach(n => {
+    const dx = me.px - n.x, dy = me.py - n.y, dir = Math.abs(dx) + Math.abs(dy) <= 3 * T ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy < 0 ? 'up' : 'down') : ['down', 'down', 'left', 'down', 'down', 'right'][Math.floor(a / 1700 + n.p) % 6];
+    n.s.setTexture(`p_${n.who}_${dir}_0`).setScale(1, 1 + Math.max(0, Math.sin(a / 500 + n.p)) * .05);
+  });
   const step = me.route.length ? [1, 0, 2, 0][Math.floor(me.walked / 5) % 4] : 0, hx = Math.round(me.px) + 8, hy = Math.round(me.py) + 16;
   hero.setTexture(`p_나_${me.dir}_${step}`).setPosition(hx, hy).setDepth(hy); heroShadow.setPosition(hx, hy - 1);
   smoke.forEach(o => { const f = (a / 4200 + o.p) % 1; o.s.setPosition(o.x + Math.sin(f * 5 + o.p * 9) * 3 + f * 8, o.y - f * 22).setScale(.35 + f * .6).setAlpha(.5 * (1 - f)); });

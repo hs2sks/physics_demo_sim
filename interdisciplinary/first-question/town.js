@@ -85,15 +85,24 @@ function house(g, h, ox, oy) {
   box(g, x + 8, y + hh - 14, 7, 6, C.flame); box(g, x + w - 15, y + hh - 14, 7, 6, C.flame);
 }
 /* 작은 사람(12×18). (x,y)는 타일 왼쪽 위 */
-function mini(g, x, y, who, dir, step) {
+function mini(g, x, y, who, dir, step, bob = 0, blink = false) {
   const p = { 해온: ['#c9c4b8', '#4f6478'], 도윤: ['#2e2018', '#7a4a34'], 진: ['#1c140e', '#3f6f8a'], 단비: ['#5a3a20', '#9a8a3a'], 미르: ['#4a2e1c', '#4f7a5c'], 나: ['#3a2414', '#8a4a5a'] }[who];
   r(g, x + 3, y + 14, 10, 2, 'rgba(0,0,0,.3)');
   box(g, x + 4, y + 6, 8, 7, p[1]); r(g, x + 4 + (step === 1 ? -1 : 0), y + 13, 3, 2, C.k); r(g, x + 9 + (step === 2 ? 1 : 0), y + 13, 3, 2, C.k);
+  y += bob; // 윗몸만 1px 오르내린다
   box(g, x + 4, y - 3, 8, 8, C.skin); r(g, x + 4, y - 3, 8, 3, p[0]);
   if (dir === 'up') r(g, x + 4, y - 3, 8, 7, p[0]);
   else if (dir === 'left') { r(g, x + 9, y - 3, 3, 6, p[0]); r(g, x + 5, y + 1, 2, 2, C.k); }
   else if (dir === 'right') { r(g, x + 4, y - 3, 3, 6, p[0]); r(g, x + 9, y + 1, 2, 2, C.k); }
   else { r(g, x + 5, y + 1, 2, 2, C.k); r(g, x + 9, y + 1, 2, 2, C.k); }
+  if (blink && dir !== 'up') { r(g, x + 5, y + 1, 2, 1, C.skin); if (dir !== 'left') r(g, x + 9, y + 1, 2, 1, C.skin); if (dir === 'left') r(g, x + 5, y + 1, 2, 1, C.skin); }
+}
+/* 서 있는 사람: 자리는 그대로, 숨쉬기·눈 깜빡임·두리번. 마루가 가까이 오면 돌아본다 */
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function idle(n, i, t) {
+  const dx = me.x - n.x, dy = me.y - n.y, near = Math.abs(dx) + Math.abs(dy) <= 3;
+  const dir = near ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy < 0 ? 'up' : 'down') : still ? 'down' : ['down', 'down', 'left', 'down', 'down', 'right'][Math.floor(t / 1700 + i * 2.3) % 6];
+  return { dir, bob: still ? 0 : Math.floor(t / 620 + i * 0.7) % 2, blink: !still && (t + i * 977) % 3100 < 130 };
 }
 /* ----- 오른쪽 위 전체 지도(반투명). 누르는 것은 아래로 통과한다 ----- */
 const K = 4, mapCv = document.createElement('canvas'), mc = mapCv.getContext('2d'), base = document.createElement('canvas');
@@ -119,7 +128,7 @@ function render(t) {
   HOUSES.forEach(h => house(bg, h, cam.x, cam.y));
   { const x = 9 * T - cam.x, y = 2 * T - cam.y; PX.disc(bg, x + 16, y + 26, 13, '#6f6a55'); PX.box(bg, x + 3, y + 2, 26, 22, C.iron); PX.r(bg, x + 5, y + 4, 22, 5, C.water); for (let k = 12; k < 22; k += 5) PX.r(bg, x + 3, y + k, 26, 1, C.k); PX.r(bg, x + 7, y + 24, 3, 7, C.woodD); PX.r(bg, x + 22, y + 24, 3, 7, C.woodD); }
   if (cfg.decor) cfg.decor(bg, cam.x, cam.y, t);
-  const actors = [...cfg.npcs.map(n => ({ y: n.y * T, f: () => mini(bg, n.x * T - cam.x, n.y * T - cam.y, n.who, 'down', 0) })),
+  const actors = [...cfg.npcs.map((n, i) => ({ y: n.y * T, f: () => { const a = idle(n, i, t); mini(bg, n.x * T - cam.x, n.y * T - cam.y, n.who, a.dir, 0, a.bob, a.blink); } })),
     { y: me.py, f: () => mini(bg, Math.round(me.px) - cam.x, Math.round(me.py) - cam.y, '나', me.dir, me.route.length ? 1 + Math.floor(me.walked / 6) % 2 : 0) }];
   actors.sort((a, b) => a.y - b.y).forEach(a => a.f());
   ctx.imageSmoothingEnabled = false; ctx.drawImage(buf, 0, 0, cv.width, cv.height);

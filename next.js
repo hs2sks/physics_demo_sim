@@ -254,13 +254,39 @@
       lab('☀️', '태양전지 효율 측정', '멀티미터·아두이노로 I–V 곡선과 효율 측정 · 광원·날씨 기록 안내', 'solar-cell'),
       lab('💡', 'LED로 알아보는 광자 에너지', 'LED 문턱 전압과 색(파장)으로 플랑크 상수 추정 · 정의에 따른 오차 비교', 'led-planck')]);
   }
+  /* ── NIMS(일본 물질·재료연구기구) 영상 기반 동아리 실험 후보: 아직 만드는 중이라 링크 없음 ── */
+  function nimsTiles(list) {
+    return h('div', { class: 'tiles' }, list.map(function (x) {
+      return h('div', { class: 'tile off' }, [h('div', { class: 'ic', text: x[0] }), h('b', { text: x[1] }), h('span', { text: x[2] }), h('em', null, [h('span', { class: 'pill w', text: '준비 중' })])]);
+    }));
+  }
+  var NIMS_FIRST = [
+    ['🔊', '병과 철사의 공명', '병 속 공기 부피·철사 길이에 따른 고유 진동수 재기 · 파동'],
+    ['🧲', '구리관 속 자석 낙하', '관의 재질·두께와 자석 수에 따른 낙하 시간 비교 · 전자기 유도'],
+    ['⚖️', '철사로 만드는 전자저울', '하중에 따른 철사의 저항 변화를 증폭해 재기 · 전기와 재료']];
+  var NIMS_NEXT = [
+    ['🧲', '할바흐 배열', '자석 배열에 따른 앞뒤 자기장과 붙는 힘 비교'],
+    ['📶', '무선 충전', '두 코일의 거리·각도·진동수에 따른 유도 전압'],
+    ['💡', '빛 가두기', '한천 광섬유의 휨과 주변 액체에 따른 빛 전달'],
+    ['🌡️', '네오디뮴 자석의 약점', '온도에 따른 자석의 세기 변화'],
+    ['🔥', '퀴리 엔진', '온도에 따라 자석에 붙는 성질이 달라지는 엔진'],
+    ['♨️', '펠티어 발전', '온도 차와 발생 전압의 관계'],
+    ['📏', '열팽창', '지렛대로 확대해 선팽창 계수 재기'],
+    ['🌀', '형상 기억 합금', '모양이 돌아오는 온도와 들어 올리는 일'],
+    ['🌈', '적외선 발견', '프리즘 스펙트럼 위치에 따른 온도'],
+    ['🫥', '투명해지는 유리', '액체의 굴절률을 유리에 맞추기']];
+
   /* ── 실험·코딩: 가상 실험실·코드 작성방·실험 안내를 한 메뉴에 ── */
   function makeView(id) {
     var cur = MAKE.filter(function (x) { return x.id === id; })[0] || MAKE[0];
     var side = MAKE.map(function (x) { return navLink({ href: hashOf(['make', x.id]), ic: x.ic, label: x.t, cur: x === cur }); });
     var frame = !!(cur.local || cur.board);
     var main = frame ? frameNode(cur.local ? BASE + cur.local : BOARD + cur.board, cur.t, '')
-      : h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🔬 실험 · 동아리' }), h('p', { class: 'lead', text: '수업·동아리 실험 안내 · 입장 코드 필요' }), labTiles()]);
+      : h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🔬 실험 · 동아리' }), h('p', { class: 'lead', text: '수업·동아리 실험 안내 · 입장 코드 필요' }), labTiles(),
+        h('h2', { class: 'st', text: '🎬 NIMS 영상 기반 동아리 실험 〈준비 중〉' }),
+        h('p', { class: 'lead', text: '일본 물질·재료연구기구(NIMS)의 실험 영상에서 고른 후보예요. 실험 안내를 만드는 중이라 아직 열리지 않아요.' }),
+        h('h3', { text: '먼저 만들 실험' }), nimsTiles(NIMS_FIRST),
+        h('h3', { text: '다음 후보' }), nimsTiles(NIMS_NEXT)]);
     layout({ side: side, sideTitle: '실험·코딩', main: main, frame: frame, full: true, active: 'make', title: cur.t });
   }
 

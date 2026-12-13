@@ -94,13 +94,13 @@ th:first-child,td:first-child{text-align:left}
  <div class="card"><h2>들어온 양 = 나간 양이 될 때까지</h2>
   <div class="row" data-set="path"></div>
   <p id="t3-say" aria-live="polite"></p>
-  <div class="row"><button type="button" id="next3">다음 길 ▶</button><button type="button" id="pause" aria-pressed="false">⏸ 멈춤</button></div></div>
+  <div class="row"><button type="button" id="air" aria-pressed="true">대기 빼기</button><button type="button" id="next3">다음 길 ▶</button><button type="button" id="pause" aria-pressed="false">⏸ 멈춤</button></div></div>
  <div class="card"><h2>알갱이 색</h2>
   <ul class="key"><li><i style="background:#ffd54a"></i>태양복사 입사</li><li><i style="border:2px solid #555;background:#fff"></i>반사(흰 고리)</li><li><i style="background:#ff5c4d"></i>지표 방출(지구복사)</li><li><i style="background:#4fe0a0"></i>대기 투과</li><li><i style="background:#c08bff"></i>위로 재방출</li><li><i style="background:#4da3ff"></i>아래로 재방출</li></ul>
   <p class="small">둥글게 번지는 빛은 흡수되는 순간입니다. 알갱이가 촘촘할수록 에너지 양이 많습니다.</p></div>
  <div id="merge-box" hidden>
  <div class="card"><h2>바꿔 보기</h2>
-  <div class="row"><button type="button" id="air" aria-pressed="true">대기 빼기</button><button type="button" id="cold">🧊 차갑게 다시 시작</button></div>
+  <div class="row"><button type="button" id="cold">🧊 차갑게 다시 시작</button></div>
   <label class="lab" for="albedo">반사율(알베도) <b id="albedo-v"></b></label><input type="range" id="albedo" min="0" max="80" value="30">
   <div id="eps-box"><label class="lab" for="eps">대기의 지구복사 흡수율 <b id="eps-v"></b></label><input type="range" id="eps" min="0" max="100" value="78"></div></div>
  <div class="card"><h2>에너지 장부 (W/m²)</h2>
@@ -414,9 +414,18 @@ function draw2() {
 // ③ 복사 평형 — 네 단계: 태양복사의 길 → 지구복사의 길 → 대기의 흡수·재방출 → 합쳐 보기
 const start3 = equilibrium(.3, .78);
 const t3 = { sub: 0, albedo: .3, eps: .78, air: true, Ts: start3.Ts, Ta: start3.Ta, list: [], acc: {}, hist: [], t: 0 };
-// ①~③단계는 평형 상태의 양을 고정해서 보여 준다
-const fixed3 = { albedo: .3, eps: .78, air: true, ...start3 };
-const view3 = () => t3.sub === 3 ? t3 : fixed3;
+// ㉮~㉰단계는 평형 상태의 양을 보여 준다(㉰는 대기가 있어야 하는 장면)
+function view3() {
+  if (t3.sub === 3) return t3;
+  const air = t3.sub === 2 || t3.air;
+  return { albedo: .3, eps: .78, air, ...equilibrium(.3, air ? .78 : 0) };
+}
+// 화면에 쓰는 정수 값: 따로 반올림하면 합이 1 어긋나므로 나머지는 빼고 더해서 만든다
+function shown(f) {
+  const R = Math.round, inn = R(IN), reflect = R(f.reflect), each = R(f.each), up = R(f.up);
+  const absorbed = Math.abs(f.absorbed - 2 * f.each) < 2 ? 2 * each : R(f.absorbed);
+  return { inn, reflect, solar: inn - reflect, up, each, absorbed, through: up - absorbed };
+}
 // 길마다 가로 위치를 고정해 알갱이가 섞이지 않게 한다
 const LANE = { in: .09, inEnd: .15, refl: .29, emit: .47, up: .66, down: .79 };
 const geo3 = () => ({ air: H * .43, th: H * .11, ground: H * .82 });
@@ -457,16 +466,26 @@ function tick3(dt) {
 // 처음부터 길이 채워져 보이도록 알갱이만 미리 흘려 둔다(온도는 그대로)
 function refill3() { t3.list = []; t3.acc = {}; for (let i = 0; i < 240; i++) move3(.03); }
 const SAY3 = [
-  (f) => `<b>태양에서 오는 에너지의 길</b><br>들어온 ${IN.toFixed(0)} 가운데 <b>${f.reflect.toFixed(0)}</b>은 구름·지표에서 <b>반사</b>되어 우주로 돌아가고, <b>${f.solar.toFixed(0)}</b>은 지표에 <b>흡수</b>됩니다. 이 모형의 대기는 햇빛을 거의 그대로 <b>투과</b>시킵니다.`,
-  (f) => `<b>데워진 지표가 내보내는 길</b><br>지표는 적외선 <b>${f.up.toFixed(0)}</b>을 <b>방출</b>합니다. <b>${f.through.toFixed(0)}</b>은 대기를 <b>투과</b>해 우주로 나가고, <b>${f.absorbed.toFixed(0)}</b>은 대기가 <b>흡수</b>합니다.`,
-  (f) => `<b>대기가 다시 내보내는 길</b><br>대기는 흡수한 ${f.absorbed.toFixed(0)}만큼을 위·아래 절반씩 <b>재방출</b>합니다. 위(우주)로 <b>${f.each.toFixed(0)}</b>, 아래(지표)로 <b>${f.each.toFixed(0)}</b>. 반사가 아니라 흡수한 뒤 새로 내는 것입니다.<br>그래서 지표는 햇빛 ${f.solar.toFixed(0)} + 대기에서 온 ${f.each.toFixed(0)} = <b>${f.up.toFixed(0)}</b>을 받습니다.`,
-  (f) => `<b>세 길을 합치면</b><br>우주: 들어온 ${IN.toFixed(0)} = 반사 + 투과 + 위로 재방출<br>지표: 햇빛 + 아래로 재방출 = 지표 방출`,
+  (n, air) => `<b>태양에서 오는 에너지의 길</b><br>들어온 ${n.inn} 가운데 <b>${n.reflect}</b>은 구름·지표에서 <b>반사</b>되어 우주로 돌아가고, <b>${n.solar}</b>은 지표에 <b>흡수</b>됩니다. ` + (air ? "이 모형의 대기는 햇빛을 거의 그대로 <b>투과</b>시킵니다." : "대기를 빼도 이 양은 같습니다. 이 모형의 대기는 햇빛을 흡수하지 않기 때문입니다(실제로는 구름이 없어지면 반사율이 달라집니다)."),
+  (n, air) => air
+    ? `<b>데워진 지표가 내보내는 길</b><br>지표는 적외선 <b>${n.up}</b>을 <b>방출</b>합니다. <b>${n.through}</b>은 대기를 <b>투과</b>해 우주로 나가고, <b>${n.absorbed}</b>은 대기가 <b>흡수</b>합니다.`
+    : `<b>대기가 없을 때</b><br>지표가 <b>방출</b>한 적외선 <b>${n.up}</b>이 그대로 우주로 나갑니다. 햇빛에서 흡수한 ${n.solar}과 같은 양이 되는 온도는 약 −18 ℃입니다.`,
+  (n) => `<b>대기가 다시 내보내는 길</b><br>대기는 흡수한 ${n.absorbed}만큼을 위·아래 절반씩 <b>재방출</b>합니다. 위(우주)로 <b>${n.each}</b>, 아래(지표)로 <b>${n.each}</b>. 반사가 아니라 흡수한 뒤 새로 내는 것입니다.<br>그래서 지표는 햇빛 ${n.solar} + 대기에서 온 ${n.each} = <b>${n.up}</b>을 받습니다.`,
+  () => `<b>세 길을 합치면</b><br>우주: 들어온 ${Math.round(IN)} = 반사 + 투과 + 위로 재방출<br>지표: 햇빛 + 아래로 재방출 = 지표 방출`,
 ];
+function setAir(on) {
+  t3.air = on;
+  $("#air").setAttribute("aria-pressed", String(on)); $("#air").textContent = on ? "대기 빼기" : "대기 넣기";
+  $("#eps-box").hidden = !on;
+}
+const settle3 = () => Object.assign(t3, equilibrium(t3.albedo, t3.air ? t3.eps : 0), { hist: [] });
 function setPath(n) {
   t3.sub = n;
+  if (n === 2 && !t3.air) { setAir(true); settle3(); }
   $("#merge-box").hidden = n !== 3; $("#next3").hidden = n === 3;
   $$('[data-set="path"] button').forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === n)));
-  if (n !== 3) $("#t3-say").innerHTML = SAY3[n](fluxes(fixed3));
+  $("#air").hidden = n === 2;
+  if (n !== 3) { const v = view3(); $("#t3-say").innerHTML = SAY3[n](shown(fluxes(v)), v.air); }
   ledgerAt = 0; refill3();
 }
 function reset3(cold) {
@@ -482,7 +501,7 @@ function tag(t, x, y, color) {
   lines.forEach((l, i) => word(l, x, y - h / 2 + 11 + i * 17, 14, color));
 }
 function draw3() {
-  const s = view3(), g = geo3(), f = fluxes(s), merged = t3.sub === 3;
+  const s = view3(), g = geo3(), f = fluxes(s), n = shown(f), merged = t3.sub === 3;
   const sky = cx.createLinearGradient(0, 0, 0, g.ground); sky.addColorStop(0, "#060b18"); sky.addColorStop(1, "#1b3660");
   rect(0, 0, W, H, sky);
   if (s.air) {
@@ -509,26 +528,26 @@ function draw3() {
   }
   // 길 이름표
   const gap = (g.ground + g.air + g.th) / 2;
-  if (shows("in")) { tag(`입사\n${IN.toFixed(0)}`, W * LANE.in, H * .12, COL.sun); tag(`지표 흡수\n${f.solar.toFixed(0)}`, W * LANE.inEnd, g.ground + 24, COL.sun); }
-  if (shows("refl")) tag(`반사\n${f.reflect.toFixed(0)}`, W * LANE.refl, H * .24, COL.refl);
+  if (shows("in")) { tag(`입사\n${n.inn}`, W * LANE.in, H * .12, COL.sun); tag(`지표 흡수\n${n.solar}`, W * LANE.inEnd, g.ground + 24, COL.sun); }
+  if (shows("refl")) tag(`반사\n${n.reflect}`, W * LANE.refl, H * .24, COL.refl);
   if (shows("emit")) {
-    tag(`지표 방출\n${f.up.toFixed(0)}`, W * LANE.emit, gap, COL.earth);
-    if (s.air) { tag(`대기 흡수\n${f.absorbed.toFixed(0)}`, W * LANE.emit, g.air + g.th / 2, COL.absorb); tag(`투과\n${f.through.toFixed(0)}`, W * LANE.emit, H * .12, COL.pass); }
-    else tag(`우주로\n${f.up.toFixed(0)}`, W * LANE.emit, H * .12, COL.earth);
+    tag(`지표 방출\n${n.up}`, W * LANE.emit, gap, COL.earth);
+    if (s.air) { tag(`대기 흡수\n${n.absorbed}`, W * LANE.emit, g.air + g.th / 2, COL.absorb); tag(`투과\n${n.through}`, W * LANE.emit, H * .12, COL.pass); }
+    else tag(`우주로\n${n.up}`, W * LANE.emit, H * .12, COL.earth);
   }
-  if (s.air && shows("up")) tag(`위로 재방출\n${f.each.toFixed(0)}`, W * LANE.up, H * .24, COL.up);
-  if (s.air && shows("down")) tag(`아래로 재방출\n${f.each.toFixed(0)}`, W * LANE.down, gap, COL.down);
+  if (s.air && shows("up")) tag(`위로 재방출\n${n.each}`, W * LANE.up, H * .24, COL.up);
+  if (s.air && shows("down")) tag(`아래로 재방출\n${n.each}`, W * LANE.down, gap, COL.down);
   const net = IN - f.out;
   $("#readout").textContent = !merged ? "평형일 때의 양 (W/m²)" : Math.abs(net) < 2 ? "⚖️ 복사 평형" : net > 0 ? "🔺 받는 양이 많아 데워지는 중" : "🔻 내는 양이 많아 식는 중";
 }
 let ledgerAt = 0;
 function ledger(now) {
   if (tab !== 2 || t3.sub !== 3 || now - ledgerAt < 200) return; ledgerAt = now;
-  const f = fluxes(t3), rows = [["지구 전체(대기 밖 경계)", IN, f.out], ["대기", f.absorbed, 2 * f.each], ["지표", f.solar + f.each, f.up]];
-  $("#ledger").innerHTML = rows.filter((r) => t3.air || r[0] !== "대기").map(([n, i, o]) =>
-    `<tr><td>${n}</td><td>${i.toFixed(0)}</td><td>${o.toFixed(0)}</td><td>${Math.abs(i - o) < 2 ? "≈ 0" : (i - o > 0 ? "+" : "") + (i - o).toFixed(0)}</td></tr>`).join("");
+  const f = fluxes(t3), n = shown(f), rows = [["지구 전체(대기 밖 경계)", n.inn, n.reflect + n.through + n.each], ["대기", n.absorbed, 2 * n.each], ["지표", n.solar + n.each, n.up]];
+  $("#ledger").innerHTML = rows.filter((r) => t3.air || r[0] !== "대기").map(([name, i, o]) =>
+    `<tr><td>${name}</td><td>${Math.abs(i - o) < 2 ? o : i}</td><td>${o}</td><td>${Math.abs(i - o) < 2 ? "≈ 0" : (i - o > 0 ? "+" : "") + (i - o)}</td></tr>`).join("");
   const eq = equilibrium(t3.albedo, t3.air ? t3.eps : 0);
-  const say = (t3.air ? SAY3[3](f) : "<b>대기가 없을 때</b><br>지표가 방출한 지구복사가 그대로 우주로 나갑니다. 들어온 양 = 반사 + 지표 방출") + `<br>이 조건의 평형 온도: <b>${degC(eq.Ts)}</b> (${eq.Ts.toFixed(0)} K)`;
+  const say = (t3.air ? SAY3[3]() : "<b>대기가 없을 때</b><br>지표가 방출한 지구복사가 그대로 우주로 나갑니다. 들어온 양 = 반사 + 지표 방출") + `<br>이 조건의 평형 온도: <b>${degC(eq.Ts)}</b> (${eq.Ts.toFixed(0)} K)`;
   if ($("#t3-say").innerHTML !== say) $("#t3-say").innerHTML = say;
   const c = $("#chart"), d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
   c.width = w * d; c.height = h * d; const k = c.getContext("2d"); k.setTransform(d, 0, 0, d, 0, 0);
@@ -679,7 +698,10 @@ $("#zoom").onclick = () => setZoom(!zoomed);
 $("#back").onclick = () => setZoom(false);
 addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomed) setZoom(false); });
 $("#elev").oninput = (e) => { t2.elev = +e.target.value; reset2(); };
-$("#air").onclick = (e) => { t3.air = !t3.air; e.currentTarget.setAttribute("aria-pressed", String(t3.air)); e.currentTarget.textContent = t3.air ? "대기 빼기" : "대기 넣기"; if (t3.air) t3.Ta = t3.Ts; $("#eps-box").hidden = !t3.air; refill3(); };
+$("#air").onclick = () => {
+  setAir(!t3.air);
+  if (t3.sub === 3) { t3.Ta = t3.air ? t3.Ts : t3.Ta; refill3(); } else { settle3(); setPath(t3.sub); }
+};
 $("#cold").onclick = () => reset3(true);
 $("#pause").onclick = (e) => { paused = !paused; e.currentTarget.setAttribute("aria-pressed", String(paused)); e.currentTarget.textContent = paused ? "▶ 계속" : "⏸ 멈춤"; };
 const sliders = () => { $("#albedo-v").textContent = $("#albedo").value + "%"; $("#eps-v").textContent = $("#eps").value + "%"; };
@@ -703,7 +725,7 @@ function frame(now) {
 }
 new ResizeObserver(() => { resize(); }).observe(cv);
 go(0);
-window.__sim = { go, setZoom, setPath, t1, t2, t3, t4, t5 };
+window.__sim = { go, setZoom, setPath, shown, view3, fluxes, t1, t2, t3, t4, t5 };
 requestAnimationFrame(frame);
 
 </script>

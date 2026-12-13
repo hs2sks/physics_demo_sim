@@ -9,6 +9,7 @@ window.Clues = ({ data, G, save, prefix, unlocked, onChange, extra = () => [] })
   const waiting = npc => data.talks.filter(t => t.npc === npc && open(t));
   const nameOf = who => who === '서린의일지' ? '서린의 일지' : who;
 
+  const focusFirst = () => document.querySelector('#modal .choices button')?.focus(); // 키보드로도 고를 수 있게 (Tab·Enter)
   /* 보기 고르기: 틀리면 반응을 보여 주고 다시 고른다. 벌점도 막힘도 없다. */
   function choose(who, quiz, done, react = '') {
     S.modal(`${face(who)} ${nameOf(who)}`, `<p class="line">${quiz.ask}</p><div class="choices">${quiz.options.map((o, i) => `<button data-act="o" data-i="${i}">${o[0]}</button>`).join('')}</div><div class="react" id="react">${react}</div>`, {
@@ -18,6 +19,7 @@ window.Clues = ({ data, G, save, prefix, unlocked, onChange, extra = () => [] })
         S.close(); if (o[2]) S.talk([[who, o[2]]], done); else done();
       }
     }, { noClose: true });
+    focusFirst();
   }
   function run(t) {
     S.talk([['나', t.q], ...t.lines], () => { if (t.quiz) choose(t.npc, t.quiz, () => add(t.gives)); else add(t.gives); });
@@ -27,6 +29,7 @@ window.Clues = ({ data, G, save, prefix, unlocked, onChange, extra = () => [] })
     const list = waiting(npc);
     if (!list.length) { if (more.length) return more[0][1](); const [w, text] = data.idle[npc]; return S.talk([[w, text]]); }
     S.modal(`${face(who)} ${nameOf(who)}`, `<p>무엇을 ${who === '서린의일지' ? '읽어 볼까' : '물어볼까'}?</p><div class="choices">${list.map((t, i) => `<button data-act="q" data-i="${i}">${t.q}</button>`).join('')}${more.map((m, i) => `<button class="primary" data-act="m" data-i="${i}">${m[0]}</button>`).join('')}</div>`, { q: b => { S.close(); run(list[+b.dataset.i]); }, m: b => { S.close(); more[+b.dataset.i][1](); } });
+    focusFirst();
   }
   /* 단서첩: 주제별 → 갈래별. 못 모은 것은 답 대신 '누구에게' 만 알려 준다. */
   const SECS = ['관찰', '들은 말', '기록', '방법·관계', '배운 것'];

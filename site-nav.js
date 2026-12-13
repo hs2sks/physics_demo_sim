@@ -11,6 +11,7 @@
     { label: '수업 자료', href: 'index.html#/lectures', on: top === 'lectures' },
     { label: '모션그래픽', href: 'index.html#/motion', on: top === 'motion-graphic' },
     { label: '시뮬레이션', href: 'index.html#/sims', on: SIM.indexOf(top) >= 0 },
+    { label: '마루 연대기', href: 'interdisciplinary/first-question/index.html', on: false },
     { label: '실험·코딩', href: 'index.html#/make', on: false },
     { label: '학생 작품', href: 'index.html#/students', on: top === 'students' }
   ];

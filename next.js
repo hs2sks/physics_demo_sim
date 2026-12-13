@@ -20,6 +20,7 @@
     { k: 'lectures', t: '수업 자료', i: '📚', h: '#/lectures' },
     { k: 'sims', t: '시뮬레이션', i: '🧪', h: '#/sims' },
     { k: 'motion', t: '모션그래픽', i: '🎬', h: '#/motion' },
+    { k: 'maru', t: '마루 연대기', i: '🗺', h: 'interdisciplinary/first-question/index.html' },   // 이야기 게임: 셸 밖 전체 화면으로 바로 연다
     { k: 'make', t: '실험·코딩', i: '🛠', h: '#/make' },
     { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
     { k: 'essay', t: '논술 연습방', i: '✍️', h: '#/essay' },

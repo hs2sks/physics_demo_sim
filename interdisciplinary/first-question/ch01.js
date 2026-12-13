@@ -193,7 +193,7 @@ function solve(id) {
     { who: '미르', mood: 'worry', text: '아랫마을 우물 바로 위가 거름을 준 밭이야.' },
     { who: '해온', text: '그 우물을 쉬게 하면 아흔 명은 어디서 마시나. 광장 우물의 물살을 재 보게.' }
   ], saved);
-  if (id === 'tank') return S.cutscene([
+  if (id === 'tank' && !has('lock4')) return S.cutscene([
     { text: '꼭지를 잠갔을 때의 압력, 약 118 kPa.' },
     { who: '도윤', mood: 'angry', text: '관이 60 m나 되고 탱크도 널찍한데, 그건 왜 셈에 안 넣나?' },
     { who: '나', text: '멈춘 물의 압력은 관의 길이나 탱크의 너비가 아니라, 물 표면에서 꼭지까지의 높이로 정해집니다.' },
@@ -201,7 +201,7 @@ function solve(id) {
     { who: '도윤', text: '100은 넘고 150은 안 넘는다. 관을 잇지.' },
     { who: '미르', mood: 'worry', text: '탱크 물도 샘물일 뿐이야. 끓여 마시는 순서를 정해 줘. 치료소로 와.' }
   ], saved);
-  S.talk(id === 'lock4' ? [['해설', '끓인 물 순서가 정해졌다. 아이들도 따라 할 수 있게 문 앞에 붙였다.'], ['서린의일지', '산 위에서는 물이 낮은 온도에서 끓는다. 해발 2000 m쯤보다 높으면 3분.'], ['도윤', '좋아. 광장에서 회의를 하지.']] : LOCKS[id].done, saved);
+  S.talk(id === 'tank' ? [['해설', '꼭지를 잠갔을 때 약 118 kPa. 관을 이을 수 있겠다. 노트에 적었다.']] : id === 'lock4' ? [['해설', '끓인 물 순서가 정해졌다. 아이들도 따라 할 수 있게 문 앞에 붙였다.'], ['서린의일지', '산 위에서는 물이 낮은 온도에서 끓는다. 해발 2000 m쯤보다 높으면 3분.'], ['도윤', '좋아. 광장에서 회의를 하지.']] : LOCKS[id].done, saved);
 }
 function boilPanel(order = []) {
   S.modal('🔒 ' + L4.name, `<p>흐린 우물물을 마실 수 있게 하려면? <b>순서대로 세 가지</b>를 누르자.</p><div class="cards">${[2, 3, 0, 1].map(i => `<button data-act="s" data-k="${BOIL[i][0]}" ${order.includes(BOIL[i][0]) ? 'disabled' : ''}>${BOIL[i][1]}</button>`).join('')}</div><div class="clue">${order.length ? order.map((k, i) => `${i + 1}. ${BOIL.find(b => b[0] === k)[1]}`).join('<br>') : '아직 고르지 않았다.'}</div><div class="react" id="react"></div><div class="btns"><button data-act="reset">다시 고르기</button><button data-act="hint">💬 힌트</button></div>`, {
@@ -245,7 +245,7 @@ const RIGS = [['wide', '넓은 통 · 짧은 관 · 높이 1 m', 1, 26, 0, 9.8],
 function tankPanel(rig) {
   const at = document.querySelector('#modal #rc')?.closest('.mbody').scrollTop || 0; // 다시 그려도 보던 자리를 지킨다
   const seen = RIGS.filter(x => flag('rig.' + x[0])), ready = flag('height') && seen.length === RIGS.length;
-  S.modal('🛢 언덕 위 물탱크', `<p>샘물이 차는 옛 탱크다. 아랫마을까지 옛 관 <b>60 m</b>. 쪽지: “꼭지를 잠근 압력이 <b>100 kPa</b>는 넘어야 거름통까지 쓸 만하고, <b>150 kPa</b>를 넘으면 옛 관이 터진다.” (바깥 공기 압력에 더해진 값)</p>
+  S.modal('🛢 언덕 위 물탱크', `<p>샘물이 차는 옛 탱크다. 아랫마을까지 옛 관 <b>60 m</b>. 쪽지: “꼭지를 잠근 압력이 <b>100 kPa</b>는 넘어야 아랫마을 끝 집까지 쓸 만하고, <b>150 kPa</b>를 넘으면 옛 관이 터진다.” (바깥 공기 압력에 더해진 값)</p>
   <div class="btns"><button data-act="h">📏 비탈 높이 재기</button></div>${flag('height') ? '<div class="clue">수평으로 줄을 치며 다섯 번 내려 재었다: 2.5, 2.0, 3.0, 1.5, 2.0 m (탱크 바닥 → 아랫마을 꼭지).<br>탱크 안 물 깊이 1.0 m · 탱크 너비 3 m</div>' : ''}
   <p><b>관 실험</b> · 통에 물을 채우고 꼭지를 잠근 채 압력계를 읽는다.</p><div class="cards">${RIGS.map(x => `<button data-act="r" data-k="${x[0]}">${x[1]}</button>`).join('')}</div><canvas class="mini" id="rc" width="160" height="80" aria-label="통과 관, 압력계"></canvas><div class="clue" id="rread">${seen.map(x => `${x[1]} → <b>${x[5]} kPa</b>`).join('<br>') || '아직 읽은 값이 없다.'}</div>
   <div class="btns">${ready ? '<button class="primary" data-act="go">🔒 셈하러 가기</button>' : ''}<button data-act="hint">💬 힌트</button></div>`, {
@@ -304,7 +304,7 @@ const TALK = {
   w1: () => { const s = stage1(); if (s === 'flow') return flowPanel(); if (s === 'lock3') return codePanel('lock3'); S.talk([['해설', '광장 우물. 물은 맑아 보인다. 맑다고 안전한 걸까?']]); },
   w2: () => S.talk([['해설', '동쪽 우물. 개울 건너라 사람들이 덜 온다.']]),
   w3: () => S.talk([['해설', '아랫마을 우물. 바로 위에 거름을 준 밭이 있다.']]),
-  tank: () => { if (stage1() === 'tank') return tankPanel(); S.talk([['해설', has('tank') ? '물탱크. 관을 이을 채비가 한창이다.' : '언덕 위의 옛 물탱크. 샘물이 고여 있다.']]); }
+  tank: () => { if (stage1() === 'tank' || (has('lock4') && !has('tank'))) return tankPanel(); // 새 자물쇠 전에 끝낸 저장도 풀 수 있게 S.talk([['해설', has('tank') ? '물탱크. 관을 이을 채비가 한창이다.' : '언덕 위의 옛 물탱크. 샘물이 고여 있다.']]); }
 };
 const spots = [
   ...NPCS.map(n => ({ id: n.id, text: n.who, o: { x: n.x, y: n.y, act: TALK[n.id] } })),

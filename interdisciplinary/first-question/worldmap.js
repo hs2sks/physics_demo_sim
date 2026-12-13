@@ -19,7 +19,7 @@ const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 function land(g, s) { // s = steps
   for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
     const sea = x + Math.sin(y / 9) * 6 < 20 + Math.max(0, y - 50) * 0.35, sand = x > 122 && y > 66 - (x - 122) * 0.25, high = x > 118 && y < 52;
-    const k = hash(x, y) % 7, green = Math.hypot(x - 88, y - 62) < 10 + s * 1.6; // 장을 풀수록 솔재 둘레가 푸르게 돌아온다
+    const k = hash(x, y) % 7, green = Math.hypot(x - 88, y - 62) < 10 + s * 1.2; // 장을 풀수록 솔재 둘레가 푸르게 돌아온다
     r(g, x, y, 2, 2, sea ? (k ? '#2f5f7c' : '#3d7391') : sand ? (k ? '#b79a62' : '#c6aa72') : high ? (k ? '#7a705c' : '#877c66') : green ? (k > 1 ? '#3f6a32' : '#4a7a38') : (k ? '#5c5a3a' : '#66633f'));
     if (green && !sea && !sand && !high && hash(x + 1, y) % 41 === 0 && s >= 6) r(g, x, y, 1, 1, k % 2 ? '#f2e27a' : '#e9a0b8');
   }
@@ -42,10 +42,9 @@ function fog(g, lit) {
   }
 }
 function draw(g, s, done, t) {
-  const lit = [[...PLACES[0].at, 17 + s * 1.1]];
-  if (done[2]) lit.push([...PLACES[1].at, 13]); // 2장을 마치면 다음에 갈 갯마을이 어렴풋이
+  const lit = [[...PLACES[0].at, 16 + s * 0.75]];
+  // 갯마을은 3장 끝에 예고한다: 3장이 생기면 c3.end 일 때 lit 에 PLACES[1] 을 더하고 길·이름표를 그린다
   land(g, s); PLACES.forEach((p, i) => place(g, i, p.at, s, t)); fog(g, lit);
-  if (done[2]) for (let k = 1; k < 12; k++) r(g, 88 - k * 4.8, 62 + k * 1.7 + Math.sin(k) * 2, 2, 2, C.paper);
   /* 하늘빛: 밤 → 새벽. 뒤의 장을 위해 낮은 남겨 둔다 */
   const k = s / TOTAL;
   r(g, 0, 0, W, H, `rgba(16,22,58,${(0.52 * (1 - k)).toFixed(3)})`);
@@ -62,11 +61,11 @@ function show(el, d, fromSteps) {
   cv.width = W; cv.height = H; cancelAnimationFrame(raf);
   el.querySelectorAll('.pl').forEach(n => n.remove());
   PLACES.forEach((p, i) => {
-    const known = i === 0 || (i === 1 && done[2]), n = document.createElement('span');
-    n.className = 'pl' + (known ? '' : ' unknown'); n.textContent = known ? (i === 1 ? '갯마을 · 4장' : p.name) : '?';
+    const known = i === 0, n = document.createElement('span');
+    n.className = 'pl' + (known ? '' : ' unknown'); n.textContent = known ? p.name : '?';
     n.style.left = p.at[0] / W * 100 + '%'; n.style.top = Math.min(p.at[1] + 9, H - 10) / H * 100 + '%'; el.appendChild(n);
   });
-  cv.setAttribute('aria-label', `전체 지도. 진행 ${steps}/${TOTAL}. 드러난 곳: 솔재${done[2] ? ', 갯마을' : ''}`);
+  cv.setAttribute('aria-label', `전체 지도. 진행 ${steps}/${TOTAL}. 드러난 곳: 솔재`);
   const start = performance.now(); let last = 0;
   const loop = now => {
     const k = still ? 1 : Math.min(1, (now - start) / 1800);

@@ -36,7 +36,7 @@ const GAMES = {
   } },
   jet: { name: '물줄기 맞히기', ch: '1', when: G => !!G.solved['ch01.lock1'], run(end) {
     const y = 1; let i = 0, hit = 0, goal = rand(1.2, 3), flow = null, last = null, t = 0;
-    S.modal('💦 물줄기 맞히기', `<p>바닥에서 1 m 높이의 구멍으로 물이 나간다. 물 높이를 정해 <b>양동이</b>에 넣자. <span class="small">[단순화] 마찰은 없다고 친다.</span></p>${canvas(200, 120, '물통의 구멍에서 나가는 물줄기와 양동이')}<label class="sl">물 높이 <b id="hv"></b><input type="range" id="H" min="1.1" max="3.5" step="0.1" value="1.5" aria-label="물 높이" style="width:100%"></label><div class="btns"><button class="primary" data-act="go">마개 뽑기</button></div><div class="react ok" id="react"></div>`, {
+    S.modal('💦 물줄기 맞히기', `<p>바닥에서 1 m 높이의 구멍으로 물이 나간다. 물 높이를 정해 <b>양동이</b>에 넣자. <span class="small">(마찰은 없다고 친다)</span></p>${canvas(200, 120, '물통의 구멍에서 나가는 물줄기와 양동이')}<label class="sl">물 높이 <b id="hv"></b><input type="range" id="H" min="1.1" max="3.5" step="0.1" value="1.5" aria-label="물 높이" style="width:100%"></label><div class="btns"><button class="primary" data-act="go">마개 뽑기</button></div><div class="react ok" id="react"></div>`, {
       go: () => {
         if (flow !== null || i >= 3) return; const H = +$('H').value, x = jet(H, y), ok = Math.abs(x - goal) <= 0.2; flow = x; t = 0; if (ok) hit++; SFX.play('pour');
         $('react').textContent = ok ? '들어갔다! 물이 높을수록 구멍의 압력이 커서 더 세게 나간다.' : x < goal ? '못 미쳤다. 압력을 키우려면?' : '넘어갔다. 압력을 줄이려면?';
@@ -67,7 +67,7 @@ const GAMES = {
     const loop = now => {
       if (!cv.isConnected) return;
       const dt = last == null ? 0 : Math.min(0.05, (now - last) / 1000); last = now; const v = speeds[Math.min(i, 2)];
-      $('goal2').innerHTML = `${Math.min(i, 2) + 1}/3 · 수레는 <b>${v} m/s</b>, 높이 <b>5 m</b>. 자루가 바구니에 들어가게 놓자. <span class="small">[단순화] 공기는 없다고 친다.</span>`;
+      $('goal2').innerHTML = `${Math.min(i, 2) + 1}/3 · 수레는 <b>${v} m/s</b>, 높이 <b>5 m</b>. 자루가 바구니에 들어가게 놓자. <span class="small">(공기는 없다고 친다)</span>`;
       x += v * dt; if (!drop && x > W) x = 0;
       g.clearRect(0, 0, 240, 110); PX.r(g, 0, floor, 240, 10, C.woodD); PX.r(g, 0, top + 4, 240, 2, C.wood);
       const gx = goal * K; PX.box(g, gx - 6, floor - 7, 12, 6, C.sack);

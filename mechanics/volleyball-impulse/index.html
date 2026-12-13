@@ -603,7 +603,7 @@ const keyAt = (list, ft) => { const i = Math.min(list.length - 1, Math.floor(cla
 function sidePose(id, ft) {
   const J = feetAt(id, ft).jump;
   if (id === 'receive') return withArm({ hipX: -0.05, hipY: 0.7, lean: TILT.receive ? 0.45 : 0.5 }, keyAt(TILT.receive ? [-65, -52, -48, -46, -42, -38] : [-65, -65, -58, -50, -42, -38], ft));
-  if (id === 'serve') { const p = withArm(SERVE_B, keyAt([50, 140, 68, -22], ft)); p.hand2 = withArm(SERVE_B, keyAt([15, 62, 10, 10], ft)).hand; /* 토스하는 팔 */ p.bend = 1; return p; }
+  if (id === 'serve') { const p = withArm(SERVE_B, keyAt([-40, 140, 68, -22], ft)); p.hand2 = withArm(SERVE_B, keyAt([-10, 62, 10, 10], ft)).hand; /* 토스하는 팔 */ p.bend = 1; return p; }
   if (id === 'spike') { const body = { hipX: 0, hipY: keyAt([0.88, 0.88, 0.88, 0.7, 0.88, 0.88, 0.62], ft), lean: keyAt([0.1, 0.2, 0.25, 0.25, 0.05, 0.05, 0.45], ft), jump: J }; return { ...withArm(body, keyAt([-70, -90, -115, 40, 115, 64, -55], ft)), hand2: withArm(body, keyAt([-70, -90, -115, 40, 70, -10, -55], ft)).hand, bend: 1 }; }
   return { ...withArm({ hipX: 0, hipY: keyAt([0.86, 0.86, 0.86, 0.84, 0.86, 0.66], ft), lean: 0.08, jump: J }, keyAt([40, 40, 40, 40, 76, -20], ft)), bend: 1 };
 }
@@ -623,7 +623,7 @@ function ballPath(id, m = false) {
   if (id === 'receive') { // 팔 면이 정면인 좌표: 공은 서버 방향에서 와서 세터 방향으로 나간다
     const way = (to, d, high) => { const a = dirTo(RP.contact, to) - RP.turn; return [x + Math.cos(a) * d, high, z + Math.sin(a) * d]; };
     return [way(RSERVE, 4, 2.3), way(RSERVE, 3, 3.0), way(RSERVE, 2, 3.0), way(RSERVE, 1, 2.3), [x, y, z], way(RSET, 2.4, 3.0)]; }
-  if (id === 'serve') { const h = armPts(0, sidePose(id, 0)), bx = feetAt(id, 0).bx; return [[bx + h.sh[0] + 0.4, h.sh[1] - 0.1, -0.12], [x, y + 0.55, z], [x, y, z], [x + 3, y + 0.35, z]]; }
+  if (id === 'serve') { const h = armPts(0, sidePose(id, 0)), bx = feetAt(id, 0).bx; const hold = sidePose(id, 0).hand2; return [[bx + hold[0] + 0.05, hold[1] + 0.1, -0.12], [x, y + 0.55, z], [x, y, z], [x + 3, y + 0.35, z]]; }
   if (id === 'spike') return [[x + 2.2, 1.9, z], [x + 1.8, 3.1, z], [x + 1.2, 3.8, z], [x + 0.7, 4.0, z], [x + 0.2, y + 0.5, z], [x, y, z], [x + 2.6, 0.9, z]];
   return [[x + 3.5, 2.6, z], [x + 2.8, 3.2, z], [x + 2, 3.3, z], [x + 1.1, y + 0.45, z], [x, y, z], [x + 1.6, 1.1, z]];
 }
@@ -1005,14 +1005,16 @@ function skPose(id, side, t, r) {
   const ft = id === 'serve' ? (t < 0.8 ? clamp(t / 0.5, 0, 1) : 1 + clamp((t - 0.8) / 0.45, 0, 1) + (side === 'B' ? clamp((after0 - 0.1) / 0.6, 0, 1) : 0)) : id === 'spike' ? 3 * clamp(t / 0.95, 0, 1) : 3 * clamp(t / 0.85, 0, 1);
   return stepPose(id, ft, skBody(id, side, t, r));
 }
+/* 때(초)와 각도 쌍을 매끄럽게 잇는다 */
+const armAt = (keys, t) => { let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++; const [a, x] = keys[i], [b, y] = keys[i + 1]; return lerp(x, y, ease(clamp((t - a) / (b - a), 0, 1))); };
 function skBody(id, side, t, r) {
   const q = clamp((t - SK[id].tc) / (r.dt * 100), 0, 1), after = ease(clamp((t - SK[id].tc - r.dt * 100) / 0.5, 0, 1)), up = ease(clamp((t - (id === 'spike' ? 0.9 : 0.8)) / (id === 'spike' ? 0.4 : 0.5), 0, 1));
-  if (id === 'serve') { const deg = t < 1.3 ? lerp(140, 68, ease(clamp((t - 0.7) / 0.6, 0, 1))) : side === 'A' ? lerp(68, 58, q) : lerp(68, 48, q) - after * 55; return { ...withArm(SERVE_B, deg), hand2: withArm(SERVE_B, t < 1 ? 62 : 10).hand, bend: 1 }; }
-  if (id === 'block') { const jump = t < 1.3 ? 0.55 * up : lerp(0.55, 0, ease(clamp((t - 2.9) / 0.6, 0, 1))), deg = lerp(BLOCK[side].arm, side === 'A' ? 62 : 92, q); return { ...withArm({ ...BLOCK_B, hipY: 0.93 - (jump < 0.02 && t > 3 ? 0.08 : 0), jump }, deg), bend: 1 }; }
+  if (id === 'serve') { const deg = t < 1.3 ? armAt([[0.15, -40], [0.75, 140], [1.3, 68]], t) : side === 'A' ? lerp(68, 58, q) : lerp(68, 48, q) - after * 55; return { ...withArm(SERVE_B, deg), hand2: withArm(SERVE_B, armAt([[0.15, -10], [0.6, 62], [0.9, 62], [1.15, 10]], t)).hand, bend: 1 }; }
+  if (id === 'block') { const jump = t < 1.3 ? 0.55 * up : lerp(0.55, 0, ease(clamp((t - 2.9) / 0.6, 0, 1))), deg = t < 1.3 ? lerp(40, BLOCK[side].arm, up) : lerp(BLOCK[side].arm, side === 'A' ? 62 : 92, q); return { ...withArm({ ...BLOCK_B, hipY: 0.93 - (jump < 0.02 && t > 3 ? 0.08 : 0), jump }, deg), bend: 1 }; }
   /* spike */
-  const tl = 2.7, fall = clamp((t - 2.15) / (tl - 2.15), 0, 1), lq = ease(clamp((t - tl) / (r.dt * 8), 0, 1)), jump = t < 1.3 ? 0.5 * up : 0.5 * (1 - fall * fall), deg = t < 1.3 ? lerp(120, 64, ease(clamp((t - 0.7) / 0.6, 0, 1))) : lerp(64, -40, ease(clamp((t - 1.3) / 1.1, 0, 1)));
+  const tl = 2.7, fall = clamp((t - 2.15) / (tl - 2.15), 0, 1), lq = ease(clamp((t - tl) / (r.dt * 8), 0, 1)), jump = t < 1.3 ? 0.5 * up : 0.5 * (1 - fall * fall), deg = t < 1.3 ? armAt([[0.1, -70], [0.4, -90], [0.65, -115], [0.95, 40], [1.12, 115], [1.3, 64]], t) : lerp(64, -40, ease(clamp((t - 1.3) / 1.1, 0, 1)));
   const hipY = t < tl ? 0.93 : side === 'A' ? 0.93 - 0.03 * lq : 0.93 - 0.36 * lq, lean = t < tl ? 0.05 : side === 'A' ? 0.05 : 0.05 + 0.5 * lq;
-  const deg2 = t < 1.05 ? lerp(-60, 75, ease(clamp((t - 0.55) / 0.5, 0, 1))) : lerp(lerp(75, -10, ease(clamp((t - 1.05) / 0.3, 0, 1))), -55, ease(clamp((t - 2) / 0.6, 0, 1)));
+  const deg2 = t < 1.3 ? armAt([[0.1, -70], [0.4, -90], [0.65, -115], [0.95, 40], [1.1, 75], [1.3, -10]], t) : lerp(-10, -55, ease(clamp((t - 2) / 0.6, 0, 1)));
   const body = { hipX: 0, hipY, lean, jump };
   return { ...withArm(body, deg), hand2: withArm(body, deg2).hand, bend: 1 };
 }
@@ -1035,7 +1037,9 @@ function anPanel(c, X0, W, Y0, H, id, side, r, t, st) {
   if (id === 'serve') { const e = T(18, 0); c.fillStyle = '#fff'; c.fillRect(e[0] - 2, T.base - 8, 4, 8); if (z > 0.6) text(c, '코트 끝', e[0], T.base - 12, COL.dim, 11, 'center'); }
   const pose = skPose(id, side, t, r); player(c, T, 0, { ...pose, tags }, col);
   const Rb = Math.max(4, 0.13 * T.s), cp = r.p; let bp;
-  if (t < d.tc) { const s = t / d.tc; bp = id === 'serve' ? [cp[0], cp[1] + 0.9 * 4 * s * (1 - s)] : id === 'spike' ? [cp[0], cp[1] + 1.1 * (1 - s * s)] : [cp[0] - r.vin[0] / 18 * 4 * (1 - s), cp[1] - r.vin[1] / 18 * 4 * (1 - s)]; }
+  if (t < d.tc && id === 'serve') { // 토스하는 손에 든 공이 올라갔다가 타점으로 내려온다
+    const h = skPose(id, side, Math.min(t, 0.25), r), from = [(h.ox || 0) + h.hand2[0] + 0.05, h.hand2[1] + 0.1], s = clamp((t - 0.25) / (d.tc - 0.25), 0, 1); bp = [lerp(from[0], cp[0], s), lerp(from[1], cp[1], s) + 0.9 * 4 * s * (1 - s)]; }
+  else if (t < d.tc) { const s = t / d.tc; bp = id === 'spike' ? [cp[0], cp[1] + 1.1 * (1 - s * s)] : [cp[0] - r.vin[0] / 18 * 4 * (1 - s), cp[1] - r.vin[1] / 18 * 4 * (1 - s)]; }
   else if (after < 0) bp = cp;
   else { const at = flyAt(cp, r), tt = after * (id === 'serve' ? 0.75 : id === 'spike' ? 0.6 : side === 'A' ? 0.4 : 0.55); let lim = 0; while (lim < tt && lim < 3 && at(lim)[1] > 0.12) lim += 0.02; lim = Math.min(lim, tt); bp = at(lim); dotted(c, T, at, lim, col); }
   ball(c, ...T(...bp), Rb, t * -6);
@@ -1148,6 +1152,7 @@ const SIM = {
     T.push(['리시브: 두 발이 교차하지 않음', cases.every(p => p.S.every(q => { const r = rightOf(q.h); return (q.R.u - q.L.u) * r.u + (q.R.z - q.L.z) * r.z > 0.2; })), '']);
     T.push(['리시브: 왼쪽 뒤가 가장 많이, 오른쪽 뒤는 왼쪽으로 돈다', (() => { const [l, c, r] = ['L', 'M', 'R'].map(k => recvPlan(k, 'front').turn); return l > c && c > 0 && r < 0; })(), ['L', 'M', 'R'].map(k => Math.round(recvPlan(k, 'front').turn / D2R) + '°').join(' ')]);
     T.push(['리시브: 선택을 바꿔도 닿을 때 몸 위치·공 위치가 맞음', (() => { const keep = { ...RECV }; const ok = cases.every(p => { Object.assign(RECV, { pos: p.pos, ball: p.ball, arm: p.side }); setRecv(); const b = ballAt('receive', 4), h = armPts(0, sidePose('receive', 4)).hand, f = feetAt('receive', 4); return Math.abs(f.bx) < 1e-9 && Math.hypot(b[0] - h[0], b[1] - h[1]) < 0.3 && b.every(Number.isFinite); }); Object.assign(RECV, keep); setRecv(); return ok; })(), '']);
+    T.push(['힘 분석 첫 장면에서는 치는 팔이 어깨 아래·앞에 있음(머리 위에 들고 시작하지 않음)', (() => { const r = serveCalc('A'), y = (id, t) => { const p = skBody(id, 'A', t, id === 'serve' ? r : SK[id].calc('A')), a = armPts(0, p); return a.hand[1] - (p.jump || 0) - (a.sh[1] - (p.jump || 0)); }; return y('spike', 0) < 0 && y('spike', 0.65) < 0 && y('serve', 0) < 0 && y('block', 0) < 0.5 && y('spike', SK.spike.tc) > 0.5; })(), '']);
     
     return T;
   },

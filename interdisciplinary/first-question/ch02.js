@@ -87,13 +87,15 @@ function anim(cv, ms, draw, end) { // 창이 닫히거나 다시 그려지면 �
 /* ----- 1. 그림자 마당 ----- */
 const DAYS = [151, 160, 169, 178, 187, 195, 204, 213, 222, 231], TRUE_SOLSTICE = 191;
 const shadowCm = day => Math.round(1000 * Math.tan((36 - 23.44 * Math.cos(2 * Math.PI * (day - TRUE_SOLSTICE) / 365.24)) * Math.PI / 180)) / 10;
+const sunCard = () => { if (flag('sun.done')) book.add('sm'); };
+DATA.cards.sm = { topic: 'sun', sec: '관찰', from: '마루가 잰 것', text: '정오 그림자(달력 날짜 → cm)<br>' + DAYS.map(d => `${d}일째 ${shadowCm(d).toFixed(1)}`).join('<br>') };
 function shadowPanel() {
   reopen = shadowPanel;
   const n = G.sun, done = n >= DAYS.length, day = DAYS[Math.max(0, n - 1)];
   station('☀️ 그림자 마당', `<p>1 m 말뚝의 <b>정오</b> 그림자를 며칠마다 잰다. ${done ? '열 번 모두 쟀다.' : n ? `다음은 달력 <b>${DAYS[n]}</b>일째.` : `달력 <b>${DAYS[0]}</b>일째부터.`}</p>${canvas('sc', 160, 74, '말뚝과 그림자')}
     <div class="btns">${done ? '' : '<button class="primary" data-act="m">📍 그림자 끝에 표시하기</button>'}${done ? '<button class="primary" data-act="go">🔒 며칠 밀렸는지 셈하기</button>' : ''}<button data-act="book">📚 단서첩</button>${echoBtn}</div>
     <table class="tbl"><tr><th>달력 날짜</th><th>그림자(cm)</th></tr>${DAYS.slice(0, n).map(d => `<tr><td>${d}일째</td><td>${shadowCm(d).toFixed(1)}</td></tr>`).join('') || '<tr><td colspan="2">아직 잰 것이 없다</td></tr>'}</table>`,
-    { m: () => { G.sun++; if (G.sun >= DAYS.length) setFlag('sun.done'); save(); SFX.play('item'); shadowPanel(); refresh(); }, go: () => codePanel('l1'), echo: echo('여름은 지구가 해에 가까이 가서 덥지! 그러니 그림자도 가까워서 짧아지는 거야.') });
+    { m: () => { G.sun++; if (G.sun >= DAYS.length) setFlag('sun.done'); save(); SFX.play('item'); sunCard(); shadowPanel(); refresh(); }, go: () => codePanel('l1'), echo: echo('여름은 지구가 해에 가까이 가서 덥지! 그러니 그림자도 가까워서 짧아지는 거야.') });
   const g = $('sc').getContext('2d'), L = n ? shadowCm(day) : 0;
   PX.r(g, 0, 0, 160, 74, C.night); PX.r(g, 0, 56, 160, 18, C.floor);
   PX.r(g, 40, 16, 3, 40, C.woodD);                                 // 1 m = 40 px
@@ -215,7 +217,7 @@ function towerPanel(msg = '') {
 const PARA = { a: '“무거운 돌이 더 빨리 떨어진다”고 해 보자.', b: '묶은 돌은 더 무거우니, 큰 돌 혼자보다 빨라야 한다.', c: '느린 작은 돌이 뒤에서 붙잡으니, 큰 돌 혼자보다 느려야 한다.', d: '둘 다 참일 수는 없다. 처음 가정이 틀렸다.', e: '그러니 작은 돌이 더 빨리 떨어진다.' };
 function paradox(order = [], msg = '') {
   reopen = () => paradox();
-  station('🔒 자물쇠 3 · 묶은 돌', `<p>큰 돌과 작은 돌을 끈으로 묶었다. 진의 말이 왜 스스로 어긋나는지 <b>네 문장</b>을 차례로 누르자.</p><div class="choices">${['c', 'e', 'a', 'd', 'b'].map(k => `<button data-act="s" data-k="${k}" ${order.includes(k) ? 'disabled' : ''}>${PARA[k]}</button>`).join('')}</div><div class="clue">${order.length ? order.map((k, i) => `${i + 1}. ${PARA[k]}`).join('<br>') : '아직 고르지 않았다.'}</div><div class="react" id="react">${msg}</div><div class="btns"><button data-act="reset">다시 고르기</button><button data-act="book">📚 단서첩</button></div>`,
+  station('🔒 자물쇠 3 · 묶은 돌', `<p>[사고 실험] 큰 돌과 작은 돌을 끈으로 묶었다. 진의 말이 왜 스스로 어긋나는지 <b>네 문장</b>을 차례로 누르자.</p><div class="choices">${['c', 'e', 'a', 'd', 'b'].map(k => `<button data-act="s" data-k="${k}" ${order.includes(k) ? 'disabled' : ''}>${PARA[k]}</button>`).join('')}</div><div class="clue">${order.length ? order.map((k, i) => `${i + 1}. ${PARA[k]}`).join('<br>') : '아직 고르지 않았다.'}</div><div class="react" id="react">${msg}</div><div class="btns"><button data-act="reset">다시 고르기</button><button data-act="book">📚 단서첩</button></div>`,
     {
       s: b => {
         const next = [...order, b.dataset.k];
@@ -246,12 +248,13 @@ function flight(v) { // 지구 반지름을 1, 산 꼭대기 1.03. v 7.9 를 그
 }
 function hillPanel(msg = '') {
   reopen = () => hillPanel();
-  station('⛰️ 뒷산 대포', `<p>공기는 없다고 친다. <b>속력 하나만</b> 바꿔 쏘아 보자. <span class="small">(산 높이는 크게 과장)</span></p>${canvas('oc', 160, 130, '둥근 지구와 포탄의 자취')}
+  station('⛰️ 뒷산 대포', `<p>공기는 없다고 친다. <b>속력 하나만</b> 바꿔 쏘아 보자. <span class="small">[사고 실험] (산 높이는 크게 과장)</span></p>${canvas('oc', 160, 130, '둥근 지구와 포탄의 자취')}
     <label class="rng">발사 속력 <output id="vv">${shot.toFixed(1)} km/s</output><input type="range" id="v" min="2" max="11.5" step="0.1" value="${shot}" aria-label="발사 속력"></label><div class="react" id="react">${msg}</div>
     <div class="btns"><button class="primary" data-act="fire">💥 쏘기</button><button data-act="go">🔒 가장 작은 속력 정하기</button><button data-act="book">📚 단서첩</button>${echoBtn}</div>`,
     {
       fire: () => {
         const v = shot, f = flight(v), cv = $('oc'); SFX.play('door'); $('react').textContent = '';
+        if (!flag('shot')) { setFlag('shot'); save(); refresh(); }
         anim(cv, 1600, k => { paint(); line(f.pts.slice(0, Math.max(2, Math.ceil(f.pts.length * k))), C.flame); }, () => {
           trails.push(f); if (trails.length > 4) trails.shift();
           $('react').textContent = f.hit ? `${v.toFixed(1)} km/s: 땅에 떨어졌다.` : f.away ? (v >= 11.2 ? `${v.toFixed(1)} km/s: 멀리 날아가 돌아오지 않는다.` : `${v.toFixed(1)} km/s: 아주 멀리 갔다가 돌아오는 긴 타원이다.`) : `${v.toFixed(1)} km/s: 땅에 닿지 않고 돌아온다!`;
@@ -415,7 +418,7 @@ function refresh() {
   });
 }
 
-const HELP = '<p><b>걷기</b> · 휴대폰·태블릿은 화면의 방향 패드(바닥을 눌러도 간다). PC는 방향키·WASD.</p><p><b>조사</b> · 가까이 가서 ‘조사’ 단추, PC는 Enter·Space.</p><p><b>💬 표시</b> · 새로 물어볼 것이 있는 사람이다. 답은 대화에서 얻는다.</p><p><b>📚 단서첩</b> · 모은 것을 주제별로 묶어 본다. 더 들을 사람도 알려 준다.</p>';
+const HELP = '<p><b>🧮 계산</b> · 아래 노란 숫자를 누르면 식에 들어간다. <b>☰ 메뉴</b> · 저장 3칸, 파일 내보내기, 소리.</p><p><b>걷기</b> · 휴대폰·태블릿은 화면의 방향 패드(바닥을 눌러도 간다). PC는 방향키·WASD.</p><p><b>조사</b> · 가까이 가서 ‘조사’ 단추, PC는 Enter·Space.</p><p><b>💬 표시</b> · 새로 물어볼 것이 있는 사람이다. 답은 대화에서 얻는다.</p><p><b>📚 단서첩</b> · 모은 것을 주제별로 묶어 본다. 더 들을 사람도 알려 준다.</p>';
 function go(data) { G._drop = true; if (data) S.put(S.AUTO, data); location.href = data ? S.page(data) : 'index.html'; }
 const PANELS = {
   inv: () => S.modal('🎒 가방', `<div class="clue">🕰️ 1 m 진자</div>${G.cards2.map(c => `<div class="clue">🗂 ${esc(c)}</div>`).join('')}`),
@@ -425,7 +428,7 @@ const PANELS = {
 };
 document.querySelectorAll('#bar button').forEach(b => { b.onclick = () => { town.stopKeys(); PANELS[b.dataset.p](); }; });
 $('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-direction:column"><button data-act="save">💾 저장 · 📂 불러오기</button>${SFX.buttons()}<button data-act="help">❓ 조작 방법</button><button data-act="new">✨ 새로 시작 (0장부터)</button><button data-act="title">🏷 첫 화면으로</button></div>`, {
-  save: () => { G.pos.ch02 = [me.x, me.y]; S.saveMenu(G, go); }, help: () => S.help(HELP),
+  save: () => { G.pos.ch02 = [me.x, me.y]; S.saveMenu(G, go); }, help: () => S.help(HELP, true),
   bgm: b => { b.textContent = '🎵 배경음 ' + (SFX.toggle('bgm') ? '켬' : '끔'); }, sfx: b => { b.textContent = '🔔 효과음 ' + (SFX.toggle('sfx') ? '켬' : '끔'); },
   new: () => S.ask('지금의 진행을 지우고 0장부터 다시 시작할까요? (칸에 저장한 것은 남습니다)', () => go(S.blank())),
   title: () => { G.pos.ch02 = [me.x, me.y]; save(); location.href = 'index.html'; }
@@ -433,6 +436,9 @@ $('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-d
 
 window.__game = { get state() { return G; }, me, solid: town.solid, path: town.path, spots, stage, book, DATA };
 refresh(); town.start();
+if (flag('sun.done') && !book.has('sm')) book.add('sm');
+/* 정리 질문 도중에 화면을 닫았으면 다시 묻는다 */
+{ const k = LOCKS.find(k => has(k) && !book.has(DATA.checks[k][0])); if (k) { const [card, who, quiz] = DATA.checks[k]; book.choose(who, quiz, () => { book.add(card); refresh(); }); } }
 if (!flag('intro')) {
   const prev = { bucket: '아랫마을 우물은 쉬고 있고, 앓던 사람들은 일어났다.', boil: '끓여 마신 뒤로 배앓이는 잦아들었다.', dig: '새 우물이 거의 다 되어 간다.' }[G.meeting1?.plan] || '배앓이가 지나간 지 한 해.';
   S.cutscene([
@@ -442,6 +448,6 @@ if (!flag('intro')) {
     { who: '해온', text: '하루도 안 빼고 세었다고 하늘과 맞는 것은 아닐세. 팔십 년 동안 누가 대조해 보았나?' },
     { who: '나', text: '오늘이 며칠인지, 어떻게 알 수 있습니까?' },
     { who: '해온', mood: 'smile', text: `${G.name}야, 그게 이번 질문일세. 사람들에게 묻고, 하늘에게도 묻게.` }
-  ], () => { setFlag('intro'); save(); S.help(HELP); });
+  ], () => { setFlag('intro'); save(); S.help(HELP, true); });
 }
 })();

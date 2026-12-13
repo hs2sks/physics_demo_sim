@@ -22,8 +22,8 @@ window.Story = (() => {
   const page = d => chapterOf(d) + '.html';
   const LOCKIDS = { ch00: ['lock1', 'lock2', 'lock3', 'lock4'], ch01: ['lock1', 'lock2', 'lock3', 'tank', 'lock4'], ch02: ['l1', 'l2', 'l3', 'l4', 'l5'] }; // 0장 5번은 선택
   const label = d => { const c = chapterOf(d); return `${esc(d.name)} · ${+c.slice(2)}장 · 자물쇠 ${LOCKIDS[c].filter(i => d.solved[c + '.' + i]).length}/${LOCKIDS[c].length} · ${when(d)}`; };
-  function help(extra = '') {
-    modal('❓ 조작 방법', `<div class="help">${extra}<p><b>살펴보기</b> · 이름표나 그림 속 물건을 누른다.</p><p><b>🎒 가방</b> 얻은 물건 · <b>📖 일지</b> 서린의 기록 · <b>📝 노트</b> 내가 알아낸 것</p><p><b>🧮 계산</b> · 아래 노란 숫자를 누르면 식에 들어간다. 암호 창에서 열었으면 ‘암호 칸에 넣기’.</p><p><b>💬 힌트</b> · 1→2→3단계로 연다. 감점 없음. 메아리의 답은 확인하고 믿기.</p><p><b>☰ 메뉴</b> · 저장 3칸, 불러오기, 파일 내보내기, 소리 끄기, 새로 시작. 진행은 자동 저장된다.</p></div>`);
+  function help(extra = '', only = false) { // only: 장 고유 설명만 보여 준다
+    modal('❓ 조작 방법', only ? `<div class="help">${extra}</div>` : `<div class="help">${extra}<p><b>살펴보기</b> · 이름표나 그림 속 물건을 누른다.</p><p><b>🎒 가방</b> 얻은 물건 · <b>📖 일지</b> 서린의 기록 · <b>📝 노트</b> 내가 알아낸 것</p><p><b>🧮 계산</b> · 아래 노란 숫자를 누르면 식에 들어간다. 암호 창에서 열었으면 ‘암호 칸에 넣기’.</p><p><b>💬 힌트</b> · 1→2→3단계로 연다. 감점 없음. 메아리의 답은 확인하고 믿기.</p><p><b>☰ 메뉴</b> · 저장 3칸, 불러오기, 파일 내보내기, 소리 끄기, 새로 시작. 진행은 자동 저장된다.</p></div>`);
   }
 
   function toast(msg) {

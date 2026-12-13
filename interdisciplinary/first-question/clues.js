@@ -17,7 +17,7 @@ window.Clues = ({ data, G, save, prefix, unlocked, onChange }) => {
         if (!o[1]) { window.SFX.play('wrong'); document.getElementById('react').textContent = o[2]; return; }
         S.close(); if (o[2]) S.talk([[who, o[2]]], done); else done();
       }
-    });
+    }, { noClose: true });
   }
   function run(t) {
     S.talk([['나', t.q], ...t.lines], () => { if (t.quiz) choose(t.npc, t.quiz, () => add(t.gives)); else add(t.gives); });

@@ -7,6 +7,8 @@ window.Portrait = (() => {
     북쪽: { name: '북쪽 사람', role: '북쪽 마을', skin: ['#dca47a', '#b47c54', '#ecbe96'], hair: ['#5a3a20', '#382212', '#7a5432'], robe: ['#5a5f86', '#3c4060', '#7a80a8'], style: 'short', hat: ['#8a94b8', '#5f688c'], beard: 'stubble', bg: '#262a40' },
     남쪽: { name: '남쪽 사람', role: '남쪽 마을', skin: ['#c98a60', '#a06a44', '#dca47a'], hair: ['#241a12', '#100a06', '#3a2a1c'], robe: ['#8a7a34', '#605422', '#b09e4c'], style: 'short', straw: true, bg: '#3a3420' },
     나: { name: '마루', role: '기록 견습생', skin: ['#eabc94', '#c6946c', '#f8d2b0'], hair: ['#3a2414', '#22140a', '#5c3c22'], robe: ['#8a4a5a', '#602f3c', '#a86878'], style: 'mid', young: true, bg: '#33222a' },
+    진: { name: '진', role: '기술자', skin: ['#d8a070', '#b07a50', '#eab890'], hair: ['#1c140e', '#0c0806', '#34261a'], robe: ['#3f6f8a', '#2a4c60', '#5c8ca8'], style: 'short', young: true, band: '#c9842b', bg: '#1f3038' },
+    단비: { name: '단비', role: '농부', skin: ['#d0946a', '#a86e48', '#e2ac84'], hair: ['#5a3a20', '#382212', '#7a5432'], robe: ['#9a8a3a', '#6c6028', '#bcaa54'], style: 'long', straw: true, bg: '#343820' },
     서린: { name: '서린', role: '20년 전 견습생 · 일지', skin: ['#d8c4a0', '#b09a76', '#e8d8b8'], hair: ['#7a6444', '#54422a', '#9a8460'], robe: ['#a08a64', '#7a6648', '#c0aa84'], style: 'long', young: true, bg: '#4a3c28' },
     메아리: { name: '메아리', role: '옛 기록을 외우는 기계', machine: true, bg: '#14241f' }
   };

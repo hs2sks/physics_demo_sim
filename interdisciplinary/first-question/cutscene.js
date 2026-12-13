@@ -1,7 +1,7 @@
 /* 중요한 장면: 그림 + 큰 초상 + 대사. Story.cutscene(steps, done)
    step = { who, mood, text, bg }  who 없으면 해설. bg 없으면 지금 화면을 어둡게 하고 그 위에. */
 (() => {
-  const S = window.Story, LEFT = ['해온', '나', '북쪽', '서린', '미르'];
+  const S = window.Story, LEFT = ['해온', '나', '북쪽', '서린', '미르', '단비'];
   /* ----- 배경 그림 192×108 ----- */
   function backdrop(kind) {
     const cv = document.createElement('canvas'); cv.width = 192; cv.height = 108; const g = cv.getContext('2d');

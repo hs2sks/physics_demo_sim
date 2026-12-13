@@ -33,7 +33,9 @@ a.ch{color:inherit;text-decoration:none;align-items:center;min-height:44px}
   <div style="margin-top:22px">
     <a class="ch" href="ch00.html" id="c0"><b>0장 첫 번째 눈금</b><span>식량 창고 ▶</span></a>
     <a class="ch" href="ch01.html" id="c1"><b>1장 물</b><span id="c1s"></span></a>
+    <a class="ch" href="ch02.html" id="c2"><b>2장 하늘</b><span id="c2s"></span></a>
     <button id="skip" style="margin-top:8px;width:100%">⏭ 0장 건너뛰고 1장부터</button>
+    <button id="skip2" style="margin-top:8px;width:100%">⏭ 2장부터 해 보기</button>
     <button id="intro" style="margin-top:8px;width:100%">🎬 인트로 보기</button>
     <button id="help" style="margin-top:8px;width:100%">❓ 조작 방법</button>
   </div>
@@ -49,8 +51,9 @@ const go = () => { const r = S.read(S.AUTO); location.href = r.ok ? S.page(r.dat
 function refresh() {
   const r = S.read(S.AUTO);
   $('cont').hidden = !r.ok;
-  const open1 = r.ok && S.chapterOf(r.data) === 'ch01';
-  $('c1s').textContent = open1 ? '마루 마을 ▶' : '🔒 0장을 마치면 열림'; $('c1').style.opacity = open1 ? 1 : .45; $('skip').hidden = open1;
+  const ch = r.ok ? +S.chapterOf(r.data).slice(2) : 0, open2 = ch === 2 || (ch === 1 && !!r.data.flags['c1.end']);
+  $('c1s').textContent = ch === 1 ? '마루 마을 ▶' : ch > 1 ? '✔ 마침' : '🔒 0장을 마치면 열림'; $('c1').style.opacity = ch >= 1 ? 1 : .45; $('skip').hidden = ch >= 1;
+  $('c2s').textContent = open2 ? '마루 마을 ▶' : '🔒 1장을 마치면 열림'; $('c2').style.opacity = open2 ? 1 : .45; $('skip2').hidden = open2;
   $('info').innerHTML = r.ok ? '자동 저장: ' + S.label(r.data) : r.err === 'bad' ? '자동 저장이 손상되었거나 옛 형식입니다. 새로 시작하거나 다른 저장을 불러오세요.' : '';
 }
 $('cont').onclick = go;
@@ -61,13 +64,22 @@ $('new').onclick = () => {
 $('load').onclick = () => S.saveMenu(null, go);
 addEventListener('pageshow', refresh);
 $('c0').onclick = e => { e.preventDefault(); if (S.read(S.AUTO).ok) location.href = 'ch00.html'; else $('new').click(); };
-$('c1').onclick = e => { e.preventDefault(); const r = S.read(S.AUTO); if (r.ok && S.chapterOf(r.data) === 'ch01') location.href = 'ch01.html'; else S.toast('0장을 마치면 열립니다.'); };
+$('c1').onclick = e => { e.preventDefault(); const r = S.read(S.AUTO), c = r.ok && S.chapterOf(r.data); if (c === 'ch01') location.href = 'ch01.html'; else S.toast(c === 'ch02' ? '1장은 마쳤습니다. 다시 하려면 저장 칸을 불러오세요.' : '0장을 마치면 열립니다.'); };
+$('c2').onclick = e => {
+  e.preventDefault(); const r = S.read(S.AUTO);
+  if (!r.ok || !(S.chapterOf(r.data) === 'ch02' || r.data.flags['c1.end'])) return S.toast('1장을 마치면 열립니다.');
+  r.data.chapter = 'ch02'; if (S.put(S.AUTO, r.data)) location.href = 'ch02.html';
+};
+$('skip2').onclick = () => {
+  const start = () => { const d = S.blank(); d.chapter = 'ch02'; d.flags.end = true; d.flags['c1.end'] = true; if (S.put(S.AUTO, d)) location.href = 'ch02.html'; };
+  if (S.read(S.AUTO).ok) S.ask('지금의 자동 저장을 지우고 2장부터 시작할까요? (칸에 저장한 것은 남습니다)', start); else start();
+};
 $('skip').onclick = () => {
   const start = () => { const d = S.blank(); d.chapter = 'ch01'; d.flags.end = true; if (S.put(S.AUTO, d)) location.href = 'ch01.html'; };
   if (S.read(S.AUTO).ok) S.ask('지금의 자동 저장을 지우고 1장부터 시작할까요? (칸에 저장한 것은 남습니다)', start); else start();
 };
 $('intro').onclick = () => S.cutscene(S.INTRO);
-$('help').onclick = () => S.help('<p><b>1장 마을</b> · 휴대폰·태블릿은 방향 패드와 ‘조사’ 단추, PC는 방향키·WASD와 Enter.</p>');
+$('help').onclick = () => S.help('<p><b>마을(1·2장)</b> · 휴대폰·태블릿은 방향 패드와 ‘조사’ 단추, PC는 방향키·WASD와 Enter.</p>');
 $('snd').innerHTML = SFX.buttons();
 $('snd').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.act; b.textContent = (k === 'bgm' ? '🎵 배경음 ' : '🔔 효과음 ') + (SFX.toggle(k) ? '켬' : '끔'); };
 (() => { // 밤의 마루

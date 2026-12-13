@@ -17,7 +17,9 @@ window.PX = (() => {
     미르: { hair: '#4a2e1c', robe: '#4f7a5c', robeD: '#35543f', long: true },
     북쪽: { hair: '#5a3a20', robe: '#5a5f86', robeD: '#3c4060', hat: '#8a94b8' },
     남쪽: { hair: '#241a12', robe: '#8a7a34', robeD: '#605422', hat: '#c9a94c' },
-    나: { hair: '#3a2414', robe: '#8a4a5a', robeD: '#602f3c' }
+    나: { hair: '#3a2414', robe: '#8a4a5a', robeD: '#602f3c' },
+    진: { hair: '#1c140e', robe: '#3f6f8a', robeD: '#2a4c60' },
+    단비: { hair: '#5a3a20', robe: '#9a8a3a', robeD: '#6c6028', long: true, hat: '#c9a94c' }
   };
   /* 머리: (x,y)는 왼쪽 위, 12×11 */
   function head(g, x, y, p) {

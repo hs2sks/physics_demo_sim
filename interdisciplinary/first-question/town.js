@@ -95,6 +95,20 @@ function mini(g, x, y, who, dir, step) {
   else if (dir === 'right') { r(g, x + 4, y - 3, 3, 6, p[0]); r(g, x + 9, y + 1, 2, 2, C.k); }
   else { r(g, x + 5, y + 1, 2, 2, C.k); r(g, x + 9, y + 1, 2, 2, C.k); }
 }
+/* ----- 오른쪽 위 전체 지도(반투명). 누르는 것은 아래로 통과한다 ----- */
+const K = 4, mapCv = document.createElement('canvas'), mc = mapCv.getContext('2d'), base = document.createElement('canvas');
+mapCv.id = 'minimap'; mapCv.width = base.width = MW * K; mapCv.height = base.height = MH * K; mapCv.setAttribute('role', 'img'); mapCv.setAttribute('aria-label', '마을 전체 지도'); stage.appendChild(mapCv);
+{ const g = base.getContext('2d'), COLOR = { '.': '#437036', ',': '#b89a68', w: '#3d7fa0', b: C.wood, f: '#6a4a2c', t: '#244a20', H: '#8a6a48', O: '#cfe8f2' };
+  map.forEach((row, j) => row.forEach((c, i) => r(g, i * K, j * K, K, K, COLOR[c] || COLOR['.'])));
+  HOUSES.forEach(h => r(g, h.x * K, h.y * K, h.w * K, h.h * K, h.roof)); r(g, 9 * K, 2 * K, 2 * K, 2 * K, C.iron); }
+function minimap(t) {
+  mc.drawImage(base, 0, 0);
+  const dot = (x, y, col, s = 4) => { r(mc, x * K + 2 - s / 2 - 1, y * K + 2 - s / 2 - 1, s + 2, s + 2, C.k); r(mc, x * K + 2 - s / 2, y * K + 2 - s / 2, s, s, col); };
+  spots.forEach(s => { if (!s.o.door && !cfg.npcs.some(n => n.x === s.o.x && n.y === s.o.y)) dot(s.o.x, s.o.y, C.paper); });
+  cfg.npcs.forEach(n => dot(n.x, n.y, '#8fd0ff'));
+  spots.forEach(s => { if (s.b.classList.contains('todo') && Math.floor(t / 450) % 2) dot(s.o.x, s.o.y, '#ff9a2e', 6); });
+  dot(me.px / T, me.py / T, '#ff4d5e', 5);
+}
 function render(t) {
   const bw = buf.width, bh = buf.height;
   const clamp = (v, view, full) => full <= view ? Math.floor((full - view) / 2) : Math.round(Math.max(0, Math.min(full - view, v)));
@@ -109,6 +123,7 @@ function render(t) {
     { y: me.py, f: () => mini(bg, Math.round(me.px) - cam.x, Math.round(me.py) - cam.y, '나', me.dir, me.route.length ? 1 + Math.floor(me.walked / 6) % 2 : 0) }];
   actors.sort((a, b) => a.y - b.y).forEach(a => a.f());
   ctx.imageSmoothingEnabled = false; ctx.drawImage(buf, 0, 0, cv.width, cv.height);
+  minimap(t);
   const W = stage.clientWidth, H = stage.clientHeight, used = [];
   spots.forEach(s => {
     const x = css(s.o.x * T + 8 - cam.x), y = css((s.o.door ? s.o.y * T - 14 : (s.o.top ?? s.o.y) * T - 7) - cam.y), under = !pad.hidden && y > H - 165 && (x < 200 || x > W - 125), // 패드에 가리는 이름표는 숨긴다

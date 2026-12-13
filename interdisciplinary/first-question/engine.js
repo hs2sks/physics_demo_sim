@@ -1,6 +1,6 @@
 /* 『마루 연대기: 다음 사람을 위한 기록』 공용 엔진: 저장·불러오기, 창(모달), 대화 */
 window.Story = (() => {
-  const VERSION = 1, PRE = window.CR_PREFIX || 'crstory', AUTO = PRE + '.auto', SLOTS = [1, 2, 3].map(n => PRE + '.slot' + n); // 시험판은 저장을 따로 쓴다
+  const VERSION = 1, AUTO = 'crstory.auto', SLOTS = ['crstory.slot1', 'crstory.slot2', 'crstory.slot3'];
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const HERO = '마루'; // 주인공 이름은 고정
   const blank = () => ({ version: VERSION, name: HERO, chapter: 'ch00', solved: {}, inv: [], notes: {}, hints: {}, flags: {}, cards: [], meeting: null, t: new Date().toISOString() });

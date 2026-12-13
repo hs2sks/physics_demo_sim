@@ -1,6 +1,5 @@
-/* 솔재 마을 걷기 · Phaser 시험판. 지도·길찾기·조작은 town.js 와 같고 그리기만 Phaser 로 한다.
-   (시험판이 채택되면 town.js 와 겹치는 부분을 하나로 합친다. 2장 decor 는 아직 지원하지 않는다.)
-   cfg = { npcs:[{id,who,x,y}], spots:[{id,text,o:{x,y,top,door,act}}], pos, decor(g,camX,camY,t) } */
+/* 솔재 마을 걷기(1·2장 공용, Phaser): 16px 타일 지도, 길찾기, 그리기, 가상 패드·키보드.
+   cfg = { npcs:[{id,who,x,y}], spots:[{id,text,o:{x,y,top,door,act}}], pos, decor(g,0,0) — 장소 그림, 켤 때 한 번 그린다 } */
 window.Town = cfg => {
 const PX = window.PX, S = window.Story, $ = id => document.getElementById(id), T = 16, MW = 32, MH = 24;
 /* 지도: . 풀  , 길  w 물  b 다리  f 밭  t 나무  # 울타리  H 집  O 우물 */
@@ -139,6 +138,7 @@ function create() {
     [8 + 3, h.w * T - 12].forEach(dx => glows.push(img(h.x * T + dx, (h.y + h.h) * T - 11, 'glow', 10001, .5, .5).setBlendMode(P.BlendModes.ADD).setScale(.75)));
     if (i % 2 === 0) for (let k = 0; k < 3; k++) smoke.push({ s: img(0, 0, 'puff', 9000, .5, .5), x: h.x * T + h.w * T - 10, y: h.y * T - 6, p: k / 3 + i * .13 });
   });
+  if (cfg.decor) { tex('decor', canvas(MW * T, MH * T, g => cfg.decor(g, 0, 0, 0))); img(0, 0, 'decor', 5); }
   img(9 * T - 1, 2 * T - 1, 'tank', 4 * T);
   WELLS.forEach(w => { img(w.x * T - 1, w.y * T - 6, 'well', (w.y + 1) * T); glows.push(img(w.x * T + 8, w.y * T + 4, 'glow', 10001, .5, .5).setBlendMode(P.BlendModes.ADD).setScale(1.1)); });
   const actor = (x, y, who) => ({ shadow: img(x + 8, y + 15, 'shadow', 3, .5, .5).setScale(.8, .45).setAlpha(.6), s: img(x + 8, y + 16, `p_${who}_down_0`, y + 16, .5, 1), who, x, y });

@@ -43,6 +43,13 @@ button[aria-pressed="true"],button.primary{background:#4f46e5;border-color:#4f46
 summary{cursor:pointer;font-weight:700}
 ol{padding-left:1.3em;margin-top:6px}li{margin-bottom:5px}
 .note{font-size:.85em;color:#5a6b7d;margin-top:6px}
+#add button,#maker .row button{font-size:.86em;padding:4px 9px}
+#list{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+#list li{margin:0}
+#list button{font-size:.83em;padding:3px 8px}
+#list button[aria-pressed="true"]{background:#f59e0b;border-color:#f59e0b;color:#1c2733}
+#link{width:100%;margin-top:6px;font-size:.8em}
+#report .warn{color:#b45309;font-weight:700}
 .miscon{border-left:4px solid #d97706;background:#fff8ee;border-radius:8px;padding:8px 10px;font-size:.92em}
 @media (max-width:860px){
  main{display:flex;flex-direction:column;height:auto;padding:0 8px 10px}
@@ -80,11 +87,32 @@ ol{padding-left:1.3em;margin-top:6px}li{margin-bottom:5px}
     <div class="readout" id="readout"></div>
   </div>
   <div class="side">
+    <div class="card" id="maker" hidden>
+      <b>🛠 코스 만들기</b>
+      <label for="mh">출발 높이 <output id="mho"></output></label>
+      <input id="mh" type="range" min="3" max="10" step="0.5">
+      <p class="note">조각을 눌러 이어 붙입니다. 목록에서 고른 조각 <b>뒤에</b> 들어갑니다.</p>
+      <div class="row" id="add"></div>
+      <ol id="list"></ol>
+      <div id="edit" hidden>
+        <label for="size"><span id="sizen"></span> <output id="sizeo"></output></label>
+        <input id="size" type="range">
+      </div>
+      <div class="row">
+        <button id="go" class="primary">▶ 처음부터 달리기</button>
+        <button id="del">고른 조각 삭제</button>
+        <button id="clear">모두 지우기</button>
+        <button id="share">🔗 링크 복사</button>
+      </div>
+      <input id="link" type="text" readonly hidden aria-label="코스 링크">
+      <div id="report" class="note" aria-live="polite"></div>
+    </div>
     <div class="card"><canvas id="chart" aria-label="에너지 막대와 시간 그래프"></canvas></div>
     <div class="card">
       <label for="preset">트랙 모양</label>
       <select id="preset">
-        <option value="course">3D 코스 (루프 + 회전)</option>
+        <option value="custom">🛠 내가 만든 코스</option>
+        <option value="course" selected>3D 코스 (루프 + 회전)</option>
         <option value="loop">루프 실험</option>
         <option value="hills">언덕 두 개 (롤러코스터)</option>
         <option value="bowl">U자 골짜기</option>
@@ -111,6 +139,7 @@ ol{padding-left:1.3em;margin-top:6px}li{margin-bottom:5px}
         <li>‘평평한 바닥’에서 열에너지는 바닥을 지날 때만 늘어날까요, 벽을 오르내릴 때도 늘어날까요? (마찰력의 크기를 생각해 보세요.)</li>
         <li>‘루프 실험’에서 내리막의 여러 높이에 구슬을 놓아 보세요. 루프 꼭대기에서 ‘바퀴가 붙잡는 중’ 알림이 뜨지 않으려면 어느 높이에서 출발해야 하나요? 꼭대기 높이에 겨우 닿는 높이면 왜 부족할까요?</li>
         <li>‘3D 코스’에서 좌우로 도는 구간을 지날 때(μ=0) 속력이 변하나요? μ&gt;0이면 회전 구간에서 열에너지가 더 빨리 늘어날까요? 수직항력 값을 보며 설명해 보세요.</li>
+        <li>‘내가 만든 코스’에서 루프를 넣고, 바퀴 도움 없이(알림 없이) 통과하도록 만들어 보세요. 루프 반지름을 키우면 출발 높이는 어떻게 바꿔야 하나요?</li>
       </ol>
     </details>
     <div class="miscon">마찰이 있어도 에너지가 사라지는 것이 아닙니다. 줄어든 역학적 에너지(운동+위치)만큼 열에너지가 늘어서, 세 막대의 <b>합은 일정</b>합니다.</div>
@@ -256,7 +285,122 @@ function energies(tr, st, m, yref) {
   const hold = q.Nv[0] * q.U[0] + q.Nv[1] * q.U[1] + q.Nv[2] * q.U[2] < -0.05;
   return { y, q, hold, Ek: 0.5 * m * st.v * st.v, Ep: m * G * (y - yref), Eth: m * st.th, v: Math.abs(st.v) };
 }
-if (typeof module !== 'undefined') module.exports = { TRACKS, step, energies, force, G };
+
+// ───── 내가 만든 코스: 모든 조각은 수평으로 시작해 수평으로 끝나므로 어떤 순서로도 이어진다 ─────
+const FLOOR = 0.6, MAXP = 30, MAXLEN = 200;
+const PIECES = {
+  s: { name: '직선', label: '길이', unit: 'm', min: 1, max: 10, step: 0.5, def: 3 },
+  d: { name: '내리막', label: '내려가는 높이', unit: 'm', min: 0.5, max: 8, step: 0.5, def: 2 },
+  u: { name: '오르막', label: '올라가는 높이', unit: 'm', min: 0.5, max: 8, step: 0.5, def: 2 },
+  h: { name: '언덕', label: '언덕 높이', unit: 'm', min: 0.5, max: 4, step: 0.5, def: 1.5 },
+  l: { name: '왼쪽 90°', label: '회전 반지름', unit: 'm', min: 3, max: 8, step: 0.5, def: 4, yaw: -90 },
+  r: { name: '오른쪽 90°', label: '회전 반지름', unit: 'm', min: 3, max: 8, step: 0.5, def: 4, yaw: 90 },
+  L: { name: '왼쪽 180°', label: '회전 반지름', unit: 'm', min: 3, max: 6, step: 0.5, def: 4, yaw: -180 },
+  R: { name: '오른쪽 180°', label: '회전 반지름', unit: 'm', min: 3, max: 6, step: 0.5, def: 4, yaw: 180 },
+  o: { name: '루프', label: '루프 반지름', unit: 'm', min: 1.6, max: 3, step: 0.1, def: 1.9 },
+};
+function rise(L, from, delta) {      // 기울기각이 from에서 delta만큼 바뀌는 길이 L 구간의 높이 변화
+  let h = 0;
+  for (let i = 0; i < 200; i++) { const u = (i + 0.5) / 200; h += Math.sin(from + delta * (u - Math.sin(2 * Math.PI * u) / (2 * Math.PI))) * L / 200; }
+  return h;
+}
+function solve(fn, target, hi) {     // fn(각)이 늘어나는 함수일 때 fn = target 인 각
+  let a = 0;
+  for (let i = 0; i < 40; i++) { const m = (a + hi) / 2; if (fn(m) < target) a = m; else hi = m; }
+  return (a + hi) / 2;
+}
+function pieceSegs(type, v) {
+  if (type === 's') return [{ L: v }];
+  if (type === 'o') return [{ L: 2 * Math.PI * v, loop: 6 / (2 * Math.PI * v), round: true }];
+  if (PIECES[type].yaw) return [{ L: 2 * Math.abs(rad(PIECES[type].yaw)) * v, yaw: PIECES[type].yaw }];
+  const deg = a => a * 180 / Math.PI;
+  if (type === 'h') {
+    const L = Math.max(2.5, v * 1.6);
+    const half = a => { let h = rise(L, 0, a); for (let i = 0; i < 200; i++) { const u = (i + 0.5) / 400; h += Math.sin(a - 2 * a * (u - Math.sin(2 * Math.PI * u) / (2 * Math.PI))) * L / 200; } return h; };
+    const t = deg(solve(half, v, rad(65)));
+    return [{ L, pitch: t }, { L: 2 * L, pitch: -2 * t }, { L, pitch: t }];
+  }
+  const Lp = 3, both = a => rise(Lp, 0, a) + rise(Lp, a, -a);
+  let t = rad(50), Ls = (v - both(t)) / Math.sin(t);
+  if (Ls < 0.3) { t = solve(a => both(a) + 0.3 * Math.sin(a), v, t); Ls = 0.3; }
+  const sign = type === 'd' ? -1 : 1;
+  return [{ L: Lp, pitch: sign * deg(t) }, { L: Ls }, { L: Lp, pitch: -sign * deg(t) }];
+}
+const lengthOf = p => pieceSegs(p[0], p[1]).reduce((a, g) => a + g.L, 0);
+const clampStep = (v, min, max, step) => Math.round(Math.min(max, Math.max(min, v)) / step) * step;
+// 링크·저장 형식: "출발높이,조각+크기,..."  예) 7,s2,o1.9,R4   (밖에서 온 글이므로 모두 검사하고 자른다)
+function decode(text) {
+  const tok = String(text).slice(0, 400).split(',');
+  if (!/^\d{1,2}(\.\d)?$/.test(tok[0])) return null;
+  const spec = { h: +clampStep(+tok[0], 3, 10, 0.5).toFixed(1), p: [] };
+  let len = 0;
+  for (const k of tok.slice(1)) {
+    const m = /^([sduhlrLRo])(\d{1,2}(\.\d)?)$/.exec(k);
+    if (!m || spec.p.length >= MAXP) continue;
+    const d = PIECES[m[1]], p = [m[1], +clampStep(+m[2], d.min, d.max, d.step).toFixed(1)];
+    len += lengthOf(p);
+    if (len > MAXLEN) break;
+    spec.p.push(p);
+  }
+  return spec;
+}
+const encode = spec => [spec.h, ...spec.p.map(p => p[0] + p[1])].join(',');
+
+function buildCustom(spec) {
+  const top = spec.h + 0.8;
+  const segs = [{ L: 0.8 }, { L: 5, pitch: -40 }, { to: FLOOR }, { L: 5, pitch: 40 }, { L: 1 }];   // 출발 탑
+  const own = [];
+  let y = FLOOR, ymax = top;
+  for (const p of spec.p) {
+    const list = pieceSegs(p[0], p[1]);
+    own.push([segs.length, segs.length + list.length - 1]); segs.push(...list);
+    if (p[0] === 'h') ymax = Math.max(ymax, y + p[1]);
+    if (p[0] === 'o') ymax = Math.max(ymax, y + 2 * p[1]);
+    y += p[0] === 'u' ? p[1] : p[0] === 'd' ? -p[1] : 0;
+    ymax = Math.max(ymax, y);
+  }
+  segs.push({ L: 1 }, { L: 6, pitch: 45 }, { to: Math.max(top, ymax) + 1 });                           // 끝 오르막
+  const tr = spatial(top, segs, Math.max(140, 2 * G * top * 1.05), 0);
+  let s = 0; while (s < 20 && tr.at(s).p[1] > spec.h) s += 0.005;
+  tr.start = s;
+  tr.ranges = own.map(([a, b]) => [tr.segs[a].s0, tr.segs[b].s0 + tr.segs[b].L]);
+  return tr;
+}
+// 땅속·레일 겹침
+function check(tr) {
+  const P = [];
+  for (let s = 0; s <= tr.len; s += 0.2) P.push([s, tr.at(s).p]);
+  const which = s => tr.ranges.findIndex(r => s >= r[0] && s <= r[1]) + 1;   // 0 = 출발·끝 구간
+  const buried = new Set(), cross = new Map();
+  for (let i = 0; i < P.length; i++) {
+    const [s, p] = P[i];
+    if (p[1] < 0.3) buried.add(which(s));
+    for (let j = i + 16; j < P.length; j++) {
+      const q = P[j][1];
+      if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1) { const a = which(s), b = which(P[j][0]); cross.set(a + '-' + b, [a, b]); }
+    }
+  }
+  return { buried: [...buried], cross: [...cross.values()] };
+}
+// 한 번 달려 보기(최대 60초)
+function trial(tr, mu) {
+  const st = { s: tr.start, v: 0, th: 0 }, end = tr.ranges.length ? tr.ranges.at(-1)[1] : tr.len - 12;
+  let gmax = 0, far = st.s;
+  const hold = new Set();
+  for (let i = 0; i < 300 * 60 && !st.out; i++) {
+    step(tr, mu, st, 1 / 300);
+    far = Math.max(far, st.s);
+    if (i % 3 === 0) {
+      const e = energies(tr, st, 1, 0);
+      gmax = Math.max(gmax, e.q.N / G);
+      if (e.hold) hold.add(tr.ranges.findIndex(r => st.s >= r[0] && st.s <= r[1]) + 1);
+    }
+    if (far > end || (st.v === 0 && i > 300)) break;
+  }
+  const stuck = far > end ? 0 : Math.max(1, tr.ranges.findIndex(r => far <= r[1]) + 1);
+  return { reached: far > end, stuck, hold: [...hold].filter(Boolean), gmax };
+}
+if (typeof module !== 'undefined') module.exports = { TRACKS, step, energies, force, G, PIECES, MAXP, MAXLEN, lengthOf, decode, encode, buildCustom, check, trial };
 </script>
 <script type="module">
 import * as THREE from 'three';
@@ -320,7 +464,7 @@ const at = (s, up = 0, side = 0) => {
 };
 function buildTrack() {
   if (trackGroup) {
-    trackGroup.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); });
+    trackGroup.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
     scene.remove(trackGroup);
   }
   trackGroup = new THREE.Group(); scene.add(trackGroup);
@@ -330,6 +474,12 @@ function buildTrack() {
   for (const side of [-GAUGE, GAUGE]) {
     const curve = new THREE.CatmullRomCurve3(Array.from({ length: n + 1 }, (_, i) => at(i * len / n, 0, side)));
     add(new THREE.Mesh(new THREE.TubeGeometry(curve, n * 2, 0.075, 8), rail));
+  }
+  const range = track.ranges?.[sel];
+  if (range) {
+    const [a, b] = range, m = Math.ceil((b - a) / 0.15);
+    const curve = new THREE.CatmullRomCurve3(Array.from({ length: m + 1 }, (_, i) => at(a + i * (b - a) / m, -0.02)));
+    add(new THREE.Mesh(new THREE.TubeGeometry(curve, m * 2, 0.16, 8), mat(0xf59e0b, { emissive: 0x6b4100 })));
   }
   pts.length = 0; box.makeEmpty();
   for (let s = 0; s <= len; s += 0.08) { const p = at(s, 0.3); pts.push({ s, p }); box.expandByPoint(p); }
@@ -535,14 +685,89 @@ function tick(now) {
 ['mu', 'mass', 'ref', 'speed'].forEach(id => $(id).addEventListener('input', () => {
   syncLabels(); if (id === 'mu' || id === 'mass') place(st.s); if (id === 'ref') trace = [];
 }));
-$('preset').addEventListener('change', e => { track = TRACKS[e.target.value]; buildTrack(); place(track.start); dirSign = 1; setPlaying(true); setView(view); });
+const KEY = 'energy-track-3d:course';
+const saved = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+let spec = decode(new URLSearchParams(location.hash.slice(1)).get('t') || saved() || '') || decode('7,s2,o1.9,s3');
+let sel = -1;
+function load(name) {
+  if (name === 'custom') TRACKS.custom = buildCustom(spec); else sel = -1;
+  track = TRACKS[name]; buildTrack(); place(track.start); dirSign = 1; setView(view);
+  $('maker').hidden = name !== 'custom';
+}
+function report() {
+  const where = i => i ? i + '번 조각' : '출발·끝 구간';
+  const c = check(track), r = trial(track, params().mu), out = [];
+  if (c.buried.length) out.push(`<span class="warn">⚠ 땅속으로 들어갑니다: ${c.buried.map(where).join(', ')}. 내리막 앞에 오르막이 더 필요합니다.</span>`);
+  if (c.cross.length) out.push(`<span class="warn">⚠ 레일이 겹칩니다: ${c.cross.slice(0, 3).map(([a, b]) => where(a) + '·' + where(b)).join(', ')}</span>`);
+  out.push(r.reached ? '✅ 끝 오르막까지 갑니다.' : `<span class="warn">↩ ${where(r.stuck)}을 넘지 못합니다. 출발 높이를 올리거나 마찰을 줄여 보세요.</span>`);
+  out.push(r.hold.length ? `바퀴가 붙잡아야 하는 곳: ${r.hold.map(where).join(', ')}` : '바퀴 도움이 필요한 곳은 없습니다.');
+  out.push(`최대 수직항력 ${r.gmax.toFixed(1)} × 무게 (μ=${params().mu.toFixed(2)})`);
+  $('report').innerHTML = out.join('<br>');
+}
+function listPieces() {
+  $('mh').value = spec.h; $('mho').textContent = spec.h.toFixed(1) + ' m';
+  $('list').replaceChildren(...spec.p.map(([k, v], i) => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.textContent = `${i + 1} ${PIECES[k].name} ${v}`; b.setAttribute('aria-pressed', i === sel);
+    b.addEventListener('click', () => { sel = i; edited(); });
+    li.appendChild(b); return li;
+  }));
+  const cur = spec.p[sel];
+  $('edit').hidden = !cur; $('del').disabled = !cur; $('clear').disabled = !spec.p.length;
+  if (cur) {
+    const d = PIECES[cur[0]];
+    Object.assign($('size'), { min: d.min, max: d.max, step: d.step, value: cur[1] });
+    $('sizen').textContent = `${sel + 1}번 ${d.name} — ${d.label}`; $('sizeo').textContent = cur[1] + ' ' + d.unit;
+  }
+}
+function edited() {
+  try { localStorage.setItem(KEY, encode(spec)); } catch (e) { /* 저장 못 해도 계속 */ }
+  $('link').hidden = true;
+  setPlaying(false); load('custom'); listPieces(); report();
+}
+const tooLong = list => list.reduce((a, p) => a + lengthOf(p), 0) > MAXLEN;
+for (const [k, d] of Object.entries(PIECES)) {
+  const b = document.createElement('button'); b.textContent = '＋' + d.name; b.dataset.piece = k;
+  b.addEventListener('click', () => {
+    const next = spec.p.slice(), i = sel < 0 ? next.length : sel + 1;
+    next.splice(i, 0, [k, d.def]);
+    if (next.length > MAXP || tooLong(next)) { $('report').innerHTML = '<span class="warn">더 붙일 수 없습니다(조각 30개, 길이 200 m까지).</span>'; return; }
+    spec.p = next; sel = i; edited();
+  });
+  $('add').appendChild(b);
+}
+$('mh').addEventListener('change', e => { spec.h = +e.target.value; edited(); });
+$('mh').addEventListener('input', e => { $('mho').textContent = (+e.target.value).toFixed(1) + ' m'; });
+$('size').addEventListener('change', e => {
+  const next = spec.p.slice(); next[sel] = [next[sel][0], +(+e.target.value).toFixed(1)];
+  if (!tooLong(next)) spec.p = next;
+  edited();
+});
+$('size').addEventListener('input', e => { $('sizeo').textContent = (+e.target.value).toFixed(1) + ' m'; });
+$('del').addEventListener('click', () => { spec.p.splice(sel, 1); sel = Math.min(sel, spec.p.length - 1); edited(); });
+$('clear').addEventListener('click', () => { if (spec.p.length) { spec.p = []; sel = -1; edited(); } });
+$('go').addEventListener('click', () => { place(track.start); dirSign = 1; setPlaying(true); });
+$('share').addEventListener('click', async () => {
+  const url = location.origin + location.pathname + '#t=' + encode(spec);
+  $('link').value = url; $('link').hidden = false; $('link').select();
+  try { await navigator.clipboard.writeText(url); $('share').textContent = '✔ 복사했습니다'; }
+  catch (e) { $('share').textContent = '아래 주소를 복사하세요'; }
+  setTimeout(() => { $('share').textContent = '🔗 링크 복사'; }, 2500);
+});
+$('mu').addEventListener('change', () => { if ($('preset').value === 'custom') report(); });
+$('preset').addEventListener('change', e => {
+  if (e.target.value === 'custom') edited();
+  else { load(e.target.value); setPlaying(true); }
+});
 $('play').addEventListener('click', () => setPlaying(!playing));
 $('reset').addEventListener('click', () => { place(track.start); dirSign = 1; setPlaying(true); });
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 new ResizeObserver(() => { resize(); if (view !== 'ride' && view !== 'follow') setView(view); }).observe(host);
 
-buildTrack(); place(track.start); syncLabels(); resize(); setView('iso');
-window.__sim = { get st() { return st; }, get track() { return track; }, pts, camera, renderer,
+resize(); syncLabels();
+if (new URLSearchParams(location.hash.slice(1)).has('t')) { $('preset').value = 'custom'; load('custom'); setView('iso'); listPieces(); report(); }
+else { $('preset').value = 'course'; buildTrack(); place(track.start); setView('iso'); }
+window.__sim = { get st() { return st; }, get track() { return track; }, get spec() { return spec; }, pts, camera, renderer,
   seek(s, v) { setPlaying(false); place(s); st.v = v; update(); } };
 requestAnimationFrame(tick);
 </script>

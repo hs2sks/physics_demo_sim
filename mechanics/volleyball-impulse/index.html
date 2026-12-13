@@ -501,7 +501,7 @@ const footOf = (q, f, m) => { const p = q[m ? (f === 'R' ? 'L' : 'R') : f]; retu
 const moveOf = (q, m) => q.move && m ? (q.move === 'R' ? 'L' : 'R') : q.move;
 const DRILL = {
   receive: [['세 자리에서 세터에게', '왼쪽 뒤·가운데 뒤·오른쪽 뒤에 서서, 던져 준 공을 세터 자리의 짝에게 보낸다. 자리마다 발끝을 어디로 둘지 먼저 말해 본다.', '공이 닿기 전에 발이 멈췄는가, 보낸 뒤에 발을 옮기지 않았는가'],
-    ['그림자 발놀림', '짝이 가리키는 쪽으로 옆걸음한 뒤 멈춰, 세터 자리를 향해 발을 세우고 팔을 내민다. 앞·좌·우 각 5회.', '발이 교차하지 않았는가, 멈춘 뒤에 팔을 모았는가'],
+    ['그림자 발놀림', '짝이 가리키는 쪽으로 옆걸음한 뒤 멈춰, 세터 자리를 향해 발을 세우고 팔을 내민다. 앞·뒤·좌·우 각 5회.', '발이 교차하지 않았는가, 멈춘 뒤에 팔을 모았는가'],
     ['옆 팔로 받기', '짝이 세터 반대쪽 몸 옆으로 던져 준 공을 어깨를 기울여 세터 자리로 보낸다.', '바깥 어깨가 올라갔는가, 팔을 휘두르지 않았는가']],
   serve: [['토스만 하기', '치지 않고 토스만 해서 공이 왼발 앞쪽 바닥의 같은 곳에 떨어지는지 본다. 10회.', '떨어지는 곳이 모이는가 (타점이 일정한가)'],
     ['벽 앞 타점 확인', '벽 가까이에서 왼발을 앞에 두고 팔을 뻗어 손바닥을 댄다. 그 자세에서 벽과 멀어져 가볍게 친다.', '팔꿈치가 펴진 높은 곳에서 손바닥 가운데로 쳤는가'],
@@ -622,6 +622,7 @@ function ballPath(id, m = false) {
   const cp = id === 'receive' ? faceOf(a, 'fore').c : [a.hand[0] + 0.13, a.hand[1] + 0.05], x = p.bx + cp[0], y = cp[1], z = (p.R.z + p.L.z) / 2 + (id === 'serve' || id === 'spike' ? f[0] : id === 'receive' ? (f[0] + f[2]) / 2 : 0);
   if (id === 'receive') { // 팔 면이 정면인 좌표: 공은 서버 방향에서 와서 세터 방향으로 나간다
     const way = (to, d, high) => { const a = dirTo(RP.contact, to) - RP.turn; return [x + Math.cos(a) * d, high, z + Math.sin(a) * d]; };
+    if (RP.ball === 'long') return [way(RSERVE, 4, 2.8), way(RSERVE, 3, 3.8), way(RSERVE, 2, 3.8), way(RSERVE, 1, 2.8), [x, y, z], way(RSET, 2.4, 3.0)];   // 길게 오는 공은 머리 위로 높게
     return [way(RSERVE, 4, 2.3), way(RSERVE, 3, 3.0), way(RSERVE, 2, 3.0), way(RSERVE, 1, 2.3), [x, y, z], way(RSET, 2.4, 3.0)]; }
   if (id === 'serve') { const h = armPts(0, sidePose(id, 0)), bx = feetAt(id, 0).bx; const hold = sidePose(id, 0).hand2; return [[bx + hold[0] + 0.05, hold[1] + 0.1, -0.12], [x, y + 0.55, z], [x, y, z], [x + 3, y + 0.35, z]]; }
   if (id === 'spike') return [[x + 2.2, 1.9, z], [x + 1.8, 3.1, z], [x + 1.2, 3.8, z], [x + 0.7, 4.0, z], [x + 0.2, y + 0.5, z], [x, y, z], [x + 2.6, 0.9, z]];
@@ -641,12 +642,14 @@ function footDraw(api, id, st) {
   c.fillStyle = COL.bg; c.fillRect(0, 0, w, h);
   const [sx, sy, sw, sh] = box[0];
   c.save(); c.beginPath(); c.rect(sx, sy, sw, sh); c.clip();
-  const flipV = BY_HAND(id) && PREF.left, at = feetAt(id, ft).bx, T = court(c, sx, sy, sw, sh, { x0: at - 1.1, x1: id === 'receive' ? at + 2.3 : at + 1.7, ym: 3.7 }, id === 'spike' ? 1.0 : id === 'block' ? ballPath('block')[CONTACT.block][0] + 0.22 : null, undefined, flipV);
+  const deep = id === 'receive' && RP.ball === 'long', home = deep ? feetAt(id, 0).bx : 0;   /* 긴 공은 카메라를 고정해야 물러나는 것이 보인다 */
+  const flipV = BY_HAND(id) && PREF.left, at = feetAt(id, ft).bx, T = court(c, sx, sy, sw, sh, deep ? { x0: Math.min(home, feetAt(id, 4).bx) - 0.9, x1: home + 1.9, ym: 3.7 } : { x0: at - 1.1, x1: id === 'receive' ? at + 2.3 : at + 1.7, ym: 3.7 }, id === 'spike' ? 1.0 : id === 'block' ? ballPath('block')[CONTACT.block][0] + 0.22 : null, undefined, flipV);
   const pose = sidePose(id, ft), bp = ballAt(id, ft, m);
   // 보는 쪽에 가까운 다리를 앞에 그린다: 오른손 쪽에서 보면 오른다리, 왼손 쪽에서 보면 왼다리
   const fp = feetAt(id, ft), right = m ? fp.L : fp.R, left = m ? fp.R : fp.L, far = flipV ? right : left, near = flipV ? left : right;
   player(c, T, 0, { ...pose, ox: fp.bx, feet: [[far.x - fp.bx, far.y], [near.x - fp.bx, near.y]], shoes: flipV ? [SHOE.R, SHOE.L] : [SHOE.L, SHOE.R], tags: !BY_HAND(id) ? null : flipV ? ['왼', '오'] : ['오', '왼'] }, COL.b);
   ballIn(c, T(bp[0], bp[1]), Math.max(6, 0.12 * T.s), box[0], ft * 4);
+  if (deep) { c.fillStyle = '#fff'; c.fillRect(T(home, 0)[0] - 1.5, T.base - 3, 3, 9); text(c, '처음 자리', T(home, 0)[0], T.base + 11, '#fff', 11, 'center'); }
   text(c, id === 'receive' ? '옆에서 본 모습 (팔 면 방향 기준)' : !BY_HAND(id) ? '옆에서 본 모습' : flipV ? '왼손 쪽에서 본 모습 (네트 ←)' : '오른손 쪽에서 본 모습 (네트 →)', sx + 8, sy + 20, COL.text, 14, 'left', sw - 16);
   c.restore();
   const arm = armPts(0, pose), dHit = arm.hand[0] - arm.sh[0], dOther = pose.hand2 ? pose.hand2[0] + 0 - arm.sh[0] : dHit, hitR = !BY_HAND(id) || !m;
@@ -705,7 +708,7 @@ function extras(api, id, st, redraw) {
     setRecv(); const box = document.createElement('div'), how = document.createElement('div'); box.style.cssText = 'display:flex;flex-wrap:wrap;column-gap:18px';
     const change = (k, v) => { api.setPlaying(false); RECV[k] = v; st.ft = 0; setRecv(); how.style.display = armOK(RECV.pos, RECV.ball) ? '' : 'none'; paintSteps(); }, after = () => { redraw(); FIT(); };
     group(box, '받는 자리', Object.entries(RPOS).map(([k, q]) => [k, q.name]), () => RECV.pos, v => change('pos', v), after);
-    group(box, '공이 오는 곳', [['front', '몸 앞(짧게)'], ['left', '왼쪽'], ['right', '오른쪽']], () => RECV.ball, v => change('ball', v), after);
+    group(box, '공이 오는 곳', [['front', '몸 앞(짧게)'], ['left', '왼쪽'], ['right', '오른쪽'], ['long', '뒤로 길게']], () => RECV.ball, v => change('ball', v), after);
     group(how, '받는 방법', [[false, '발로 가서'], [true, '팔만 옆으로']], () => RECV.arm, v => change('arm', v), after);
     how.style.display = armOK(RECV.pos, RECV.ball) ? '' : 'none'; box.appendChild(how); move.appendChild(box);
   }
@@ -733,14 +736,14 @@ function extras(api, id, st, redraw) {
    방향각은 네트 정면이 0, 오른쪽이 + */
 const RPOS = { L: { name: '왼쪽 뒤(5번)', u: 6, z: -3 }, M: { name: '가운데 뒤(6번)', u: 7, z: 0 }, R: { name: '오른쪽 뒤(1번)', u: 6, z: 3 } };
 const RSET = { u: 0.8, z: 1.5 }, RSERVE = { u: -9.5, z: 0 };   // 세터 자리(2·3번 사이), 상대 서버(가운데로 가정)
-const RBALL = { front: [-0.6, 0], left: [0, -1.2], right: [0, 1.2] };   // 준비 자리에서 공 받을 자리까지 [u, z]
+const RBALL = { front: [-0.6, 0], left: [0, -1.2], right: [0, 1.2], long: [1.4, 0] };   // 준비 자리에서 공 받을 자리까지 [u, z]
 const dirTo = (a, b) => Math.atan2(b.z - a.z, a.u - b.u);
 const fwdOf = h => ({ u: -Math.cos(h), z: Math.sin(h) }), rightOf = h => ({ u: Math.sin(h), z: Math.cos(h) });
 const at = (p, h, f, r) => { const F = fwdOf(h), R = rightOf(h); return { u: p.u + F.u * f + R.u * r, z: p.z + F.z * f + R.z * r }; };
 const RECV = { pos: 'L', ball: 'left', arm: false };
 let RP = null;
 /* 팔만 옆으로 받는 방법은 공이 세터 반대쪽으로 올 때만 */
-const armOK = (pos, ball) => ball !== 'front' && (ball === 'left') === (RPOS[pos].z <= RSET.z);
+const armOK = (pos, ball) => (ball === 'left' || ball === 'right') && (ball === 'left') === (RPOS[pos].z <= RSET.z);
 function recvPlan(pos, ball, arm) {
   const home = RPOS[pos], side = arm && armOK(pos, ball), bs = ball === 'left' ? -1 : ball === 'right' ? 1 : 0;
   const face = dirTo(home, RSERVE), mv = RBALL[ball], spot = { u: home.u + mv[0], z: home.z + mv[1] };
@@ -764,7 +767,7 @@ function setRecv() {
   const p = RP = recvPlan(RECV.pos, RECV.ball, RECV.arm), F = fwdOf(p.turn), R = rightOf(p.turn);
   const body = q => { const du = q.u - p.base.u, dz = q.z - p.base.z; return [du * F.u + dz * F.z + 0.01, du * R.u + dz * R.z]; };
   const kr = { L: '왼', R: '오른' }, deg = Math.round(Math.abs(p.turn) / D2R), way = deg < 3 ? '거의 네트 정면으로 맞춘다' : `네트 정면에서 ${p.turn > 0 ? '오른' : '왼'}쪽으로 ${deg}° 돌린다`;
-  const from = p.ball === 'front' ? '앞에 짧게' : p.ball === 'left' ? '왼쪽에' : '오른쪽에';
+  const deep = p.ball === 'long', from = p.ball === 'front' ? '앞에 짧게' : p.ball === 'left' ? '왼쪽에' : '오른쪽에';
   const steps = p.side ? [
     ['① 준비', '서버를 마주 보고 발을 어깨너비보다 넓게 벌려 무릎을 굽힌다.'],
     ['② 팔 먼저 옆으로', '공 뒤로 갈 시간이 없는 상황이다. 발은 그대로 둔다.'],
@@ -773,10 +776,10 @@ function setRecv() {
     ['⑤ 받기', '발은 그대로 두고 팔 면으로 받는다.'],
     ['⑥ 보낸 뒤', '공을 보낸 뒤에도 발을 옮기지 않는다.']] : [
     ['① 준비', '서버를 마주 보고 발을 어깨너비보다 넓게 벌려 무릎을 굽힌다.'],
-    ['② 공 쪽 발 먼저', p.bs ? `공이 ${from} 오면 ${kr[p.lead]}발을 먼저 내딛는다.` : `공이 ${from} 떨어지면 ${kr[p.lead]}발부터 나간다.`],
-    ['③ 반대 발이 따라감', `${kr[p.trail]}발이 따라온다. 두 발은 교차하지 않는다.`],
+    deep ? ['② 한 발 뒤로 (드롭 스텝)', `공이 뒤로 길게 오면 ${kr[p.lead]}발을 먼저 뒤로 뺀다. 눈은 공에 두고, 등을 돌려 뛰지 않는다.`] : ['② 공 쪽 발 먼저', p.bs ? `공이 ${from} 오면 ${kr[p.lead]}발을 먼저 내딛는다.` : `공이 ${from} 떨어지면 ${kr[p.lead]}발부터 나간다.`],
+    deep ? ['③ 나머지 발도 뒤로', `${kr[p.trail]}발이 따라 물러난다. 발을 교차하지 않고, 낮은 자세로 공보다 뒤까지 간다.`] : ['③ 반대 발이 따라감', `${kr[p.trail]}발이 따라온다. 두 발은 교차하지 않는다.`],
     ['④ 멈춰 자리 잡기', `공이 닿기 전에 멈추고, 바깥발인 ${kr[p.outer]}발을 조금 앞에 두며 몸을 ${way}. 발 방향은 여기서 정해진다.`],
-    ['⑤ 받기', '발은 그대로 둔다. 무릎을 펴며 몸무게를 세터 쪽으로 살짝 싣는다.'],
+    ['⑤ 받기', deep ? '몸이 뒤로 젖혀지지 않게 몸무게를 앞발 쪽에 싣고 받는다. 얼굴 높이로 오면 더 물러나거나 손가락(오버핸드) 패스를 쓴다(대회 규정 확인).' : '발은 그대로 둔다. 무릎을 펴며 몸무게를 세터 쪽으로 살짝 싣는다.'],
     ['⑥ 보낸 뒤', '공을 보낸 뒤에도 발을 옮기지 않는다.']];
   const move = p.side ? ['', '', p.outer, '', '', ''] : ['', p.lead, p.trail, p.outer, '', ''];
   FW.receive = { title: '받는 자리와 세터를 보고 발 방향 정하기', ci: 3, steps: steps.map(([name, cap], i) => ({ name, cap, move: move[i] || undefined, R: body(p.S[i].R), L: body(p.S[i].L) })) };
@@ -1391,8 +1394,9 @@ const SIM = {
     T.push(['팔 면 방향: 수평면에서 tan(반사각) = tan(입사각)/e', (() => { const back = 0, out = 1.1, n = aimNormal(back, out); return Math.abs(Math.tan(out - n) - Math.tan(n - back) / E) < 1e-6 && n > back && n < out; })(), '']);
     T.push(['마찰이 없는 조건(미끄럼 0)에서 contact()는 tanθr = tanθi/e', (() => { const th = 0.9, v = [-6, -8], vt = -v[0] * Math.sin(th) + v[1] * Math.cos(th), o = contact(...v, th, 0, E, vt / WR), vn = -(v[0] * Math.cos(th) + v[1] * Math.sin(th)), outN = o.vx * Math.cos(th) + o.vy * Math.sin(th), outT = -o.vx * Math.sin(th) + o.vy * Math.cos(th); return o.Jt === 0 && Math.abs(Math.abs(outT) / outN - Math.abs(vt) / vn / E) < 1e-9; })(), '']);
     setRecv(); // 리시브: 모든 자리·공·방법
-    const cases = Object.keys(RPOS).flatMap(pos => ['front', 'left', 'right'].flatMap(ball => [false, true].filter(arm => !arm || armOK(pos, ball)).map(arm => recvPlan(pos, ball, arm))));
+    const cases = Object.keys(RPOS).flatMap(pos => ['front', 'left', 'right', 'long'].flatMap(ball => [false, true].filter(arm => !arm || armOK(pos, ball)).map(arm => recvPlan(pos, ball, arm))));
     const same = (a, b) => Math.hypot(a.u - b.u, a.z - b.z) < 1e-9;
+    T.push(['리시브: 길게 오는 공은 네트에서 더 물러나 받고, 안쪽 발부터 뒤로 뺌', ['L', 'M', 'R'].every(k => { const p = recvPlan(k, 'long'); return p.contact.u > recvPlan(k, 'front').contact.u + 1 && p.lead !== p.outer && p.S[1][p.lead].u > p.S[0][p.lead].u && !armOK(k, 'long'); }), '']);
     T.push(['리시브: 자리를 잡은 뒤에는 발이 움직이지 않음', cases.every(p => { const i = p.side ? 2 : 3; return p.S.slice(i).every(q => same(q.R, p.S[i].R) && same(q.L, p.S[i].L)); }), cases.length + '가지']);
     T.push(['리시브: 발끝 방향 = 서버와 세터 사이의 팔 면 방향', cases.every(p => { const a = dirTo(p.contact, RSERVE), b = dirTo(p.contact, RSET); return p.turn >= Math.min(a, b) - 1e-9 && p.turn <= Math.max(a, b) + 1e-9 && Math.abs(Math.tan(Math.abs(b - p.turn)) - Math.tan(Math.abs(p.turn - a)) / E) < 1e-6; }), '']);
     T.push(['리시브: 바깥발이 몸 기준으로 앞(왼쪽 뒤 왼발, 오른쪽 뒤 오른발)', cases.every(p => { const q = p.S[5], f = fwdOf(q.h), d = v => v.u * f.u + v.z * f.z; return d(q[p.outer]) > d(q[p.outer === 'L' ? 'R' : 'L']); }) && recvPlan('L', 'front').outer === 'L' && recvPlan('R', 'front').outer === 'R' && recvPlan('M', 'front').outer === 'L', '']);

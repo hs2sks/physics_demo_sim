@@ -35,7 +35,7 @@ function survey(h) {
 const table = () => WELLS.map(w => { const l = HOMES.filter(h => h.home.w === w.id); return `${w.name}: 쓰는 사람 ${l.reduce((a, h) => a + h.home.n, 0)}명 · 환자 ${l.reduce((a, h) => a + h.home.s, 0)}명`; }).join('\n');
 
 const LOCKS = {
-  lock1: { name: '자물쇠 1 · 누가 어느 물을', ans: ['36'], unit: '명', q: '마루에서 배앓이를 하는 사람은 모두 <b>몇 명</b>인가?',
+  lock1: { name: '자물쇠 1 · 누가 어느 물을', ans: ['36'], unit: '명', q: '솔재에서 배앓이를 하는 사람은 모두 <b>몇 명</b>인가?',
     wrong: { 320: '그건 마을 사람 전체야. 아픈 사람만 세자.', 18: '한 우물만 셌군. 일곱 골목을 모두 더하게.' },
     echo: '36명. 세는 건 내가 잘해.',
     done: [['해설', '우물별 표가 노트에 정리되었다.'], ['도윤', '광장 우물 환자가 18명으로 제일 많군! 당장 그 우물을 막자.'], ['해온', '잠깐. 18명은 몇 명 가운데 18명인가?']] },
@@ -263,7 +263,7 @@ setFlag('d.start'); refresh(); town.start();
 if (!flag('intro')) {
   const prev = { equal: '똑같이 나눈 배급 탓인지 아이들이 먼저 쓰러졌어.', need: '배급을 두고 다투는 사이에 병이 번졌어.', search: '식량을 찾으러 나간 사람들까지 앓아.' }[G.meeting?.plan] || '겨울 배급을 정한 지 며칠 만이야.';
   S.cutscene([
-    { bg: 'maru', text: '[공상] 봄. 마루에 배앓이가 번진다. 물을 길어 마신 사람들이 앓아눕는다.' },
+    { bg: 'maru', text: '[공상] 봄. 솔재에 배앓이가 번진다. 물을 길어 마신 사람들이 앓아눕는다.' },
     { who: '미르', mood: 'worry', text: prev + ' 사흘 새 서른 명이 넘어.' },
     { who: '도윤', mood: 'angry', text: '우물을 다 막으면 마실 물이 없어. 막으려면 근거를 가져와.' },
     { who: '해온', text: `${G.name}야, 책상에서는 알 수 없네. 골목마다 걸어가 누가 어느 물을 마시는지 적어 오게.` }

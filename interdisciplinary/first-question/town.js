@@ -1,4 +1,4 @@
-/* 마루 마을 걷기(1·2장 공용): 16px 타일 지도, 길찾기, 그리기, 가상 패드·키보드.
+/* 솔재 마을 걷기(1·2장 공용): 16px 타일 지도, 길찾기, 그리기, 가상 패드·키보드.
    cfg = { npcs:[{id,who,x,y}], spots:[{id,text,o:{x,y,top,door,act}}], pos, decor(g,camX,camY,t) } */
 window.Town = cfg => {
 const PX = window.PX, S = window.Story, $ = id => document.getElementById(id), T = 16, MW = 32, MH = 24;

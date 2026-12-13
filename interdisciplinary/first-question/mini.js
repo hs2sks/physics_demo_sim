@@ -1,4 +1,4 @@
-/* 장 중간의 짧은 놀이 3종. 진행을 막지 않고, 열리면 화면 왼쪽 위에 단추가 생긴다 */
+/* 장 중간의 짧은 놀이 4종. 진행을 막지 않고, 열리면 화면 왼쪽 위에 단추가 생긴다 */
 window.Mini = (() => {
 const S = window.Story, $ = id => document.getElementById(id), PX = window.PX, C = PX.C, G_ = 9.8;
 /* 물리: 높이 y 의 구멍에서 나온 물줄기가 바닥에 닿는 거리(수면 H, 마찰 없음) */
@@ -85,9 +85,38 @@ const GAMES = {
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  } },
+  shade: { name: '모판에 그늘', ch: '3', when: G => !!G.solved['ch03.l1'], run(end) {
+    const DUR = 14, H = 40, BED = [86, 114], W = 44; let x = 78, t = 0, inside = 0, last = null;
+    S.modal('⛱️ 모판에 그늘', `<p>해가 움직이면 그림자도 옮겨 간다. 가리개를 <b>끌어서</b> 모판을 계속 그늘에 두자. <span class="small">(화살표 키도 된다)</span></p>${canvas(200, 110, '해와 가리개, 모판')}<div class="btns"><button class="primary" data-act="go">시작</button></div><div class="react ok" id="react"></div>`, {
+      go: () => { if (run) return; run = true; t = 0; inside = 0; document.querySelector('#modal [data-act="go"]').disabled = true; cv.focus(); }
+    });
+    let run = false, drag = false;
+    const cv = $('mg'), g = cv.getContext('2d'); cv.tabIndex = 0;
+    const put = e => { const b = cv.getBoundingClientRect(), s = Math.min(b.width / 200, b.height / 110), left = b.left + (b.width - 200 * s) / 2; x = Math.max(12, Math.min(188, (e.clientX - left) / s)); };
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); drag = true; put(e); }; cv.onpointermove = e => { if (drag) put(e); }; cv.onpointerup = cv.onpointercancel = () => { drag = false; };
+    cv.onkeydown = e => { const d = e.key === 'ArrowLeft' ? -5 : e.key === 'ArrowRight' ? 5 : 0; if (d) { e.preventDefault(); e.stopPropagation(); x = Math.max(12, Math.min(188, x + d)); } };
+    const loop = now => {
+      if (!cv.isConnected) return;
+      const dt = last == null ? 0 : Math.min(0.05, (now - last) / 1000); last = now;
+      if (run) t = Math.min(DUR, t + dt);
+      const ang = (35 + 110 * t / DUR) * Math.PI / 180, off = H / Math.tan(ang), sx = x + off; // 해가 왼쪽에서 떠 오른쪽으로 진다
+      const cover = Math.max(0, Math.min(BED[1], sx + W / 2) - Math.max(BED[0], sx - W / 2)) / (BED[1] - BED[0]);
+      if (run) inside += cover * dt;
+      g.clearRect(0, 0, 200, 110); PX.r(g, 0, 0, 200, 92, '#6a86b0'); PX.r(g, 0, 92, 200, 18, C.floor);
+      PX.disc(g, Math.round(100 - 85 * Math.cos(ang)), Math.round(58 - 48 * Math.sin(ang)), 7, '#ffd36a');
+      PX.r(g, BED[0], 91, BED[1] - BED[0], 6, C.woodD); for (let k = BED[0] + 3; k < BED[1]; k += 6) { PX.r(g, k, 87, 1, 5, '#7a9a3a'); PX.r(g, k - 1, 86, 3, 2, '#9ac85a'); }
+      PX.r(g, sx - W / 2, 92, W, 3, 'rgba(0,0,0,.45)');
+      PX.r(g, x - 1, 92 - H, 2, H, C.woodD); PX.box(g, x - W / 2, 90 - H, W, 3, C.paper);
+      PX.r(g, 4, 4, 100, 4, '#1c120c'); PX.r(g, 4, 4, Math.round(100 * t / DUR), 4, C.paper);
+      $('react').textContent = run ? (cover > 0.99 ? '모판이 그늘 안에 있다.' : '햇볕이 든다!') : '‘시작’을 누르면 해가 움직인다.';
+      if (run && t >= DUR) return end(Math.round(inside / DUR * 100));
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
   } }
 };
-const score = (id, s) => id === 'pour' ? `${s}점` : `${s}/3`;
+const score = (id, s) => id === 'pour' || id === 'shade' ? `${s}점` : `${s}/3`;
 function play(id, G, save, then = () => {}) {
   const game = GAMES[id];
   game.run(s => {

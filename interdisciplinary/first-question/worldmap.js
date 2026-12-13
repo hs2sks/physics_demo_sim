@@ -3,12 +3,14 @@ window.WorldMap = (() => {
 const PX = window.PX, C = PX.C, { r, box, disc } = PX, W = 192, H = 112;
 /* 장마다 (푼 자물쇠 수 + 마무리 1). 끝낸 장은 모두 센다 */
 const CHAPTERS = [{ id: 'ch00', n: 4, end: 'end' }, { id: 'ch01', n: 5, end: 'c1.end' }, { id: 'ch02', n: 5, end: 'c2.end' }];
-const TOTAL = CHAPTERS.reduce((a, c) => a + c.n + 1, 0); // 17
+const TOTAL = CHAPTERS.reduce((a, c) => a + c.n + 1, 0); // 17: 밤 → 새벽
+/* 새벽 뒤의 '낮' 단계. 장을 더해도 새벽까지의 밝기는 그대로 두고 여기에 이어 붙인다 */
+const DAY = [{ id: 'ch03', n: 5, end: 'c3.end' }];
+const DAY_TOTAL = DAY.reduce((a, c) => a + c.n + 1, 0); // 6
 function progress(d) {
-  if (!d) return { steps: 0, done: [false, false, false] };
-  const done = CHAPTERS.map(c => !!d.flags[c.end]);
-  const steps = CHAPTERS.reduce((a, c, i) => a + (done[i] ? c.n + 1 : Object.keys(d.solved).filter(k => k.startsWith(c.id + '.') && d.solved[k]).length), 0);
-  return { steps: Math.min(steps, TOTAL), done };
+  if (!d) return { steps: 0, day: 0, done: [false, false, false, false] };
+  const count = list => list.reduce((a, c) => a + (d.flags[c.end] ? c.n + 1 : Math.min(c.n, Object.keys(d.solved).filter(k => k.startsWith(c.id + '.') && d.solved[k]).length)), 0);
+  return { steps: Math.min(count(CHAPTERS), TOTAL), day: count(DAY), done: [...CHAPTERS, ...DAY].map(c => !!d.flags[c.end]) };
 }
 /* 장소: at = 지도 위치, ch = 처음 가는 장 */
 const PLACES = [
@@ -41,14 +43,17 @@ function fog(g, lit) {
     if (d > 8) r(g, x, y, 2, 2, 'rgba(8,8,16,.86)'); else if (d > 0) r(g, x, y, 2, 2, (x + y) % 4 ? 'rgba(8,8,16,.78)' : 'rgba(8,8,16,.45)');
   }
 }
-function draw(g, s, done, t) {
-  const lit = [[...PLACES[0].at, 16 + s * 0.75]];
-  // 갯마을은 3장 끝에 예고한다: 3장이 생기면 c3.end 일 때 lit 에 PLACES[1] 을 더하고 길·이름표를 그린다
-  land(g, s); PLACES.forEach((p, i) => place(g, i, p.at, s, t)); fog(g, lit);
+function draw(g, s, done, t, day = 0) {
+  const coast = done[3], lit = [[...PLACES[0].at, 16 + s * 0.75]];
+  if (coast) lit.push([...PLACES[1].at, 20], [58, 74, 9]); // 갯마을과 그리로 가는 길
+  land(g, s + day); PLACES.forEach((p, i) => place(g, i, p.at, s, t));
+  if (coast) for (let k = 1; k < 14; k++) r(g, Math.round(78 - k * 3), Math.round(66 + k * 1.15 + Math.sin(k) * 1.5), 2, 1, '#e8dcc0');
+  fog(g, lit);
   /* 하늘빛: 밤 → 새벽. 뒤의 장을 위해 낮은 남겨 둔다 */
   const k = s / TOTAL;
   r(g, 0, 0, W, H, `rgba(16,22,58,${(0.52 * (1 - k)).toFixed(3)})`);
   if (k > 0.3) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, `rgba(255,170,100,${(0.3 * (k - 0.3)).toFixed(3)})`); gr.addColorStop(1, 'rgba(255,170,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+  if (day) r(g, 0, 0, W, H, `rgba(255,240,200,${(0.16 * day / DAY_TOTAL).toFixed(3)})`); // 낮
   for (let i = 0; i < 30 * (1 - k); i++) r(g, (i * 67 + 11) % W, (i * 31) % 34, 1, 1, i % 4 ? '#8a94b8' : C.white);
   if (done[2]) disc(g, 180, 12, 6, '#ffd36a'); else { disc(g, 178, 13, 6, C.paper); disc(g, 175, 11, 5, '#10163a'); }
   place(g, 0, PLACES[0].at, s, t); // 창의 불빛은 어둠에 묻히지 않게 다시
@@ -57,23 +62,23 @@ function draw(g, s, done, t) {
 /* canvas 와 이름표를 붙인 상자 el 에 그린다. from → to 로 서서히 밝아진다 */
 let raf = 0;
 function show(el, d, fromSteps) {
-  const { steps, done } = progress(d), cv = el.querySelector('canvas'), g = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { steps, done, day } = progress(d), cv = el.querySelector('canvas'), g = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   cv.width = W; cv.height = H; cancelAnimationFrame(raf);
   el.querySelectorAll('.pl').forEach(n => n.remove());
   PLACES.forEach((p, i) => {
-    const known = i === 0, n = document.createElement('span');
+    const known = i === 0 || (i === 1 && done[3]), n = document.createElement('span');
     n.className = 'pl' + (known ? '' : ' unknown'); n.textContent = known ? p.name : '?';
     n.style.left = p.at[0] / W * 100 + '%'; n.style.top = Math.min(p.at[1] + 9, H - 10) / H * 100 + '%'; el.appendChild(n);
   });
-  cv.setAttribute('aria-label', `전체 지도. 진행 ${steps}/${TOTAL}. 드러난 곳: 솔재`);
+  cv.setAttribute('aria-label', `전체 지도. 진행 ${steps}/${TOTAL}. 드러난 곳: 솔재${done[3] ? ', 갯마을' : ''}`);
   const start = performance.now(); let last = 0;
   const loop = now => {
     const k = still ? 1 : Math.min(1, (now - start) / 1800);
-    if (now - last > 120 || k < 1) { last = now; draw(g, fromSteps + (steps - fromSteps) * k, done, still ? 0 : now); }
+    if (now - last > 120 || k < 1) { last = now; draw(g, fromSteps + (steps - fromSteps) * k, done, still ? 0 : now, day); }
     if (!still) raf = requestAnimationFrame(loop);
   };
-  draw(g, still ? steps : fromSteps, done, 0); if (!still) raf = requestAnimationFrame(loop);
+  draw(g, still ? steps : fromSteps, done, 0, day); if (!still) raf = requestAnimationFrame(loop);
   return steps;
 }
-return { show, progress, TOTAL, PLACES };
+return { show, progress, TOTAL, DAY_TOTAL, PLACES };
 })();

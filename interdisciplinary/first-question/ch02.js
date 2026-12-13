@@ -344,7 +344,7 @@ function boardPanel(msg = '') {
 /* ----- 회의 ----- */
 const PLANS = [['back19', '달력 날짜를 19일 되돌린다', '달력과 하늘이 다시 맞는다', '약속·기록의 날짜를 모두 고쳐야 한다'], ['sowing', '달력은 두고 씨 뿌리는 날만 옮긴다', '당장 혼란이 없다', '해마다 다시 어긋난다'], ['leap', '날짜를 되돌리고 4년마다 하루를 더한다', '오래도록 거의 맞는다', '규칙을 다음 사람에게 가르쳐야 한다'], ['own', '직접 만든 안', '', '']];
 function council() {
-  if (flag('end')) return S.talk([['도윤', `우리가 고른 것: ${esc(G.meeting2?.title || '')}`], ['서린의일지', '“하늘을 적었거든, 언제 다시 볼지도 적어라.”']]);
+  if (flag('end')) return S.talk([['도윤', `우리가 고른 것: ${esc(G.meeting2?.title || '')}`], ['서린의일지', '“하늘을 적었거든, 언제 다시 볼지도 적어라.”']], askNext);
   if (stage() !== 'meet') return S.talk([DATA.idle.doyun]);
   if (!flag('sowday')) return S.modal('🌱 먼저 씨 뿌릴 날', `<p>도윤: “회의 전에 이것부터. 올해 남은 씨는 없네. <b>새해</b>에는 하늘의 춘분에 뿌려야 해. 지금 달력으로 <b>며칠째</b>인가?”</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="날짜"><span style="align-self:center">일째</span><button class="primary" data-act="ok">확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="book">📚 단서첩</button></div>`, {
     ok: () => { const n = parseFloat($('code').value); if (n === 98) { setFlag('sowday'); G.cards2.push('새해 씨 뿌리는 날: 옛 달력 98일째'); save(); SFX.play('solve'); S.close(); return S.talk([['단비', '아흔여드레째. 벽에 크게 적어 둘게.']], council); } SFX.play('wrong'); $('react').textContent = n === 79 ? '그게 올해 씨를 잃은 날이야. 달력은 하늘보다 앞서 가고 있어.' : n === 60 ? '거꾸로야. 달력의 날짜가 하늘보다 더 빨리 쌓였어.' : '춘분이 원래 며칠째였는지, 달력이 며칠 앞서는지 단서첩에서 보자.'; },
@@ -364,11 +364,13 @@ function council() {
         { who: '진', text: '내년 춘분에 그림자를 다시 재 보면 누가 맞았는지 알겠군.' },
         { who: '해온', mood: 'smile', text: '달력은 한 번 고치고 끝나는 것이 아닐세. 하늘과 견주는 사람이 있어야 하지.' },
         { bg: 'archive', who: '나', mood: 'smile', text: '해마다 재어 적겠습니다. 다음 사람이 확인할 수 있게.' },
-        { text: '2장 「하늘」 끝. 3장 「뜨거워진 지구」는 준비 중입니다.' }
-      ], () => Quiz.offer('2', G, save, () => S.toast('자동 저장했습니다.')));
+        { text: '2장 「하늘」 끝. 그리고 여름이 왔다.' }
+      ], () => Quiz.offer('2', G, save, askNext));
     }
   }, { wide: true });
 }
+
+function askNext() { S.ask('3장 「뜨거워진 지구」로 넘어갈까요? (나중에 첫 화면에서도 갈 수 있습니다)', () => { G.pos.ch02 = [town.me.x, town.me.y]; G.chapter = 'ch03'; G._drop = true; const d = { ...G }; delete d._drop; if (S.put(S.AUTO, d)) location.href = 'ch03.html'; }); }
 
 /* ----- 마을의 사람과 장소 ----- */
 const NPCS = [

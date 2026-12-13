@@ -817,7 +817,7 @@ const Z3 = (() => {
     for (const d of [-1, 1]) {
       for (const [from, mid, to] of [[[d * .07, .15, 0], [d * .2, .5, 0], [d * .44, .98, 0]], [[d * .07, .15, 0], [d * .2, -.35, 0], [d * .5, -1.05, 0]]]) {
         const at = (u) => [0, 1, 2].map((i) => (1 - u) * (1 - u) * from[i] + 2 * u * (1 - u) * mid[i] + u * u * to[i]);
-        const turns = 15, n = turns * 14, pts = [];
+        const turns = 15, n = turns * 11, pts = [];
         for (let j = 0; j <= n; j++) {
           const u = j / n, t = unit(add(at(Math.min(1, u + .01)), at(Math.max(0, u - .01)), -1)), e = unit(cross(t, [0, 0, 1])), f = cross(t, e);
           const r = R * Math.min(1, .45 + u * 2.4) * (u > .93 ? 1 - (u - .93) * 6 : 1), a = u * turns * Math.PI * 2;
@@ -865,7 +865,7 @@ const Z3 = (() => {
   function helix() {
     const out = [], R = .36, pitch = 1.22, rnd = seeded(5);
     const at = (x, ph) => { const a = x / pitch * Math.PI * 2 + ph; return [x, R * Math.cos(a), R * Math.sin(a)]; };
-    for (const ph of [0, 2.6]) line(out, Array.from({ length: 161 }, (_, i) => at(-1.45 + i / 160 * 2.9, ph)), ph ? "#b9c8ea" : "#eef3ff", .085);
+    for (const ph of [0, 2.6]) line(out, Array.from({ length: 161 }, (_, i) => at(-1.45 + i / 160 * 2.9, ph)), ph ? "#ffd27a" : "#ff9a3d", .085);
     const PAIRS = [["#4fe0a0", "#f0605a"], ["#f0605a", "#4fe0a0"], ["#ffd54a", "#4da3ff"], ["#4da3ff", "#ffd54a"]];
     for (let i = 0; i < 24; i++) {
       const x = -1.4 + i * .122, a = at(x, 0), b = at(x, 2.6), m = a.map((v, j) => (v + b[j]) / 2), [c1, c2] = PAIRS[Math.floor(rnd() * 4)];
@@ -875,7 +875,7 @@ const Z3 = (() => {
   }
   return [chromosome(), fiber(), beads3(), helix()];
 })();
-const ZSIZE = ["폭 약 1.4 μm", "굵기 약 30 nm (교과서 모형)", "지름 약 11 nm", "지름 약 2 nm"];
+const ZSIZE = ["폭 약 1.4 μm", "굵기 약 30 nm (섬유 모형)", "지름 약 11 nm", "지름 약 2 nm"];
 const zc = { shown: 0, yaw: 0, pitch: .28, touched: false };
 const ZYAW = [0, .6, 0, 0];
 const smooth01 = (t) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
@@ -887,25 +887,32 @@ function zCam(anchor, X, Y, s) {
   const o = rot(anchor);
   return (p) => { const q = rot(p); return [X + (q[0] - o[0]) * s, Y - (q[1] - o[1]) * s, q[2]]; };
 }
-function zPaint(model, P, s, alpha, lite) {
+function zPaint(model, P, s, alpha, lite, g2 = cx) {
   if (alpha < .02) return;
   const items = model.prims.map((m) => { const A = P(m.a), B = m.b ? P(m.b) : A; return { m, A, B, z: (A[2] + B[2]) / 2 }; }).sort((a, b) => a.z - b.z);
-  cx.save(); cx.globalAlpha = alpha; cx.lineCap = "round";
-  const stroke = (A, B, col, w, dx = 0) => { cx.strokeStyle = col; cx.lineWidth = w; cx.beginPath(); cx.moveTo(A[0] + dx, A[1] + dx); cx.lineTo(B[0] + dx, B[1] + dx); cx.stroke(); };
+  g2.save(); g2.globalAlpha = alpha; g2.lineCap = "round";
+  const stroke = (A, B, col, w, dx = 0) => { g2.strokeStyle = col; g2.lineWidth = w; g2.beginPath(); g2.moveTo(A[0] + dx, A[1] + dx); g2.lineTo(B[0] + dx, B[1] + dx); g2.stroke(); };
   for (const { m, A, B, z } of items) {
     const k = clamp(z * .9, -.5, .28);
     if (m.r) {
-      const r = m.r * s, g = cx.createRadialGradient(A[0] - r * .35, A[1] - r * .4, r * .1, A[0], A[1], r);
+      const r = m.r * s, g = g2.createRadialGradient(A[0] - r * .35, A[1] - r * .4, r * .1, A[0], A[1], r);
       g.addColorStop(0, shade(m.col, .65)); g.addColorStop(.45, shade(m.col, k)); g.addColorStop(1, shade(m.col, -.6));
-      cx.fillStyle = g; cx.beginPath(); cx.arc(A[0], A[1], r, 0, 7); cx.fill();
+      g2.fillStyle = g; g2.beginPath(); g2.arc(A[0], A[1], r, 0, 7); g2.fill();
     } else {
       const w = Math.max(1, m.w * s);
-      if (!lite) { cx.lineCap = "butt"; stroke(A, B, "#06101f", w * 1.35); cx.lineCap = "round"; }
+      if (!lite) { g2.lineCap = "butt"; stroke(A, B, "#06101f", w * 1.35); g2.lineCap = "round"; }
       stroke(A, B, shade(m.col, k - .12), w);
-      if (!lite && w > 3) stroke(A, B, shade(m.col, clamp(k + .45, 0, .8)), w * .3, -w * .16);
+      if (!lite && w >= 4) stroke(A, B, shade(m.col, clamp(k + .45, 0, .8)), w * .3, -w * .16);
     }
   }
-  cx.restore();
+  g2.restore();
+}
+// 각도·크기가 그대로면 다시 그리지 않고 저장해 둔 그림을 쓴다(태블릿에서 버벅임 방지)
+const zCache = {};
+function cached(name, key, draw) {
+  const c = (zCache[name] ??= { cv: document.createElement("canvas") });
+  if (c.key !== key) { c.key = key; c.cv.width = cv.width; c.cv.height = cv.height; const g = c.cv.getContext("2d"); g.setTransform(cx.getTransform()); draw(g); }
+  cx.drawImage(c.cv, 0, 0, W, H);
 }
 function lens(X, Y, r, pulse) {
   cx.save();
@@ -919,7 +926,7 @@ function drawZoom(dt) {
   zc.shown = reduced ? t1.z : zc.shown + Math.sign(gap) * Math.min(Math.abs(gap), dt * .9);
   const moving = Math.abs(t1.z - zc.shown) > .001;
   if (moving) { zc.yaw += (ZYAW[t1.z] - zc.yaw) * .1; zc.pitch += (.28 - zc.pitch) * .1; zc.touched = false; }
-  else if (!zc.touched) zc.yaw += (ZYAW[t1.z] + (reduced ? 0 : Math.sin(t1.c * .6) * .25) - zc.yaw) * .05;
+  else if (!zc.touched) zc.yaw += (ZYAW[t1.z] - zc.yaw) * .08;
   const a = Math.min(3, Math.floor(zc.shown + .001)), f = clamp(zc.shown - a, 0, 1), e = smooth01(f);
   const X = W / 2, Y = H / 2 + 8, s = Math.min(W / 3.2, H / 2.7);
   t1.lensAt = null; t1.miniAt = null;
@@ -929,12 +936,14 @@ function drawZoom(dt) {
     zPaint(m, zCam(m.focus, at[0], at[1], big), big, 1 - smooth01((f - .3) / .55), true);
     zPaint(Z3[a + 1], zCam([0, 0, 0], at[0], at[1], small_), small_, smooth01((f - .15) / .55), f < .8);
   } else {
-    const m = Z3[a], P = zCam([0, 0, 0], X, Y, s);
-    if (m.gene) {
-      const pts = [[m.gene[0], .52, 0], [m.gene[1], .52, 0], [m.gene[1], -.52, 0], [m.gene[0], -.52, 0]].map(P);
-      cx.beginPath(); pts.forEach((p, i) => (i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]))); cx.closePath(); cx.fillStyle = "#ffd54a1f"; cx.fill(); cx.strokeStyle = "#ffd54a"; cx.lineWidth = 1.5; cx.stroke();
-    }
-    zPaint(m, P, s, 1, false);
+    const m = Z3[a], P = zCam([0, 0, 0], X, Y, s), view = [a, W, H, cv.width, zc.yaw.toFixed(2), zc.pitch.toFixed(2)].join();
+    cached("main", view, (g) => {
+      if (m.gene) {
+        const pts = [[m.gene[0], .52, 0], [m.gene[1], .52, 0], [m.gene[1], -.52, 0], [m.gene[0], -.52, 0]].map(P);
+        g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fillStyle = "#ffd54a1f"; g.fill(); g.strokeStyle = "#ffd54a"; g.lineWidth = 1.5; g.stroke();
+      }
+      zPaint(m, P, s, 1, false, g);
+    });
     const level0 = Math.round(zc.shown);
     for (const [n, p, dx, dy] of m.labels) {
       const q = P(p), k = small() ? .65 : 1, x = clamp(q[0] + dx * k, 16, W - 16), y = clamp(q[1] + dy * k, 52, H - 46), side = Math.min(W, H) * .26, hidden = level0 > 0 && x < side + 24 && y > H - side - 56;
@@ -955,12 +964,12 @@ function drawZoom(dt) {
   if (!moving && level > 0) {
     const m = Z3[level - 1], side = Math.min(W, H) * .26, bx = 10, by = H - side - 30, ms = side / 3;
     rect(bx, by, side, side, "#0b1428", 10, "#8fb4e8", 1.5);
-    cx.save(); cx.beginPath(); cx.rect(bx, by, side, side); cx.clip();
-    const P = zCam([0, 0, 0], bx + side / 2, by + side / 2, ms);
-    zPaint(m, P, ms, 1, true);
-    const q = P(m.focus); cx.beginPath(); cx.arc(q[0], q[1], 8, 0, 7); cx.strokeStyle = "#ffd54a"; cx.lineWidth = 2.5; cx.stroke();
-    cx.restore();
-    word("◀ 누르면 이전 단계", bx + side / 2, by - 11, 11, "#b9c6e4");
+    const P = zCam([0, 0, 0], bx + side / 2, by + side / 2, ms), q = P(m.focus);
+    cached("mini", [level, W, H, cv.width, zc.yaw.toFixed(1), zc.pitch.toFixed(1)].join(), (g) => {
+      g.save(); g.beginPath(); g.rect(bx, by, side, side); g.clip(); zPaint(m, P, ms, 1, true, g);
+      g.beginPath(); g.arc(q[0], q[1], 8, 0, 7); g.strokeStyle = "#ffd54a"; g.lineWidth = 2.5; g.stroke(); g.restore();
+    });
+    word("◀ 이전 단계", bx + side / 2, by + 11, 11, "#b9c6e4");
     t1.miniAt = [bx, by, side];
   }
   word(`${"①②③④"[t1.z]} ${ZOOM[t1.z][0]}`, W / 2, 20, 17, "#ffd54a");

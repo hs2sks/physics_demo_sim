@@ -689,12 +689,12 @@ function extras(api, id, st, redraw) {
   };
   const show = () => { force.hidden = st.mode !== 'force'; foot.hidden = move.hidden = st.mode !== 'foot'; hideForceUI(st.mode !== 'force'); if (lab) { lab.bar.hidden = lab.card.hidden = st.mode !== 'lab'; pr.hidden = handRow.hidden = playRow.hidden = st.mode === 'lab'; handRow.style.display = playRow.style.display = st.mode === 'lab' ? 'none' : 'flex'; } paintDrill(); redraw(); fit(); };
   top.style.cssText = 'display:flex;flex-wrap:wrap;column-gap:18px;align-items:center';
-  group(top, '화면', [['force', '📈 힘 분석'], ['foot', '👣 발·손 움직임'], ...(id === 'spike' ? [['lab', '🔬 원리 실험']] : [])], () => st.mode, v => { st.mode = v; st.ft = 0; st.lt = 0; api.setPlaying(false); show(); if (v === 'lab') api.setPlaying(true); }, redraw);
+  group(top, '화면', [['force', '📈 힘 분석'], ['foot', '👣 발·손 움직임'], ['lab', '🔬 원리 실험']], () => st.mode, v => { st.mode = v; st.ft = 0; st.lt = 0; api.setPlaying(false); show(); if (v === 'lab') api.setPlaying(true); }, redraw);
   if (BY_HAND(id)) group(top, '손잡이', [[false, '오른손잡이'], [true, '왼손잡이']], () => PREF.left, v => { PREF.left = v; paintDrill(); }, redraw);
   else if (id !== 'receive') group(top, '이동 방향', [[false, '오른쪽으로'], [true, '왼쪽으로']], () => !!st.mir, v => { st.mir = v; paintDrill(); }, redraw);
-  const handRow = top.lastChild;
+  const handRow = id === 'receive' ? document.createElement('div') : top.lastChild;   /* 리시브에는 손잡이 줄이 없다 */
   group(top, '재생', [['step', '한 단계씩'], ['loop', '연속 (반복)'], ['slow', '느리게 연속']], () => st.auto ? 'step' : st.slow ? 'slow' : 'loop', v => { if (st.mode !== 'foot') { if (v === 'slow' && !st.slow) { st.prevSpeed = st.speed; st.speed = 0.25; } else if (v !== 'slow' && st.slow) st.speed = st.prevSpeed || 0.5; } st.auto = v === 'step'; st.slow = v === 'slow'; if (v !== 'step') api.setPlaying(true); }, redraw);
-  const playRow = top.lastChild, lab = id === 'spike' ? labControls(api, st, redraw) : null;
+  const playRow = top.lastChild, lab = labControls(api, id, st, redraw);
   const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'margin:4px 0;flex-wrap:wrap;gap:5px;align-items:center';
   const play = button(row, '▶ 재생', () => document.getElementById('playBtn').click()); play.style.fontWeight = '700';
   const stepRow = document.createElement('span'); stepRow.style.cssText = 'display:contents'; row.appendChild(stepRow);
@@ -829,6 +829,42 @@ function recvTop(c, x, y, w, h, ft) {
   c.restore();
   c.fillStyle = '#33436e'; if (tall) c.fillRect(x, z[1] - 1, w, 1); else c.fillRect(z[0] - 1, y, 1, h);
 }
+/* ---------- 원리 실험 공통 틀: 탭마다 LABX[id] 하나. st.lt = 0..dur() ---------- */
+const LABX = {};
+const labTime = (id, st) => clamp(st.lt || 0, 0, LABX[id].dur());
+function labDraw(api, id, st) {
+  const { ctx: c, width: w, height: h } = api, L = LABX[id]; if (!(w > 120 && h > 120)) return;
+  const t = labTime(id, st), ph = L.phase(t);
+  c.fillStyle = COL.bg; c.fillRect(0, 0, w, h);
+  L.draw(c, w, h, t);
+  if (st.say2) st.say2(ph, t);
+  api.setStatus(`🔬 원리 실험 · ${L.texts[ph][0]}`);
+}
+function labFrame(api, id, st, dt) {
+  const L = LABX[id], end = L.dur(); st.lt = (st.lt || 0) + dt * L.rate;
+  if (st.lt >= end) { st.lt = end; st.labHold = (st.labHold || 0) + dt; if (st.labHold > 1.2) { st.labHold = 0; st.lt = 0; } }
+  labDraw(api, id, st);
+}
+/* 조작(위)과 설명(아래). 조작은 탭마다 하나 */
+function labControls(api, id, st, redraw) {
+  const L = LABX[id], bar = document.createElement('div'), card = document.createElement('div');
+  const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'margin:4px 0;flex-wrap:wrap;gap:5px;align-items:center';
+  const play = button(row, '▶ 재생', () => document.getElementById('playBtn').click()); play.style.fontWeight = '700';
+  const bts = L.texts.map(([name], i) => button(row, name, () => { api.setPlaying(false); st.lt = L.stop(i); redraw(); }));
+  const slider = (label, min, max, step, value, oninput) => { const d = document.createElement('label'); d.style.cssText = 'display:flex;gap:8px;align-items:center'; const b = document.createElement('b'); b.style.cssText = 'font-size:.85em;white-space:nowrap;min-width:12em'; b.textContent = label; const i = document.createElement('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = value; i.style.width = '100%'; i.oninput = () => oninput(+i.value, b); d.append(b, i); return [d, i]; };
+  const [tRow, tIn] = slider('⏱ 끌어서 동작 보기', 0, 1000, 1, 0, v => { api.setPlaying(false); st.lt = v / 1000 * L.dur(); redraw(); });
+  const [kRow] = slider(L.label(), L.min, L.max, L.step, L.value(), (v, b) => { L.set(v); b.textContent = L.label(); redraw(); });
+  bar.append(row, tRow, kRow);
+  card.style.cssText = 'border-left:5px solid #e0a800;background:rgba(120,130,200,.09);border-radius:6px;padding:6px 12px;line-height:1.6;min-height:5em'; card.setAttribute('aria-live', 'polite');
+  const head = document.createElement('b'), body = document.createElement('div'), nums = document.createElement('div'); nums.style.cssText = 'font-size:.85em;opacity:.8'; card.append(head, body, nums);
+  let shown = '';
+  st.say2 = (ph, t) => {
+    bts.forEach((b, i) => b.className = i === ph ? 'primary' : ''); tIn.value = String(Math.round(t / L.dur() * 1000)); play.textContent = api.playing ? '⏸ 멈춤' : '▶ 재생';
+    const key = ph + ':' + L.value(); if (key === shown) return; shown = key;
+    head.textContent = L.texts[ph][0]; body.textContent = L.texts[ph][1]; nums.textContent = L.nums();
+  };
+  return { bar, card };
+}
 /* ---------- ③ 스파이크 원리 실험: 에너지 전환과 체공 ----------
    A 제자리 점프, B 도움닫기 점프. 무게중심은 도약 뒤 포물선(공기 저항 무시). 수치는 예시 */
 const LAB = { m: 60, run: 3.0, air: 1.5, t0: 1.15, land: 0.25, com: 1.0, gain: 0.05 };   // gain: 도움닫기로 더 오르는 높이(m)
@@ -894,45 +930,18 @@ function labBars(c, x, y, w, h, t) {
   });
   LAB_E.forEach(([, name, col], i) => { const lx = x + 8 + (one ? 0 : (i % 2) * (w - 16) / 2), ly = one ? y + h - 46 + i * 13 : y + h - 20 + Math.floor(i / 2) * 14; c.fillStyle = col; c.fillRect(lx, ly - 8, 8, 8); text(c, name, lx + 12, ly, COL.dim, 10, 'left', one ? w - 30 : (w - 16) / 2 - 14); });
 }
-function labDraw(api, st) {
-  const { ctx: c, width: w, height: h } = api; if (!(w > 120 && h > 120)) return;
-  const t = clamp(st.lt || 0, 0, labEnd()), wide = w >= 560, sw = wide ? w * 0.68 : w, sh = wide ? h : h * 0.6;
-  c.fillStyle = COL.bg; c.fillRect(0, 0, w, h);
-  labScene(c, 0, 0, sw, sh / 2, 'A', t); labScene(c, 0, sh / 2, sw, sh / 2, 'B', t);
-  const gx = wide ? sw : 0, gy = wide ? 0 : sh, gw = wide ? w - sw : w / 2, gh = wide ? h * 0.46 : h - sh;
-  labGraph(c, gx, gy, gw, gh, t); labBars(c, wide ? sw : w / 2, wide ? h * 0.46 : sh, wide ? w - sw : w / 2, wide ? h * 0.54 : h - sh, t);
-  c.fillStyle = '#33436e'; c.fillRect(0, sh / 2 - 1, sw, 2); if (wide) c.fillRect(sw, 0, 2, h); else c.fillRect(0, sh, w, 2);
-  const ph = labPhase(t);
-  if (st.say2) st.say2(ph, t);
-  api.setStatus(`🔬 원리 실험 · ${LAB_TEXT[ph][0]}`);
-}
-function labFrame(api, st, dt) {
-  const end = labEnd(); st.lt = (st.lt || 0) + dt * 0.35;
-  if (st.lt >= end) { st.lt = end; st.labHold = (st.labHold || 0) + dt; if (st.labHold > 1.2) { st.labHold = 0; st.lt = 0; } }
-  labDraw(api, st);
-}
-/* 조작(위)과 설명(아래). 조작은 점프 높이 하나 */
-function labControls(api, st, redraw) {
-  const bar = document.createElement('div'), card = document.createElement('div');
-  const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'margin:4px 0;flex-wrap:wrap;gap:5px;align-items:center';
-  const play = button(row, '▶ 재생', () => document.getElementById('playBtn').click()); play.style.fontWeight = '700';
-  const bts = LAB_TEXT.map(([name], i) => button(row, name, () => { api.setPlaying(false); st.lt = LAB_PHASE_T()[i]; redraw(); }));
-  const slider = (label, min, max, step, value, oninput) => { const d = document.createElement('label'); d.style.cssText = 'display:flex;gap:8px;align-items:center'; const b = document.createElement('b'); b.style.cssText = 'font-size:.85em;white-space:nowrap;min-width:11em'; b.textContent = label; const i = document.createElement('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = value; i.style.width = '100%'; i.oninput = () => oninput(+i.value, b); d.append(b, i); return [d, i, b]; };
-  const [tRow, tIn] = slider('⏱ 끌어서 동작 보기', 0, 1000, 1, 0, v => { api.setPlaying(false); st.lt = v / 1000 * labEnd(); redraw(); });
-  const lab = () => `📏 점프 높이(B) ${Math.round(LABS.h * 100)} cm`;
-  const [hRow] = slider(lab(), 30, 80, 5, LABS.h * 100, (v, b) => { LABS.h = v / 100; b.textContent = lab(); redraw(); });
-  bar.append(row, tRow, hRow);
-  card.style.cssText = 'border-left:5px solid #e0a800;background:rgba(120,130,200,.09);border-radius:6px;padding:6px 12px;line-height:1.6;min-height:5em'; card.setAttribute('aria-live', 'polite');
-  const head = document.createElement('b'), body = document.createElement('div'), nums = document.createElement('div'); nums.style.cssText = 'font-size:.85em;opacity:.8'; card.append(head, body, nums);
-  let shown = '';
-  st.say2 = (ph, t) => {
-    bts.forEach((b, i) => b.className = i === ph ? 'primary' : ''); tIn.value = String(Math.round(t / labEnd() * 1000)); play.textContent = api.playing ? '⏸ 멈춤' : '▶ 재생';
-    const key = ph + ':' + LABS.h; if (key === shown) return; shown = key;
-    head.textContent = LAB_TEXT[ph][0]; body.textContent = LAB_TEXT[ph][1];
-    nums.textContent = `점프 높이를 2배로 해도 체공 시간은 1.41배다(√2). 지금 B ${hang(LABS.h).toFixed(2)}초 · A ${hang(labH('A')).toFixed(2)}초. 앞으로 가는 속력, 몸무게, 높이는 예시 값이다.`;
-  };
-  return { bar, card };
-}
+LABX.spike = {
+  dur: labEnd, rate: 0.35, texts: LAB_TEXT, stop: i => LAB_PHASE_T()[i], phase: labPhase,
+  draw(c, w, h, t) {
+    const wide = w >= 560, sw = wide ? w * 0.68 : w, sh = wide ? h : h * 0.6;
+    labScene(c, 0, 0, sw, sh / 2, 'A', t); labScene(c, 0, sh / 2, sw, sh / 2, 'B', t);
+    const gx = wide ? sw : 0, gy = wide ? 0 : sh, gw = wide ? w - sw : w / 2, gh = wide ? h * 0.46 : h - sh;
+    labGraph(c, gx, gy, gw, gh, t); labBars(c, wide ? sw : w / 2, wide ? h * 0.46 : sh, wide ? w - sw : w / 2, wide ? h * 0.54 : h - sh, t);
+    c.fillStyle = '#33436e'; c.fillRect(0, sh / 2 - 1, sw, 2); if (wide) c.fillRect(sw, 0, 2, h); else c.fillRect(0, sh, w, 2);
+  },
+  label: () => `📏 점프 높이(B) ${Math.round(LABS.h * 100)} cm`, min: 30, max: 80, step: 5, value: () => Math.round(LABS.h * 100), set: v => { LABS.h = v / 100; },
+  nums: () => `점프 높이를 2배로 해도 체공 시간은 1.41배다(√2). 지금 B ${hang(LABS.h).toFixed(2)}초 · A ${hang(labH('A')).toFixed(2)}초. 앞으로 가는 속력, 몸무게, 높이는 예시 값이다.`
+};
 /* 힘 분석(옆모습)에서 다가가는 걸음: 옆에서 본 앞뒤 위치만 쓴다 */
 const RECV_FORCE = [{ R: [-0.62, 0.3], L: [-0.52, -0.3] }, { R: [-0.28, 0.75], L: [-0.52, -0.3] }, { R: [-0.28, 0.75], L: [0.05, 0.15] }, { R: [-0.28, 0.75], L: [0.3, 0.15] }];
 /* ---------- ① 리시브 분석 ---------- */
@@ -1004,6 +1013,7 @@ const nextStop = (a, b) => { const p = PHASES.slice(0, 4).find(q => q.t > a + 1e
 function recvDraw(api) {
   const { ctx: c, width: w, height: h } = api; if (!(w > 120 && h > 200)) return;
   if (S.mode === 'foot') { footDraw(api, 'receive', S); return; }
+  if (S.mode === 'lab') { labDraw(api, 'receive', S); return; }
   const ra = receive(S.v, 'A', S.spin), rb = receive(S.v, 'B', S.spin), t = S.t === null ? 0 : S.t, ph = S.t === null ? -1 : phaseOf(t), list = [['A', ra], ['B', rb]].filter(o => S.view === 'both' || S.view === o[0]), L = layout(w, h, list.length === 2);
   c.fillStyle = COL.bg; c.fillRect(0, 0, w, h);
   list.forEach(([side, r], i) => recvPanel(c, 0, L.sw, i * L.sh / list.length, L.sh / list.length, side, r, t, S));
@@ -1035,6 +1045,7 @@ function recvEnter(api) {
 }
 function recvFrame(api, dt) {
   if (S.mode === 'foot') { footFrame(api, 'receive', S, dt); return; }
+  if (S.mode === 'lab') { labFrame(api, 'receive', S, dt); return; }
   if (holdLoop(S, S.t, TEND, dt)) return;
   if (S.t === null || S.t >= TEND) S.t = 0;
   const nt = Math.min(TEND, S.t + dt * S.speed), stop = S.auto ? nextStop(S.t, nt) : null;
@@ -1163,7 +1174,7 @@ function anDraw(api) {
   const { ctx: c, width: w, height: h } = api; if (!(w > 120 && h > 200)) return;
   const id = api.scenario.id, d = SK[id], st = AN[id];
   if (st.mode === 'foot') { footDraw(api, id, st); return; }
-  if (st.mode === 'lab') { labDraw(api, st); return; }
+  if (st.mode === 'lab') { labDraw(api, id, st); return; }
   const ra = d.calc('A'), rb = d.calc('B'), t = st.t === null ? 0 : st.t, ph = st.t === null ? -1 : anPhase(id, t);
   const list = [['A', ra], ['B', rb]].filter(o => st.view === 'both' || st.view === o[0]), L = layout(w, h, list.length === 2);
   c.fillStyle = COL.bg; c.fillRect(0, 0, w, h);
@@ -1199,17 +1210,146 @@ function anEnter(api) {
   extras(api, id, st, redraw);
 }
 function anFrame(api, dt) {
-  const id = api.scenario.id, d = SK[id], st = AN[id]; if (st.mode === 'foot') { footFrame(api, id, st, dt); return; } if (st.mode === 'lab') { labFrame(api, st, dt); return; } if (holdLoop(st, st.t, d.end, dt)) return; if (st.t === null || st.t >= d.end) st.t = 0;
+  const id = api.scenario.id, d = SK[id], st = AN[id]; if (st.mode === 'foot') { footFrame(api, id, st, dt); return; } if (st.mode === 'lab') { labFrame(api, id, st, dt); return; } if (holdLoop(st, st.t, d.end, dt)) return; if (st.t === null || st.t >= d.end) st.t = 0;
   const nt = Math.min(d.end, st.t + dt * st.speed), p = st.auto ? d.phases.slice(0, 4).find(q => q.t > st.t + 1e-6 && q.t <= nt + 1e-6) : null;
   st.t = p ? p.t : nt; if (p || (st.auto && st.t >= d.end)) api.setPlaying(false); anDraw(api);
 }
+/* ---------- ① 리시브 원리: 패스의 포물선과 세터의 시간 ---------- */
+const PL = { d: Math.hypot(RPOS.M.u - RSET.u, RPOS.M.z - RSET.z), y0: 0.9, y1: SY, low: 2.6, react: 0.2, run: 4, far: 3, t0: 0.3 };
+const PLS = { H: 5 };
+function passFly(H) { const vy = Math.sqrt(2 * G * (H - PL.y0)), up = vy / G, T = up + Math.sqrt(2 * (H - PL.y1) / G), vx = PL.d / T; return { H, vy, vx, up, T, v: Math.hypot(vx, vy), deg: Math.atan2(vy, vx) / D2R }; }
+const passNeed = PL.react + PL.far / PL.run;
+const passAt = (p, tau) => tau <= p.T ? [p.vx * tau, PL.y0 + p.vy * tau - G * tau * tau / 2] : null;
+/* 패스 뒤 tau 초: 공 위치(늦으면 세터를 지나 바닥까지), 세터 위치 */
+function passState(H, tau) {
+  const p = passFly(H), ok = p.T >= passNeed, run = clamp((tau - PL.react) * PL.run, 0, PL.far), sx = PL.d + PL.far - run;
+  let ball = passAt(p, Math.max(0, tau));
+  if (!ball) { const e = tau - p.T, vy1 = p.vy - G * p.T; ball = ok ? [PL.d, PL.y1] : [PL.d + p.vx * e, Math.max(R, PL.y1 + vy1 * e - G * e * e / 2)]; }
+  return { p, ok, sx, ball, ready: run >= PL.far - 1e-9 };
+}
+const passDur = () => PL.t0 + Math.max(passFly(PLS.H).T, passFly(PL.low).T) + 0.7;
+function passPanel(c, X0, Y0, W, H, side, apex, t) {
+  const s = passState(apex, t - PL.t0), col = side === 'A' ? COL.a : COL.b;
+  c.save(); c.beginPath(); c.rect(X0, Y0, W, H); c.clip();
+  const T = court(c, X0, Y0, W, H, { x0: -0.9, x1: PL.d + PL.far + 0.7, ym: Math.max(PLS.H, 3.6) + 1.3 }, null);
+  c.setLineDash([4, 6]); c.strokeStyle = 'rgba(227,236,255,.35)'; c.lineWidth = 1.5; c.beginPath(); for (let i = 0; i <= 40; i++) { const q = T(...passAt(s.p, s.p.T * i / 40)); i ? c.lineTo(...q) : c.moveTo(...q); } c.stroke(); c.setLineDash([]);
+  for (let i = 1; i <= 24; i++) { const tau = i * 0.1; if (tau > t - PL.t0 || tau > s.p.T) break; disc(c, ...T(...passAt(s.p, tau)), 3, '#e3ecff'); }
+  const q = ease(clamp((t - PL.t0 + 0.2) / 0.3, 0, 1));
+  player(c, T, -0.35, stepPose('receive', 3, mix(READY, POSE_B, q), RECV_FORCE), col);
+  const face = (x, y) => T(2 * PL.d - x, y); face.s = T.s; face.base = T.base; face.flip = true;
+  player(c, face, PL.d - (s.sx - PL.d) - 0.11, { hipX: 0, hipY: 0.9, lean: s.ready ? 0 : 0.2, hand: [0.13, PL.y1 - 0.14], hand2: [0.09, PL.y1 - 0.13], bend: -1, feet: s.ready ? [[-0.22, 0.06], [0.24, 0.06]] : [[-0.34 + 0.12 * Math.sin(t * 22), 0.06], [0.34 - 0.12 * Math.sin(t * 22), 0.14]] }, '#8b7bd8');
+  text(c, '세터', T(s.sx, 0)[0], T.base + 11, '#fff', 11, 'center');
+  ball(c, ...T(...s.ball), Math.max(5, 0.13 * T.s), -t * 4);
+  text(c, side === 'A' ? 'A. 낮고 빠른 패스' : 'B. 높은 패스', X0 + 8, Y0 + 19, col, 15, 'left', W * 0.6);
+  const bw = Math.min(W * 0.42, 280), bx = X0 + W - bw - 8, k = bw * (W < 560 ? 0.44 : 0.6) / Math.max(passFly(7).T, passNeed), el = clamp(t - PL.t0, 0, 9);
+  [['공이 가는 시간', s.p.T, col, 14], ['세터가 가는 시간', passNeed, '#8b7bd8', 32]].forEach(([name, v, color, dy]) => { text(c, name, bx + bw * 0.3, Y0 + dy + 8, COL.dim, 11, 'right', bw * 0.3); c.fillStyle = 'rgba(227,236,255,.15)'; c.fillRect(bx + bw * 0.32, Y0 + dy, v * k, 10); c.fillStyle = color; c.fillRect(bx + bw * 0.32, Y0 + dy, Math.min(el, v) * k, 10); text(c, `${v.toFixed(2)}초`, bx + bw * 0.32 + v * k + 4, Y0 + dy + 9, '#fff', 11); });
+  if (t - PL.t0 > s.p.T) text(c, s.ok ? '세터가 먼저 도착 → 토스' : '세터가 늦음 → 놓침', X0 + W - 8, Y0 + 62, s.ok ? COL.ok : COL.bad, 14, 'right', W * 0.8);
+  c.restore();
+}
+LABX.receive = {
+  dur: passDur, rate: 0.5,
+  texts: [['① 받는 순간', '팔에서 떠난 공은 중력만 받는다(공기 저항 무시). 그래서 떠나는 속력과 각도가 공이 가는 길과 시간을 모두 정한다.'],
+    ['② 올라가기', '앞으로 가는 속력은 그대로이고 위로 가는 속력만 줄어든다. 점은 0.1초마다 찍었다. 높이 올릴수록 공이 오래 떠 있다.'],
+    ['③ 세터에게', '낮고 빠른 패스는 세터가 자리에 가기 전에 도착한다. 높게 올리면 세터가 움직일 시간이 생긴다. 다만 너무 높으면 상대 블로커도 준비할 시간을 얻는다.']],
+  stop: i => [0.15, PL.t0 + passFly(PLS.H).up, PL.t0 + passFly(PLS.H).T][i], phase: t => t < PL.t0 + 0.1 ? 0 : t < PL.t0 + passFly(PLS.H).up + 0.05 ? 1 : 2,
+  draw(c, w, h, t) { passPanel(c, 0, 0, w, h / 2, 'A', PL.low, t); passPanel(c, 0, h / 2, w, h / 2, 'B', PLS.H, t); c.fillStyle = '#33436e'; c.fillRect(0, h / 2 - 1, w, 2); },
+  label: () => `📏 B 패스 최고 높이 ${PLS.H.toFixed(1)} m`, min: 3, max: 7, step: 0.5, value: () => PLS.H, set: v => { PLS.H = v; },
+  nums: () => { const a = passFly(PL.low), b = passFly(PLS.H); return `A: ${f1(a.v)} m/s · ${Math.round(a.deg)}° · ${a.T.toFixed(2)}초 / B: ${f1(b.v)} m/s · ${Math.round(b.deg)}° · ${b.T.toFixed(2)}초. 거리 ${f1(PL.d)} m, 세터 위치(${PL.far} m)와 속력(${PL.run} m/s), 반응 ${PL.react}초는 예시 값이다.`; }
+};
+/* ---------- ② 서브 원리: 회전과 마그누스 힘 ---------- */
+const MG = { y0: 2.9, v: 17, deg: 14, m: M, cd: 0.3, t0: 0.25 };
+const MGS = { rps: 5 };
+const MG_K = 0.5 * 1.2 * Math.PI * R * R / MG.m;   // ½ρA/m
+const MG_KIND = [['탑스핀', 1, '#ff9a6b'], ['무회전', 0, '#e3ecff'], ['백스핀', -1, '#5eead4']];
+function serveFly(s, rps) {
+  let x = 0, y = MG.y0, vx = MG.v * Math.cos(MG.deg * D2R), vy = MG.v * Math.sin(MG.deg * D2R), net = 0, t = 0; const dt = 0.002, path = [[x, y]];
+  while (y > R && t < 4) {
+    const v = Math.hypot(vx, vy), cl = Math.min(0.3, 0.8 * TAU * rps * R / v), kd = MG_K * MG.cd, kl = s * MG_K * cl;
+    const ax = -kd * v * vx + kl * v * vy, ay = -G - kd * v * vy - kl * v * vx; vx += ax * dt; vy += ay * dt; const px = x; x += vx * dt; y += vy * dt; t += dt;
+    if (px < 9 && x >= 9) net = y; path.push([x, y]);
+  }
+  return { path, T: t, x, net, at: tt => path[Math.min(path.length - 1, Math.max(0, Math.round(tt / dt)))] };
+}
+let mgCache = null;
+const serves = () => (mgCache && mgCache.rps === MGS.rps) ? mgCache.list : (mgCache = { rps: MGS.rps, list: MG_KIND.map(([name, s, col]) => ({ name, s, col, ...serveFly(s, MGS.rps) })) }).list;
+function spinDiagram(c, X0, Y0, W, H, o, t) {
+  const r = Math.max(9, Math.min(W * 0.11, H * 0.2)), cx = X0 + W * 0.58, cy = Y0 + H * 0.52, off = -o.s * r * 0.6, rot = t * MGS.rps * TAU * 0.12 * o.s;
+  text(c, ['공의 위쪽을 감아 침', '한가운데를 밀어 침', '아래쪽을 깎아 침'][1 - o.s], X0 + W / 2, Y0 + 16, o.col, 13, 'center', W - 8);
+  ball(c, cx, cy, r, rot);
+  arrow(c, cx - r - Math.min(46, W * 0.25), cy + off, cx - r - 3, cy + off, o.col, 4); text(c, '손', cx - r - Math.min(46, W * 0.25) - 4, cy + off + 4, COL.text, 12, 'right');
+  if (o.s) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, r + 6, -Math.PI * 0.75, -Math.PI * 0.15); c.stroke(); const a = o.s > 0 ? -Math.PI * 0.15 : -Math.PI * 0.75, e = [cx + (r + 6) * Math.cos(a), cy + (r + 6) * Math.sin(a)], d = o.s > 0 ? [-Math.sin(a), Math.cos(a)] : [Math.sin(a), -Math.cos(a)]; arrow(c, e[0] - d[0] * 8, e[1] - d[1] * 8, e[0] + d[0] * 3, e[1] + d[1] * 3, '#fff', 2); }
+  text(c, `→ ${o.name}`, X0 + W / 2, Y0 + H - 8, COL.text, 13, 'center');
+}
+LABX.serve = {
+  dur: () => MG.t0 + Math.max(...serves().map(o => o.T)) + 0.3, rate: 0.5,
+  texts: [['① 때리기', '공의 가운데를 벗어나 치면 돌림힘이 생겨 공이 돈다. 위를 감아 치면 탑스핀, 아래를 깎으면 백스핀, 가운데를 밀면 거의 돌지 않는다. 세 공의 처음 속력과 각도는 같다.'],
+    ['② 날아가기', '도는 공은 주위 공기를 한쪽으로 휘게 하고, 그 반작용으로 옆으로 힘을 받는다(마그누스 힘). 탑스핀은 아래로, 백스핀은 위로 받는다.'],
+    ['③ 떨어진 곳', '같은 속력으로 쳐도 탑스핀은 일찍 떨어지고 백스핀은 코트를 벗어난다. 무회전 공은 이 모형에서 매끈하게 날지만 실제로는 뒤의 공기 흐름이 불규칙해 흔들리기도 한다.']],
+  stop: i => [0.15, MG.t0 + 0.55, MG.t0 + Math.max(...serves().map(o => o.T))][i], phase: t => t < MG.t0 + 0.05 ? 0 : t < MG.t0 + serves()[1].T - 0.1 ? 1 : 2,
+  draw(c, w, h, t) {
+    const sh = h * 0.68, tau = t - MG.t0, list = serves();
+    const T = court(c, 0, 0, w, sh, { x0: -1.2, x1: 22.5, ym: Math.max(5.2, 23.7 * (sh - 14) / w) }, 9, NH);
+    c.fillStyle = '#c9a26b'; c.fillRect(T(0, 0)[0], T.base, T(18, 0)[0] - T(0, 0)[0], 4);
+    [0, 18].forEach(x => { c.fillStyle = '#fff'; c.fillRect(T(x, 0)[0] - 1.5, T.base - 2, 3, 12); }); text(c, '끝선', T(18, 0)[0], T.base - 8, COL.dim, 11, 'center');
+    player(c, T, -0.3, { ...SERVE_B, hand: withArm(SERVE_B, tau < 0 ? 140 - 72 * ease(clamp((tau + MG.t0) / MG.t0, 0, 1)) : 68 - 90 * ease(clamp(tau / 0.3, 0, 1))).hand, bend: 1 }, '#8b7bd8');
+    list.forEach((o, i) => {
+      c.strokeStyle = o.col; c.lineWidth = 2; c.beginPath(); const n = Math.min(o.path.length - 1, Math.round(Math.max(0, tau) / 0.002)); for (let k = 0; k <= n; k += 5) { const q = T(...o.path[k]); k ? c.lineTo(...q) : c.moveTo(...q); } c.stroke();
+      const q = T(...(tau < 0 ? o.path[0] : o.at(tau))); ball(c, q[0], q[1], Math.max(5, 0.2 * T.s), t * MGS.rps * TAU * 0.12 * o.s); c.strokeStyle = o.col; c.lineWidth = 2; c.beginPath(); c.arc(q[0], q[1], Math.max(5, 0.2 * T.s) + 1, 0, TAU); c.stroke();
+      if (tau >= o.T) { const narrow = w < 560; text(c, `${o.name} ${f1(o.x)} m`, narrow ? 10 : clamp(T(o.x, 0)[0], 50, w - 50), narrow ? 22 + i * 18 : T.base - 22 - i * 15, o.col, 12, narrow ? 'left' : 'center'); }
+    });
+    MG_KIND.forEach(([name, s, col], i) => spinDiagram(c, i * w / 3, sh, w / 3, h - sh, { name, s, col }, t));
+    c.fillStyle = '#33436e'; c.fillRect(0, sh - 1, w, 2);
+  },
+  label: () => `🌀 회전 빠르기 1초에 ${MGS.rps}번`, min: 2, max: 8, step: 1, value: () => MGS.rps, set: v => { MGS.rps = v; },
+  nums: () => `${serves().map(o => `${o.name} ${f1(o.x)} m`).join(' · ')} (코트 끝선 18 m). 처음 속력 ${MG.v} m/s, 높이 ${MG.y0} m, 공기 저항·마그누스 힘의 계수는 어림한 예시 값이다.`
+};
+/* ---------- ④ 블로킹 원리: 반응 시간 ---------- */
+const BK = { hit: [-1.9, 2.75], block: [0.14, 2.5], react: 0.2, jump: 0.5, reach: 0.2, t0: 0.6, end: 0.9 };
+const BKS = { v: 18 };
+const bkRise = Math.sqrt(2 * BK.jump / G);
+const bkDist = Math.hypot(BK.block[0] - BK.hit[0], BK.block[1] - BK.hit[1]);
+function blockState(k, v, tau) {   // tau: 때린 순간이 0
+  const T = bkDist / v, start = k === 'A' ? BK.react : T - bkRise, at = x => { const u = x - start; return u <= 0 || u >= 2 * bkRise ? 0 : BK.jump * (1 - (1 - u / bkRise) ** 2); };
+  const blocked = at(T) >= BK.jump - BK.reach, J = at(tau);
+  const dx = (BK.block[0] - BK.hit[0]) / bkDist, dy = (BK.block[1] - BK.hit[1]) / bkDist; let ball;
+  if (tau <= 0) ball = BK.hit; else if (tau <= T || !blocked) ball = [BK.hit[0] + dx * v * tau, Math.max(R, BK.hit[1] + dy * v * tau)];
+  else { const e = tau - T; ball = [BK.block[0] - dx * v * 0.35 * e, Math.max(R, BK.block[1] - 3 * e - G * e * e / 2)]; }
+  return { T, start, J, blocked, ball, up: clamp((tau - start) / bkRise, 0, 1) };
+}
+function blockPanel(c, X0, Y0, W, H, k, tau) {
+  const s = blockState(k, BKS.v, tau), col = k === 'A' ? COL.a : COL.b;
+  c.save(); c.beginPath(); c.rect(X0, Y0, W, H); c.clip();
+  const T = court(c, X0, Y0, W, H, { x0: -3.6, x1: 2.6, ym: 3.75 }, 0, NH);
+  const hitPose = skBody('spike', 'A', clamp(1.3 + tau, 0, 2), { dt: 0.002 }), ax = BK.hit[0] - hitPose.hand[0] - 0.05;
+  player(c, T, ax, { ...hitPose, jump: Math.max(0, BK.hit[1] - hitPose.hand[1]) * (tau < 0 ? ease(clamp((tau + 0.4) / 0.4, 0, 1)) : 1 - ease(clamp((tau - 0.3) / 0.45, 0, 1))) }, '#8b7bd8');
+  const bp = skBody('block', 'A', 0.8 + 0.5 * s.up, { dt: 0.008 }), face = (x, y) => T(2 * 0.55 - x, y); face.s = T.s; face.base = T.base; face.flip = true;
+  player(c, face, 0.55 - 0.12, { ...bp, jump: s.J }, col);
+  const trail = []; for (let i = 1; i <= 6; i++) { const q = blockState(k, BKS.v, tau - i * 0.02); if (tau - i * 0.02 > 0) trail.push(q.ball); }
+  trail.forEach((p, i) => { c.globalAlpha = 0.5 - i * 0.07; disc(c, ...T(...p), Math.max(3, 0.1 * T.s), '#ffd84d'); }); c.globalAlpha = 1;
+  ball(c, ...T(...s.ball), Math.max(5, 0.13 * T.s), tau * 14);
+  text(c, k === 'A' ? 'A. 공을 보고 뛴다' : 'B. 미리 읽고 뛴다', X0 + 8, Y0 + 19, col, 15, 'left', W * 0.6);
+  const bw = Math.min(W * 0.44, 280), bx = X0 + W - bw - 8, ready = k === 'A' ? BK.react + bkRise : s.T, sc = bw * (W < 560 ? 0.44 : 0.58) / Math.max(BK.react + bkRise, bkDist / 6);
+  [['공이 오는 시간', s.T, '#ffd84d', 14], [k === 'A' ? '손이 다 올라가는 때' : '손이 올라가는 때', ready, col, 32]].forEach(([name, v, color, dy]) => { text(c, name, bx + bw * 0.32, Y0 + dy + 8, COL.dim, 11, 'right', bw * 0.32); c.fillStyle = 'rgba(227,236,255,.15)'; c.fillRect(bx + bw * 0.34, Y0 + dy, v * sc, 10); c.fillStyle = color; c.fillRect(bx + bw * 0.34, Y0 + dy, clamp(tau, 0, v) * sc, 10); text(c, `${v.toFixed(2)}초`, bx + bw * 0.34 + v * sc + 4, Y0 + dy + 9, '#fff', 11); });
+  if (tau > s.T + 0.05) text(c, s.blocked ? '막았다' : '공이 지나감', X0 + W - 8, Y0 + 62, s.blocked ? COL.ok : COL.bad, 15, 'right', W * 0.6);
+  c.restore();
+}
+LABX.block = {
+  dur: () => BK.t0 + BK.end, rate: 0.25,
+  texts: [['① 때리기 전', 'B는 상대 세터의 토스와 공격수의 움직임을 보고, 때리기 전에 이미 뛰기 시작한다. A는 공을 맞는 순간까지 기다린다.'],
+    ['② 때린 뒤', `사람은 보고 움직이기 시작하는 데 ${BK.react}초쯤 걸리고(예시), 뛰어올라 손이 꼭대기에 닿는 데 ${bkRise.toFixed(2)}초가 더 걸린다. 그동안 공은 일정한 빠르기로 온다고 보면 시간 = 거리 ÷ 속력이다.`],
+    ['③ 결과', '빠른 스파이크는 보고 뛰면 늦다. 그래서 블로킹은 반사 신경보다 읽기와 타이밍이 중요하다. 속력을 낮추면(연타) A도 막을 수 있다.']],
+  stop: i => [BK.t0 - 0.1, BK.t0 + bkDist / BKS.v, BK.t0 + 0.6][i], phase: t => t < BK.t0 - 0.02 ? 0 : t < BK.t0 + bkDist / BKS.v + 0.1 ? 1 : 2,
+  draw(c, w, h, t) { blockPanel(c, 0, 0, w, h / 2, 'A', t - BK.t0); blockPanel(c, 0, h / 2, w, h / 2, 'B', t - BK.t0); c.fillStyle = '#33436e'; c.fillRect(0, h / 2 - 1, w, 2); },
+  label: () => `💨 스파이크 빠르기 ${BKS.v} m/s`, min: 5, max: 30, step: 1, value: () => BKS.v, set: v => { BKS.v = v; },
+  nums: () => `${BKS.v} m/s = ${Math.round(BKS.v * 3.6)} km/h. 손까지 ${f1(bkDist)} m를 ${(bkDist / BKS.v).toFixed(2)}초에 온다. A의 손이 다 올라가려면 ${(BK.react + bkRise).toFixed(2)}초. 거리·반응 시간·점프 높이는 예시 값이고, 짧은 거리라 중력은 무시했다.`
+};
 /* ---------- 연결 ---------- */
 let lastNow = null;
 const SIM = {
   enter(api) {
     dockReset(); const id = api.scenario.id; api.setPlaying && api.setPlaying(false); S.slider = null; S.btns = []; Object.values(AN).forEach(s => { s.slider = null; s.btns = []; }); 
     if (api.canvas) api.canvas.setAttribute('aria-label', { receive: '배구 리시브', serve: '배구 서브', spike: '배구 스파이크', block: '배구 블로킹', game: '미니 배구 게임' }[id] + ' 장면과 힘-시간 곡선');
-    if (id === 'receive') { S.t = null; S.pt = -1; S.mode = 'force'; S.ft = 0; recvEnter(api); } else if (AN[id]) { AN[id].t = null; AN[id].pt = -1; AN[id].mode = 'force'; AN[id].ft = 0; AN[id].lt = 0; anEnter(api); } 
+    if (id === 'receive') { S.t = null; S.pt = -1; S.mode = 'force'; S.ft = 0; S.lt = 0; recvEnter(api); } else if (AN[id]) { AN[id].t = null; AN[id].pt = -1; AN[id].mode = 'force'; AN[id].ft = 0; AN[id].lt = 0; anEnter(api); } 
   },
   reset(api) { api.setPlaying(false); const st = api.scenario.id === 'receive' ? S : AN[api.scenario.id]; if (st) st.ft = 0, st.lt = 0; if (api.scenario.id === 'receive') S.t = null; else if (AN[api.scenario.id]) AN[api.scenario.id].t = null; api.refresh(); },
   update(api) { ({ receive: recvDraw, serve: anDraw, spike: anDraw, block: anDraw,  })[api.scenario.id](api); },
@@ -1265,6 +1405,11 @@ const SIM = {
     T.push(['원리 실험: 체공 2√(2h/g), 높이의 위 1/4에 머무는 시간 = 절반, 높이 2배 → 체공 √2배', (() => { const s = flight('B'), top = s.filter(p => p.J >= 0.75 * p.h - 1e-6).length / s.length; return near(s[0].T, 2 * Math.sqrt(2 * LABS.h / G), 1e-9) && Math.abs(top - 0.5) < 0.02 && near(hang(1) / hang(0.5), Math.SQRT2, 1e-9); })(), `${hang(0.5).toFixed(2)}초`]);
     T.push(['원리 실험: 꼭대기에서 B는 앞 운동에너지만 남고 A는 0, 착지 뒤 흡수량 = 도약 때 에너지', (() => { const a = labState('A', LAB.t0 + hang(labH('A')) / 2), b = labState('B', LAB.t0 + hang(labH('B')) / 2), e = labState('B', labEnd()); return a.Ex + a.Ey < 1e-6 && near(b.Ex, LAB.m * LAB.air * LAB.air / 2, 1e-6) && b.Ey < 1e-6 && near(e.taken, LAB.m * G * LABS.h + LAB.m * LAB.air * LAB.air / 2, 1e-6); })(), '']);
     T.push(['원리 실험: 높이 양 끝에서 NaN 없음', (() => { const keep = LABS.h, ok = [0.3, 0.8].every(h => { LABS.h = h; return ['A', 'B'].every(k => [0, 0.5, 1, 1.15, 1.5, labEnd()].every(t => { const s = labState(k, t); return Number.isFinite(s.J + s.x + s.Ex + s.Ey + s.U + s.taken + s.ft); })); }); LABS.h = keep; return ok; })(), '']);
+    T.push(['원리 실험 리시브: 패스가 세터 손 높이에 정확히 도착', [PL.low, 3, 5, 7].every(H => { const p = passFly(H), e = passAt(p, p.T); return near(e[0], PL.d, 1e-6) && near(e[1], PL.y1, 1e-6); }), '']);
+    T.push(['원리 실험 리시브: 낮은 패스는 세터가 늦고 높은 패스(3 m 이상)는 먼저 도착', passFly(PL.low).T < passNeed && [3, 5, 7].every(H => passFly(H).T > passNeed), `${passFly(PL.low).T.toFixed(2)} / ${passNeed.toFixed(2)}초`]);
+    T.push(['원리 실험 서브: 탑스핀 < 무회전 < 백스핀 착지 거리, 탑스핀 네트 통과, 백스핀 아웃', [2, 5, 8].every(r => { const [a, b, d] = MG_KIND.map(k => serveFly(k[1], r)); return a.x < b.x && b.x < d.x && a.net > NH + R && b.x < 18 && d.x > 18; }), [2, 5, 8].map(r => MG_KIND.map(k => serveFly(k[1], r).x.toFixed(1)).join('/')).join(' ')]);
+    T.push(['원리 실험 블로킹: B는 모든 속력에서 막고, A는 연타(5 m/s)만 막음', Array.from({ length: 26 }, (_, i) => i + 5).every(v => blockState('B', v, 0).blocked) && blockState('A', 5, 0).blocked && !blockState('A', 18, 0).blocked && !blockState('A', 30, 0).blocked, `거리 ${bkDist.toFixed(2)} m`]);
+    T.push(['원리 실험: 네 탭 모두 처음·중간·끝에서 오류 없이 그려짐', (() => { const cv = document.createElement('canvas'); cv.width = 800; cv.height = 500; const g = cv.getContext('2d'); return ['receive', 'serve', 'spike', 'block'].every(id => [0, 0.5, 1].every(f => { [[800, 500], [360, 480]].forEach(([w, h]) => LABX[id].draw(g, w, h, LABX[id].dur() * f)); return LABX[id].phase(LABX[id].dur() * f) < LABX[id].texts.length; })); })(), '']);
     
     return T;
   },

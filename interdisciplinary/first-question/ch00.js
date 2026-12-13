@@ -19,31 +19,26 @@ const LOCKS = {
   lock1: { name: '자물쇠 1 · 통 하나는 얼마인가', ans: ['360'], unit: 'kg',
     q: '북쪽 마을이 낸 <b>40통</b>의 곡식은 몇 kg인가?',
     wrong: { 480: '물과 곡식이 같은 무게일까? 직접 달아 본 값을 떠올려 보자.', 40: '40은 개수야. 개수에 무엇을 곱해야 질량이 될까?', 12: '12는 통 하나의 부피(L)야. 40통의 질량을 물었어.', 9: '통 하나의 값이네. 40통이야.' },
-    hints: [['해온', '“통”이라는 말을 남쪽 사람도 알까? 누구나 아는 것으로 바꿔 보게.'], ['서린의일지', '통의 부피를 알고 곡식 1 L의 질량을 알면, 부피 × (1 L의 질량) = 질량.'], ['해온', '통 하나는 12 L, 곡식 10 L는 7.5 kg이었지. 통 하나는 몇 kg인가? 그것이 40개일세.']],
     echo: '곡식도 1 L는 1 kg이지. 40 × 12 = 480. 내가 알아. 확실해.',
     done: [['해설', '철컥. 상자가 열리고 남쪽 장부가 나왔다.'], ['서린의일지', '“모두가 같은 눈금을 쓰지 않으면, 큰 숫자가 이긴 것처럼 보인다.”'], ['해온', '[역사] 옛날에는 화성으로 보낸 탐사선도 서로 다른 단위를 쓰는 바람에 잃었다더군.']] },
   lock2: { name: '자물쇠 2 · 다섯 번 잰 자루', ans: ['24.9', '249'], unit: 'kg',
     q: '남쪽의 <b>자루 하나</b>는 몇 kg인가? (소수 첫째 자리까지)',
     wrong: { '25.5': '넷째 값은 왜 혼자 클까? 그때 저울에 무엇이 올라갔지?', 2546: '넷째 값은 왜 혼자 클까? 그때 저울에 무엇이 올라갔지?', '24.85': '저울 눈금은 0.1 kg이야. 소수 둘째 자리까지 말할 수 있을까?', 2485: '저울 눈금은 0.1 kg이야. 소수 둘째 자리까지 말할 수 있을까?', 747: '30자루 전체야. 자루 하나를 물었어.', '27.9': '그건 무언가 함께 올라간 값이야.' },
-    hints: [['해온', '넷째만 왜 다를까? 버리기 전에 까닭을 찾아보게.'], ['서린의일지', '까닭을 알면 그 몫을 빼서 고친다. 그다음 평균 = 합 ÷ 잰 횟수.'], ['해온', '27.9에서 밧줄 3.0을 빼고, 다섯 값을 더해 5로 나누게. 눈금만큼만 말하고.']],
     echo: '튀는 값은 지워! 남은 넷의 평균은 24.85. 자리가 많을수록 정확해.',
     done: [['해설', '24.9 kg × 30자루 = 747 kg.'], ['남쪽', '747이면… 40통(360 kg)보다 두 배가 넘잖아!'], ['북쪽', '우린 40이었는데…'], ['해온', '숫자가 크다고 양이 많은 건 아니었군. 그런데 자루 하나로 서른을 말해도 되는지는 기억해 두게.']] },
   lock3: { name: '자물쇠 3 · 셀 수 없는 것 세기', ans: ['10.6', '106'], unit: 't',
     q: '저장통의 곡식은 몇 <b>t</b>인가? (1 t = 1000 kg, 소수 첫째 자리)<br><span class="small">이 저장통은 북쪽 40통·남쪽 30자루와 <b>따로</b> 보관한 곡식입니다.</span>',
     wrong: { '42.4': '접자를 어디에서 어디까지 댔지? 지름과 반지름을 살펴봐.', 424: '접자를 어디에서 어디까지 댔지? 지름과 반지름을 살펴봐.', '14.1': '그건 부피(m³)야. 1 m³의 곡식은 몇 kg일까?', 141: '그건 부피(m³)야. 1 m³의 곡식은 몇 kg일까?', 10600: '값은 맞아 가. 단위를 t으로!' },
-    hints: [['해온', '낟알을 셀 수 없으면, 셀 수 있는 무엇을 잴까?'], ['서린의일지', '원기둥의 부피 V = π × 반지름² × 높이. 1 m³ = 1000 L.'], ['해온', '반지름 1.5 m, 높이 2.0 m. 곡식 1 L는 0.75 kg이었네.']],
     echo: '원기둥은 3.14 × 1.5 × 1.5 × 2.0. 그다음 750을 곱해. 이번 건 내 말이 맞을걸?',
     done: [['해설', '약 10.6 t. 낟알을 하나도 세지 않고 알아냈다.'], ['서린의일지', '“어림은 대충이 아니다. 무엇을 알고 무엇을 모르는지 아는 셈이다.”']] },
   lock4: { name: '자물쇠 4 · 며칠을 버티나', ans: ['73'], unit: '일',
     q: '지금처럼 먹으면 마루의 곡식(<b>저장통 + 북쪽 + 남쪽</b>)은 며칠을 버티나? (소수점 아래는 버림)',
     wrong: { 66: '저장통만 셌군. 방금 되찾은 북쪽과 남쪽 곡식은?', 74: '74일째에는 모자라. 꽉 채운 날만 세자.', 160: '160은 하루에 먹는 kg이야.' },
-    hints: [['해온', '마을 전체가 하루에 얼마를 먹는가부터.'], ['서린의일지', '버티는 날 = 전체 양 ÷ 하루에 먹는 양.'], ['해온', '320 × 0.5 = 160 kg. 전체는 10.6 t + 360 kg + 747 kg.']],
     echo: '11700 ÷ 160. 계산은 네 손으로 해.',
     done: [] },
   lock5: { name: '선택 과제 · 시계 없는 1분', ans: ['30'], unit: '번',
     q: '길이 <b>1 m</b> 진자가 몇 번 왕복하면 <b>1분</b>인가?',
     wrong: { 60: '한 번 왕복에 몇 초가 걸리지?', 20: '한 번 왕복에 몇 초인지 일지를 다시 보게.' },
-    hints: [['해온', '무엇을 바꾸면 박자가 달라지고, 무엇은 바꿔도 그대로인지 보게.'], ['서린의일지', '1 m 진자는 한 번 갔다 오는 데 약 2초. 무게를 바꿔도 거의 같다.'], ['해온', '60초를 2초씩 나누면?']],
     echo: '내 소리로 60번 세면 돼. 하나… 두… 셋넷… 다서…엇.',
     done: [['해설', '줄과 돌이 누구나 다시 만들 수 있는 시계가 되었다. 🕰️ 진자 시계를 얻었다.'], ['해온', '믿을 수 있는 시계란, 언제 누가 만들어도 같은 시계라네.']] }
 };
@@ -54,6 +49,25 @@ const DIARY = [
   { id: 'd4', need: 'd.pend', title: '옛 시계', text: '[역사] 옛사람은 길이 약 1 m의 진자를 누구나 다시 만들 수 있는 시계로 썼다. 한 번 갔다 오면 약 2초.' },
   { id: 'd5', need: 'd.end', title: '마지막 쪽', text: '“숫자는 누가 가져갈지 정해 주지 않는다. 다만 거짓말을 어렵게 만든다.”' }
 ];
+
+/* ===== 대화와 단서첩 ===== */
+const DATA = window.CH00(G, has);
+const NOTE_TOPIC = { north: 'unit', tub: 'unit', density: 'unit', south: 'error', noise: 'error', dia: 'volume', height: 'volume', people: 'ration', pend: 'time' };
+const PAGES = { d3: 'volume', d5: 'ration' }; // 나머지 쪽은 '서린의 일지'에게 물어 단서로 얻는다
+const extra = topic => [
+  ...Object.entries(G.notes).filter(([k]) => NOTE_TOPIC[k] === topic).map(([, v]) => ['관찰', '마루가 적은 것', esc(v)]),
+  ...DIARY.filter(d => PAGES[d.id] === topic && flag(d.need)).map(d => ['기록', '서린의 일지 · ' + d.title, d.text.replace(/\n/g, '<br>')])
+];
+const book = Clues({ data: DATA, G, save, prefix: 'c0', unlocked: t => t !== 'error' || has('lock1'), extra, onChange: () => refreshGoal() });
+const TOPIC_OF = { lock1: 'unit', lock2: 'error', lock3: 'volume', lock4: 'ration', lock5: 'time' };
+const ASK = ['haeon', 'north', 'south', 'mir', 'shelf'];
+const nameOf = npc => npc === 'shelf' ? '서린의 일지' : DATA.who[npc];
+const talkTo = npc => book.talkTo(npc, DATA.who[npc]);
+function whoPanel() {
+  const l = ASK.filter(n => book.waiting(n).length);
+  S.modal('💬 누구에게 물을까', l.length ? `<div class="choices">${l.map(n => `<button data-act="n" data-k="${n}">${nameOf(n)}</button>`).join('')}</div>` : '<p>지금은 새로 물을 것이 없다. 창고의 물건을 직접 살펴보자.</p>', { n: b => { S.close(); talkTo(b.dataset.k); } });
+}
+const ECHO = id => `<span>📟 메아리: “${LOCKS[id].echo}”</span>`;
 
 /* ===== 2D 픽셀 창고 ===== */
 const VIEWS = [{ id: 'door', name: '문 앞' }, { id: 'scale', name: '저울대' }, { id: 'silo', name: '저장통' }, { id: 'pillar', name: '진자 기둥' }];
@@ -121,17 +135,19 @@ function frame(t) {
 function refreshGoal() {
   const step = !has('lock1') ? '⚖️ 저울대: 북쪽의 40통이 몇 kg인지 알아내자.' : !has('lock2') ? '⚖️ 저울대: 남쪽 자루 하나의 질량을 알아내자.' : !has('lock3') ? '🛢️ 저장통: 곡식이 몇 t인지 알아내자.' : !has('lock4') ? '🛢️ 저장통: 며칠을 버틸 수 있을까?' : !flag('end') ? '🚪 문 앞: 배급 회의를 열자.' : '0장을 마쳤습니다.';
   $('goal').textContent = '목표 — ' + step + (has('lock5') ? '' : '  (선택: 🪨 시계 없는 1분)');
+  const n = ASK.filter(x => book.waiting(x).length).length;
+  document.querySelector('#bar [data-p="who"]').textContent = '💬 물을 곳' + (n ? ` (${n})` : '');
   need = true;
 }
 
 function sources() {
-  const notes = Object.entries(G.notes).filter(([k]) => !k.startsWith('c1.')).map(e => e[1]).join('\n'), cards = G.cards.join('\n');
-  return [notes && { title: '📝 노트', text: notes }, ...DIARY.filter(d => flag(d.need) && d.id !== 'd3').map(d => ({ title: '📖 ' + d.title, text: d.text })), cards && { title: '🗂 근거 카드', text: cards }].filter(Boolean);
+  const cards = G.cards.join('\n');
+  return [...book.sources(), cards && { title: '🗂 근거 카드', text: cards }].filter(Boolean);
 }
 const calc = (insert, back, question) => Calc.open({ sources: sources(), insert, back, question });
 function codePanel(id, prefill = '') {
   const L = LOCKS[id];
-  S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">열기</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="hint">💬 힌트</button></div>`, {
+  S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">열기</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="book">📚 단서첩</button><button data-act="echo">📟 메아리에게 묻기</button></div>`, {
     ok: () => {
       const v = $('code').value.trim().replace(/,/g, '').replace(/(kg|t|일|번)$/i, '').trim(); if (!v) return;
       const n = String(parseFloat(v));
@@ -139,7 +155,8 @@ function codePanel(id, prefill = '') {
       $('react').textContent = L.wrong[n] || '철컥… 열리지 않는다. 단서를 다시 살펴보자.'; SFX.play('wrong');
     },
     calc: () => calc(v => codePanel(id, v), () => codePanel(id), L.q),
-    hint: () => hintPanel(id)
+    book: () => { const v = $('code').value; book.book(TOPIC_OF[id], () => codePanel(id, v)); },
+    echo: () => { $('react').innerHTML = ECHO(id); }
   });
   $('code').value = prefill;
   $('code').addEventListener('keydown', e => { if (e.key === 'Enter') document.querySelector('#modal [data-act="ok"]').click(); });
@@ -149,9 +166,9 @@ function solve(id) {
   const card = { lock1: '북쪽 40통 = 360 kg', lock2: '남쪽 30자루 = 747 kg', lock3: '저장통 = 10.6 t', lock4: '지금대로면 73일' }[id];
   if (card && !G.cards.includes(card)) G.cards.push(card);
   if (id === 'lock5') give('clock');
-  save(); setSpots(); refreshGoal(); S.close(); SFX.play(id === 'lock5' ? 'item' : 'solve');
+  book.mark(id); save(); setSpots(); refreshGoal(); S.close(); SFX.play(id === 'lock5' ? 'item' : 'solve');
   if (id === 'lock4') return rationStep();
-  const saved = () => S.toast('자동 저장했습니다.');
+  const saved = () => book.check(id, () => S.toast('자동 저장했습니다.'));
   if (id === 'lock2') return S.cutscene([
     { text: '24.9 kg × 30자루 = 747 kg.' },
     { who: '남쪽', mood: 'angry', text: '747이라고…? 40통은 360 kg이잖아! 우리가 두 배 넘게 냈어!' },
@@ -167,13 +184,14 @@ function rationStep() {
 }
 const RATION_Q = '320명이 <b>120일</b>을 버티려면 한 사람이 하루에 몇 kg을 먹어야 하나? (소수 둘째 자리)';
 function rationPanel(prefill = '') {
-    S.modal('✏️ 배급량 계산', `<p>${RATION_Q}</p><div class="code"><input id="code" type="text" inputmode="decimal" aria-label="배급량"><span style="align-self:center">kg</span><button class="primary" data-act="ok">계산 확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button></div>`, {
+    S.modal('✏️ 배급량 계산', `<p>${RATION_Q}</p><div class="code"><input id="code" type="text" inputmode="decimal" aria-label="배급량"><span style="align-self:center">kg</span><button class="primary" data-act="ok">계산 확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="book">📚 단서첩</button></div>`, {
       calc: () => calc(v => rationPanel(v), () => rationPanel(), RATION_Q),
+      book: () => { const v = $('code').value; book.book('ration', () => rationPanel(v)); },
       ok: () => {
         const x = parseFloat($('code').value);
         if (x >= 0.3 && x <= 0.31) {
           const c = '120일 버티려면 하루 0.30 kg'; if (!G.cards.includes(c)) G.cards.push(c); G.flags.ration = true; save();
-          S.talk([['미르', '0.30 kg이면 하루 1000 kcal 안팎이야. 아이들과 일하는 사람은 버티기 어려워.'], ['해온', '숫자는 나왔네. 정하는 일은 이제부터야. 문 앞으로 가세.']], () => setView(0));
+          S.talk([['미르', '0.30 kg이면 하루 1000 kcal 안팎이야. 아이들과 일하는 사람은 버티기 어려워.'], ['해온', '숫자는 나왔네. 정하는 일은 이제부터야. 문 앞으로 가세.']], () => book.check('lock4', () => setView(0)));
         } else { $('react').textContent = '전체 곡식 ÷ (사람 수 × 날 수). 다시 해 보자.'; SFX.play('wrong'); }
       }
     });
@@ -220,7 +238,7 @@ function sackPanel() {
   if (!has('lock1')) return S.talk([['해온', '남쪽 장부가 아직 잠긴 상자에 있네. 북쪽의 통부터 셈해 보게.']]);
   G.flags['d.rope'] = true; note('south', '남쪽 장부: 30자루. 같은 자루를 다섯 번 단 기록 24.6, 25.1, 24.9, 27.9, 24.8 kg'); save();
   const got = [];
-  S.modal('⚖️ 남쪽 자루', `<div class="clue"><b>남쪽 장부</b><br>같은 자루를 다섯 번 단 기록: 24.6, 25.1, 24.9, <b>27.9</b>, 24.8 kg · 30자루를 냄</div><div class="clue">📖 일지 여백에 낙서가 있다. (📖 일지에서 확인)</div><p>직접 다시 달아 보자. 저울은 0.1 kg까지 읽는다.</p><p style="font-size:2.2em;text-align:center" id="disp">0.0 kg</p><p id="list" class="small"></p><div class="btns"><button data-act="w">자루 올려 달기</button></div>`, {
+  S.modal('⚖️ 남쪽 자루', `<div class="clue"><b>남쪽 장부</b><br>같은 자루를 다섯 번 단 기록: 24.6, 25.1, 24.9, <b>27.9</b>, 24.8 kg · 30자루를 냄</div><div class="clue">📖 서린의 일지 여백에도 낙서가 있다. (💬 물을 곳에서 펼쳐 보자)</div><p>직접 다시 달아 보자. 저울은 0.1 kg까지 읽는다.</p><p style="font-size:2.2em;text-align:center" id="disp">0.0 kg</p><p id="list" class="small"></p><div class="btns"><button data-act="w">자루 올려 달기</button></div>`, {
     w: () => { const x = [24.8, 24.9, 25.0, 24.9, 24.7, 25.1][(Math.random() * 6) | 0]; got.push(x); $('disp').textContent = x.toFixed(1) + ' kg'; $('list').textContent = '내가 잰 값: ' + got.slice(-8).map(v => v.toFixed(1)).join(', ') + (got.length >= 3 ? ' — 잴 때마다 조금씩 흔들린다.' : ''); if (got.length >= 3) note('noise', '같은 자루도 잴 때마다 0.1~0.2 kg씩 흔들린다.'); }
   });
 }
@@ -303,40 +321,28 @@ function council() {
 /* ----- 살펴보기 ----- */
 function act(id) {
   if (id === 'lock') return codePanel(lockHere());
-  if (id === 'haeon') return S.talk([['해온', !has('lock2') ? '저울대부터 가 보게. 말이 다를 때는 먼저 같은 눈금을 찾아야 하네.' : !has('lock4') ? '이제 저장통일세. 다 셀 수 없는 것은 재어서 셈하지.' : '근거를 들고 문 앞에서 회의를 열게.']]);
+  if (id === 'haeon') return talkTo('haeon');
   if (id === 'echo') return S.talk([['메아리', '나는 옛 기록을 기억해. 물어보면 바로 대답해 줄게.'], ['해온', '[공상 속의 조언] 빠른 대답이 맞는 대답은 아니네. 확인할 수 있는지부터 보게.']]);
   if (id === 'door') return council();
   if (id === 'ledger') { note('north', '북쪽 장부: ‘통’으로 40통을 냈다.'); return S.talk([['해설', '📒 북쪽 장부: “곡식 40통.” 통이 얼마만 한지는 어디에도 없다.']]); }
-  if (id === 'bottle') { const had = G.inv.includes('bottle'); give('bottle'); G.flags['d.bottle'] = true; save(); return S.talk([['해설', had ? '1 L 병은 이미 가방에 있다.' : '🍶 1 L 병을 가방에 넣었다. 일지의 첫째 쪽이 읽힌다.']]); }
+  if (id === 'bottle') { const had = G.inv.includes('bottle'); give('bottle'); G.flags['d.bottle'] = true; save(); return S.talk([['해설', had ? '1 L 병은 이미 가방에 있다.' : '🍶 1 L 병을 가방에 넣었다. 서린의 일지 첫째 쪽이 읽힌다. (💬 물을 곳)']]); }
   if (id === 'tub') return tubPanel();
   if (id === 'bucket') return bucketPanel();
   if (id === 'sacks') return sackPanel();
   if (id === 'tape') { const had = G.inv.includes('tape'); give('tape'); return S.talk([['해설', had ? '접자는 이미 가방에 있다.' : '📏 접자를 가방에 넣었다.']]); }
   if (id === 'silo') return siloPanel();
-  if (id === 'card') { G.flags['d.scale'] = true; save(); return S.modal('🗂 크기 카드', `<p>${DIARY[2].text.replace(/\n/g, '<br>')}</p><p class="small">📖 일지에도 적어 두었다.</p>`); }
+  if (id === 'card') { G.flags['d.scale'] = true; save(); return S.modal('🗂 크기 카드', `<p>${DIARY[2].text.replace(/\n/g, '<br>')}</p><p class="small">📚 단서첩에도 적어 두었다.</p>`); }
   if (id === 'people') { note('people', '주민 320명 · 한 사람이 하루 0.5 kg을 먹는다 (미르의 기록) · 다음 수확까지 120일'); return S.talk([['미르', '마루에는 320명. 지금은 한 사람이 하루에 0.5 kg을 먹어.'], ['서린의일지', '“다음 수확까지 120일.”']]); }
   if (id === 'pend') return pendPanel();
 }
 
 /* ----- 아래 막대 ----- */
-function hintPanel(id) {
-  const lid = id || lockHere() || ['lock1', 'lock2', 'lock3', 'lock4'].find(k => !has(k));
-  if (!lid) return S.talk([['해온', '창고의 자물쇠는 다 풀렸네.']]);
-  const L = LOCKS[lid], key = 'ch00.' + lid, n = G.hints[key] || 0;
-  const shown = L.hints.slice(0, n).map(([who, text]) => `<div class="clue"><b>${who === '서린의일지' ? '📖 서린의 일지' : '🧓 해온'}</b><br>${text}</div>`).join('');
-  const echo = G.flags['echo.' + lid] ? `<div class="clue"><b>📟 메아리</b><br>${L.echo}</div>` : '';
-  S.modal('💬 힌트 · ' + L.name, `${shown || '<p>어떤 도움을 청할까? 힌트를 봐도 잃는 것은 없다.</p>'}${echo}<div class="btns">${n < L.hints.length ? `<button class="primary" data-act="more">힌트 ${n + 1} 보기</button>` : ''}<button data-act="echo">📟 메아리에게 묻기</button><button data-act="back">🔒 암호 입력</button></div>`, {
-    more: () => { G.hints[key] = n + 1; save(); hintPanel(lid); },
-    echo: () => { G.flags['echo.' + lid] = true; save(); hintPanel(lid); },
-    back: () => codePanel(lid)
-  });
-}
 const PANELS = {
   calc: () => calc(),
-  inv: () => S.modal('🎒 가방', G.inv.length ? G.inv.map(i => `<div class="clue">${ITEMS[i] || esc(i)}</div>`).join('') : '<p>아직 비어 있다.</p>'),
+  inv: () => S.modal('🎒 가방', (G.inv.map(i => `<div class="clue">${ITEMS[i] || esc(i)}</div>`).join('') || '<p>아직 비어 있다.</p>') + G.cards.map(c => `<div class="clue">🗂 ${esc(c)}</div>`).join('')),
   diary: () => { const open = DIARY.filter(d => flag(d.need)); S.modal('📖 서린의 일지', open.length ? open.map(d => `<div class="clue"><b>${d.title}</b><br>${d.text.replace(/\n/g, '<br>')}</div>`).join('') : '<p>20년 전 견습생의 일지. 아직 읽을 수 있는 쪽이 없다.</p>'); },
-  hint: () => hintPanel(),
-  note: () => S.modal('📝 연구 노트 · ' + esc(G.name), (Object.values(G.notes).map(t => `<div class="clue">${esc(t)}</div>`).join('') || '<p>살펴본 것이 여기에 적힌다.</p>') + (G.cards.length ? `<p><b>근거 카드</b></p><div class="cards">${G.cards.map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div>` : ''))
+  who: () => whoPanel(),
+  book: () => book.book(TOPIC_OF[lockHere() || ['lock1', 'lock2', 'lock3', 'lock4'].find(k => !has(k))] || 'unit')
 };
 document.querySelectorAll('#bar button').forEach(b => { b.onclick = () => PANELS[b.dataset.p](); });
 
@@ -351,12 +357,13 @@ $('menu').onclick = () => S.modal('☰ 메뉴', `<div class="btns" style="flex-d
 
 /* ----- 시작 ----- */
 if (G.flags.end && !G.meeting) { G.flags.end = false; G.chapter = 'ch01'; save(); }
-window.__game = { get state() { return G; }, get scale() { return sc; }, toScreen(x, y) { const b = cv.getBoundingClientRect(); return [b.left + css(ox + x), b.top + css(oy + y)]; }, act, setView, solve, period, LOCKS, tests() {
+window.__game = { book, get state() { return G; }, get scale() { return sc; }, toScreen(x, y) { const b = cv.getBoundingClientRect(); return [b.left + css(ox + x), b.top + css(oy + y)]; }, act, setView, solve, period, LOCKS, tests() {
   const T = L => 2 * Math.PI * Math.sqrt(L / gAcc), a = period(1, 0.09), b = period(1, Math.PI / 2);
   const calcOk = (e, v) => { try { return Math.abs(Calc.evaluate(e) - v) < 0.05; } catch (x) { return false; } }, throws = e => { try { Calc.evaluate(e); return false; } catch (x) { return true; } };
   return [['계산기: 저장통 식', calcOk('π×1.5²×2×750÷1000', 10.6), ''], ['계산기: 음수', calcOk('−3+5', 2), ''], ['계산기: 0 나누기·잘못된 식', throws('1÷0') && throws('2××3') && throws('(1+2'), ''], ['작은 폭 주기 1% 이내', Math.abs(a / T(1) - 1) < 0.01, a.toFixed(3)], ['길이 4배면 주기 2배', Math.abs(period(2, 0.09) / period(0.5, 0.09) - 2) < 0.01, ''], ['큰 폭은 더 느림', b > a * 1.15, b.toFixed(3)]];
 } };
 setView(0); resize(); requestAnimationFrame(frame);
+{ const k = book.pending(); if (k && !(k === 'lock4' && !flag('ration'))) book.check(k); }
 if (!flag('intro')) {
   S.cutscene([...S.INTRO,
     { who: '북쪽', mood: 'angry', text: '우리는 40통이나 냈어!' },
@@ -365,6 +372,6 @@ if (!flag('intro')) {
     { who: '해온', text: `${G.name}야, 40이 30보다 크다는 건 알지. 40통이 30자루보다 많은지도 아는가?` },
     { who: '나', mood: 'worry', text: '…모릅니다. 통이 얼마만 한지, 자루가 얼마나 무거운지 모르니까요.' },
     { text: '등 뒤에서 창고 문이 닫혔다. 아침까지, 이 안에서 근거를 찾아야 한다.' }
-  ], () => { G.flags.intro = true; save(); setView(1); });
+  ], () => { G.flags.intro = true; save(); setView(1); S.toast('모르는 것은 💬 물을 곳에서 묻고, 📚 단서첩에서 확인합니다.'); });
 }
 })();

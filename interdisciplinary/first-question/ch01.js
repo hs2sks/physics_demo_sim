@@ -304,7 +304,8 @@ const TALK = {
   w1: () => { const s = stage1(); if (s === 'flow') return flowPanel(); if (s === 'lock3') return codePanel('lock3'); S.talk([['해설', '광장 우물. 물은 맑아 보인다. 맑다고 안전한 걸까?']]); },
   w2: () => S.talk([['해설', '동쪽 우물. 개울 건너라 사람들이 덜 온다.']]),
   w3: () => S.talk([['해설', '아랫마을 우물. 바로 위에 거름을 준 밭이 있다.']]),
-  tank: () => { if (stage1() === 'tank' || (has('lock4') && !has('tank'))) return tankPanel(); // 새 자물쇠 전에 끝낸 저장도 풀 수 있게 S.talk([['해설', has('tank') ? '물탱크. 관을 이을 채비가 한창이다.' : '언덕 위의 옛 물탱크. 샘물이 고여 있다.']]); }
+  // 새 자물쇠가 생기기 전에 끝낸 저장도 풀 수 있게 lock4 를 푼 경우를 함께 본다
+  tank: () => { if (stage1() === 'tank' || (has('lock4') && !has('tank'))) return tankPanel(); S.talk([['해설', has('tank') ? '물탱크. 관을 이을 채비가 한창이다.' : '언덕 위의 옛 물탱크. 샘물이 고여 있다.']]); }
 };
 const spots = [
   ...NPCS.map(n => ({ id: n.id, text: n.who, o: { x: n.x, y: n.y, act: TALK[n.id] } })),

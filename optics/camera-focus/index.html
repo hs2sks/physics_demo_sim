@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카메라 초점 실험실 3D</title>
+<style>
+  :root { --bg:#eef1f8; --panel:#fff; --ink:#172033; --sub:#5d6b82; --accent:#4f46e5; --accent-soft:#eef0ff; --border:#e2e7f0; --radius:16px;
+    --shadow:0 1px 2px rgba(20,30,60,.05),0 8px 24px rgba(20,30,60,.06); --near:#f97316; --far:#38bdf8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Pretendard","Noto Sans KR","Segoe UI","Malgun Gothic",system-ui,sans-serif; background:radial-gradient(1200px 500px at 10% -10%,#dfe4ff 0,transparent 60%),var(--bg); color:var(--ink); font-size:15px; line-height:1.6; padding-bottom:40px; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 14px; }
+  header.top { background:rgba(255,255,255,.82); border-bottom:1px solid var(--border); margin-bottom:12px; }
+  header.top .wrap { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding-top:10px; padding-bottom:10px; }
+  header.top h1 { font-size:1.15em; letter-spacing:-.2px; }
+  .homebtn { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:7px 14px; border-radius:999px; font-size:.88em; background:#fff; white-space:nowrap; }
+  button { font:inherit; font-size:.86em; padding:5px 12px; border-radius:999px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.08); color:#e2e8f0; cursor:pointer; }
+  button:hover { background:rgba(255,255,255,.18); }
+  input[type=range] { accent-color:#818cf8; }
+  canvas { display:block; max-width:100%; }
+
+  .scene-card { padding:8px; border-radius:var(--radius); background:linear-gradient(180deg,#0f172a,#0b1224); border:1px solid #1d2a4a; color:#e2e8f0; box-shadow:var(--shadow); }
+  .stage { position:relative; height:clamp(600px,calc(100vh - 90px),880px); border-radius:12px; overflow:hidden; background:#0b1224; }
+  #view3d { position:absolute; inset:0; }
+  #view3d canvas { width:100% !important; height:100% !important; touch-action:none; }
+  .ov-bar { position:absolute; left:8px; right:8px; top:8px; z-index:6; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:6px 10px; border-radius:12px; background:rgba(9,14,32,.6); border:1px solid rgba(255,255,255,.12); font-size:.86em; }
+  .ov-bar .spacer { flex:1; }
+  .ov-col { position:absolute; top:58px; bottom:128px; z-index:5; display:flex; flex-direction:column; gap:8px; overflow-y:auto; pointer-events:none; scrollbar-width:thin; }
+  .ov-left { left:8px; width:264px; } .ov-right { right:8px; width:390px; }
+  .ovp { pointer-events:auto; flex:none; background:rgba(9,14,32,.66); border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:8px 10px; }
+  .ovp > summary { cursor:pointer; font-weight:700; font-size:.9em; }
+  .ovp[open] > summary { margin-bottom:8px; }
+  .hint { font-size:.78em; color:#a8b3c7; line-height:1.45; margin-top:5px; }
+  #photo { width:100%; aspect-ratio:3/2; border-radius:8px; background:#000; }
+  #blur { width:100%; border-radius:8px; background:#050914; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .kpi { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:5px 8px; display:flex; flex-direction:column; }
+  .kpi span, .kpi small { color:#a8b3c7; font-size:.74em; } .kpi b { color:#fcd34d; font-size:1.02em; font-variant-numeric:tabular-nums; }
+  .ov-bottom { position:absolute; left:8px; right:8px; bottom:8px; z-index:6; display:flex; flex-wrap:wrap; gap:8px; }
+  .ctl { flex:1 1 360px; background:rgba(9,14,32,.78); border:1px solid rgba(255,255,255,.18); border-radius:12px; padding:8px 14px; }
+  .ctl label { display:flex; justify-content:space-between; gap:8px; font-weight:700; font-size:.92em; }
+  .ctl label b { color:#fcd34d; font-variant-numeric:tabular-nums; }
+  .ctl input { width:100%; height:28px; }
+  .ends { display:flex; justify-content:space-between; font-size:.74em; color:#94a3b8; margin-top:-2px; }
+
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; margin-top:14px; align-items:start; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:16px; box-shadow:var(--shadow); }
+  .card h3 { font-size:1.05em; margin-bottom:8px; }
+  .card ul { padding-left:1.2em; } .card li { margin:4px 0; }
+  .eq { font-family:Georgia,"Times New Roman",serif; font-size:1.25em; color:var(--accent); background:var(--accent-soft); border-radius:12px; padding:8px 14px; margin:8px 0; }
+  details.f { border:1px solid var(--border); border-radius:12px; padding:8px 12px; background:#fbfcff; margin:8px 0; }
+  details.f summary { cursor:pointer; font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:.9em; }
+  th,td { border:1px solid var(--border); padding:6px 8px; text-align:center; font-variant-numeric:tabular-nums; } th { background:#f4f6fc; }
+  .src { font-size:.8em; color:var(--sub); margin-top:8px; }
+
+  @media (max-width:980px) {
+    .stage { height:auto; overflow:visible; display:flex; flex-direction:column; gap:8px; background:transparent; }
+    #view3d { position:relative; inset:auto; height:clamp(260px,60vw,440px); border-radius:12px; background:#0b1224; order:3; }
+    .ov-bar, .ov-col, .ov-bottom { position:static; width:auto; }
+    .ov-bar { order:0; } .ov-right { order:1; overflow:visible; pointer-events:auto; } .ov-bottom { order:2; position:sticky; bottom:0; } .ov-left { order:4; overflow:visible; pointer-events:auto; }
+    .ctl { flex-basis:100%; padding:6px 12px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three":"../../vendor/three-0.186.1/build/three.module.js", "three/addons/":"../../vendor/three-0.186.1/examples/jsm/" } }
+</script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="homebtn" href="../../index.html">🏠 홈</a>
+  <h1>📷 카메라 초점 실험실 3D</h1>
+</div></header>
+
+<div class="wrap">
+<div class="scene-card">
+  <div class="stage">
+    <div id="view3d"></div>
+    <div class="ov-bar">
+      <span><b style="color:var(--near)">● 가까운 꽃 30 cm</b>　<b style="color:var(--far)">● 먼 나무 90 cm</b>　렌즈 f = 10 cm</span>
+      <span class="spacer"></span>
+      <button id="toNear">꽃에 초점</button><button id="toFar">나무에 초점</button><button id="viewBtn">시점 처음으로</button>
+    </div>
+    <div class="ov-col ov-left">
+      <details class="ovp" open><summary>🔍 센서에 맺힌 '한 점'</summary>
+        <canvas id="blur" width="480" height="270" aria-label="두 점의 흐림 원 크기 비교"></canvas>
+        <div class="hint">물체의 한 점에서 나온 빛이 센서에 남기는 원입니다. 흰 점선(지름 1 mm)보다 작으면 이 모형에서는 '선명'으로 봅니다.</div>
+      </details>
+      <details class="ovp" open><summary>📏 지금 값</summary>
+        <div class="kpis">
+          <div class="kpi"><span>꽃의 흐림 원</span><b id="kNear">–</b><small id="kNearS">–</small></div>
+          <div class="kpi"><span>나무의 흐림 원</span><b id="kFar">–</b><small id="kFarS">–</small></div>
+          <div class="kpi"><span>지금 딱 맞는 거리</span><b id="kA">–</b><small>a = sf/(s−f)</small></div>
+          <div class="kpi"><span>들어오는 빛</span><b id="kLight">–</b><small>F2일 때를 1로</small></div>
+        </div>
+      </details>
+    </div>
+    <div class="ov-col ov-right">
+      <details class="ovp" open><summary>🖼 찍힌 사진</summary>
+        <canvas id="photo" width="480" height="320" aria-label="지금 설정으로 찍힌 사진"></canvas>
+        <label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="auto"> 밝기를 맞춰서 보기(셔터·감도로 보정한 것처럼)</label>
+        <div class="hint">센서에는 거꾸로 맺히고, 카메라가 바로 세워 보여 줍니다.</div>
+      </details>
+    </div>
+    <div class="ov-bottom">
+      <div class="ctl">
+        <label for="s">① 초점 — 렌즈와 센서 사이 s <b id="vS"></b></label>
+        <input type="range" id="s" min="10.5" max="16" step="0.05" value="15">
+        <div class="ends"><span>◀ 먼 곳이 맞음</span><span>가까운 곳이 맞음 ▶</span></div>
+      </div>
+      <div class="ctl">
+        <label for="n">② 조리개 <b id="vN"></b></label>
+        <input type="range" id="n" min="0" max="6" step="1" value="1">
+        <div class="ends"><span>◀ 활짝 열기 (F2)</span><span>바짝 조이기 (F16) ▶</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <h3>🤔 먼저 예상하고 움직여 보세요</h3>
+    <ul>
+      <li>꽃에 초점을 맞추면 나무는 왜 흐려질까요?</li>
+      <li>초점을 그대로 두고 조리개를 조이면 흐림 원은 어떻게 될까요?</li>
+      <li><b>조리개를 조이면 왜 둘 다 비교적 선명해지고, 사진은 어두워질까요?</b></li>
+      <li>둘 다 '선명'이 되는 초점 위치와 조리개를 찾아보세요.</li>
+    </ul>
+    <details class="f"><summary>해설 보기</summary>
+      <p>한 점에서 나온 빛은 렌즈 구멍 전체를 지나 <b>원뿔 모양</b>으로 한 점에 모입니다. 센서가 그 점 앞이나 뒤에 있으면 원뿔의 단면, 곧 원이 찍힙니다.</p>
+      <p>조리개를 조이면 원뿔이 <b>가늘어져서</b> 같은 위치의 단면이 작아집니다. 원의 지름은 구멍 지름 D에 비례합니다. 대신 빛이 지나는 넓이는 D²에 비례해 줄어 사진이 어두워집니다.</p>
+      <p>조리개를 조여도 <b>상이 모이는 위치(b)는 그대로</b>입니다. 흐림이 줄어들 뿐, 정확히 맞는 거리는 여전히 하나입니다.</p>
+    </details>
+  </div>
+  <div class="card">
+    <h3>📐 계산으로 확인</h3>
+    <div class="eq">1/f = 1/a + 1/b　　c = D·|s − b| / b</div>
+    <p>a: 물체까지 거리, b: 그 물체의 상이 생기는 거리, s: 지금 센서 위치, D = f/N: 조리개 지름, c: 흐림 원 지름.</p>
+    <table>
+      <thead><tr><th>물체</th><th>a</th><th>b = af/(a−f)</th><th>|s − b|</th><th>c</th></tr></thead>
+      <tbody id="tbl"></tbody>
+    </table>
+    <p class="src">얇은 렌즈로 계산한 모형입니다. 수차와 회절은 넣지 않았습니다. 실제 카메라는 렌즈를 움직여 렌즈–센서 거리를 바꾸지만, 여기서는 물체 거리가 그대로이도록 센서를 움직입니다. 크기도 교실 광학대에 맞춰 키웠습니다. '선명' 기준 1 mm는 이 모형에서 정한 값입니다.</p>
+  </div>
+</div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const F = 10, SW = 12, SH = 8, SHARP = 0.1;                     // cm
+const STOPS = [2, 2.8, 4, 5.6, 8, 11, 16];
+// X: 사진에서 오른쪽(+) 방향 위치, ray: 3D에서 빛을 그릴 점의 높이
+const OBJ = [
+  { key: 'near', name: '꽃', a: 30, X: -6.5, w: 9, h: 13, ray: 3.4, color: 0xf97316, css: '#f97316' },
+  { key: 'far', name: '나무', a: 90, X: 21, w: 24, h: 40, ray: 11, color: 0x38bdf8, css: '#38bdf8' },
+];
+const imageDist = (a) => a * F / (a - F);
+const blurDiam = (a, s, N) => (F / N) * Math.abs(s - imageDist(a)) / imageDist(a);
+
+const $ = (q) => document.querySelector(q);
+const S = { s: 15, N: 2.8, auto: false };
+
+/* ── 물체 그림 (선명 여부를 눈으로 볼 수 있게 가는 무늬를 넣는다) ── */
+function art(o, draw) {
+  const c = document.createElement('canvas'); c.width = 384; c.height = 640;
+  const g = c.getContext('2d'); g.scale(384 / o.w, 640 / o.h); g.translate(o.w / 2, o.h / 2);
+  draw(g); return c;
+}
+const disc = (g, x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+OBJ[0].img = art(OBJ[0], (g) => {                                // y는 아래가 +
+  g.strokeStyle = '#16a34a'; g.lineWidth = 0.55; g.beginPath(); g.moveTo(0, -1); g.lineTo(0, 4); g.stroke();
+  g.fillStyle = '#22c55e'; for (const k of [-1, 1]) { g.beginPath(); g.ellipse(k * 1.5, 2.2, 1.7, 0.6, -k * 0.5, 0, 7); g.fill(); }
+  for (let i = 0; i < 10; i++) { const t = i * Math.PI / 5; g.save(); g.translate(0, -2.6); g.rotate(t); g.fillStyle = i % 2 ? '#fb923c' : '#f97316'; g.beginPath(); g.ellipse(2, 0, 1.6, 0.62, 0, 0, 7); g.fill(); g.restore(); }
+  disc(g, 0, -2.6, 1.25, '#fde047');
+  for (let i = 0; i < 22; i++) { const r = 0.24 * Math.sqrt(i), t = i * 2.4; disc(g, r * Math.cos(t), -2.6 + r * Math.sin(t), 0.1, '#7c2d12'); }
+  g.fillStyle = '#fff'; g.fillRect(-2.6, 4, 5.2, 2.2); g.fillStyle = '#111827'; for (let i = 0; i < 13; i += 2) g.fillRect(-2.3 + i * 0.36, 4.25, 0.36, 1.7);
+});
+OBJ[1].img = art(OBJ[1], (g) => {
+  g.fillStyle = '#92400e'; g.fillRect(-1.8, 3, 3.6, 12);
+  for (const [x, y, r] of [[0, -9, 9], [-5, -2, 6.5], [5, -2, 6.5], [0, -1, 7]]) disc(g, x, y, r, '#15803d');
+  for (let i = 0; i < 90; i++) { const r = 1.05 * Math.sqrt(i), t = i * 2.4; disc(g, r * Math.cos(t), -5 + r * Math.sin(t), 0.55, i % 7 ? '#4ade80' : '#ef4444'); }
+  g.fillStyle = '#fff'; g.fillRect(-7, 13, 14, 6); g.fillStyle = '#111827'; for (let i = 0; i < 13; i += 2) g.fillRect(-6.2 + i * 0.95, 13.7, 0.95, 4.6);
+});
+
+/* ── 사진: 물체마다 흐림 원 안을 여러 점에서 평균한다(빛의 세기 기준) ── */
+const photo = $('#photo');
+const gl = photo.getContext('webgl', { preserveDrawingBuffer: true });
+function makePhoto() {
+  const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 v; void main(){ v=p; gl_Position=vec4(p,0.,1.); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision highp float; varying vec2 v;
+    uniform sampler2D tN, tF; uniform vec4 oN, oF; uniform float rN, rF, gain;
+    // o = (X, 폭, 높이, a/s)
+    vec4 layer(sampler2D t, vec4 o, float r, vec2 q){
+      vec4 sum=vec4(0.);
+      for(int i=0;i<200;i++){
+        float k=float(i), rr=r*sqrt((k+.5)/200.), th=k*2.39996323;
+        vec2 p=(q+rr*vec2(cos(th),sin(th)))*o.w - vec2(o.x,0.);
+        vec2 uv=vec2(p.x/o.y+.5, .5-p.y/o.z);
+        if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) continue;
+        vec4 c=texture2D(t,uv);
+        sum+=vec4(pow(c.rgb/max(c.a,.001),vec3(2.2))*c.a, c.a);
+      }
+      return sum/200.;
+    }
+    void main(){
+      vec2 q=v*vec2(${(SW / 2).toFixed(1)},${(SH / 2).toFixed(1)});
+      vec3 bg=pow(mix(vec3(.55,.45,.35), mix(vec3(.80,.90,1.),vec3(.45,.65,.95),clamp(v.y,0.,1.)), step(-.55,v.y)), vec3(2.2));
+      vec4 f=layer(tF,oF,rF,q), n=layer(tN,oN,rN,q);
+      vec3 col=f.rgb+bg*(1.-f.a); col=n.rgb+col*(1.-n.a);
+      gl_FragColor=vec4(pow(clamp(col*gain,0.,1.),vec3(1./2.2)),1.);
+    }`));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  OBJ.forEach((o, i) => {
+    gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, o.img);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  });
+  const u = (n) => gl.getUniformLocation(pr, n);
+  gl.uniform1i(u('tN'), 0); gl.uniform1i(u('tF'), 1);
+  const loc = { o: [u('oN'), u('oF')], r: [u('rN'), u('rF')], gain: u('gain') };
+  return () => {
+    OBJ.forEach((o, i) => { gl.uniform4f(loc.o[i], o.X, o.w, o.h, o.a / S.s); gl.uniform1f(loc.r[i], blurDiam(o.a, S.s, S.N) / 2); });
+    gl.uniform1f(loc.gain, S.auto ? 1 : (2.8 / S.N) ** 2);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+}
+const drawPhoto = gl ? makePhoto() : () => {};
+
+/* ── 3D 광학대: x = 광축(센서가 +), 사진의 오른쪽 = −z ── */
+const box = $('#view3d');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+box.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b1224);
+const camera = new THREE.PerspectiveCamera(34, 1.6, 1, 1000);
+const controls = new OrbitControls(camera, renderer.domElement);
+const grid = new THREE.GridHelper(160, 32, 0x2b3a63, 0x18223f); grid.position.set(-37, -21, 0); scene.add(grid);
+const line = (pts, color, opacity = 1) => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity })); scene.add(l); return l; };
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+line([V(-100, 0, 0), V(22, 0, 0)], 0x64748b, 0.7);
+
+for (const o of OBJ) {
+  const tex = new THREE.CanvasTexture(o.img); tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.05 }));
+  m.rotation.y = Math.PI / 2; m.position.set(-o.a, 0, -o.X); scene.add(m);
+}
+const lens = new THREE.Mesh(new THREE.SphereGeometry(3.4, 40, 24), new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.22, depthWrite: false }));
+lens.scale.x = 0.22; scene.add(lens);
+const stop = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.DoubleSide }));
+stop.rotation.y = Math.PI / 2; scene.add(stop);
+const sensorTex = new THREE.CanvasTexture(photo); sensorTex.colorSpace = THREE.SRGBColorSpace;
+sensorTex.repeat.set(1, -1); sensorTex.offset.set(0, 1);            // 센서에는 거꾸로 맺힌다
+const sensor = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: sensorTex, side: THREE.DoubleSide }));
+sensor.rotation.y = -Math.PI / 2; scene.add(sensor);
+const rays = new THREE.Group(); scene.add(rays);
+
+function updateScene() {
+  sensor.position.x = S.s; sensorTex.needsUpdate = true;
+  const R = F / S.N / 2;
+  stop.geometry.dispose(); stop.geometry = new THREE.RingGeometry(R, 4.2, 48);
+  for (const l of rays.children) l.geometry.dispose();
+  rays.clear();
+  for (const o of OBJ) {
+    const P = V(-o.a, o.ray, -o.X), b = imageDist(o.a), Q = V(b, -o.ray * b / o.a, o.X * b / o.a);
+    const mat = new THREE.LineBasicMaterial({ color: o.color, transparent: true, opacity: 0.75 });
+    const ring = [];
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48 * Math.PI * 2, A = V(0, R * Math.cos(t), R * Math.sin(t));
+      const onSensor = A.clone().lerp(Q, S.s / b);                  // 렌즈 → 상점 직선이 센서를 만나는 곳
+      ring.push(onSensor);
+      if (i % 4 === 0) rays.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([P, A, onSensor]), mat));
+    }
+    rays.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), mat));
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8), new THREE.MeshBasicMaterial({ color: o.color })); dot.position.copy(P); rays.add(dot);
+  }
+}
+
+let wide = null;
+function homeView() {
+  const w = box.clientWidth, h = box.clientHeight, side = innerWidth > 980;
+  const free = side ? Math.max(w - 264 - 390 - 32, 320) : w;
+  const target = V(-41, -4, 0), half = Math.tan(camera.fov * Math.PI / 360);
+  const dist = Math.max(60 * h / (free * half), 32 / half);
+  const az = -0.72, el = 0.27;
+  camera.position.set(target.x + dist * Math.sin(az) * Math.cos(el), target.y + dist * Math.sin(el), target.z + dist * Math.cos(az) * Math.cos(el));
+  controls.target.copy(target); controls.update(); render();
+}
+function resize() {
+  const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  const side = innerWidth > 980;
+  if (side) camera.setViewOffset(w, h, (390 - 264) / 2, 0, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  if (wide !== side) { wide = side; homeView(); } else render();
+}
+const render = () => renderer.render(scene, camera);
+controls.addEventListener('change', render);
+new ResizeObserver(resize).observe(box);
+
+/* ── 센서 위 흐림 원 (실제 크기 비례) ── */
+const bc = $('#blur'), bg = bc.getContext('2d');
+function drawBlur() {
+  const K = 100;                                                    // px / cm
+  bg.clearRect(0, 0, 480, 270); bg.textAlign = 'center'; bg.font = '700 24px sans-serif';
+  OBJ.forEach((o, i) => {
+    const x = 120 + i * 240, d = blurDiam(o.a, S.s, S.N);
+    bg.fillStyle = o.css; bg.globalAlpha = 0.85; bg.beginPath(); bg.arc(x, 112, Math.max(d * K / 2, 2), 0, 7); bg.fill(); bg.globalAlpha = 1;
+    bg.strokeStyle = '#fff'; bg.lineWidth = 2; bg.setLineDash([4, 3]); bg.beginPath(); bg.arc(x, 112, SHARP * K / 2, 0, 7); bg.stroke(); bg.setLineDash([]);
+    bg.fillText(`${o.name}의 한 점`, x, 254);
+  });
+}
+
+function update() {
+  drawPhoto(); drawBlur(); updateScene(); render();
+  $('#vS').textContent = S.s.toFixed(2) + ' cm';
+  $('#vN').textContent = `F${S.N} · 지름 ${(F / S.N).toFixed(2)} cm`;
+  $('#s').value = S.s;
+  OBJ.forEach((o) => {
+    const d = blurDiam(o.a, S.s, S.N), k = o.key === 'near' ? '#kNear' : '#kFar';
+    $(k).textContent = (d * 10).toFixed(1) + ' mm';
+    $(k + 'S').textContent = d <= SHARP ? '✅ 선명' : '흐림';
+  });
+  $('#kA').textContent = (S.s * F / (S.s - F)).toFixed(0) + ' cm';
+  const light = Math.round((S.N / 2) ** 2);                         // 조리개 눈금은 반올림한 값
+  $('#kLight').textContent = light === 1 ? '1' : `약 1/${light}`;
+  $('#tbl').innerHTML = OBJ.map((o) => `<tr><th>${o.name}</th><td>${o.a} cm</td><td>${imageDist(o.a).toFixed(2)} cm</td><td>${Math.abs(S.s - imageDist(o.a)).toFixed(2)} cm</td><td>${(blurDiam(o.a, S.s, S.N) * 10).toFixed(1)} mm</td></tr>`).join('');
+}
+
+$('#s').addEventListener('input', (e) => { S.s = +e.target.value; update(); });
+$('#n').addEventListener('input', (e) => { S.N = STOPS[+e.target.value]; update(); });
+$('#auto').addEventListener('change', (e) => { S.auto = e.target.checked; update(); });
+$('#toNear').addEventListener('click', () => { S.s = imageDist(OBJ[0].a); update(); });
+$('#toFar').addEventListener('click', () => { S.s = imageDist(OBJ[1].a); update(); });
+$('#viewBtn').addEventListener('click', homeView);
+S.s = +$('#s').value; S.N = STOPS[+$('#n').value]; S.auto = $('#auto').checked;
+update();
+window.__lab = { S, update, blurDiam, imageDist, rays };
+</script>
+</body>
+</html>

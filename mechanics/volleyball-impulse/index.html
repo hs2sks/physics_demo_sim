@@ -389,6 +389,7 @@ function arrow(c, x1, y1, x2, y2, col, lw = 5) { const a = Math.atan2(y2 - y1, x
 function hitAngles(th, vin, vout) { const n = [Math.cos(th), Math.sin(th)], ang = (x, y) => Math.round(Math.atan2(Math.abs(x * n[1] - y * n[0]), x * n[0] + y * n[1]) / D2R); return [ang(-vin[0], -vin[1]), ang(vout[0], vout[1])]; }
 /* 확대 창: 장면의 실제 팔 좌표를 그대로 확대한다 */
 function zoom(c, x, y, w, h, o) {
+  if (w < 80 || h < 90) return; // 화면을 바꾸는 순간의 아주 작은 칸
   const { arm, kind, face, r, q, vin, vout, ov, spin, jt } = o, n = [Math.cos(face.th), Math.sin(face.th)], t = [-n[1], n[0]];
   const pts = [arm.el, arm.hand, [face.c[0] - R, face.c[1] - R], [face.c[0] + R, face.c[1] + R]], X = pts.map(p => p[0]), Yy = pts.map(p => p[1]), bw = Math.max(...X) - Math.min(...X), bh = Math.max(...Yy) - Math.min(...Yy);
   const k = Math.min(w / (bw + 0.2), (h - 76) / (bh + 0.1)), cx = (Math.max(...X) + Math.min(...X)) / 2, cy = (Math.max(...Yy) + Math.min(...Yy)) / 2;
@@ -456,6 +457,145 @@ function group(parent, label, opts, get, set, redraw) {
 }
 function btnRow(parent) { const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'margin:6px 0;flex-wrap:wrap;gap:5px'; parent.appendChild(row); return row; }
 function button(row, label, fn) { const bt = document.createElement('button'); bt.textContent = label; bt.style.padding = '6px 11px'; bt.onclick = fn; row.appendChild(bt); return bt; }
+/* ---------- 3D 보기: 옆모습 계산(자세·접촉)은 그대로 두고 선수·코트·공만 입체로 그린다.
+   WebGL 이나 three.js 를 못 쓰면 V3 = null 로 남아 2D 그림이 그대로 나온다. ---------- */
+let V3 = null, V3_API = null;
+const V3_VIEWS = [['obl', '비스듬히', -0.55, 0.17], ['side', '옆에서', 0, 0.04], ['front', '네트 너머', 1.15, 0.17], ['top', '위에서', 0.04, 1.3]];
+const CAM = { key: 'obl', az: 0, el: 0 };   // az, el = 끌어서 더 돌린 각도
+/* 2D 자세 → 3D 관절 좌표. x 앞, y 위, z 선수의 오른쪽. 배열 0 = 왼쪽, 1 = 오른쪽(치는 손) */
+function pose3(p, o = {}) {
+  const J = p.jump || 0, ox = (o.x0 || 0) + (p.ox || 0), zr = o.zr || 0, tilt = o.tilt || 0, hz = o.hz || [-0.19, 0.19], fz = o.fz || [-0.14, 0.14];
+  const b = [p.hipX + 0.56 * Math.sin(p.lean), p.hipY + 0.56 * Math.cos(p.lean)], chest = [ox + b[0], b[1] + J, zr], F = p.feet || [[-0.28, 0.06], [0.3, 0.06]];
+  const out = { hip: [ox + p.hipX, p.hipY + J, zr], chest, head: [chest[0] + 0.19 * Math.sin(p.lean * 0.6), chest[1] + 0.21, zr], lean: p.lean, sh: [], hand: [], pole: [], foot: [] };
+  [-1, 1].forEach((s, i) => {
+    const h = i === 1 ? p.hand : (p.hand2 || p.hand), a = [b[0] + 0.03, b[1] - 0.03], el = joint(a, h, 0.33, 0.36, p.bend || -1), f = F[i === 1 ? 0 : 1];
+    out.sh[i] = [ox + a[0], a[1] + J + s * tilt, zr + s * 0.2]; out.hand[i] = [ox + h[0], h[1] + J, zr + hz[i]];
+    out.pole[i] = [el[0] - (a[0] + h[0]) / 2, el[1] - (a[1] + h[1]) / 2, s * 0.12]; out.foot[i] = [ox + f[0], f[1] + J, zr + fz[i]];
+  });
+  if (o.mirror) { const n = v => [v[0], v[1], -v[2]]; ['hip', 'chest', 'head'].forEach(k => { out[k] = n(out[k]); }); ['sh', 'hand', 'pole', 'foot'].forEach(k => { out[k] = [n(out[k][1]), n(out[k][0])]; }); }
+  return out;
+}
+/* 분석 장면에서 두 손의 좌우 위치. 치는 손이 z = 0(공이 지나는 면)에 오게 몸을 옮긴다 */
+const AN_Z = { receive: [-0.03, 0.03], serve: [-0.08, 0.16], spike: [-0.22, 0.22], block: [-0.19, 0.19] };
+const anPose3 = (id, pose, mirror) => pose3(pose, { hz: AN_Z[id], zr: id === 'serve' || id === 'spike' ? -AN_Z[id][1] : 0, mirror });
+
+function v3Init(THREE) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setPixelRatio(1);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 2, 0.1, 300), V = (x, y, z) => new THREE.Vector3(x, y, z);
+  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5a3b22, 1.35));
+  const sun = new THREE.DirectionalLight(0xfff0da, 2.0), small = window.innerWidth < 560;
+  sun.castShadow = true; sun.shadow.mapSize.set(small ? 512 : 1024, small ? 512 : 1024); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.bias = -0.0005; scene.add(sun, sun.target);
+  const rim = new THREE.DirectionalLight(0x88b4ff, 0.35); rim.position.set(6, 4, -7); scene.add(rim);
+  const tex = (w, h, draw, rx = 1, ry = 1) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4; return t; };
+  const std = (color, rough = 0.6, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const wood = (base, rx, ry) => tex(512, 512, (g, w) => { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 16; i++) { let x = -r() * 200; while (x < w) { const len = 120 + r() * 220, l = (r() - 0.5) * 9; g.fillStyle = `hsl(${base[0]},${base[1]}%,${base[2] + l}%)`; g.fillRect(x, i * 32, len, 32); g.strokeStyle = 'rgba(70,35,10,.28)'; g.strokeRect(x, i * 32, len, 32); x += len; } } }, rx, ry);
+  const flat = (w, d, x, y, z, mat, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; parent.add(m); return m; };
+  flat(60, 30, 4, -0.006, 0, new THREE.MeshStandardMaterial({ map: wood([215, 30, 30], 14, 7), roughness: 0.6 }), scene);
+  /* 코트: 네트가 원점인 묶음. 네트 위치에 맞춰 옮긴다 */
+  const court = new THREE.Group(), netG = new THREE.Group(); scene.add(court); court.add(netG);
+  flat(18, 9, 0, 0, 0, new THREE.MeshStandardMaterial({ map: wood([29, 62, 55], 4, 2.5), roughness: 0.75 }), court);
+  const white = new THREE.MeshBasicMaterial({ color: 0xf4f7fb });
+  [[18, 0.05, 0, -4.5], [18, 0.05, 0, 4.5], [0.05, 9, -9, 0], [0.05, 9, 9, 0], [0.07, 9, 0, 0], [0.05, 9, -3, 0], [0.05, 9, 3, 0]].forEach(([w, d, x, z]) => flat(w, d, x, 0.003, z, white, court));
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 1), new THREE.MeshBasicMaterial({ map: tex(64, 64, g => { g.strokeStyle = 'rgba(235,242,255,.8)'; g.lineWidth = 4; g.strokeRect(0, 0, 64, 64); }, 90, 10), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  net.rotation.y = Math.PI / 2; net.position.y = NH - 0.5; netG.add(net);
+  const box = (w, h, d, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(0, y, z); netG.add(b); return b; };
+  box(0.03, 0.09, 9.4, NH - 0.02, 0, white); box(0.02, 0.05, 9.4, NH - 1, 0, white);
+  const posts = []; [-4.95, 4.95].forEach(z => posts.push(box(0.12, NH + 0.12, 0.12, NH / 2 + 0.06, z, std(0x8a97ad, 0.35, 0.7)), box(0.3, 1.4, 0.3, 0.7, z, std(0x2450a8))));
+  /* 선수 */
+  const sph = new THREE.SphereGeometry(1, 20, 16), UP = V(0, 1, 0), tmp = V(0, 0, 0);
+  const put = (o, a, b) => { tmp.subVectors(b, a); const l = tmp.length(); o.position.addVectors(a, b).multiplyScalar(0.5); o.scale.y = Math.max(0.001, l); o.quaternion.setFromUnitVectors(UP, tmp.normalize()); };
+  const mixv = (a, b, k) => a.clone().lerp(b, k);
+  function bend(a, b, l1, l2, pole) {   // 두 마디: 끝점은 반드시 b 에 닿게 하고, 모자라면 마디를 조금 늘인다
+    const d = b.clone().sub(a), D = Math.max(0.05, d.length()), k = Math.max(1, D / (l1 + l2 - 0.002)); d.normalize(); l1 *= k; l2 *= k;
+    const x = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), p = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
+    return a.clone().addScaledVector(d, x).addScaledVector(p, h);
+  }
+  function athlete() {
+    const g = new THREE.Group(); scene.add(g);
+    const mesh = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+    const ball3 = (r, m) => { const o = mesh(sph, m); o.scale.setScalar(r); return o; };
+    const seg = (r0, r1, m) => mesh(new THREE.CylinderGeometry(r1, r0, 1, 16, 1), m);
+    const skin = std(0xeab58c, 0.65), shirt = std(0xffffff, 0.55), short = std(0x24345c, 0.7), pad = std(0x2b303c, 0.5), hair = std(0x2c2118, 0.8), sole = std(0x30384a, 0.6), eye = std(0x1b1f2a), band = std(0xffffff, 0.5);
+    const torso = mesh(new THREE.LatheGeometry([[0, 0], [0.125, 0], [0.118, 0.1], [0.108, 0.2], [0.135, 0.32], [0.165, 0.43], [0.16, 0.5], [0.1, 0.55], [0.045, 0.575], [0, 0.58]].map(p => new THREE.Vector2(...p)), 24), shirt);
+    const hips = ball3(1, short), head = new THREE.Group(); g.add(head);
+    const hm = (geo, m, s, p) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.scale.set(...s); o.position.set(...p); head.add(o); return o; };
+    hm(sph, skin, [0.1, 0.12, 0.098], [0, 0, 0]);
+    hm(new THREE.SphereGeometry(1, 24, 14, 0, TAU, 0, Math.PI * 0.56), hair, [0.11, 0.13, 0.108], [-0.008, 0.006, 0]).rotation.z = 0.42;
+    hm(sph, skin, [0.02, 0.018, 0.016], [0.098, -0.008, 0]); [-1, 1].forEach(s => hm(sph, eye, [0.008, 0.012, 0.012], [0.091, 0.016, s * 0.034]));
+    const neck = seg(0.048, 0.043, skin), yoke = seg(0.062, 0.062, shirt);
+    const limbs = [-1, 1].map(s => { const shoe = std(0xf3f5f8, 0.35); return { s, shoe,
+      thigh: seg(0.083, 0.058, skin), short: seg(0.096, 0.08, short), shin: seg(0.056, 0.036, skin), knee: ball3(0.062, skin), pad: seg(0.068, 0.064, pad), foot: ball3(1, shoe), sole: ball3(1, sole), hipB: ball3(0.084, short),
+      up: seg(0.05, 0.037, skin), sleeve: seg(0.064, 0.05, shirt), shoulder: ball3(0.068, shirt), fore: seg(0.038, 0.027, skin), elbow: ball3(0.038, skin), hand: ball3(1, skin), band: seg(0.032, 0.032, band) }; });
+    return { g, shirt, set(q, color, shoes) {
+      shirt.color.set(color); const v = a => V(...a), hip = v(q.hip), chest = v(q.chest), dir = chest.clone().sub(hip).normalize();
+      torso.position.copy(hip); torso.quaternion.setFromUnitVectors(UP, dir); torso.scale.set(0.82, 1, 1.12);
+      hips.position.copy(hip).addScaledVector(dir, 0.02); hips.scale.set(0.115, 0.11, 0.15);
+      put(neck, chest, v(q.head)); head.position.set(...q.head); head.rotation.z = -q.lean * 0.4; put(yoke, v(q.sh[0]), v(q.sh[1]));
+      limbs.forEach((L, i) => {
+        const s = L.s, h = hip.clone().add(V(0, 0, s * 0.1)), f = v(q.foot[i]), knee = bend(h, f, 0.46, 0.46, V(1, 0, 0));
+        put(L.thigh, h, knee); put(L.short, h, mixv(h, knee, 0.62)); put(L.shin, knee, f); L.knee.position.copy(knee); L.hipB.position.copy(h); put(L.pad, mixv(knee, h, 0.13), mixv(knee, f, 0.13));
+        L.foot.position.copy(f).add(V(0.055, -0.012, 0)); L.foot.scale.set(0.135, 0.05, 0.064); L.sole.position.copy(L.foot.position).add(V(0, -0.028, 0)); L.sole.scale.set(0.14, 0.024, 0.068);
+        L.shoe.color.set(shoes ? shoes[i] : 0xf3f5f8);
+        const sh = v(q.sh[i]), hand = v(q.hand[i]), el = bend(sh, hand, 0.33, 0.36, v(q.pole[i]));
+        L.shoulder.position.copy(sh); put(L.up, sh, el); put(L.sleeve, sh, mixv(sh, el, 0.55)); put(L.fore, el, hand); L.elbow.position.copy(el); put(L.band, mixv(el, hand, 0.8), mixv(el, hand, 0.9));
+        const d = hand.clone().sub(el).normalize(); L.hand.position.copy(hand); L.hand.quaternion.setFromUnitVectors(UP, d); L.hand.scale.set(0.03, 0.065, 0.046);
+      });
+    } };
+  }
+  const people = [athlete(), athlete()];
+  const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), new THREE.MeshStandardMaterial({ roughness: 0.45, map: tex(512, 256, (g, w, h) => { g.fillStyle = '#ffd33d'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d4fb8'; for (let i = 0; i < 6; i++) { g.beginPath(); const x = i * w / 6; g.moveTo(x, 0); g.bezierCurveTo(x + 90, h * 0.3, x - 20, h * 0.7, x + 70, h); g.lineTo(x + 104, h); g.bezierCurveTo(x + 14, h * 0.7, x + 124, h * 0.3, x + 34, 0); g.fill(); } }) }));
+  ballMesh.castShadow = true; scene.add(ballMesh);
+  return { THREE, renderer, scene, cam, V, sun, court, netG, posts, people, ballMesh, size: [1, 1] };
+}
+
+/* 그림 한 칸. o = {cx, cz, w(가로 m), ym(세로 m), az, el, netX, mirror, shift(그림을 왼쪽으로 밀 px), keep}. 돌려주는 T(x, y) 는 2D 글자·화살표를 얹는 좌표 */
+function stage3(c, X0, Y0, W, H, o) {
+  if (!V3 || W < 20 || H < 20) return null;
+  const R3 = V3, el = clamp(o.el, 0.02, 1.45), az = o.mirror ? Math.PI - o.az : o.az, cam = R3.cam, cz = o.cz || 0;
+  cam.aspect = W / H; const t = Math.tan(cam.fov * D2R / 2), hw = Math.max(1.1, o.w / 2 * Math.abs(Math.cos(az)) + 0.8 * Math.abs(Math.sin(az))), d = Math.max(o.ym / 2 / t, hw / (t * cam.aspect)) + o.w * 0.2 * Math.abs(Math.sin(az));
+  /* keep 에 적은 발 위치 [x, z] 는 발끝부터 머리까지 칸 안에 들어오게 그림을 올리거나 조금 물러난다 */
+  let dist = d;
+  for (let n = 0; ; n++) {
+    const ty = lerp(0.8, dist * t - 0.25, Math.pow(Math.cos(el), 6));
+    cam.position.set(o.cx + dist * Math.cos(el) * Math.sin(az), ty + dist * Math.sin(el), cz + dist * Math.cos(el) * Math.cos(az)); cam.lookAt(o.cx, ty, cz); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    let low = 0, high = H, left = W, right = 0; (o.keep || []).forEach(([x, z]) => [0, 2.1].forEach(y => { const p = R3.V(x, y, z).project(cam), px = (p.x + 1) / 2 * W - (o.shift || 0), py = (1 - p.y) / 2 * H; low = Math.max(low, py); high = Math.min(high, py); left = Math.min(left, px); right = Math.max(right, px); }));
+    const up = Math.max(0, low - (H - 8)), fits = !o.keep || (high - up >= 4 && left >= 18 && right <= W - 18);
+    if (fits || n >= 8) { if (o.shift || up) { cam.setViewOffset(W, H, o.shift || 0, up, W, H); cam.updateProjectionMatrix(); } break; }
+    dist *= 1.09;
+  }
+  const has = o.netX !== null && o.netX !== undefined; R3.court.position.x = has ? o.netX : o.cx; R3.netG.visible = has;
+  R3.posts.forEach(p => { p.visible = p.position.z * Math.cos(az) < 0; });   // 보는 쪽의 기둥은 숨긴다
+  R3.sun.position.set(o.cx - 4, 9, cz + (Math.cos(az) < 0 ? -6 : 6)); R3.sun.target.position.set(o.cx, 0, cz);
+  R3.people.forEach(p => { p.g.visible = false; }); R3.ballMesh.visible = false;
+  const pr = v => { const p = R3.V(v[0], v[1], v[2]).project(cam); return [X0 + (p.x + 1) / 2 * W, Y0 + (1 - p.y) / 2 * H]; };
+  const T = (x, y) => pr([x, y, 0]); T.pr = pr; T.flip = !!o.mirror; const a = pr([o.cx, 1, 0]), b = pr([o.cx, 2, 0]); T.s = Math.max(4, Math.hypot(a[0] - b[0], a[1] - b[1])); T.base = Math.min(Y0 + H - 14, pr([o.cx, 0, 0])[1]);
+  let n = 0;
+  T.player = (q, color, shoes, at) => { const p = R3.people[n++]; p.g.visible = true; p.g.position.set(at ? at.x : 0, 0, 0); p.g.rotation.y = at ? at.turn : 0; p.set(q, color, shoes); };
+  T.ball3 = (x, y, z, r, spin) => { R3.ballMesh.visible = true; R3.ballMesh.position.set(x, y, z); R3.ballMesh.scale.setScalar(r); R3.ballMesh.rotation.set(0.5, 0, -spin); };
+  T.render = () => {
+    const k = Math.min(2, c.getTransform().a || 1), pw = Math.round(W * k), ph = Math.round(H * k), gl = R3.renderer;
+    if (pw > R3.size[0] || ph > R3.size[1]) { R3.size = [Math.max(pw, R3.size[0]), Math.max(ph, R3.size[1])]; gl.setSize(R3.size[0], R3.size[1], false); }
+    gl.setViewport(0, 0, pw, ph); gl.render(R3.scene, cam);
+    c.drawImage(gl.domElement, 0, gl.domElement.height - ph, pw, ph, X0, Y0, W, H);
+  };
+  return T;
+}
+/* 분석·발놀림 칸에서 쓰는 카메라 각도 */
+function viewAngles() { const v = V3_VIEWS.find(q => q[0] === CAM.key) || V3_VIEWS[0]; return { az: v[2] + CAM.az, el: clamp(v[3] + CAM.el, 0.02, 1.45) }; }
+/* 손에 왼·오 표시 */
+function handTags(c, T, q, names, offset = 0) { names.forEach((name, i) => { if (!name) return; const p = T.pr(q.hand[i]), rr = Math.max(8, 0.065 * T.s); disc(c, p[0], p[1] + offset, rr * 0.85, name === '오' ? '#ffd166' : '#c7b8ff'); text(c, name, p[0], p[1] + offset + rr * 0.4, '#0f1a33', Math.max(10, rr * 1.1), 'center'); }); }
+/* 그림을 끌면 시점이 돈다(가로: 돌리기, 세로: 마우스로 위아래) */
+function v3Drag(api) {
+  const cv = api.canvas; if (!cv || cv.v3Drag) return; cv.v3Drag = true; let last = null, raf = 0;
+  const on = () => { const st = api.scenario.id === 'receive' ? S : AN[api.scenario.id]; return V3 && st && st.mode !== 'lab'; };
+  cv.addEventListener('pointerdown', e => { if (!on()) return; last = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  const up = () => { last = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointermove', e => { if (!last || !on()) return; CAM.az -= (e.clientX - last[0]) * 0.008; if (e.pointerType === 'mouse') CAM.el = clamp(CAM.el + (e.clientY - last[1]) * 0.006, -1.3, 1.3); last = [e.clientX, e.clientY]; if (!raf) raf = requestAnimationFrame(() => { raf = 0; SIM.update(V3_API); }); });
+  cv.addEventListener('dblclick', () => { CAM.az = CAM.el = 0; if (on()) SIM.update(V3_API); });
+}
+if (typeof location !== 'undefined' && location.protocol.startsWith('http'))
+  import(new URL('../../vendor/three-0.186.1/build/three.module.js', location.href).href).then(THREE => { V3 = v3Init(THREE); if (V3_API) { if (V3_API.canvas) V3_API.canvas.style.touchAction = 'pan-y'; window.dispatchEvent(new Event('vb3ready')); SIM.update(V3_API); } }).catch(() => { V3 = null; });
 /* ---------- 발 움직임과 연습 방법 (오른손잡이 기준) ----------
    x: 네트 쪽(m), z: 선수의 오른쪽(m). R·L = 오른발·왼발 [x, z] */
 const FW = {
@@ -641,6 +781,31 @@ function ballIn(c, p, r, box, rot) {
   const [x, y, w, h] = box, q = [clamp(p[0], x + r + 3, x + w - r - 3), clamp(p[1], y + 26 + r, y + h - r - 3)], out = Math.hypot(q[0] - p[0], q[1] - p[1]) > 1;
   c.save(); if (out) c.globalAlpha = 0.45; ball(c, q[0], q[1], out ? r * 0.8 : r, rot); if (out) text(c, '공', q[0], q[1] + r + 12, COL.dim, 11, 'center'); c.restore();
 }
+/* 발·손 화면의 3D 선수: 옆모습 자세(x, y)에 앞모습 값(z, 어깨 기울기)을 더한다 */
+function footPose3(id, ft, m) {
+  const f = frontState(id, ft, false, 0), h = FRONT[id], i = Math.min(h.length - 1, Math.floor(clamp(ft, 0, h.length - 1))), j = Math.min(h.length - 1, i + 1), e = ease(clamp(ft - i, 0, 1)), at = feetAt(id, ft);
+  const pose = { ...sidePose(id, ft), ox: at.bx, feet: [[at.R.x - at.bx, at.R.y], [at.L.x - at.bx, at.L.y]] }, tilt = TILT[id] ? keyAt(TILT[id], ft) : 0;
+  return { tilt: m ? -tilt : tilt, q: pose3(pose, { zr: f.mid, hz: [lerp(h[i][2], h[j][2], e), lerp(h[i][0], h[j][0], e)], fz: [at.L.z - f.mid, at.R.z - f.mid], tilt, mirror: m }) };
+}
+const SHOE3 = [SHOE.L, SHOE.R];
+/* 리시브의 어깨 기울기와 팔 면 방향(3D 그림 위에 겹쳐 그린다) */
+function tiltMarks(c, T, q, tilt) {
+  if (Math.abs(tilt) <= 0.05) return;
+  const mid = q.chest[2], hc = [(q.hand[0][0] + q.hand[1][0]) / 2, (q.hand[0][1] + q.hand[1][1]) / 2, (q.hand[0][2] + q.hand[1][2]) / 2], a = Math.atan(tilt / 0.2), along = k => T.pr([hc[0], hc[1] + Math.sin(a) * k, hc[2] + Math.cos(a) * k]), nrm = k => T.pr([hc[0], hc[1] + Math.cos(a) * k, hc[2] - Math.sin(a) * k]);
+  c.strokeStyle = '#f2c9a0'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(...along(-0.2)); c.lineTo(...along(0.2)); c.stroke(); c.lineCap = 'butt';
+  arrow(c, ...nrm(0.14), ...nrm(0.55), '#8be28b', 4); const lp = T.pr([hc[0], hc[1] - 0.38, hc[2]]); text(c, '팔 면 → 세터', lp[0], lp[1], '#8be28b', 11, 'center');
+  q.sh.forEach(s => { const up = (s[2] - mid) * tilt > 0, p = T.pr([s[0], s[1] + (up ? 0.12 : -0.04), mid + (s[2] - mid) * 1.9]); text(c, up ? '바깥 어깨 ↑' : '안쪽 ↓', p[0], p[1], '#fff', 11, 'center'); });
+}
+/* 옆·앞(뒤) 두 칸. 공이 칸 밖이면 가장자리에 흐리게 둔다 */
+function footStage(c, box, id, ft, m, o, bp) {
+  const T = stage3(c, ...box, o); if (!T) return null;
+  const { q, tilt } = footPose3(id, ft, m), z = m ? -bp[2] : bp[2];
+  T.player(q, COL.b, SHOE3); const p = T.pr([bp[0], bp[1], z]), [x, y, w, h] = box, inside = p[0] > x && p[0] < x + w && p[1] > y + 26 && p[1] < y + h;
+  if (inside) T.ball3(bp[0], bp[1], z, 0.12, ft * 4);
+  T.render(); if (!inside) ballIn(c, p, Math.max(6, 0.11 * T.s), box, ft * 4);
+  handTags(c, T, q, Math.hypot(q.hand[0][0] - q.hand[1][0], q.hand[0][1] - q.hand[1][1], q.hand[0][2] - q.hand[1][2]) < 0.16 ? [null, null] : ['왼', '오']);
+  return { T, q, tilt };
+}
 function footDraw(api, id, st) {
   if (id === 'receive') setRecv();
   const { ctx: c, width: w, height: h } = api; if (!(w > 120 && h > 120)) return;
@@ -650,17 +815,21 @@ function footDraw(api, id, st) {
   const [sx, sy, sw, sh] = box[0];
   c.save(); c.beginPath(); c.rect(sx, sy, sw, sh); c.clip();
   const deep = id === 'receive' && RP.ball === 'long', home = deep ? feetAt(id, 0).bx : 0;   /* 긴 공은 카메라를 고정해야 물러나는 것이 보인다 */
-  const flipV = BY_HAND(id) && PREF.left, at = feetAt(id, ft).bx, T = court(c, sx, sy, sw, sh, deep ? { x0: Math.min(home, feetAt(id, 4).bx) - 0.9, x1: home + 1.9, ym: 3.7 } : { x0: at - 1.1, x1: id === 'receive' ? at + 2.3 : at + 1.7, ym: 3.7 }, id === 'spike' ? 1.0 : id === 'block' ? ballPath('block')[CONTACT.block][0] + 0.22 : null, undefined, flipV);
+  const flipV = BY_HAND(id) && PREF.left, at = feetAt(id, ft).bx, sideView = deep ? { x0: Math.min(home, feetAt(id, 4).bx) - 0.9, x1: home + 1.9, ym: 3.7 } : { x0: at - 1.1, x1: id === 'receive' ? at + 2.3 : at + 1.7, ym: 3.7 }, netX = id === 'spike' ? 1.0 : id === 'block' ? ballPath('block')[CONTACT.block][0] + 0.22 : null;
   const pose = sidePose(id, ft), bp = ballAt(id, ft, m);
+  const side3 = footStage(c, box[0], id, ft, m, { cx: (sideView.x0 + sideView.x1) / 2, w: sideView.x1 - sideView.x0, ym: sideView.ym, netX, mirror: flipV, keep: [[at, (m ? -1 : 1) * (feetAt(id, ft).R.z + feetAt(id, ft).L.z) / 2]], cz: (m ? -1 : 1) * (feetAt(id, ft).R.z + feetAt(id, ft).L.z) / 2, az: -0.25 + CAM.az, el: 0.1 + CAM.el }, bp), T = side3 ? side3.T : court(c, sx, sy, sw, sh, sideView, netX, undefined, flipV);
   // 보는 쪽에 가까운 다리를 앞에 그린다: 오른손 쪽에서 보면 오른다리, 왼손 쪽에서 보면 왼다리
   const fp = feetAt(id, ft), right = m ? fp.L : fp.R, left = m ? fp.R : fp.L, far = flipV ? right : left, near = flipV ? left : right;
-  player(c, T, 0, { ...pose, ox: fp.bx, feet: [[far.x - fp.bx, far.y], [near.x - fp.bx, near.y]], shoes: flipV ? [SHOE.R, SHOE.L] : [SHOE.L, SHOE.R], tags: !BY_HAND(id) ? null : flipV ? ['왼', '오'] : ['오', '왼'] }, COL.b);
-  ballIn(c, T(bp[0], bp[1]), Math.max(6, 0.12 * T.s), box[0], ft * 4);
+  if (!side3) { player(c, T, 0, { ...pose, ox: fp.bx, feet: [[far.x - fp.bx, far.y], [near.x - fp.bx, near.y]], shoes: flipV ? [SHOE.R, SHOE.L] : [SHOE.L, SHOE.R], tags: !BY_HAND(id) ? null : flipV ? ['왼', '오'] : ['오', '왼'] }, COL.b);
+    ballIn(c, T(bp[0], bp[1]), Math.max(6, 0.12 * T.s), box[0], ft * 4); }
   if (deep) { c.fillStyle = '#fff'; c.fillRect(T(home, 0)[0] - 1.5, T.base - 3, 3, 9); text(c, '처음 자리', T(home, 0)[0], T.base + 11, '#fff', 11, 'center'); }
   text(c, id === 'receive' ? (RP.over ? '옆에서 본 모습 (세터 방향 기준)' : '옆에서 본 모습 (팔 면 방향 기준)') : !BY_HAND(id) ? '옆에서 본 모습' : flipV ? '왼손 쪽에서 본 모습 (네트 ←)' : '오른손 쪽에서 본 모습 (네트 →)', sx + 8, sy + 20, COL.text, 14, 'left', sw - 16);
   c.restore();
   const arm = armPts(0, pose), dHit = arm.hand[0] - arm.sh[0], dOther = pose.hand2 ? pose.hand2[0] + 0 - arm.sh[0] : dHit, hitR = !BY_HAND(id) || !m;
-  footFront(c, ...box[1], id, ft, m, pose.hipY, pose.lean, bp, { R: hitR ? dHit : dOther, L: hitR ? dOther : dHit });
+  const zs = d.steps.flatMap(q => [footOf(q, 'R', m)[1], footOf(q, 'L', m)[1]]), z0 = Math.min(...zs) - 0.45, z1 = Math.max(...zs) + 0.45;
+  const front3 = footStage(c, box[1], id, ft, m, { cx: deep ? home : at, cz: (z0 + z1) / 2, w: (z1 - z0) * 0.9, ym: TILT[id] ? 2.6 : 3.5, netX: null, keep: [[at, (m ? -1 : 1) * (feetAt(id, ft).R.z + feetAt(id, ft).L.z) / 2]], az: (VIEW.back ? -1 : 1) * Math.PI / 2 + CAM.az, el: 0.1 + CAM.el }, bp);
+  if (front3) { tiltMarks(c, front3.T, front3.q, front3.tilt); text(c, VIEW.back ? '뒤에서 본 모습 (내 왼·오른과 같음)' : id === 'receive' ? (RP.over ? '앞(세터 쪽)에서 본 모습' : '앞(팔 면이 향하는 쪽)에서 본 모습') : '앞(네트 쪽)에서 본 모습', box[1][0] + 8, box[1][1] + 20, COL.text, 14, 'left', box[1][2] - 16); }
+  else footFront(c, ...box[1], id, ft, m, pose.hipY, pose.lean, bp, { R: hitR ? dHit : dOther, L: hitR ? dOther : dHit });
   footTop(c, ...box[2], id, ft, m, bp);
   c.fillStyle = '#33436e'; box.slice(1).forEach(([bx, by, bw, bh]) => { if (bx > 0) c.fillRect(bx - 1, by, 2, bh); else c.fillRect(0, by - 1, bw, 2); });
   const name = flip(d.steps[i].name, m), cap = flip(d.steps[i].cap, m), hand = flip(HAND[id][i], m);
@@ -677,7 +846,7 @@ function footFrame(api, id, st, dt) {
   st.ft = stop !== null && nt >= stop ? stop : nt; if (st.auto && (nt >= stop || st.ft >= end)) api.setPlaying(false); footDraw(api, id, st);
 }
 /* 조작은 그림 위, 설명은 그림 바로 아래. 발·손 화면은 창 높이 안에 모두 들어오게 그림 높이를 맞춘다 */
-let FIT = null, fitting = false;
+let FIT = null, fitting = false, V3_CAMFN = null;
 window.addEventListener('resize', () => { if (FIT && !fitting) FIT(); });
 function dockReset() {
   FIT = null; ['vbDock', 'vbBar'].forEach(i => { const d = document.getElementById(i); if (d) d.remove(); });
@@ -697,7 +866,7 @@ function extras(api, id, st, redraw) {
     else { const rest = window.innerHeight - (wrapEl.getBoundingClientRect().top + window.scrollY) - (lab && st.mode === 'lab' ? lab.card : foot).offsetHeight - (st.mode === 'lab' ? 40 : 30); wrapEl.style.aspectRatio = 'auto'; wrapEl.style.height = Math.round(clamp(rest, 240, wrapEl.clientWidth * 0.55)) + 'px'; }
     fitting = true; window.dispatchEvent(new Event('resize')); fitting = false;
   };
-  const show = () => { force.hidden = st.mode !== 'force'; foot.hidden = move.hidden = st.mode !== 'foot'; hideForceUI(st.mode !== 'force'); if (lab) { lab.bar.hidden = lab.card.hidden = st.mode !== 'lab'; pr.hidden = handRow.hidden = playRow.hidden = st.mode === 'lab'; handRow.style.display = playRow.style.display = st.mode === 'lab' ? 'none' : 'flex'; } paintDrill(); redraw(); fit(); };
+  const show = () => { force.hidden = st.mode !== 'force'; foot.hidden = move.hidden = st.mode !== 'foot'; hideForceUI(st.mode !== 'force'); if (lab) { lab.bar.hidden = lab.card.hidden = st.mode !== 'lab'; pr.hidden = handRow.hidden = playRow.hidden = st.mode === 'lab'; handRow.style.display = playRow.style.display = st.mode === 'lab' ? 'none' : 'flex'; } paintDrill(); showCam(); redraw(); fit(); };
   top.style.cssText = 'display:flex;flex-wrap:wrap;column-gap:18px;align-items:center';
   group(top, '화면', [['force', '📈 힘 분석'], ['foot', '👣 발·손 움직임'], ['lab', '🔬 원리 실험']], () => st.mode, v => { st.mode = v; st.ft = 0; st.lt = 0; api.setPlaying(false); show(); if (v === 'lab') api.setPlaying(true); }, redraw);
   if (BY_HAND(id)) group(top, '손잡이', [[false, '오른손잡이'], [true, '왼손잡이']], () => PREF.left, v => { PREF.left = v; paintDrill(); }, redraw);
@@ -705,6 +874,10 @@ function extras(api, id, st, redraw) {
   const handRow = id === 'receive' ? document.createElement('div') : top.lastChild;   /* 리시브에는 손잡이 줄이 없다 */
   group(top, '재생', [['step', '한 단계씩'], ['loop', '연속 (반복)'], ['slow', '느리게 연속']], () => st.auto ? 'step' : st.slow ? 'slow' : 'loop', v => { if (st.mode !== 'foot') { if (v === 'slow' && !st.slow) { st.prevSpeed = st.speed; st.speed = 0.25; } else if (v !== 'slow' && st.slow) st.speed = st.prevSpeed || 0.5; } st.auto = v === 'step'; st.slow = v === 'slow'; if (v !== 'step') api.setPlaying(true); }, redraw);
   const playRow = top.lastChild, lab = labControls(api, id, st, redraw);
+  group(top, '시점', V3_VIEWS.map(v => [v[0], v[1]]), () => CAM.key, v => { CAM.key = v; CAM.az = CAM.el = 0; }, redraw);
+  const camRow = top.lastChild, camNote = document.createElement('span'); camNote.textContent = '그림을 끌면 돌아갑니다'; camNote.style.cssText = 'font-size:.78em;opacity:.7'; camRow.appendChild(camNote);
+  const showCam = () => { camRow.style.display = V3 && st.mode === 'force' ? 'flex' : 'none'; };
+  if (V3_CAMFN) window.removeEventListener('vb3ready', V3_CAMFN); V3_CAMFN = () => { showCam(); if (FIT) FIT(); }; window.addEventListener('vb3ready', V3_CAMFN);
   const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'margin:4px 0;flex-wrap:wrap;gap:5px;align-items:center';
   const play = button(row, '▶ 재생', () => document.getElementById('playBtn').click()); play.style.fontWeight = '700';
   const stepRow = document.createElement('span'); stepRow.style.cssText = 'display:contents'; row.appendChild(stepRow);
@@ -1008,21 +1181,25 @@ const S = { t: null, v: 12, spin: 'none', view: 'both', ov: 'none', speed: 0.5, 
 function recvPanel(c, X0, W, Y0, H, side, r, t, o) {
   const col = side === 'A' ? COL.a : COL.b;
   c.save(); c.beginPath(); c.rect(X0, Y0, W, H); c.clip();
-  const T = court(c, X0, Y0, W, H, { x0: -0.7, x1: 6.7 }, NX);
+  const T3 = stage3(c, X0, Y0, W, H, { cx: 3, w: 7.4, ym: 3.6, netX: NX, keep: [[feetAt('receive', 3 * clamp(t / 1.1, 0, 1), RECV_FORCE).bx, 0], [SX + 0.1, 0]], ...viewAngles() }), T = T3 || court(c, X0, Y0, W, H, { x0: -0.7, x1: 6.7 }, NX);
   const face = (x, y) => T(2 * (SX + 0.1) - x, y); face.s = T.s; face.base = T.base; face.flip = true; // 받는 사람 쪽을 보고 두 손을 이마 위에 든다
-  c.save(); player(c, face, SX + 0.1, { hipX: 0, hipY: 0.9, lean: 0, hand: [0.13, SY - 0.14], hand2: [0.09, SY - 0.13], bend: -1 }, '#8b7bd8'); c.restore(); text(c, '세터', T(SX + 0.1, 0)[0], T.base + 11, '#fff', 11, 'center');
+  const setter = { hipX: 0, hipY: 0.9, lean: 0, hand: [0.13, SY - 0.14], hand2: [0.09, SY - 0.13], bend: -1 };
   const q = clamp((t - T0) / dur(r), 0, 1), after = clamp((t - T0 - dur(r)) / 0.5, 0, 1), target = side === 'A' ? POSE_A : POSE_B;
   const pose = stepPose('receive', 3 * clamp(t / 1.1, 0, 1), t < T0 ? mix(STAND, READY, ease(clamp(t / 0.9, 0, 1))) : mix(READY, target, ease(clamp(q * 0.6 + after * 0.4, 0, 1))), RECV_FORCE);
-  player(c, T, 0, pose, col); if (o.pt >= 0) highlight(c, T, pose, POSE_PTS[o.pt].part);
+  if (T3) { T3.player(pose3(setter, { hz: [-0.09, 0.09] }), '#8b7bd8', null, { x: SX + 0.1, turn: Math.PI }); T3.player(anPose3('receive', pose), col); }
   const Rb = Math.max(5, 0.13 * T.s), start = faceOf(armPts(0, READY), 'fore').c, rot = -r.w * 9, k = r.w > 0 ? 0.035 : r.w < 0 ? 0.006 : 0.018;
   const inc = s => { const x = lerp(6.0, start[0], s), d = x - start[0]; return [x, start[1] + d * Math.tan(BETA) - k * d * d]; }; // 끝 기울기 = 접촉 계산의 각도
-  let bp, trail = [];
+  let bp, trail = [], fly = null;
   if (t < T0) { const s = t / T0; bp = inc(s); for (let i = 1; i <= 8; i++) if (s - i * 0.03 > 0) trail.push(inc(s - i * 0.03)); }
   else if (q < 1) bp = faceOf(armPts(0, pose), 'fore').c;
-  else { const tf = (t - T0 - dur(r)) * 0.85, lim = r.res === 'set' ? Math.min(tf, (SX - r.p[0]) / r.vx) : tf, at = flyAt(r.p, r); bp = at(lim); dotted(c, T, at, lim, col); }
+  else { const tf = (t - T0 - dur(r)) * 0.85, lim = r.res === 'set' ? Math.min(tf, (SX - r.p[0]) / r.vx) : tf, at = flyAt(r.p, r); bp = at(lim); fly = () => dotted(c, T, at, lim, col); }
+  const spin = t < T0 + dur(r) ? t * rot : t * rot * 0.4;
+  if (T3) { T3.ball3(bp[0], bp[1], 0, 0.12, spin); T3.render(); } else player(c, face, SX + 0.1, setter, '#8b7bd8');
+  text(c, '세터', T(SX + 0.1, 0)[0], T.base + 11, '#fff', 11, 'center');
+  if (!T3) player(c, T, 0, pose, col); if (o.pt >= 0) highlight(c, T, pose, POSE_PTS[o.pt].part); if (fly) fly();
   trail.forEach((p, i) => disc(c, ...T(...p), Rb * (0.8 - i * 0.07), `rgba(255,216,77,${0.28 - i * 0.03})`));
-  ball(c, ...T(...bp), Rb, t < T0 + dur(r) ? t * rot : t * rot * 0.4);
-  const off = T(...bp); if (off[1] < Y0 + 4) text(c, '▲ 공이 높이 솟음', clamp(off[0], X0 + 60, X0 + W - 70), Y0 + 44, COL.gold, 12, 'center');
+  if (!T3) ball(c, ...T(...bp), Rb, spin);
+  const off = T(...bp); if (off[1] < Y0 + 4) text(c, '▲ 공이 높이 솟음', clamp(off[0], X0 + 60, X0 + W - 70), Y0 + 58, COL.gold, 12, 'center');
   text(c, o.label || (side === 'A' ? 'A. 휘두르며 받기' : 'B. 무릎으로 받아 주기'), X0 + 10, Y0 + 20, col, 16, 'left', W * 0.6);
   if (t >= T0 + dur(r) + 0.9) text(c, RES[r.res][0], X0 + W - 10, Y0 + 40, RES[r.res][1], 14, 'right', W * 0.6);
   if (t >= T0 - 0.02 && t < T0 + dur(r) + 0.7) { const zw = Math.min(260, W * 0.5), zh = Math.min(H - 56, zw * 0.95); zoom(c, X0 + W - zw - 6, Y0 + 48, zw, zh, { arm: armPts(0, pose), kind: 'fore', face: faceOf(armPts(0, pose), 'fore'), r, q, vin: vIn(r.v), vout: [r.vx, r.vy], ov: o.ov, spin: r.w, jt: r.jt, w: r.w, note: side === 'A' ? '휘두름' : '받아 줌' }); }
@@ -1170,17 +1347,19 @@ function anPanel(c, X0, W, Y0, H, id, side, r, t, st) {
   const d = SK[id], col = side === 'A' ? COL.a : COL.b, dur = anDur(id, r), q = clamp((t - d.tc) / dur, 0, 1), after = t - d.tc - dur;
   c.save(); c.beginPath(); c.rect(X0, Y0, W, H); c.clip();
   // 스파이크는 착지 자세가 핵심이라 착지 전에 다시 가까이 본다
-  const z = id === 'spike' ? ease(clamp(after / 0.35, 0, 1)) * (1 - ease(clamp((t - 2.4) / 0.3, 0, 1))) : ease(clamp(after / 0.8, 0, 1)), view = { x0: lerp(d.near.x0, d.far.x0, z), x1: lerp(d.near.x1, d.far.x1, z), ym: lerp(d.near.ym, d.far.ym, z) }, T = court(c, X0, Y0, W, H, view, d.net, undefined, flipV);
+  const z = id === 'spike' ? ease(clamp(after / 0.35, 0, 1)) * (1 - ease(clamp((t - 2.4) / 0.3, 0, 1))) : ease(clamp(after / 0.8, 0, 1)), view = { x0: lerp(d.near.x0, d.far.x0, z), x1: lerp(d.near.x1, d.far.x1, z), ym: lerp(d.near.ym, d.far.ym, z) }, T3 = stage3(c, X0, Y0, W, H, { cx: (view.x0 + view.x1) / 2, w: view.x1 - view.x0, ym: view.ym * 0.94, keep: z < 0.5 ? [[skPose(id, side, t, r).ox || 0, 0]] : [[0, 0]], shift: (flipV ? -1 : 1) * Math.min(250, W * 0.48) * 0.42 * (1 - z), netX: d.net, mirror: flipV, ...viewAngles() }), T = T3 || court(c, X0, Y0, W, H, view, d.net, undefined, flipV);
   if (id === 'serve') { const e = T(18, 0); c.fillStyle = '#fff'; c.fillRect(e[0] - 2, T.base - 8, 4, 8); if (z > 0.6) text(c, '코트 끝', e[0], T.base - 12, COL.dim, 11, 'center'); }
-  const pose = skPose(id, side, t, r); player(c, T, 0, { ...pose, tags }, col);
-  const Rb = Math.max(4, 0.13 * T.s), cp = r.p; let bp;
+  const pose = skPose(id, side, t, r), q3 = T3 && anPose3(id, pose, flipV);
+  const Rb = Math.max(4, 0.13 * T.s), cp = r.p; let bp, fly = null;
   if (t < d.tc && id === 'serve') { // 토스하는 손에 든 공이 올라갔다가 타점으로 내려온다
     const h = skPose(id, side, Math.min(t, 0.25), r), from = [(h.ox || 0) + h.hand2[0] + 0.05, h.hand2[1] + 0.1], s = clamp((t - 0.25) / (d.tc - 0.25), 0, 1); bp = [lerp(from[0], cp[0], s), lerp(from[1], cp[1], s) + 0.9 * 4 * s * (1 - s)]; }
   else if (t < d.tc) { const s = t / d.tc; bp = id === 'spike' ? [cp[0], cp[1] + 1.1 * (1 - s * s)] : [cp[0] - r.vin[0] / 18 * 4 * (1 - s), cp[1] - r.vin[1] / 18 * 4 * (1 - s)]; }
   else if (after < 0) bp = cp;
-  else { const at = flyAt(cp, r), tt = after * (id === 'serve' ? 0.75 : id === 'spike' ? 0.6 : side === 'A' ? 0.4 : 0.55); let lim = 0; while (lim < tt && lim < 3 && at(lim)[1] > 0.12) lim += 0.02; lim = Math.min(lim, tt); bp = at(lim); dotted(c, T, at, lim, col); }
-  ball(c, ...T(...bp), Rb, t * -6);
-  if (id === 'spike' && t >= 2.7 && t < 2.7 + r.dt * 8) { const F = force(r, (t - 2.7) * 1000 / 8), len = F / 5000 * 1.7; if (len > 0.03) { arrow(c, ...T(0.55, 0), ...T(0.55, len), '#ff5d73', 4); const p = T(0.62, len); text(c, `바닥이 미는 힘 +${Math.round(F)} N`, p[0] + (flipV ? -4 : 4), p[1] + 4, '#ff8b9b', 13, flipV ? 'right' : 'left'); } if (side === 'A') text(c, '💥', T(0, 0)[0], T.base - 2, '#fff', 24, 'center'); }
+  else { const at = flyAt(cp, r), tt = after * (id === 'serve' ? 0.75 : id === 'spike' ? 0.6 : side === 'A' ? 0.4 : 0.55); let lim = 0; while (lim < tt && lim < 3 && at(lim)[1] > 0.12) lim += 0.02; lim = Math.min(lim, tt); bp = at(lim); fly = () => dotted(c, T, at, lim, col); }
+  if (T3) { T3.player(q3, col); T3.ball3(bp[0], bp[1], 0, 0.12, t * -6); T3.render(); if (tags) handTags(c, T, q3, flipV ? [tags[0], tags[1]] : [tags[1], tags[0]]); } else player(c, T, 0, { ...pose, tags }, col);
+  if (fly) fly();
+  if (!T3) ball(c, ...T(...bp), Rb, t * -6);
+  if (id === 'spike' && t >= 2.7 && t < 2.7 + r.dt * 8) { const F = force(r, (t - 2.7) * 1000 / 8), len = F / 5000 * 1.7; if (len > 0.03) { arrow(c, ...T(0.55, 0), ...T(0.55, len), '#ff5d73', 4); const p = T(0.62, len); c.font = '600 13px sans-serif'; const s = `바닥이 미는 힘 +${Math.round(F)} N`, tw = c.measureText(s).width + 8; c.fillStyle = 'rgba(15,26,51,.85)'; c.fillRect(p[0] + (flipV ? -4 - tw + 4 : 0), p[1] - 10, tw, 19); text(c, s, p[0] + (flipV ? -4 : 4), p[1] + 4, '#ff8b9b', 13, flipV ? 'right' : 'left'); } if (side === 'A') text(c, '💥', T(0, 0)[0], T.base - 2, '#fff', 24, 'center'); }
   if (st.pt >= 0) anRing(c, T, pose, d.points[st.pt].part, r.p);
   text(c, d[side], X0 + 10, Y0 + 20, col, 16, 'left', W * 0.7);
   if (after > 0.9) text(c, d.res[r.res][0], X0 + W - 10, Y0 + 40, d.res[r.res][1], 14, 'right', W * 0.75);
@@ -1367,6 +1546,7 @@ LABX.block = {
 let lastNow = null;
 const SIM = {
   enter(api) {
+    V3_API = api; v3Drag(api); if (api.canvas) api.canvas.style.touchAction = V3 ? 'pan-y' : ''; CAM.az = CAM.el = 0;
     dockReset(); const id = api.scenario.id; api.setPlaying && api.setPlaying(false); S.slider = null; S.btns = []; Object.values(AN).forEach(s => { s.slider = null; s.btns = []; }); 
     if (api.canvas) api.canvas.setAttribute('aria-label', { receive: '배구 리시브', serve: '배구 서브', spike: '배구 스파이크', block: '배구 블로킹', game: '미니 배구 게임' }[id] + ' 장면과 힘-시간 곡선');
     if (id === 'receive') { S.t = null; S.pt = -1; S.mode = 'force'; S.ft = 0; S.lt = 0; recvEnter(api); } else if (AN[id]) { AN[id].t = null; AN[id].pt = -1; AN[id].mode = 'force'; AN[id].ft = 0; AN[id].lt = 0; anEnter(api); } 
@@ -1432,6 +1612,9 @@ const SIM = {
     T.push(['원리 실험 서브: 탑스핀 < 무회전 < 백스핀 착지 거리, 탑스핀 네트 통과, 백스핀 아웃', [2, 5, 8].every(r => { const [a, b, d] = MG_KIND.map(k => serveFly(k[1], r)); return a.x < b.x && b.x < d.x && a.net > NH + R && b.x < 18 && d.x > 18; }), [2, 5, 8].map(r => MG_KIND.map(k => serveFly(k[1], r).x.toFixed(1)).join('/')).join(' ')]);
     T.push(['원리 실험 블로킹: B는 모든 속력에서 막고, A는 연타(5 m/s)만 막음', Array.from({ length: 26 }, (_, i) => i + 5).every(v => blockState('B', v, 0).blocked) && blockState('A', 5, 0).blocked && !blockState('A', 18, 0).blocked && !blockState('A', 30, 0).blocked, `거리 ${bkDist.toFixed(2)} m`]);
     T.push(['원리 실험: 네 탭 모두 처음·중간·끝에서 오류 없이 그려짐', (() => { const cv = document.createElement('canvas'); cv.width = 800; cv.height = 500; const g = cv.getContext('2d'); return ['receive', 'serve', 'spike', 'block'].every(id => [0, 0.5, 1].every(f => { [[800, 500], [360, 480]].forEach(([w, h]) => LABX[id].draw(g, w, h, LABX[id].dur() * f)); return LABX[id].phase(LABX[id].dur() * f) < LABX[id].texts.length; })); })(), '']);
+    const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    T.push(['3D 선수의 손 위치 = 계산에 쓰는 옆모습 손 위치 (네 탭의 접촉 순간)', ['receive', 'serve', 'spike', 'block'].every(id => { const p = id === 'receive' ? mix(READY, POSE_B, 0.6) : skPose(id, 'B', SK[id].tc, SK[id].calc('B')), h = armPts(p.ox || 0, p).hand, q = anPose3(id, p, false), mq = anPose3(id, p, true); return gap(q.hand[1], h) < 1e-9 && gap(mq.hand[0], h) < 1e-9 && mq.hand[0][2] === -q.hand[1][2]; }), '']);
+    T.push(['3D 발·손: 모든 걸음에서 좌표가 유한하고, 거울상은 좌우가 뒤집힘', Object.keys(FW).every(k => Array.from({ length: 21 }, (_, i) => (FW[k].steps.length - 1) * i / 20).every(ft => { const a = footPose3(k, ft, false).q, b = footPose3(k, ft, true).q; return ['sh', 'hand', 'pole', 'foot'].every(n => a[n].concat(b[n]).every(v => v.every(Number.isFinite))) && Math.abs(a.foot[1][2] + b.foot[0][2]) < 1e-9; })), '']);
     
     return T;
   },

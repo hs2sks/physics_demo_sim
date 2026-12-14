@@ -183,18 +183,36 @@ tr.me{background:#1f4a7a;font-weight:700}
     const i = roles(m, team).back.L;
     return m.serving === team && slotOf(m, team, i) === 0 ? -1 : i;
   }
-  /* 서브 뒤의 전문 자리(수비 기본 위치) */
-  function baseDef(m, team) {
-    const R = roles(m, team), out = [];
-    const set = (i, x, y) => { out[i] = mir(team, x, y); };
-    set(R.front.L, 8.0, 1.5); set(R.front.M, 8.4, 4.5); set(R.front.R, 8.0, 7.5);
-    set(R.back.L, 3.4, 1.4); set(R.back.M, 1.8, 4.5); set(R.back.R, 3.4, 7.6);
-    return out;
+  /* ---------- 사람이 움직일 수 있는 범위 ---------- */
+  const VMAX = 5.0, REACT0 = 0.15;                                                   // 달리기 최고 속력(m/s), 반응 시간(s)
+  const run = T => VMAX * Math.max(0, T - REACT0);                                   // T초 동안 갈 수 있는 거리
+  const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function clampMove(from, to, T, extra) {                                           // 시간 안에 못 가면 가다가 만다
+    const d = dist2(from, to), lim = run(T) + (extra === undefined ? 0.3 : extra);
+    return d <= lim ? to.slice() : [from[0] + (to[0] - from[0]) * lim / d, from[1] + (to[1] - from[1]) * lim / d];
   }
-  /* 상대 공격(세계 좌표 atkY)과 고른 블로킹 위치에 따른 수비 대형.
-     옆 공격은 센터 + 전위 옆 선수 2인 블로킹, 가운데는 센터 1인. lane 이 null 이면 아직 읽는 중(블로커 없음) */
-  function defense(m, team, atkY, lane) {
-    const R = roles(m, team), pos = baseDef(m, team), blockers = [];
+  const PERM3 = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  /* 같은 줄 세 사람이 세 자리를 나눈다: 제 역할 자리를 좋아하지만, 멀리 있으면 가까운 자리를 맡는다 */
+  function share(cur, ids, spots) {
+    if (!cur) return ids.slice();
+    let best = null, cost = 1e9;
+    for (const pm of PERM3) { const c = pm.reduce((sum, k, spot) => sum + dist2(cur[ids[k]], spots[spot]) + (k === spot ? 0 : 1.6), 0); if (c < cost) { cost = c; best = pm; } }
+    return best.map(k => ids[k]);
+  }
+  /* 수비 기본 자리. who = 자리마다 실제로 맡은 선수 */
+  function baseDef(m, team, cur) {
+    const R = roles(m, team), pos = [], who = { front: {}, back: {} };
+    for (const [row, spots] of [['front', [[8.0, 1.5], [8.4, 4.5], [8.0, 7.5]]], ['back', [[3.4, 1.4], [1.8, 4.5], [3.4, 7.6]]]]) {
+      const at = spots.map(([x, y]) => mir(team, x, y)), ids = share(cur, [R[row].L, R[row].M, R[row].R], at);
+      ['L', 'M', 'R'].forEach((k, n) => { who[row][k] = ids[n]; pos[ids[n]] = at[n]; });
+    }
+    pos.who = who;
+    return pos;
+  }
+  /* 상대 공격(세계 좌표 atkY)과 고른 블로킹 위치에 따른 수비 대형. cur = 지금 선수들 위치.
+     옆 공격은 센터 자리 + 옆 자리 2인 블로킹, 가운데는 1인. lane 이 null 이면 아직 읽는 중(블로커 없음) */
+  function defense(m, team, atkY, lane, cur) {
+    const pos = baseDef(m, team, cur), R = pos.who, blockers = [];
     const fy = y => team === 0 ? y : W - y;                                          // 세계 y ↔ 팀 y
     const ay = fy(atkY), set = (i, x, y) => { pos[i] = mir(team, x, y); };
     if (ay < 3) { set(R.back.L, 3.4, 0.9); set(R.back.M, 1.5, 3.4); set(R.back.R, 3.8, 6.8); }
@@ -209,6 +227,7 @@ tr.me{background:#1f4a7a;font-weight:700}
         set(off, 6.0, by < 4.5 ? 7.0 : 2.0);                                         // 블로킹에 안 뛴 전위는 3 m 선으로
       }
     }
+    delete pos.who;
     return { pos, blockers };
   }
 
@@ -273,7 +292,7 @@ tr.me{background:#1f4a7a;font-weight:700}
     const land = at(f, f.T);
     if (!inCourt(other(t), land)) return end(m, ph, other(t), '서브 아웃: 일찍 맞아 공이 높게 떠서 코트를 벗어났습니다.', f, 0, 'serveErr');
     const pos = [ph.pos[0].map(p => p.slice()), ph.pos[1].map(p => p.slice())];
-    pos[t] = baseDef(m, t);                                                          // 서브를 넣고 전문 자리로
+    pos[t] = baseDef(m, t, pos[t]).map((to, i) => clampMove(pos[t][i], to, f.T));     // 서브를 넣고 수비 자리로
     return receivePhase(m, pos, other(t), f, { serve: true, speed: v, diff: S.diff + (v - 12) / 60, name: S.name, attacks: 0 });
   }
 
@@ -294,6 +313,11 @@ tr.me{background:#1f4a7a;font-weight:700}
     if (dist(best) > reach) best = nearest(all, () => 0);
     const bd = dist(best), can = bd <= reach;
     pos[team][best] = can ? [hitPt[0], hitPt[1]] : [pos[team][best][0] + (hitPt[0] - pos[team][best][0]) * reach / bd, pos[team][best][1] + (hitPt[1] - pos[team][best][1]) * reach / bd];
+    for (let i = 0; i < 6; i++) {                                                    // 동료들은 공 쪽으로 다가가 커버
+      if (i === best || (info.blockers || []).includes(i)) continue;
+      const p = pos[team][i], d = dist2(p, hitPt), step = Math.min(info.serve ? 0.6 : 1.4, run(tap), Math.max(0, d - 2.0));
+      if (step > 0.05) pos[team][i] = [p[0] + (hitPt[0] - p[0]) * step / d, p[1] + (hitPt[1] - p[1]) * step / d];
+    }
     return { kind: 'recv', team, actor: best, flight: f, tap, dur: tap + 0.3 * (info.rate || RATE.recv), rate: info.rate || RATE.recv, pos, info, can, dist: bd, land, attacks: info.attacks };
   }
   function doReceive(m, ph, err, power) {
@@ -320,35 +344,63 @@ tr.me{background:#1f4a7a;font-weight:700}
   }
 
   /* ---------- 리시브 → 세터 ---------- */
-  /* 공격 팀의 네 가지 공격 선택지에 맞는 선수. first = 서브 리시브 첫 공격 */
-  function hitters(m, team, first) {
-    const R = roles(m, team), sFront = isFront(slotOf(m, team, 0));
-    let left = R.front.L, right = sFront ? R.back.R : R.front.R;
-    if (first && slotOf(m, team, 0) === 0) { left = R.front.R; right = R.front.L; }   // 세터 1번 자리: 라이트가 왼쪽에서
-    return [left, R.front.M, right, R.back.M, left, left, 0];                        // 4 시간차, 5 평행, 6 세터 2단
-  }
   /* 도움닫기 출발점(팀 좌표): 왼쪽·속공·오른쪽·후위 */
   const START = [[5.0, -0.4], [6.1, 3.7], [5.0, 9.4], [2.9, 4.2]];
+  const ATK_ROLE = [['OH'], ['MB'], ['OPP', 'S'], ['OH', 'OPP']], ATK_T = [1.15, 0.6, 1.15, 1.0];
+  /* 공격 자리마다 누가 갈 수 있는가: 패스 + 토스 시간 안에 닿는 사람 중 가깝고 제 역할인 사람. 없으면 -1 */
+  function hitters(m, team, pos, passT, setter, first) {
+    const lib = liberoOf(m, team), used = [setter], hit = [-1, -1, -1, -1];
+    for (const c of [1, 0, 2, 3]) {
+      const spot = mir(team, ...START[c]);
+      let best = -1, cost = 1e9;
+      for (let i = 0; i < 6; i++) {
+        if (used.includes(i) || i === lib) continue;
+        const front = isFront(slotOf(m, team, i));
+        if (c === 1 && !front) continue;
+        if (c === 3 && front) continue;
+        const lag = i === first ? 0.6 : 0;                                           // 방금 받은 사람은 일어나는 시간이 든다
+        const d = dist2(pos[i], c === 2 && !front ? mir(team, 2.9, 8.0) : spot);
+        if (d > run(passT + ATK_T[c] - lag) + 0.5) continue;
+        const k = d + (ATK_ROLE[c].includes(ROLE[i]) ? 0 : 3) + (c !== 3 && !front ? 2 : 0) + lag * 3;
+        if (k < cost) { cost = k; best = i; }
+      }
+      if (best >= 0) { hit[c] = best; used.push(best); }
+    }
+    const l = hit[0] >= 0 && isFront(slotOf(m, team, hit[0])) ? hit[0] : -1;
+    return [...hit, l, l, setter];                                                   // 4 시간차, 5 평행, 6 세터 2단
+  }
   const copy = pos => [pos[0].map(p => p.slice()), pos[1].map(p => p.slice())];
   function passPhase(m, ph, grade) {
-    const t = ph.team, p0 = at(ph.flight, ph.tap);
+    const t = ph.team, p0 = at(ph.flight, ph.tap), first = ph.actor;
     const good = grade !== 'C';
-    const sp = grade === 'A' ? mir(t, 8.4, 5.4) : good ? mir(t, 7.6, 4.6 + m.r()) : mir(t, 5.6 + m.r(), 3 + m.r() * 3);
-    const f = flight(p0, [sp[0], sp[1], 2.3], grade === 'A' ? 1.15 : good ? 1.25 : 1.35);
-    const pos = copy(ph.pos), setter = ph.actor === 0 ? roles(m, t).back.L : 0;      // 세터가 받으면 리베로가 올린다
-    const first = !!ph.info.serve, hit = hitters(m, t, first);
+    let sp = grade === 'A' ? mir(t, 8.4, 5.4) : good ? mir(t, 7.6, 4.6 + m.r()) : mir(t, 5.6 + m.r(), 3 + m.r() * 3);
+    const T = grade === 'A' ? 1.15 : good ? 1.25 : 1.35;
+    const pos = copy(ph.pos), mine = pos[t], lib = liberoOf(m, t);
+    /* 두 번째 공: 세터가 닿으면 세터, 아니면 처음 받은 사람을 뺀 가장 가까운 사람 */
+    const can = i => i !== first && dist2(mine[i], sp) <= run(T) + 0.5;
+    let setter = 0;
+    if (!can(0)) {
+      const rest = [0, 1, 2, 3, 4, 5].filter(i => i !== first && i !== 0);
+      setter = rest.reduce((a, b) => dist2(mine[b], sp) - (b === lib ? 1 : 0) < dist2(mine[a], sp) - (a === lib ? 1 : 0) ? b : a);
+      sp = clampMove(mine[setter], sp, T, 0.5);
+    }
+    const f = flight(p0, [sp[0], sp[1], 2.3], T);
+    const hit = hitters(m, t, mine, T, setter, first), real = setter === 0;
     /* 리시브가 좋을수록 고를 수 있는 공격이 많다. 속공·시간차·2단은 세터가 직접 올릴 때만 */
-    const real = setter === 0;
     let opts = grade === 'C' ? [0, 2] : grade === 'B' || !real ? [0, 2, 3, 5] : [0, 1, 2, 3, 4, 5];
-    if (!real) opts = opts.filter(c => c !== 5);
+    opts = opts.filter(c => hit[c] >= 0 && (real || c !== 5));
     if (grade === 'A' && real && isFront(slotOf(m, t, 0))) opts.push(6);
-    pos[other(t)] = baseDef(m, other(t));
+    if (!opts.length) {                                                              // 아무도 도움닫기를 못 하면 가까운 전위에게 높이
+      const i = [0, 1, 2, 3, 4, 5].filter(k => k !== setter && k !== lib && isFront(slotOf(m, t, k)))[0];
+      hit[0] = i; opts = [0];
+    }
+    const o = other(t);
+    pos[o] = baseDef(m, o, pos[o]).map((to, i) => clampMove(pos[o][i], to, T));
     /* 공격수는 도움닫기 자리로 물러난다 */
-    [0, 1, 2, 3].forEach(c => { const i = hit[c]; if (i !== setter) pos[t][i] = mir(t, ...START[c === 2 && !isFront(slotOf(m, t, i)) ? 3 : c]); });
-    if (hit[2] !== setter && !isFront(slotOf(m, t, hit[2]))) pos[t][hit[2]] = mir(t, 2.9, 8.0);
-    if (hit[3] !== setter) pos[t][hit[3]] = mir(t, 2.9, 4.2);
-    pos[t][setter] = [sp[0], sp[1]];
-    return { kind: 'pass', team: t, actor: ph.actor, setter, good, grade, first, flight: f, dur: f.T, rate: RATE.pass, pos, opts, hit, attacks: ph.attacks };
+    [0, 1, 2, 3].forEach(c => { const i = hit[c]; if (i < 0) return; const back = !isFront(slotOf(m, t, i)); mine[i] = clampMove(mine[i], mir(t, ...(c === 2 && back ? [2.9, 8.0] : START[c])), T); });
+    mine[setter] = [sp[0], sp[1]];
+    const note = real ? '' : `세터가 못 잡는 공! ${ROLE_NAME[lib === setter ? 'L' : ROLE[setter]]}가 대신 올린다`;
+    return { kind: 'pass', team: t, actor: first, setter, good, grade, note, flight: f, dur: f.T, rate: RATE.pass, pos, opts, hit, attacks: ph.attacks };
   }
   const SETS = [{ name: '왼쪽', lane: 0, x: 8.1, T: 1.15 }, { name: '속공', lane: 1, x: 8.3, T: 0.6 }, { name: '오른쪽', lane: 2, x: 8.1, T: 1.15 }, { name: '후위', lane: 1, x: 5.8, T: 1.0 }, { name: '시간차', lane: 1, x: 8.1, T: 0.95 }, { name: '평행', lane: 0, x: 8.2, T: 0.75 }, { name: '2단 공격', lane: 1, x: 8.55, T: 0.6 }];
   function doSet(m, ph, choice) {
@@ -361,9 +413,9 @@ tr.me{background:#1f4a7a;font-weight:700}
     const pos = copy(ph.pos), dir = t === 0 ? 1 : -1;
     pos[t][hitter] = [p[0] - 0.3 * dir, p[1]];
     const fy = t === 0 ? p[1] : W - p[1], run = { take: [p[0] - 1.0 * dir, p[1]], land: [p[0] - 0.2 * dir, p[1]] };
-    /* 속공 미끼: 다른 곳으로 올려도 전위 센터는 속공으로 뛰어 블로커를 묶는다 */
-    const R = roles(m, t), decoy = !dump && c !== 1 && R.front.M !== ph.setter && R.front.M !== hitter && ph.good ? R.front.M : -1;
-    if (decoy >= 0) pos[t][decoy] = mir(t, 7.8, 4.2);
+    /* 속공 미끼: 다른 곳으로 올려도 속공수 자리의 전위는 뛰어들어 블로커를 묶는다 */
+    const q1 = ph.hit[1], decoy = !dump && c !== 1 && ph.good && q1 >= 0 && q1 !== hitter && q1 !== ph.setter ? q1 : -1;
+    if (decoy >= 0) pos[t][decoy] = clampMove(pos[t][decoy], mir(t, 7.8, 4.2), s.T);
     /* 공격 커버: 가까이 2명, 뒤에 3명 */
     const toC = fy < 4.5 ? 1 : -1, hx = back ? 5.8 : 8.1;
     const spots = [[hx - 1.3, fy + toC * 1.1], [hx - 2.3, fy - toC * 0.2], [hx - 2.6, fy + toC * 2.5], [3.0, fy + toC * 3.6], [2.0, fy + toC * 1.6]]
@@ -373,9 +425,10 @@ tr.me{background:#1f4a7a;font-weight:700}
       if (!free.length) break;
       const d = i => Math.hypot(pos[t][i][0] - sp[0], pos[t][i][1] - sp[1]);
       const i = free.includes(ph.setter) && sp === spots[0] ? ph.setter : free.reduce((a, b) => d(b) < d(a) ? b : a);
-      pos[t][i] = sp; free = free.filter(k => k !== i);
+      pos[t][i] = clampMove(pos[t][i], sp, s.T); free = free.filter(k => k !== i);
     }
-    pos[other(t)] = defense(m, other(t), p[1], null).pos;
+    const o = other(t);
+    pos[o] = defense(m, o, p[1], null, pos[o]).pos.map((to, i) => clampMove(pos[o][i], to, s.T));
     return { kind: 'set', team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, note: sloppy ? '토스가 흔들렸다!' : '', flight: f, tap: s.T, dur: s.T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
   }
 
@@ -395,7 +448,7 @@ tr.me{background:#1f4a7a;font-weight:700}
     if (ph.sloppy) q *= 0.7;
     if (q > 0 && m.r() < 0.09 * (1 - hs)) { q = Math.min(q, 0.3); blame(m, t, ph.actor); }
     const aLane = laneOf(ph.atkY), pre = [0, 1, 2].includes(inp.pre) ? inp.pre : null;
-    const wings = defense(m, d, ph.atkY, aLane).blockers, bs = wings.reduce((a, i) => a + statOf(m, d, i).block, 0) / wings.length;
+    const wings = defense(m, d, ph.atkY, aLane, ph.pos[d]).blockers, bs = wings.reduce((a, i) => a + statOf(m, d, i).block, 0) / wings.length;
     const misread = inp.misread || m.r() < 0.12 * (1 - bs);                            // 블로커가 방향을 잘못 읽기도 한다
     const block = pre !== null ? pre : misread ? [0, 1, 2].filter(x => x !== aLane)[Math.floor(m.r() * 2)] : aLane, by = LANE[block];
     let ready = blockReady(ph.tap, ph.choice, block, pre) * tapQ(adj(inp.jumpErr, bs));
@@ -403,9 +456,9 @@ tr.me{background:#1f4a7a;font-weight:700}
     const D = defense(m, d, ph.atkY, block), blockers = D.blockers;
     const blocker = blockers[0];
     const pos = copy(ph.pos);
-    pos[d] = D.pos;
-    const atkPos = baseDef(m, t); atkPos[ph.actor] = [ph.run.land[0], ph.run.land[1]];
-    pos[t] = atkPos;                                                                 // 때린 뒤 수비 자리로
+    pos[d] = D.pos.map((to, i) => clampMove(ph.pos[d][i], to, ph.tap));               // 블로커·수비는 토스를 보고 움직인 만큼
+    const atkPos = baseDef(m, t, ph.pos[t]).map((to, i) => clampMove(ph.pos[t][i], to, 0.6)); atkPos[ph.actor] = [ph.run.land[0], ph.run.land[1]];
+    pos[t] = atkPos;                                                                 // 때린 뒤 수비 자리로 돌아가는 중
     const ph2 = Object.assign({}, ph, { pos, blocker, blockers, blockY: by, ready });
     if (q === 0) return end(m, ph2, d, inp.err === null || inp.err === undefined ? '공격 실패: 점프 타이밍을 놓쳤습니다.' : '공격 실패: 타이밍이 크게 어긋나 헛손질했습니다.', ph.flight, ph.tap, 'hitErr');
     p0[2] = 2.55 + 0.75 * q;                                                         // 타이밍이 좋을수록 높은 곳에서 친다
@@ -418,7 +471,11 @@ tr.me{background:#1f4a7a;font-weight:700}
     const tg = mir(t, tx, course === 2 || t === 0 ? ty : ty);
     const tgt = [tg[0], ty, 0];
     let f, nc;
-    if (course === 2) { v = 6; f = flight(p0, tgt, ph.back ? 1.0 : 0.75); nc = netCross(f); }
+    if (course === 2) {
+      let T = ph.back ? 1.0 : 0.75;
+      v = 6; f = flight(p0, tgt, T); nc = netCross(f);
+      while (q >= 0.45 && nc.z < NET + 0.15 && T < 1.8) { T += 0.1; f = flight(p0, tgt, T); nc = netCross(f); }   // 잘 맞았으면 더 높이 띄워 넘긴다
+    }
     else {
       v = 13 + 11 * q;
       for (let k = 0; k < 40; k++) {
@@ -500,7 +557,7 @@ tr.me{background:#1f4a7a;font-weight:700}
     return { league, points, delta, promoted };
   }
 
-  const E = { ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, aiErr, aiPower, aiSet, aiCourse, aiBlock, validScore, applyResult };
+  const E = { ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, aiErr, aiPower, aiSet, aiCourse, aiBlock, validScore, applyResult };
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.VB = E;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1343,7 +1400,7 @@ const Sfx = (function () {
       if (p.note) Cheer.say(p.note);
       if (human(p.team)) {
         picked = null;
-        hint({ A: '완벽한 리시브! 모든 공격을 쓸 수 있어요.', B: '좋은 리시브. 어디로 토스할까요?', C: '리시브가 흔들렸습니다. 높은 토스만 됩니다.' }[p.grade] + ' 고를 때까지 기다립니다.');
+        hint({ A: '완벽한 리시브! 공격 선택이 가장 많아요.', B: '좋은 리시브. 어디로 토스할까요?', C: '리시브가 흔들렸습니다. 높은 토스만 됩니다.' }[p.grade] + ' 고를 때까지 기다립니다.');
         btns(p.opts.map(i => [i, setName(p, i)]), v => { picked = v; });
         $('taptext').textContent = '고르면 진행됩니다';
         if (p.grade === 'A' && !p.note) Cheer.say('나이스 리시브!');
@@ -1523,7 +1580,7 @@ const Sfx = (function () {
   /* ---------- 움직임 ---------- */
   /* cur = 지금 선수 위치, path = 장면마다 새로 짜는 이동 경로 [시각, x, y]…, men = 점프·방향 같은 동작 상태 */
   let cur = [], path = [], men = [];
-  const RUN = 4.6;                                                                   // 이동 속력(m/s)
+  const RUN = E.VMAX;                                                                // 이동 속력(m/s): 판정과 같은 값
   const ease = k => k * k * (3 - 2 * k);
   function along(w, tt) {
     if (tt <= w[0][0]) return [w[0][1], w[0][2]];
@@ -1536,8 +1593,9 @@ const Sfx = (function () {
     if (!cur.length) cur = p.pos.map(t => t.map(a => a.slice()));
     const span = p.tap || p.dur || 1.2;
     path = [0, 1].map(team => p.pos[team].map((to, i) => {
-      const a = cur[team][i], d = Math.hypot(to[0] - a[0], to[1] - a[1]), dur = Math.max(0.2, Math.min(d / RUN, span * 0.9));
-      return [[0, a[0], a[1]], [dur, to[0], to[1]]];
+      const a = cur[team][i], d = Math.hypot(to[0] - a[0], to[1] - a[1]), react = 0.08 + ((team * 6 + i) * 5 % 7) * 0.03;   // 반응은 사람마다 다르다
+      const dur = Math.max(0.2, d / RUN);
+      return [[0, a[0], a[1]], [react, a[0], a[1]], [react + dur, to[0], to[1]]];
     }));
     const set = (team, i, pts) => { path[team][i] = [[0, ...cur[team][i]], ...pts]; };
     if (p.kind === 'serve') {
@@ -1552,9 +1610,10 @@ const Sfx = (function () {
       const s = p.pos[p.team][p.actor];
       set(p.team, p.actor, [[Math.max(0.05, p.tap - 0.75), s[0] - net(p.team) * 1.1, s[1]], [p.tap, ...s]]);
     } else if (p.kind === 'recv') {
-      set(p.team, p.actor, [[Math.max(0.15, p.tap * 0.85), ...p.pos[p.team][p.actor]]]);
+      set(p.team, p.actor, [[Math.min(0.12, p.tap * 0.2), ...cur[p.team][p.actor]], [Math.max(0.15, p.tap * 0.95), ...p.pos[p.team][p.actor]]]);   // 마지막은 몸을 던진다
     } else if (p.kind === 'pass') {
-      set(p.team, p.setter, [[p.dur * 0.75, ...p.pos[p.team][p.setter]]]);
+      const a = cur[p.team][p.setter], to = p.pos[p.team][p.setter];
+      set(p.team, p.setter, [[0.1, ...a], [Math.max(p.dur * 0.6, Math.min(p.dur * 0.95, 0.15 + Math.hypot(to[0] - a[0], to[1] - a[1]) / RUN)), ...to]]);
     } else if (p.kind === 'set') {
       const go = Math.max(0, p.tap - 0.9);
       set(p.team, p.actor, [[go, ...cur[p.team][p.actor]], [p.tap - 0.28, ...p.run.take], [p.tap + 0.3, ...p.run.land]]);
@@ -1575,7 +1634,7 @@ const Sfx = (function () {
       const team = 1 - P.team, chosen = human(team) ? picked : ai && ai.pre;
       const lane = chosen === null || chosen === undefined ? (t > 0.22 ? E.laneOf(P.atkY) : null) : chosen;
       const err = human(team) ? jumped : ai && ai.jumpErr;                           // 뛴 시각(없으면 안 뜀)
-      block = Object.assign({ team, jt: err === null || err === undefined ? null : P.tap - E.LEAD + (human(team) ? err / EASE : err) * P.rate }, E.defense(M, team, P.atkY, lane));
+      block = Object.assign({ team, jt: err === null || err === undefined ? null : P.tap - E.LEAD + (human(team) ? err / EASE : err) * P.rate }, E.defense(M, team, P.atkY, lane, P.pos[team]));
     }
     const out = [];
     for (let team = 0; team < 2; team++) for (let i = 0; i < 6; i++) {

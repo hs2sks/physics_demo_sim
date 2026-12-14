@@ -13,6 +13,10 @@ html,body{height:100%;overflow:hidden;background:#101c2c;color:#eef4fb;font-fami
 header{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#0b1522}
 header a,header button{flex:none;color:#eef4fb;background:#22354d;border:0;border-radius:8px;padding:7px 10px;font-size:14px;text-decoration:none;cursor:pointer;white-space:nowrap}
 #board{flex:1;text-align:center;font-size:20px;font-weight:700;white-space:nowrap}
+#board[hidden]{display:none}#dtitle{flex:1;text-align:center;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden}#dtitle[hidden]{display:none}
+#panel .li{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:4px 0;background:#132238}#panel .li i{font-style:normal;width:24px;height:24px;border-radius:12px;background:#34496a;display:flex;align-items:center;justify-content:center;font-size:13px}#panel .li i.done{background:#17804a}#panel .li span{flex:1}#panel .li em{font-style:normal;font-size:12px;color:#ffcf33}
+#panel button.green{display:block;width:100%;margin:8px 0;background:#17804a;border:2px solid #4fe08a;font-weight:800;font-size:17px;padding:12px}
+#coach .opt{display:flex;gap:4px;margin:4px 0}#coach .opt button{flex:1;font-size:13px;font-weight:700;background:#e6ebf2;margin:0;padding:8px 2px}#coach .opt button.on{background:#1f6fd6;color:#fff}
 #board i{font-style:normal;color:#ffe14d;font-size:12px;display:inline-block;width:14px}
 .u{color:#64b5f6}.t{color:#ff8a80}
 #stage{position:relative;flex:1;min-height:0}
@@ -83,6 +87,7 @@ tr.me{background:#1f4a7a;font-weight:700}
   <header>
     <a href="../../index.html" target="_top" aria-label="홈으로">🏠 홈</a>
     <div id="board"><i id="serveUs"></i><span class="u">우리 <span id="us">0</span></span> : <span class="t"><span id="them">0</span> 상대</span><i id="serveThem"></i></div>
+    <div id="dtitle" hidden></div>
     <button id="mute" type="button" aria-label="효과음 켜기/끄기">🔊</button>
     <button id="exit" type="button">나가기</button>
   </header>
@@ -522,6 +527,36 @@ tr.me{background:#1f4a7a;font-weight:700}
     return m.ph;
   }
 
+  /* ---------- 혼자 연습: 원하는 장면을 바로 만든다. 우리 팀 = 0 ---------- */
+  /* kind: serve 서브 · recv 받기 · toss 토스부터 공격 · spike 스파이크 · block 블로킹. stype = 받기 연습의 상대 서브 */
+  function drill(kind, seed, stype) {
+    for (let k = 0; k < 60; k++) {
+      const m = newMatch({ level: 2, seed: seed + k * 977 });
+      m.serving = kind === 'serve' || kind === 'block' ? 0 : 1;
+      m.ph = servePhase(m);
+      if (kind === 'serve') return m;
+      if (SERVES[stype]) m.ph.stype = stype;
+      resolve(m, {}); resolve(m, { err: 0 });
+      if (m.ph.kind !== 'recv' || !m.ph.can) continue;
+      if (kind === 'recv') return m;
+      resolve(m, { err: 0, power: recvTarget(m.ph.info.speed) });                      // 상대(block) 또는 우리(toss·spike)의 좋은 리시브
+      if (m.ph.kind !== 'pass' || m.ph.team !== (kind === 'block' ? 1 : 0) || m.ph.grade === 'C') continue;
+      if (kind === 'toss' || kind === 'block') return m;
+      resolve(m, { choice: m.ph.opts[seed % 2 && m.ph.opts.includes(2) ? m.ph.opts.indexOf(2) : 0] });
+      if (m.ph.kind === 'set') return m;
+    }
+    return null;
+  }
+  /* 연습 성공 여부: before = 판정한 장면, after = 그 결과 */
+  function drillOk(kind, before, after, jumpErr) {
+    const scored = after.kind === 'dead' && after.winner === 0;
+    if (kind === 'serve') return after.kind === 'recv';
+    if (kind === 'recv') return after.kind === 'pass' && after.grade !== 'C';
+    if (kind === 'toss') return !(after.kind === 'dead' && after.winner === 1);
+    if (kind === 'spike') return scored || (after.kind === 'recv' && after.team === 1 && !after.info.touch);
+    return tapQ(jumpErr) >= 0.75;                                                    // 블로킹은 점프 타이밍이 기준(공이 옆·위로 갈 수 있다)
+  }
+
   /* ---------- 컴퓨터 선수 ---------- */
   function aiErr(level, r) { const e = gauss(r) * AI[level - 1].sd; return Math.abs(e) > 0.33 ? null : e; }
   const pick = (a, r) => a[Math.floor(r() * a.length)];
@@ -557,7 +592,7 @@ tr.me{background:#1f4a7a;font-weight:700}
     return { league, points, delta, promoted };
   }
 
-  const E = { ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, aiErr, aiPower, aiSet, aiCourse, aiBlock, validScore, applyResult };
+  const E = { ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, aiErr, aiPower, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk };
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.VB = E;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1276,6 +1311,7 @@ const Sfx = (function () {
       <button data-go="home">돌아가기</button>`);
   }
   function startPvp() {
+    endDrill();
     mode = 'pvp'; open = null; me = net2.role === 'host' ? 0 : 1;
     if (me === 0) M = E.newMatch({ level: 3, seed: parseInt(hex(4), 16) });
     else { const q = net2.queue.shift(); M = Object.assign({ level: 3, r: Math.random, ph: q.ph }, q.m); net2.seq = q.seq; }
@@ -1292,9 +1328,68 @@ const Sfx = (function () {
   const EASE = 0.55, EARLY = 0.5, FILL = 0.6;                                         // FILL = 세기 막대가 다 차는 시간(초)
   let power = null, holding = null, holdT = 0, jumped = null, go = false, tut = null, card = false;
   const lv = () => M.level;
+  /* ---------- 배우기·혼자 연습 ---------- */
+  let dr = null, raw = null;                                                          // dr = 진행 중인 연습, raw = 마지막 누름이 몇 초 어긋났나
+  const DRILL = { serve: ['서브 넣기', 'toss'], recv: ['받기', 'recv'], toss: ['토스 고르기', 'set'], spike: ['스파이크', 'set'], block: ['블로킹 점프', 'set'] };
+  const CHAPTERS = [['serve', ['serve', 'toss']], ['recv', ['recv']], ['toss', ['pass']], ['spike', ['attack']], ['block', ['defend', 'block']]];
+  const DSERVE = [['safe', '안전'], ['float', '플로터'], ['top', '스파이크'], ['mix', '섞어서']];
+  function learnMenu() {
+    const done = get('learn', {});
+    showPanel(`<h2>🔰 배우기 · 연습</h2><p class="s">설명 → 느린 연습, 3번 성공하면 ✓</p>
+      ${CHAPTERS.map(([k], i) => `<button class="li" data-go="ch-${k}"><i class="${done[k] ? 'done' : ''}">${done[k] ? '✓' : i + 1}</i><span>${DRILL[k][0]}</span><em>${done[k] ? '다시' : '시작 ▶'}</em></button>`).join('')}
+      <button class="li" data-go="tutorial"><i class="${done.match ? 'done' : ''}">${done.match ? '✓' : 6}</i><span>경기하며 배우기 (로테이션·작전)</span><em>시작 ▶</em></button>
+      <h3>🏐 혼자 연습 (횟수 제한 없음)</h3><div class="row"><button data-go="dr-serve">서브</button><button data-go="dr-recv">받기</button><button data-go="dr-toss">공격</button><button data-go="dr-block">블로킹</button></div>
+      <button data-go="home">처음 화면</button>`);
+  }
+  /* kind: DRILL 의 열쇠. chapter = 배우기(설명 카드 + 3번 성공) */
+  function startDrill(kind, chapter) {
+    dr = { kind, chapter, tries: 0, good: 0, slow: get('slow', true), serve: get('dserve', 'mix') };
+    mode = 'drill'; me = 0; net2 = null; open = null; card = false; $('coach').hidden = true;
+    tut = chapter ? new Set(Object.keys(LESSON).filter(k => !CHAPTERS.find(c => c[0] === kind)[1].includes(k))) : null;
+    $('over').hidden = true; $('exit').textContent = '나가기'; exitArm = false;
+    $('board').hidden = true; $('dtitle').hidden = false;
+    attempt(); View.fit();
+  }
+  function attempt() {
+    const stype = dr.serve === 'mix' ? DSERVE[Math.floor(Math.random() * 3)][0] : dr.serve;
+    dr.over = false; dr.after = 0; dr.wait = ['recv', 'spike', 'block'].includes(dr.kind) ? 1.4 : 0; raw = null;
+    M = E.drill(dr.kind, parseInt(hex(3), 16), stype);
+    cur = []; men = []; Cheer.clear(); rotFlash = 0; ph = null; $('coach').hidden = true; card = false;
+    title(); enter(M.ph);
+  }
+  const title = () => { $('dtitle').textContent = `${dr.chapter ? '배우기' : '연습'}: ${DRILL[dr.kind][0]} · 성공 ${dr.good} / ${dr.chapter ? 3 : dr.tries}`; };
+  /* 목표 동작의 판정이 끝남: 공이 날아가는 모습만 잠깐 보여 주고 결과 카드 */
+  function judged(before, after) {
+    dr.over = true; dr.ok = E.drillOk(dr.kind, before, after, jumped); dr.tries++; if (dr.ok) dr.good++;
+    const pressed = raw === null ? '누르지 못했어요' : Math.abs(raw) < 0.05 ? '타이밍이 정확했어요' : `${Math.abs(raw).toFixed(2)}초 ${raw < 0 ? '빨랐어요' : '늦었어요'}`;
+    let extra = '';
+    if (before.kind === 'recv' && power !== null) { const d = power - E.recvTarget(before.info.speed); extra = ' · 세기 ' + (Math.abs(d) <= 0.14 ? '딱 좋았어요' : d > 0 ? '가 셌어요' : '가 약했어요'); }
+    if (before.kind === 'set' && dr.kind !== 'block') extra = after.kind === 'dead' && after.why ? '' : after.info && after.info.touch ? ' · 블로커에 맞았어요' : ' · 코트로 넘어갔어요';
+    if (dr.kind === 'block' && raw !== null) extra = after.kind === 'dead' && after.tag === 'block' ? ' · 막아 냈어요!' : after.kind === 'recv' && after.info.touch ? ' · 손에 맞았어요' : ' · 공은 블로커 옆이나 손 위로 지나갔어요';
+    dr.note = pressed + extra + (after.kind === 'dead' ? `<br><small>${esc(after.why)}</small>` : '');
+    title();
+  }
+  function result() {
+    card = true;
+    const clear = dr.chapter && dr.good >= 3, i = CHAPTERS.findIndex(c => c[0] === dr.kind);
+    if (clear) put('learn', Object.assign({}, get('learn', {}), { [dr.kind]: true }));
+    const opt = (name, list, val) => `<div class="opt">${list.map(([v, l]) => `<button type="button" data-set="${name}" data-v="${v}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    $('coach').innerHTML = `<div><h3>${clear ? '🎓 통과!' : dr.ok ? '👍 성공!' : '다시 해 봐요'}</h3><p>${dr.note}</p>
+      ${opt('slow', [['1', '느리게'], ['0', '보통 속도']], dr.slow ? '1' : '0')}${dr.kind === 'recv' ? opt('serve', DSERVE, dr.serve) : ''}
+      <button type="button" id="ok">${clear ? (i < CHAPTERS.length - 1 ? '다음 장 ▶' : '배우기 메뉴') : '한 번 더 ▶'}</button><button type="button" id="skip">배우기 · 연습 메뉴</button></div>`;
+    $('coach').hidden = false;
+    $('coach').querySelectorAll('[data-set]').forEach(b => { b.onclick = () => {
+      if (b.dataset.set === 'slow') { dr.slow = b.dataset.v === '1'; put('slow', dr.slow); } else { dr.serve = b.dataset.v; put('dserve', dr.serve); }
+      [...b.parentNode.children].forEach(x => x.classList.toggle('on', x === b));
+    }; });
+    $('ok').onclick = () => { if (!clear) return attempt(); if (i < CHAPTERS.length - 1) startDrill(CHAPTERS[i + 1][0], true); else toMenu(); };
+    $('skip').onclick = toMenu;
+  }
+  function endDrill() { dr = null; $('board').hidden = false; $('dtitle').hidden = true; }
+  function toMenu() { home(); learnMenu(); }
 
   function start(kind, level) {
-    me = 0; net2 = null; tut = kind === 'tutorial' ? new Set() : null; card = false; $('coach').hidden = true;
+    endDrill(); me = 0; net2 = null; tut = kind === 'tutorial' ? new Set() : null; card = false; $('coach').hidden = true;
     if (kind === 'tutorial') level = 1;
     if (kind === 'league') { closeAbandoned(); level = state().league; open = { mid: hex(12), league: level }; put('open', open); const pf = get('profile', null); if (pf) flush().then(r => r.ok && open && call('POST', '/start', { token: pf.token, mid: open.mid })); }
     else open = null;
@@ -1371,7 +1466,10 @@ const Sfx = (function () {
     ph = p; sent = null; t = 0; hold = 0; ai = null; got = null; waitFor = 0; power = null; holding = null; holdT = 0; jumped = null; go = false;
     if (net2 && net2.role === 'host') send({ t: 'ph', seq: ++net2.seq, ph: p, m: snapshot() });
     if (p.kind === 'over') return finish();
-    sounds(p, prev); lesson(p);
+    if (dr && p.kind !== 'dead' && dr.slow) p.rate *= 0.65;                          // 연습의 "느리게"
+    sounds(p, prev);
+    if (dr && dr.over) { tapLabel(''); btns([], () => {}); hint(p.kind === 'dead' ? p.why : '공이 어디로 가는지 보세요.'); $('us').textContent = $('them').textContent = 0; plan(p); return; }
+    lesson(p);
     trail = [];
     plan(p); Cheer.clear();
     $('us').textContent = M.score[me]; $('them').textContent = M.score[1 - me];
@@ -1420,7 +1518,7 @@ const Sfx = (function () {
         }
         if (p.decoy >= 0 && !p.note) Cheer.say('센터는 속공으로 블로커 유인!');
       } else {
-        picked = pre; ai = { err: net2 ? null : E.aiErr(lv(), M.r) };
+        picked = pre; ai = { err: net2 ? null : dr ? 0 : E.aiErr(lv(), M.r) };          // 연습에서는 상대가 제대로 친다
         hint('블로킹! 고리가 겹칠 때 뛰세요.');
         btns(lanes(), () => {}, pre === null ? undefined : pre, true); tapLabel('🙌 블로킹 점프');
       }
@@ -1435,14 +1533,18 @@ const Sfx = (function () {
     if (ph.kind === 'set') {
       if (human(ph.team)) return { err: sent, course, jumpErr: ai.jumpErr, pre: ai.pre, misread: ai.misread };
       const to = picked === null || picked === undefined ? ph.atkY : E.LANE[picked];
-      return { err: ai.err, course: net2 ? ai.course : E.aiCourse(lv(), M.r, to, ph.atkY), jumpErr: jumped, pre: picked };
+      return { err: ai.err, course: net2 ? ai.course : dr ? (M.r() < 0.5 ? 0 : 1) : E.aiCourse(lv(), M.r, to, ph.atkY), jumpErr: jumped, pre: picked };
     }
     if (ph.kind === 'toss') return { err: human(ph.team) ? sent : ai.err };
     if (ph.kind === 'recv') return human(ph.team) ? { err: sent, power } : { err: ai.err, power: ai.power };
     if (ph.kind === 'pass') return { choice: human(ph.team) ? picked : ai.choice };
     return {};
   }
-  const next = () => enter(E.resolve(M, input()));
+  const next = () => {
+    const before = ph, after = E.resolve(M, input());
+    if (dr && !dr.over && before.kind === DRILL[dr.kind][1] && (dr.kind !== 'serve' || before.team === 0)) judged(before, after);
+    enter(after);
+  };
 
   let flashTo = 0;
   function flash(s, good) { const f = $('flash'); clearTimeout(flashTo); flashTo = setTimeout(() => f.classList.remove('go'), 850); f.textContent = s; f.style.color = good ? '#3dff7a' : '#ffe14d'; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
@@ -1455,10 +1557,11 @@ const Sfx = (function () {
     const blocking = ph.kind === 'set' && !human(ph.team);
     const mine = blocking || ((ph.kind === 'toss' || ph.kind === 'set' || (ph.kind === 'recv' && ph.can)) && human(ph.team));
     if (!mine || (blocking ? jumped !== null : sent !== null)) return;
-    const raw = (t - (blocking ? ph.tap - E.LEAD : ph.tap)) / ph.rate;
-    if (raw < -EARLY) { flash('아직!', false); return; }                          // 너무 이른 누름은 기회를 쓰지 않는다
-    const err = raw * EASE, q = E.tapQ(err);                                     // 사람의 오차는 줄여서 판정(컴퓨터는 그대로)
+    const off = (t - (blocking ? ph.tap - E.LEAD : ph.tap)) / ph.rate;                 // 몇 초(실제 시간) 어긋났나
+    if (off < -EARLY) { flash('아직!', false); return; }                          // 너무 이른 누름은 기회를 쓰지 않는다
+    const err = off * EASE, q = E.tapQ(err);                                     // 사람의 오차는 줄여서 판정(컴퓨터는 그대로)
     flash(q >= 0.99 ? '완벽!' : q > 0.55 ? '좋아요' : err < 0 ? '빨라요' : '늦어요', q > 0.55);
+    if (!dr || ph.kind === DRILL[dr.kind][1]) raw = off;
     if (blocking) { jumped = err; tapLabel(''); Sfx.play('jump'); if (net2) send({ t: 'jump', seq: net2.seq, jumpErr: err, pre: picked }); return; }
     sent = err;
     if (ph.kind === 'recv') { holding = hand === undefined ? 'auto' : hand; holdT = 0; } else tapLabel('');
@@ -1473,6 +1576,7 @@ const Sfx = (function () {
   }
 
   function finish() {
+    if (mode === 'tutorial') put('learn', Object.assign({}, get('learn', {}), { match: true }));
     const a = M.score[me], b = M.score[1 - me], win = M.winner === me;
     let html = `<h2>${win ? '🏆 승리!' : '아쉬운 패배'} ${a} : ${b}</h2>`;
     if (mode === 'league') {
@@ -1488,13 +1592,13 @@ const Sfx = (function () {
   /* ---------- 처음 화면·랭킹 ---------- */
   function showPanel(html) { $('panel').innerHTML = html; $('over').hidden = false; $('panel').scrollTop = 0; }
   function home() {
-    M = null; Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); btns([], () => {}); hint(''); const s = state(), pf = get('profile', null);
+    M = null; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); btns([], () => {}); hint(''); const s = state(), pf = get('profile', null);
     showPanel(`<h1>🏐 6인제 배구 한판</h1>
       <div class="card"><div class="lg">${E.LEAGUES.map((n, i) => `<span class="${i + 1 === s.league ? 'on' : i + 1 < s.league ? 'done' : ''}">${n}</span>`).join('')}</div>
         <p><b>${E.LEAGUES[s.league - 1]} 리그</b> · ${s.points}점${s.league < 5 ? ` (승급 ${E.PROMOTE}점)` : ' (최상위)'} · ${s.wins}승 ${s.losses}패</p>
         <button class="big" data-go="league">리그전 시작</button>
         <p class="s">승리 +3(5점 차 이상 +4), 패배 −2. 중간에 나가면 패배로 처리됩니다. 11점 선취(듀스는 15점까지).</p></div>
-      <button class="big" data-go="tutorial">🎓 튜토리얼 (하면서 배우기)</button>
+      <button class="green" data-go="learn">🔰 처음이라면: 배우기 · 연습</button>
       <button class="big" data-go="pvp">👥 1:1 대전</button>
       <div class="card"><b>연습 경기</b> <span class="s">점수에 안 들어감</span><div class="row">${E.LEAGUES.map((n, i) => `<button data-go="p${i + 1}">${i + 1}. ${n}</button>`).join('')}</div></div>
       <div class="row"><button data-go="rank">📊 랭킹</button><button data-go="how">❓ 방법</button><button data-go="name">${pf ? '✏ ' + esc(pf.nick) : '✏ 닉네임 정하기'}</button></div>`);
@@ -1510,7 +1614,7 @@ const Sfx = (function () {
       <li><b>선수</b>: 리베로는 받기, 센터는 블로킹, 라이트는 공격·서브가 강합니다(★). 선수도 가끔 실수합니다.</li>
       <li><b>5-1 전술·로테이션</b>: 서브권을 가져오면 시계 방향으로 한 칸. 왼쪽 위 표의 윗줄이 전위입니다. 리베로(노란 옷)는 후위에서 받기를 맡습니다.</li>
       <li>공은 누를 수 있게 실제보다 느리게 보입니다. 톱스핀은 아래 방향 가속도 4 m/s²로 나타내고 공기 저항은 무시합니다. 능력치는 게임용 값입니다.</li></ul>
-      <button class="big" data-go="tutorial">🎓 튜토리얼 시작</button><button data-go="home">돌아가기</button>`);
+      <button class="green" data-go="learn">🔰 배우기 · 연습</button><button data-go="home">돌아가기</button>`);
   }
   function nameForm(msg) {
     const pf = get('profile', null) || {};
@@ -1550,6 +1654,9 @@ const Sfx = (function () {
     const b = e.target.closest('[data-go]'); if (!b) return; const g = b.dataset.go;
     if (g === 'league') { lastStart = ['league']; start('league'); }
     else if (g === 'tutorial') { lastStart = ['tutorial']; start('tutorial'); }
+    else if (g === 'learn') learnMenu();
+    else if (g.startsWith('ch-')) startDrill(g.slice(3), true);
+    else if (g.startsWith('dr-')) startDrill(g.slice(3), false);
     else if (/^p\d$/.test(g)) { lastStart = ['practice', +g[1]]; start('practice', +g[1]); }
     else if (g === 'again') start(...lastStart);
     else if (g === 'pvp') pvpMenu(); else if (g === 'host') hostRoom(); else if (g === 'join') joinRoom(); else if (g === 'home') home(); else if (g === 'how') how(); else if (g === 'name') nameForm(); else if (g === 'save') save(); else if (g === 'rank') rank(); else if (g === 'rankc') rank(true);
@@ -1706,6 +1813,8 @@ const Sfx = (function () {
   /* ---------- 그리기 ---------- */
   /* 혼자 하기·방장: 장면이 끝날 때가 되면 판정. 대전에서는 상대 입력이 올 때까지 기다린다 */
   function hostStep(dt) {
+    if (dr && dr.over) { t += dt * ph.rate; hold += dt; dr.after += dt; if (dr.after > 1.6) result(); return; }
+    if (dr && dr.wait > 0) { dr.wait -= dt; return; }                                // 공이 오기 전에 읽을 시간
     const remote = !!net2 && ph.kind !== 'dead' && (ph.kind === 'set' || (!human(ph.team) && ph.kind !== 'serve' && !(ph.kind === 'recv' && !ph.can)));
     const move = () => { if (remote) { if (!got) { waitFor += dt; if (waitFor > 3) flash('상대를 기다리는 중…', false); if (waitFor > 3) waitFor = 1.8; return false; } takeRemote(); } next(); return true; };
     if (ph.kind === 'serve') {
@@ -1793,7 +1902,7 @@ const Sfx = (function () {
     if (!window.VBNoDraw) View.draw(lastSt);
   }
 
-  window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card }; }, tap, release, API, enter };   // 시험용
+  window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card, dr }; }, tap, release, API, enter };   // 시험용
   closeAbandoned(); View.fit(); home(); flush();
   Court3D.load('../../vendor/three-0.186.1/build/three.module.js', $('gl'), () => { View.fit(); idle = 0; });
   requestAnimationFrame(frame);

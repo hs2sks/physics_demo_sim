@@ -51,6 +51,7 @@ footer{padding:6px 8px 8px;background:#0b1522}
 .row{display:flex;flex-wrap:wrap;justify-content:center}
 .lg{display:flex;gap:3px}.lg span{flex:1;background:#22354d;border-radius:6px;padding:5px 0;font-size:13px;color:#8aa0bb}
 .lg span.done{background:#2e6b47;color:#fff}.lg span.on{background:#ffcf33;color:#1b2330;font-weight:800}
+#panel .code{font-size:56px;font-weight:800;letter-spacing:10px;color:#ffcf33;margin:4px 0}
 label{display:block;text-align:left;margin:8px 0;font-size:14px}
 input{display:block;width:100%;padding:10px;font-size:16px;border-radius:8px;border:1px solid #3b5578;background:#0f1c2e;color:#fff;margin-top:4px}
 table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
@@ -1033,13 +1034,97 @@ const Cheer = (function () {
     return { ok: true };
   }
 
+  /* ---------- 1:1 대전 ----------
+     방을 만든 쪽(host)이 엔진을 돌려 장면을 보내고, 참가한 쪽(guest)은 자기 차례의 입력만 보낸다. 서버는 전달만 한다. */
+  const nickName = () => (get('profile', null) || {}).nick || '선수';
+  const snapshot = () => ({ score: M.score, rot: M.rot, serving: M.serving, rally: M.rally, winner: M.winner, lib: M.lib });
+  function send(msg) {                                                               // 순서를 지켜 한 개씩 보낸다
+    const n = net2; if (!n) return;
+    n.out = n.out.then(async () => { for (let k = 0; k < 4; k++) { const r = await call('POST', '/pvp/send', { code: n.code, key: n.key, msg }); if (r.ok || r.status === 404) return; await new Promise(f => setTimeout(f, 500)); } });
+  }
+  async function poll() {
+    const n = net2; if (!n) return;
+    const r = await call('GET', `/pvp/poll?code=${n.code}&key=${n.key}&after=${n.after}`);
+    if (net2 !== n) return;
+    if (r.ok) {
+      n.ok = Date.now();
+      if (r.peer) n.peer = r.peer;
+      for (const x of r.msgs) { n.after = x.id; receive(x.msg); if (net2 !== n) return; }
+      if (r.peer && r.age > 25 && !(M && M.winner !== null)) return drop('상대와 연결이 끊겼습니다.');
+      if (n.role === 'host' && r.peer && !n.started) { n.started = true; startPvp(); }
+    } else if (r.status === 404 || Date.now() - n.ok > 25000) return drop('대전 연결이 끊겼습니다.');
+    setTimeout(poll, 300);
+  }
+  function receive(x) {
+    const n = net2;
+    if (x.t === 'bye') return drop('상대가 나갔습니다.');
+    if (n.role === 'guest') { if (x.t === 'ph') { n.queue.push(x); if (!M) startPvp(); } else if (x.t === 'lane') n.lane = x; return; }
+    if (x.t === 'in' && x.seq === n.seq) got = x.inp || {};
+    else if (x.t === 'lane' && x.seq === n.seq && ai) ai.block = lane3(x.lane);
+  }
+  const lane3 = v => [0, 1, 2].includes(v) ? v : 1;
+  const errOf = v => typeof v === 'number' && isFinite(v) ? v : null;
+  /* 받은 상대 입력을 ai 자리에 넣으면 컴퓨터 상대와 같은 흐름으로 판정된다 */
+  function takeRemote() {
+    const x = got || {};
+    if (ph.kind === 'serve') ai = { type: E.SERVES[x.type] ? x.type : 'safe' };
+    else if (ph.kind === 'toss' || ph.kind === 'recv') ai = { err: errOf(x.err) };
+    else if (ph.kind === 'pass') ai = { choice: x.choice };
+    else if (ph.kind === 'set') {
+      if (human(ph.team)) { ai.block = lane3(x.block); ai.blockT = errOf(x.blockT) || 0; }
+      else { ai.err = errOf(x.err); ai.course = lane3(x.course); }
+    }
+  }
+  function sendLane(lane) { if (net2 && ph && ph.kind === 'set') send({ t: 'lane', seq: net2.seq, lane }); }
+  function drop(why) {
+    leave(false); M = null; Cheer.clear();
+    showPanel(`<h2>👥 1:1 대전</h2><p>${why}</p><button class="big" data-go="home">처음 화면</button>`);
+  }
+  function leave(tell) { if (net2 && tell) send({ t: 'bye' }); net2 = null; me = 0; }   // 이미 넣은 메시지는 끝까지 보낸다
+  const newNet = (role, code, key) => ({ role, code, key, after: 0, seq: 0, queue: [], lane: null, peer: null, started: false, ok: Date.now(), out: Promise.resolve() });
+  async function hostRoom() {
+    showPanel('<h2>👥 1:1 대전</h2><p class="s">방을 만드는 중…</p><button data-go="home">취소</button>');
+    const r = await call('POST', '/pvp/create', { nick: nickName() });
+    if (!r.ok || !r.code) return pvpError(r);
+    net2 = newNet('host', r.code, r.key);
+    showPanel(`<h2>👥 방 번호</h2><p class="code">${r.code}</p><p>상대가 <b>1:1 대전 → 번호 입력</b>으로 들어오면 바로 시작합니다.</p><p class="s">이 화면을 켜 두세요.</p><button data-go="home">방 닫기</button>`);
+    poll();
+  }
+  async function joinRoom() {
+    const code = $('code').value.trim();
+    if (!/^\d{4}$/.test(code)) { $('pmsg').textContent = '방 번호 4자리를 넣으세요.'; return; }
+    const r = await call('POST', '/pvp/join', { code, nick: nickName() });
+    if (!r.ok || !r.key) { $('pmsg').textContent = r.msg || '서버에 연결하지 못했습니다(1:1 대전 준비 중일 수 있어요).'; return; }
+    net2 = newNet('guest', code, r.key); net2.peer = r.peer;
+    showPanel(`<h2>👥 1:1 대전</h2><p><b>${esc(r.peer)}</b> 님의 방에 들어왔습니다. 시작을 기다리는 중…</p><button data-go="home">나가기</button>`);
+    poll();
+  }
+  const pvpError = r => showPanel(`<h2>👥 1:1 대전</h2><p>${esc(r.msg || '서버에 연결하지 못했습니다. 1:1 대전은 준비 중일 수 있어요.')}</p><button class="big" data-go="home">처음 화면</button>`);
+  function pvpMenu() {
+    showPanel(`<h2>👥 1:1 대전</h2><p class="s">친구와 각자 폰·PC에서 겨룹니다. 리그 점수·랭킹에는 들어가지 않습니다.</p>
+      <button class="big" data-go="host">방 만들기</button>
+      <div class="card"><label>방 번호 입력<input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4자리"></label><p id="pmsg" class="s"></p><button data-go="join">들어가기</button></div>
+      <button data-go="home">돌아가기</button>`);
+  }
+  function startPvp() {
+    mode = 'pvp'; open = null; me = net2.role === 'host' ? 0 : 1;
+    if (me === 0) M = E.newMatch({ level: 3, seed: parseInt(hex(4), 16) });
+    else { const q = net2.queue.shift(); M = Object.assign({ level: 3, r: Math.random, ph: q.ph }, q.m); net2.seq = q.seq; }
+    cur = []; men = []; Cheer.clear(); rotFlash = 0; ph = null; picked = pre = null;
+    $('over').hidden = true; $('exit').textContent = '나가기'; exitArm = false;
+    View.fit(); idle = 0; enter(M.ph);
+    flash(`상대: ${net2.peer || '선수'}`, true);
+  }
+
   /* ---------- 경기 ---------- */
   let M = null, mode = 'practice', open = null, ph = null, t = 0, sent = null, hold = 0, pre = null, picked = null, course = 0, ai = null, trail = [], last = 0, exitArm = false, clock = 0, rotFlash = 0;
-  const human = team => team === 0;
+  let me = 0, net2 = null, got = null, waitFor = 0;                                    // me = 내 팀(대전에서 참가자는 1). net2 = 대전 연결
+  const human = team => team === me;
   const EASE = 0.55, EARLY = 0.5;
   const lv = () => M.level;
 
   function start(kind, level) {
+    me = 0; net2 = null;
     if (kind === 'league') { closeAbandoned(); level = state().league; open = { mid: hex(12), league: level }; put('open', open); const pf = get('profile', null); if (pf) flush().then(r => r.ok && open && call('POST', '/start', { token: pf.token, mid: open.mid })); }
     else open = null;
     mode = kind;
@@ -1055,49 +1140,51 @@ const Cheer = (function () {
   }
   const hint = s => { $('hint').textContent = s; };
   const tapLabel = s => { $('tap').textContent = s || '지금!'; $('tap').disabled = !s; };
-  const lanes = () => [[0, '⬅ 블로킹 왼쪽\n2인'], [1, '블로킹 가운데\n속공 대비'], [2, '블로킹 오른쪽 ➡\n2인']];
+  const lanes = () => [[me ? 2 : 0, '⬅ 블로킹 왼쪽\n2인'], [1, '블로킹 가운데\n속공 대비'], [me ? 0 : 2, '블로킹 오른쪽 ➡\n2인']];   // 값은 세계 좌표 기준
   /* 선택 단추에 누가 때리는지 함께 적는다 */
-  const who = i => E.ROLE_NAME[M.lib[0] === i ? 'L' : E.ROLE[i]];
+  const who = i => E.ROLE_NAME[M.lib[me] === i ? 'L' : E.ROLE[i]];
   const setName = (p, c) => `${E.SETS[c].name}\n${who(p.hit[c])}${c !== 3 && !E.isFront(E.slotOf(M, p.team, p.hit[c])) ? '(후위)' : ''}`;
 
   function enter(p) {
-    const prev = ph; ph = p; sent = null; t = 0; hold = 0; ai = null;
+    ph = p; sent = null; t = 0; hold = 0; ai = null; got = null; waitFor = 0;
+    if (net2 && net2.role === 'host') send({ t: 'ph', seq: ++net2.seq, ph: p, m: snapshot() });
     if (p.kind === 'over') return finish();
     trail = [];
     plan(p); Cheer.clear();
-    $('us').textContent = M.score[0]; $('them').textContent = M.score[1];
-    $('serveUs').textContent = M.serving === 0 ? '●' : ''; $('serveThem').textContent = M.serving === 1 ? '●' : '';
+    $('us').textContent = M.score[me]; $('them').textContent = M.score[1 - me];
+    $('serveUs').textContent = M.serving === me ? '●' : ''; $('serveThem').textContent = M.serving !== me ? '●' : '';
     tapLabel(''); btns([], () => {});
     if (p.kind === 'serve') {
       pre = picked = null; course = 0;
-      if (p.rotated === 0) Cheer.say('서브권을 가져왔다! 한 칸 로테이션');
-      if (human(p.team)) { hint((p.rotated === 0 ? '↻ 시계 방향 로테이션! ' : '') + '우리 서브! 어떤 서브를 넣을까요? 고르면 공을 띄웁니다.'); btns(Object.entries(E.SERVES).map(([k, s]) => [k, s.name]), v => { picked = v; }); }
-      else { hint('상대 서브. 공이 오면 고리가 겹칠 때 누르세요.'); ai = { type: E.aiServe(lv(), M.r) }; }
+      if (p.rotated === me) Cheer.say('서브권을 가져왔다! 한 칸 로테이션');
+      if (human(p.team)) { hint((p.rotated === me ? '↻ 시계 방향 로테이션! ' : '') + '우리 서브! 어떤 서브를 넣을까요? 고르면 공을 띄웁니다.'); btns(Object.entries(E.SERVES).map(([k, s]) => [k, s.name]), v => { picked = v; }); }
+      else { hint('상대 서브. 공이 오면 고리가 겹칠 때 누르세요.'); if (!net2) ai = { type: E.aiServe(lv(), M.r) }; }
     } else if (p.kind === 'toss') {
       if (human(p.team)) { hint('고리가 겹치는 순간 누르면 서브! 늦으면 네트, 빠르면 아웃.'); tapLabel('🏐 서브 치기'); }
-      else ai = { err: E.aiErr(lv(), M.r) };
+      else if (!net2) ai = { err: E.aiErr(lv(), M.r) };
     } else if (p.kind === 'recv') {
       pre = null;
       if (human(p.team)) { if (p.can) { hint(p.info.touch ? '블로커에 맞고 뜬 공! 받으세요.' : !p.info.serve && p.info.speed < 9 ? '페인트! 네트 가까이 살짝 떨어집니다. 고리가 겹칠 때 받기!' : p.info.serve ? `${p.info.name} · ${p.info.speed.toFixed(0)} m/s. 고리가 겹칠 때 받기!` : `스파이크 ${p.info.speed.toFixed(0)} m/s! 고리가 겹칠 때 받기!`); tapLabel('🤲 받기'); } else hint('빈 곳으로 온 공… 닿지 않습니다.'); }
-      else ai = { err: E.aiErr(lv(), M.r) };
+      else if (!net2) ai = { err: E.aiErr(lv(), M.r) };
     } else if (p.kind === 'pass') {
       if (human(p.team)) { picked = null; hint((p.good ? '좋은 리시브! 어디로 토스할까요?' : '리시브가 흔들렸습니다. 높은 토스만 됩니다.') + ' 고를 때까지 기다립니다.'); btns(p.opts.map(i => [i, setName(p, i)]), v => { picked = v; }); if (p.good) Cheer.say('나이스 리시브!'); }
-      else { pre = null; hint('상대 공격 준비. 블로킹 위치를 고르면 토스가 올라옵니다(읽기 승부).'); btns(lanes(), v => { pre = v; }); ai = { choice: E.aiSet(lv(), M.r, p.opts) }; }
+      else { pre = null; hint('상대 공격 준비. 블로킹 위치를 고르면 토스가 올라옵니다(읽기 승부).'); btns(lanes(), v => { pre = v; }); if (!net2) ai = { choice: E.aiSet(lv(), M.r, p.opts) }; }
     } else if (p.kind === 'set') {
       if (human(p.team)) {
-        ai = E.aiBlock(lv(), M.r, p.atkY); course = 0;
+        ai = net2 ? { block: 1, blockT: 0 } : E.aiBlock(lv(), M.r, p.atkY); course = 0;
         hint(`${E.SETS[p.choice].name} 토스 → ${who(p.actor)} 공격${p.back ? '(3 m 선 뒤에서 도약)' : ''}! 코스를 고르고 고리가 겹칠 때 치세요.`);
         if (p.decoy >= 0) Cheer.say('센터는 속공으로 블로커 유인!');
         btns([[0, '직선'], [1, '대각'], [2, '페인트']], v => { course = v; }, 0); tapLabel('💥 스파이크');
       } else {
-        picked = pre; ai = { err: E.aiErr(lv(), M.r), blockT: 0 };
+        picked = pre; ai = { err: net2 ? null : E.aiErr(lv(), M.r), blockT: 0 };
+        if (picked !== null) sendLane(picked);
         hint('블로킹! 공이 다른 쪽으로 가면 바꿀 수 있습니다. 늦게 바꾸면 손이 덜 올라갑니다.');
-        btns(lanes(), v => { if (v !== picked) { picked = v; ai.blockT = t; } }, pre === null ? undefined : pre);
+        btns(lanes(), v => { if (v !== picked) { picked = v; ai.blockT = t; sendLane(v); } }, pre === null ? undefined : pre);
       }
     } else if (p.kind === 'dead') {
-      hint((p.winner === 0 ? '🎉 우리 득점 — ' : '상대 득점 — ') + p.why);
+      hint((p.winner === me ? '🎉 우리 득점 — ' : '상대 득점 — ') + p.why);
       if (M.winner === null) { tapLabel('다음 ▶'); }
-      Cheer.point(p.winner === 0, p.tag);
+      Cheer.point(p.winner === me, p.tag);
     }
   }
 
@@ -1105,7 +1192,7 @@ const Cheer = (function () {
     if (ph.kind === 'set') {
       if (human(ph.team)) return { err: sent, course, block: ai.block, blockT: ai.blockT };
       const block = picked === null || picked === undefined ? 1 : picked;
-      return { err: ai.err, course: E.aiCourse(lv(), M.r, E.LANE[block], ph.atkY), block, blockT: ai.blockT };
+      return { err: ai.err, course: net2 ? ai.course : E.aiCourse(lv(), M.r, E.LANE[block], ph.atkY), block, blockT: ai.blockT };
     }
     if (ph.kind === 'toss' || ph.kind === 'recv') return { err: human(ph.team) ? sent : ai.err };
     if (ph.kind === 'pass') return { choice: human(ph.team) ? picked : ai.choice };
@@ -1118,7 +1205,7 @@ const Cheer = (function () {
   function flash(s, good) { const f = $('flash'); clearTimeout(flashTo); flashTo = setTimeout(() => f.classList.remove('go'), 850); f.textContent = s; f.style.color = good ? '#3dff7a' : '#ffe14d'; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
   function tap() {
     if (!M || !ph || !$('over').hidden) return;
-    if (ph.kind === 'dead') { if (hold > 0.25 && M.winner === null) next(); return; }
+    if (ph.kind === 'dead') { if (hold > 0.25 && M.winner === null && !(net2 && net2.role === 'guest')) next(); return; }
     const mine = (ph.kind === 'toss' || ph.kind === 'set' || (ph.kind === 'recv' && ph.can)) && human(ph.team);
     if (!mine || sent !== null) return;
     const raw = (t - ph.tap) / ph.rate;
@@ -1130,7 +1217,7 @@ const Cheer = (function () {
   }
 
   function finish() {
-    const [a, b] = M.score, win = M.winner === 0;
+    const a = M.score[me], b = M.score[1 - me], win = M.winner === me;
     let html = `<h2>${win ? '🏆 승리!' : '아쉬운 패배'} ${a} : ${b}</h2>`;
     if (mode === 'league') {
       const r = record(open, a, b, false);
@@ -1138,19 +1225,20 @@ const Cheer = (function () {
       const s = state();
       html += `<p>${E.LEAGUES[s.league - 1]} 리그 · ${s.points}점${s.league < 5 ? ` / ${E.PROMOTE}점` : ''}</p>`;
       flush();
-    } else html += '<p>연습 경기는 점수에 들어가지 않습니다.</p>';
-    M = null; Cheer.clear(); showPanel(Cheer.end(win) + html + '<button class="big" data-go="again">한 판 더</button><button data-go="home">처음 화면</button>');
+    } else html += `<p>${mode === 'pvp' ? '1:1 대전은' : '연습 경기는'} 점수에 들어가지 않습니다.</p>`;
+    M = null; Cheer.clear(); const pvp = mode === 'pvp'; if (pvp) leave(false); showPanel(Cheer.end(win) + html + `<button class="big" data-go="${pvp ? 'pvp' : 'again'}">${pvp ? '다른 대전' : '한 판 더'}</button><button data-go="home">처음 화면</button>`);
   }
 
   /* ---------- 처음 화면·랭킹 ---------- */
   function showPanel(html) { $('panel').innerHTML = html; $('over').hidden = false; $('panel').scrollTop = 0; }
   function home() {
-    M = null; Cheer.clear(); const s = state(), pf = get('profile', null);
+    M = null; Cheer.clear(); if (net2) leave(true); me = 0; const s = state(), pf = get('profile', null);
     showPanel(`<h1>🏐 6인제 배구 한판</h1>
       <div class="card"><div class="lg">${E.LEAGUES.map((n, i) => `<span class="${i + 1 === s.league ? 'on' : i + 1 < s.league ? 'done' : ''}">${n}</span>`).join('')}</div>
         <p><b>${E.LEAGUES[s.league - 1]} 리그</b> · ${s.points}점${s.league < 5 ? ` (승급 ${E.PROMOTE}점)` : ' (최상위)'} · ${s.wins}승 ${s.losses}패</p>
         <button class="big" data-go="league">리그전 시작</button>
         <p class="s">승리 +3(5점 차 이상 +4), 패배 −2. 중간에 나가면 패배로 처리됩니다. 11점 선취(듀스는 15점까지).</p></div>
+      <button class="big" data-go="pvp">👥 1:1 대전</button>
       <div class="card"><b>연습 경기</b> <span class="s">점수에 안 들어감</span><div class="row">${E.LEAGUES.map((n, i) => `<button data-go="p${i + 1}">${i + 1}. ${n}</button>`).join('')}</div></div>
       <div class="row"><button data-go="rank">📊 랭킹</button><button data-go="how">❓ 방법</button><button data-go="name">${pf ? '✏ ' + esc(pf.nick) : '✏ 닉네임 정하기'}</button></div>`);
   }
@@ -1209,13 +1297,13 @@ const Cheer = (function () {
     if (g === 'league') { lastStart = ['league']; start('league'); }
     else if (/^p\d$/.test(g)) { lastStart = ['practice', +g[1]]; start('practice', +g[1]); }
     else if (g === 'again') start(...lastStart);
-    else if (g === 'home') home(); else if (g === 'how') how(); else if (g === 'name') nameForm(); else if (g === 'save') save(); else if (g === 'rank') rank(); else if (g === 'rankc') rank(true);
+    else if (g === 'pvp') pvpMenu(); else if (g === 'host') hostRoom(); else if (g === 'join') joinRoom(); else if (g === 'home') home(); else if (g === 'how') how(); else if (g === 'name') nameForm(); else if (g === 'save') save(); else if (g === 'rank') rank(); else if (g === 'rankc') rank(true);
   });
   $('tap').addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
   $('tap').addEventListener('click', e => { if (e.detail === 0) tap(); });
   $('cv').addEventListener('pointerdown', tap);
   document.addEventListener('keydown', e => {
-    if (!M || e.repeat) return;
+    if (!M || !$('over').hidden || e.repeat) return;
     if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); tap(); }
     else if (/^[1-4]$/.test(e.key)) { const b = $('choices').children[+e.key - 1]; if (b) b.click(); }
   });
@@ -1223,6 +1311,7 @@ const Cheer = (function () {
     if (!M) return home();
     if (mode === 'league' && !exitArm) { exitArm = true; $('exit').textContent = '패배 처리하고 나가기?'; setTimeout(() => { exitArm = false; if (M) $('exit').textContent = '나가기'; }, 3000); return; }
     if (mode === 'league') { closeAbandoned(); flush(); }
+    if (net2) leave(true);
     $('exit').textContent = '나가기'; home();
   };
   window.addEventListener('resize', () => { View.fit(); idle = 0; });
@@ -1333,7 +1422,7 @@ const Cheer = (function () {
       const gl = Math.hypot(gx, gy);
       m.face = gl < 0.2 ? [fx / fl, fy / fl] : [gx / gl, gy / gl];
       const lib = !!(M && M.lib && M.lib[team] === i);
-      const active = team === 0 && !!P && ((acting && ['toss', 'recv', 'set'].includes(P.kind)) || (P.kind === 'pass' && P.team === 0 && P.setter === i) || blocker);
+      const active = team === me && !!P && ((acting && ['toss', 'recv', 'set'].includes(P.kind)) || (P.kind === 'pass' && P.team === me && P.setter === i) || blocker);
       m.hold = hitter || blocker || acting;                                          // 공을 다루는 선수는 밀지 않는다
       out.push({ hitter, team, num: i, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.ROLE_NAME[lib ? 'L' : E.ROLE[i]] : '' });
     }
@@ -1350,6 +1439,46 @@ const Cheer = (function () {
   }
 
   /* ---------- 그리기 ---------- */
+  /* 혼자 하기·방장: 장면이 끝날 때가 되면 판정. 대전에서는 상대 입력이 올 때까지 기다린다 */
+  function hostStep(dt) {
+    const remote = !!net2 && ph.kind !== 'dead' && (ph.kind === 'set' || (!human(ph.team) && !(ph.kind === 'recv' && !ph.can)));
+    const go = () => { if (remote) { if (!got) { waitFor += dt; if (waitFor > 3) flash('상대를 기다리는 중…', false); if (waitFor > 3) waitFor = 1.8; return false; } takeRemote(); } next(); return true; };
+    if (ph.kind === 'serve') {
+      hold += dt;
+      const spun = ph.rotated === undefined ? 0 : 1.9;
+      if (human(ph.team) ? picked && hold > spun : hold > (spun || 1.1)) go();
+      return;
+    }
+    t += dt * ph.rate;
+    if (ph.kind === 'dead') { hold += dt; if (M.winner !== null ? hold > 2.8 : hold > 4) next(); return; }
+    if (ph.kind === 'pass') { if (t >= ph.dur) { if (!(human(ph.team) && picked === null) && (!net2 ? human(ph.team) || pre !== null : true) && go()) return; t = ph.dur; } return; }
+    const mine = human(ph.team) && !(ph.kind === 'recv' && !ph.can);
+    if (mine ? (sent !== null && t >= ph.tap) || t >= ph.dur : t >= ph.tap) { if (!go()) t = Math.min(t, ph.kind === 'set' && mine ? ph.dur : ph.tap); }
+  }
+  /* 참가자: 내 차례면 입력을 보내고, 방장이 보낸 다음 장면이 오면 넘어간다 */
+  function guestStep(dt) {
+    const n = net2, mineSet = ph.kind === 'set', actor = human(ph.team) && !(ph.kind === 'recv' && !ph.can);
+    let done = false, inp = null;
+    if (ph.kind === 'serve') { hold += dt; done = actor ? !!picked && hold > (ph.rotated === undefined ? 0 : 1.9) : true; if (actor) inp = { type: picked }; }
+    else {
+      t += dt * ph.rate;
+      if (ph.kind === 'dead') { hold += dt; done = hold > 1.2; }
+      else if (ph.kind === 'pass') { done = t >= ph.dur && (!actor || picked !== null); if (actor) inp = { choice: picked }; t = Math.min(t, ph.dur); }
+      else {
+        done = actor ? (sent !== null && t >= ph.tap) || t >= ph.dur : t >= ph.tap;
+        if (actor) inp = mineSet ? { err: sent, course } : { err: sent };
+        else if (mineSet) inp = { block: picked === null || picked === undefined ? 1 : picked, blockT: ai.blockT };
+        if (!mineSet && ph.kind === 'recv' && !ph.can) inp = null;
+        t = Math.min(t, ph.dur);
+      }
+    }
+    if (mineSet && n.lane && n.lane.seq === n.seq && human(ph.team)) ai.block = lane3(n.lane.lane);
+    if (!done) return;
+    if (inp && n.sentSeq !== n.seq) { n.sentSeq = n.seq; send({ t: 'in', seq: n.seq, inp }); }
+    const q = n.queue.shift();
+    if (q) { n.seq = q.seq; Object.assign(M, q.m, { ph: q.ph }); enter(q.ph); }
+  }
+
   let lastSt = null, idle = 0;
   function frame(now) {
     requestAnimationFrame(frame);
@@ -1357,16 +1486,7 @@ const Cheer = (function () {
     if (M) idle = 0; else if (++idle > 40) { last = now; return; }                  // 처음·결과 화면에서는 3D 를 계속 그리지 않는다
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; clock += dt; rotFlash = Math.max(0, rotFlash - dt);
     if (M && ph && ph.kind !== 'over') {
-      if (ph.kind === 'serve') { hold += dt; if (human(ph.team) ? picked && hold > (ph.rotated === undefined ? 0 : 1.9) : hold > (ph.rotated === undefined ? 1.1 : 2.3)) { next(); return; } }
-      else {
-        t += dt * ph.rate;
-        if (ph.kind === 'dead') { hold += dt; if (M.winner !== null ? hold > 2.8 : hold > 4) { next(); return; } }
-        else if (ph.kind === 'pass') { if (t >= ph.dur) { if ((human(ph.team) ? picked : pre) !== null) { next(); return; } t = ph.dur; } }
-        else {
-          const mine = human(ph.team) && !(ph.kind === 'recv' && !ph.can);
-          if (mine ? (sent !== null && t >= ph.tap) || t >= ph.dur : t >= ph.tap) { next(); return; }
-        }
-      }
+      if (net2 && net2.role === 'guest') guestStep(dt); else hostStep(dt);
     }
     render(dt);
   }
@@ -1383,14 +1503,21 @@ const Cheer = (function () {
     if (P) {
       if (human(P.team) && (P.kind === 'toss' || P.kind === 'set' || (P.kind === 'recv' && P.can)) && sent === null) ring = (P.tap - t) / P.rate;
       if (P.kind === 'recv') land = [P.land[0], P.land[1]];
-      if (P.team === 1 && (P.kind === 'pass' || P.kind === 'set')) lane = P.kind === 'pass' ? pre : picked;
+      if (P.team !== me && (P.kind === 'pass' || P.kind === 'set')) lane = P.kind === 'pass' ? pre : picked;
       if (trail.length === 0 || Math.hypot(ball[0] - trail[trail.length - 1][0], ball[2] - trail[trail.length - 1][2]) > 0.25) { trail.push(ball.slice()); if (trail.length > 45) trail.shift(); }
-      if (P.kind === 'dead') cheer = { team: P.winner };
+      if (P.kind === 'dead') cheer = { team: P.winner === me ? 0 : 1 };
       const cells = [];
-      for (let i = 0; i < 6; i++) { const lib = M.lib[0] === i; cells[E.slotOf(M, 0, i)] = { name: E.ROLE_NAME[lib ? 'L' : E.ROLE[i]], lib }; }
-      rot = { cells, serving: M.serving === 0, flash: rotFlash > 0 };
+      for (let i = 0; i < 6; i++) { const lib = M.lib[me] === i; cells[E.slotOf(M, me, i)] = { name: E.ROLE_NAME[lib ? 'L' : E.ROLE[i]], lib }; }
+      rot = { cells, serving: M.serving === me, flash: rotFlash > 0 };
     }
-    lastSt = { players, ball, trail, lane, land, ring, rot, cheer, now: clock };
+    let shown = players, path2 = trail;
+    if (me === 1) {                                                                  // 내 팀이 가까이 오게 돌려서 그린다
+      const flip = b => [E.L - b[0], E.W - b[1], b[2]];
+      shown = players.map(p => Object.assign({}, p, { team: 1 - p.team, x: E.L - p.x, y: E.W - p.y, face: [-p.face[0], -p.face[1]] }));
+      shown = shown.slice(6).concat(shown.slice(0, 6));
+      ball = flip(ball); path2 = trail.map(flip); if (land) land = [E.L - land[0], E.W - land[1]]; if (lane !== null && lane !== undefined) lane = 2 - lane;
+    }
+    lastSt = { players: shown, ball, trail: path2, lane, land, ring, rot, cheer, now: clock };
     if (!window.VBNoDraw) View.draw(lastSt);
   }
 

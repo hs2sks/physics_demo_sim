@@ -79,7 +79,7 @@ table{width:100%;border-collapse:collapse;font-size:.9em}th,td{border:1px solid 
     <div class="card" id="quiz"></div>
     <div class="card" id="story"></div>
     <div class="card" data-lv="h g" id="math"></div>
-    <div class="card"><p class="src">모형과 자료: 햇빛은 650·550·450 nm 세 파장으로 계산했습니다. 공기 산란은 레일리 광학 두께 τ(550) ≈ 0.097, τ ∝ λ⁻⁴, 대기량은 Kasten–Young 근사식, 하늘빛은 한 번 산란만 계산했습니다. 오존 흡수 단면적은 IUPAC 2004(Burkholder &amp; Talukdar 1994), 300 DU. 물은 순수한 물의 흡수(Pope &amp; Fry, Appl. Opt. 36, 8710, 1997). 태양의 높이는 북위 37°의 춘분·추분 무렵입니다. 먼지·수증기·구름은 넣지 않았고, 수면에서의 반사와 물속 부유물은 넣지 않았고, 하늘은 머리 위 밝기로 고르다고 보았습니다. 화면의 밝기는 눈이 적응하는 것처럼 보기 좋게 조절했습니다. 실제 색은 날씨·장소·화면마다 다릅니다. 교재: Hecht <i>Optics</i> 5판 §4.2 레일리 산란.</p></div>
+    <div class="card"><p class="src">모형과 자료: 햇빛은 650·550·450 nm 세 파장으로 계산했습니다. 공기 산란은 레일리 광학 두께 τ(550) ≈ 0.097, τ ∝ λ⁻⁴, 대기량은 Kasten–Young 근사식, 하늘빛은 한 번 산란만 계산했습니다. 오존 흡수 단면적은 IUPAC 2004(Burkholder &amp; Talukdar 1994), 300 DU. 물은 순수한 물의 흡수(Pope &amp; Fry, Appl. Opt. 36, 8710, 1997). 확대해 보기의 미 산란은 Bohren & Huffman(<i>Absorption and Scattering of Light by Small Particles</i>, 1983)의 급수, 물의 굴절률은 Daimon & Masumura(Appl. Opt. 46, 3811, 2007, 20 °C). 태양의 높이는 북위 37°의 춘분·추분 무렵입니다. 먼지·수증기·구름은 넣지 않았고, 수면에서의 반사와 물속 부유물은 넣지 않았고, 하늘은 머리 위 밝기로 고르다고 보았습니다. 화면의 밝기는 눈이 적응하는 것처럼 보기 좋게 조절했습니다. 실제 색은 날씨·장소·화면마다 다릅니다. 교재: Hecht <i>Optics</i> 5판 §4.2 레일리 산란.</p></div>
   </div>
 </div>
 </div>
@@ -140,7 +140,7 @@ function mie(x, m, angles) {
   });
   return { Q: 2 * Q / (x * x), S };
 }
-const N_WATER = [1.3314, 1.3343, 1.3392];                            // 650·550·450 nm, 상온의 물(근삿값)
+const N_WATER = [1.3317, 1.3347, 1.3396];                            // 650·550·450 nm, 물 20 °C (Daimon & Masumura, Appl. Opt. 46, 3811, 2007)
 
 /* ── 3. 수면파와 빛무늬(카우스틱) ────────────────────────── */
 // 파동 하나: {type:0 평면파, kx, kz, A, phase} 또는 {type:1 원형파, x, z, k, A, phase}. 길이 cm
@@ -469,7 +469,7 @@ function update(keep) {
   if (keep) { $$('#quiz details').forEach((d, i) => (d.open = open[i])); $('.right').scrollTop = pos; }
 }
 for (const b of $$('#levels button')) b.onclick = () => { S.level = b.dataset.l; update(); };
-for (const b of $$('#modes button')) b.onclick = () => { S.mode = b.dataset.m; update(); $('.right').scrollTop = 0; };
+for (const b of $$('#modes button')) b.onclick = () => { S.mode = b.dataset.m; if (S.mode === 'zoom') stop(); update(); $('.right').scrollTop = 0; };
 const setTime = (t) => { S.time = t; $('#time').value = t; draw(); };
 for (const b of $$('[data-t]')) b.onclick = () => { stop(); setTime(+b.dataset.t); };
 for (const id of ['time', 'depth', 'dist']) $('#' + id).oninput = (e) => { if (id === 'time') stop(); S[id] = +e.target.value; draw(); };
@@ -529,7 +529,10 @@ function scatterView(W, H, dt) {
   });
   dot(px, py, 3, '#fff'); label('산란된 빛의 방향별 세기', px, B[1] + 18, 'center'); label('앞 →', px + rad + 4, py - 4); label('← 뒤', px - rad - 4, py - 4, 'right');
   if (squash < 1) label('앞으로 몰려서 반지름을 압축해 그림', px, B[1] + B[3] - 34, 'center', '#94a3b8');
-  [['앞(5°)', 5], ['옆(90°)', 90]].forEach(([name, i], j) => { const x = px - 100 + j * 120; dot(x, B[1] + B[3] - 16, 9, rgbCss(norm(m.map((o) => o.I[i])))); label(`${name}의 색`, x + 14, B[1] + B[3] - 11); });
+  const half = (o, a0, a1) => { let q = 0; for (let k = a0; k <= a1; k++) q += o.I[k] * Math.sin(ANG[k]); return q; };
+  const chips = [['앞쪽', 0, 90], ['뒤쪽', 90, 180]].map(([name, a0, a1]) => [name, norm(m.map((o) => half(o, a0, a1)))]);
+  window.__chips = chips.map((c) => c[1]);
+  chips.forEach(([name, col], j) => { const x = px - 130 + j * 140; dot(x, B[1] + B[3] - 16, 9, rgbCss(col)); label(`${name}으로 흩어진 색`, x + 14, B[1] + B[3] - 11); });
   return norm(C);
 }
 
@@ -547,7 +550,8 @@ function absorbView(W, H, dt) {
   for (let c = 0; c < 3; c++) {
     for (let i = 0; i < cols; i++) { const mx = x0 + (i + 0.5) * (end - x0) / cols, hit = Z.hits.find((h) => h.c === c && h.i === i); if (Z.len > 0) molecule(mx, lane(c) + 26, hit ? hit.life : 0); }
     label(NAMES[c], 6, lane(c) + 4, 'left', HEX[c]);
-    label(`통과 ${Z.count[c] ? (100 * Z.pass[c] / Z.count[c]).toFixed(0) : '–'} %  (식 e^(−ad) = ${(100 * Math.exp(-WATER_A[c] * Z.len)).toFixed(0)} %)`, x1, lane(c) - H * 0.07, 'right');
+    const seen = Z.count[c] ? (100 * Z.pass[c] / Z.count[c]).toFixed(0) : '–';
+    if (S.level !== 'e') label(`통과 ${seen} %` + ('hg'.includes(S.level) ? `  (식 e^(−ad) = ${(100 * Math.exp(-WATER_A[c] * Z.len)).toFixed(0)} %)` : ''), x1, lane(c) - H * 0.07, 'right');
   }
   const speed = L / 2;                                            // 물을 2초에 지나는 느린 화면
   for (const p of Z.photons) {
@@ -580,13 +584,14 @@ function refractView(W, H) {
   wave(i, 26, -1); wave(th[1], 26 / N_WATER[1], 1);
   g.lineWidth = 2.5; g.strokeStyle = '#fde68a'; g.beginPath(); g.moveTo(cx - Math.sin(i) * L, cy - Math.cos(i) * L); g.lineTo(cx, cy); g.stroke();
   th.forEach((t, c) => { g.strokeStyle = HEX[c]; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(t) * L, cy + Math.cos(t) * L); g.stroke(); });
-  label('공기 (n ≈ 1.000)', 10, cy - 10); label('물 (n ≈ 1.33)', 10, cy + 22);
-  label(`입사각 ${Z.inc}°`, cx - 12, cy - L * 0.5, 'right'); label(`굴절각 ${(th[1] * 180 / Math.PI).toFixed(1)}°`, cx - 12, cy + L * 0.6, 'right');
+  const kid = S.level === 'e';
+  label(kid ? '공기' : '공기 (n ≈ 1.000)', 10, cy - 10); label(kid ? '물' : '물 (n ≈ 1.33)', 10, cy + 22);
+  if (!kid) { label(`입사각 ${Z.inc}°`, cx - 12, cy - L * 0.5, 'right'); label(`굴절각 ${(th[1] * 180 / Math.PI).toFixed(1)}°`, cx - 12, cy + L * 0.6, 'right'); }
   // 색마다 다른 꺾임을 40배로 벌려 보기
   const ix = W * 0.82, iy = cy + H * 0.14, r = Math.min(W * 0.14, H * 0.24);
   g.fillStyle = '#0f172a'; g.strokeStyle = '#fcd34d'; g.lineWidth = 2; g.beginPath(); g.arc(ix, iy, r, 0, 7); g.fill(); g.stroke();
   th.forEach((t, c) => { const a = (t - th[1]) * 40; g.strokeStyle = HEX[c]; g.beginPath(); g.moveTo(ix - Math.sin(a) * r * 0.85, iy - Math.cos(a) * r * 0.85); g.lineTo(ix + Math.sin(a) * r * 0.85, iy + Math.cos(a) * r * 0.85); g.stroke(); });
-  label('🔍 색 사이 각 40배', ix, iy + r + 18, 'center'); label(`빨강−파랑 ${((th[0] - th[2]) * 180 / Math.PI).toFixed(2)}°`, ix, iy + r + 36, 'center');
+  label('🔍 색 사이 각 40배', ix, iy + r + 18, 'center'); if (!kid) label(`빨강−파랑 ${((th[0] - th[2]) * 180 / Math.PI).toFixed(2)}°`, ix, iy + r + 36, 'center');
   return th.map((t) => t * 180 / Math.PI);
 }
 
@@ -602,9 +607,9 @@ function zoomFrame(dt) {
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#0b1224'; g.fillRect(0, 0, W, H);
   zoomBars(S.zoom === 'scatter' ? scatterView(W, H, dt) : S.zoom === 'absorb' ? absorbView(W, H, dt) : refractView(W, H));
-  const um = Math.pow(10, Z.d);
+  const um = Math.pow(10, Z.d), kid = S.level === 'e';
   $('#barTitle').textContent = { scatter: '산란이 잘 되는 정도(가장 큰 색 = 100)', absorb: '이 길이를 통과하는 빛', refract: '색마다 꺾인 각(굴절각)' }[S.zoom];
-  $('#note').textContent = { scatter: um < 0.1 ? '레일리 산란 영역: 짧은 파장이 훨씬 잘 흩어집니다.' : um < 2 ? '미산란 영역: 앞으로 몰리고 색 차이가 복잡해집니다.' : '큰 알갱이: 색 차이가 거의 없어 하얗게 흩어집니다.', absorb: '빛 알갱이를 세어 본 값이 지수 함수에 가까워집니다.', refract: '물속에서는 빛이 느려지고 파장이 짧아져 꺾입니다.' }[S.zoom];
+  $('#note').textContent = kid ? { scatter: um < 0.1 ? '아주 작은 알갱이는 파란빛을 잘 흩어요.' : um < 2 ? '알갱이가 커지면 빛이 앞으로 많이 가요.' : '큰 물방울은 모든 색을 비슷하게 흩어요.', absorb: '물이 길수록 빨간빛이 먼저 사라져요.', refract: '빛은 물에 들어갈 때 꺾여요.' }[S.zoom] : { scatter: um < 0.1 ? '레일리 산란 영역: 짧은 파장이 훨씬 잘 흩어집니다.' : um < 2 ? '미산란 영역: 앞으로 몰리고 색 차이가 복잡해집니다.' : '큰 알갱이: 색 차이가 거의 없어 하얗게 흩어집니다.', absorb: '빛 알갱이를 세어 본 값이 지수 함수에 가까워집니다.', refract: '물속에서는 빛이 느려지고 파장이 짧아져 꺾입니다.' }[S.zoom];
   $('#vSize').textContent = (um < 0.1 ? um.toFixed(3) : um.toFixed(2)) + ' µm'; $('#vLen').textContent = Z.len + ' m'; $('#vInc').textContent = Z.inc + '°';
 }
 function zoomLoop(ms) {
@@ -616,7 +621,7 @@ function zoomLoop(ms) {
 const ZT = {
   scatter: ['레일리 산란과 미산란', [
     `<p>햇빛이 작은 알갱이를 만나면 사방으로 흩어져요. 이것이 <b>산란</b>이에요.</p><p><b>아주 작은 알갱이</b>(공기 분자)는 파란빛을 가장 잘 흩어요 → 파란 하늘.</p><p><b>큰 알갱이</b>(구름 물방울)는 모든 색을 비슷하게 흩어요 → 하얀 구름.</p>`,
-    `<p><b>레일리 산란</b>(지름 ≪ 파장): 세기 ∝ λ⁻⁴, 앞과 뒤로 대칭입니다. 하늘의 파랑이 여기서 옵니다.</p><p><b>미 산란</b>(지름 ≈ 파장 이상): 구형 알갱이의 전자기파 해(Mie 급수)로 계산합니다. 빛이 앞으로 몰리고, 알갱이가 클수록 파장 의존성이 약해집니다. 구름·안개가 희고 해 주위가 밝게 번지는 까닭입니다.</p><p class="src">굴절률 1.333의 물방울로 계산했습니다(분자에도 작은 알갱이 극한의 모양은 같습니다). 지름은 ±15 % 섞었습니다.</p>`]],
+    `<p><b>레일리 산란</b>(지름 ≪ 파장): 세기 ∝ λ⁻⁴, 앞과 뒤로 대칭입니다. 하늘의 파랑이 여기서 옵니다.</p><p><b>미 산란</b>(지름 ≈ 파장 이상): 구형 알갱이의 전자기파 해(Mie 급수)로 계산합니다. 빛이 앞으로 몰리고, 알갱이가 클수록 파장 의존성이 약해집니다. 구름·안개가 희고 해 주위가 밝게 번지는 까닭입니다.</p><p class="src">굴절률 1.333의 구형 물방울로 계산했습니다(분자에도 작은 알갱이 극한의 모양은 같습니다). 지름은 ±15 % 섞었습니다. 한 각도만 보면 방울 크기가 고를 때 색이 생길 수 있어(달무리 둘레의 빛깔), 아래 색은 앞쪽·뒤쪽 전체를 합친 것입니다.</p>`]],
   absorb: ['흡수를 확대해 보기', [
     `<p>물속에서 빛의 일부는 물 분자에게 <b>에너지를 주고 사라져요</b>. 이것이 <b>흡수</b>예요. 빨간빛이 가장 먼저 흡수돼요.</p>`,
     `<p>물의 빨간빛 흡수는 주로 O–H 결합 <b>진동의 배음</b>에서 옵니다. 광자 하나가 살아남을 확률이 거리마다 일정하게 줄어들어, 많은 광자를 세면 I/I₀ = e^(−ad)가 됩니다.</p><p class="src">분자 그림은 개념도입니다. 실제 분자 수와 간격, 빛의 속력은 비율대로가 아닙니다.</p>`]],
@@ -631,13 +636,15 @@ const ZQ = {
 };
 function zoomWords() {
   const [title, body] = ZT[S.zoom], deep = 'hg'.includes(S.level), list = ZQ[S.zoom];
-  $('#story').innerHTML = `<h3>${title}</h3>${body[deep ? 1 : 0]}`; $('#math').innerHTML = ''; $('#math').hidden = true;
+  const more = S.level === 'm' && S.zoom === 'scatter' ? '<p>과학에서는 아주 작은 알갱이의 산란을 <b>레일리 산란</b>, 빛의 파장만 하거나 더 큰 알갱이의 산란을 <b>미 산란</b>이라고 해요.</p>' : '';
+  $('#story').innerHTML = `<h3>${title}</h3>${body[deep ? 1 : 0]}${more}`; $('#math').innerHTML = ''; $('#math').hidden = true;
   $('#quiz').innerHTML = `<h3>🤔 먼저 생각해 보기</h3>` + list.map(([q, a], i) => `<div class="q"><b>${i + 1}. ${q}</b><button data-q="${i}">▶ 화면에서 보기</button><details><summary>답 확인</summary><p>${a}</p></details></div>`).join('');
   for (const b of $$('#quiz [data-q]')) b.onclick = () => show(list[+b.dataset.q][2]);
 }
 function zoomReset() { Z.photons = []; Z.key2 = null; Z.hits = []; }
 function zoomPick(z) { S.zoom = z; zoomReset(); for (const b of $$('#zooms button')) b.setAttribute('aria-pressed', b.dataset.z === z); }
 function zoomShow(p) {
+  stop();
   const turned = S.mode !== 'zoom' || S.zoom !== p.zoom; S.mode = 'zoom'; zoomPick(p.zoom);
   for (const [k, id] of [['d', 'size'], ['len', 'len'], ['inc', 'inc']]) if (p[k] !== undefined) { Z[k] = p[k]; $('#' + id).value = p[k]; }
   update(!turned);

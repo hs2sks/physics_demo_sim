@@ -27,7 +27,7 @@ header a,header button{color:#eef4fb;background:#22354d;border:0;border-radius:8
 @media (max-width:600px){#cut b{bottom:min(140px,23vh)}#cut svg{height:min(130px,22vh)}}
 @keyframes pop{0%{opacity:0;transform:scale(.6) translateY(20px)}70%{opacity:1;transform:scale(1.06)}100%{transform:none}}
 @keyframes hop{to{transform:translateY(-14px)}}
-@media (prefers-reduced-motion:reduce){#cut svg,#cut .up svg,#cut b,#cheer span,#flash.go{animation:none}#flash.go{opacity:1}}
+@media (prefers-reduced-motion:reduce){#cut svg,#cut .up svg,#cut b,#cheer span{animation:none}#flash.go{animation:fl .8s step-end}}
 .art{display:flex;justify-content:center;gap:6px}.art svg{height:150px;width:auto}
 #flash{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:34px;font-weight:800;text-shadow:0 2px 6px #000;opacity:0;pointer-events:none}
 #flash.go{animation:fl .8s ease-out}
@@ -606,7 +606,7 @@ const Court3D = (function () {
       set: { hipX: 0, hipY: 0.9, lean: 0, hand: [0.2, 1.9], feet: [[0.12, 0.06], [-0.1, 0.06]] },
       load: { hipX: -0.06, hipY: 0.7, lean: 0.5, hand: [-0.42, 0.95], feet: [[0.26, 0.06], [-0.04, 0.06]] },
       cock: { hipX: 0.02, hipY: 0.95, lean: -0.16, hand: [-0.24, 1.84], hand2: [0.36, 1.96], feet: [[-0.26, 0.3], [-0.36, 0.4]], bend: 1 },
-      swing: { hipX: 0, hipY: 0.95, lean: 0.12, hand: [0.42, 2.1], hand2: [0.26, 1.3], feet: [[-0.18, 0.2], [-0.26, 0.26]] },
+      swing: { hipX: 0, hipY: 0.95, lean: 0.12, hand: [0.45, 2.0], hand2: [0.26, 1.3], feet: [[-0.18, 0.2], [-0.26, 0.26]] },
       follow: { hipX: 0, hipY: 0.9, lean: 0.3, hand: [0.34, 0.92], hand2: [0.18, 1.1], feet: [[0.1, 0.12], [-0.12, 0.12]] },
       block: { hipX: 0, hipY: 0.92, lean: 0.06, hand: [0.24, 2.12], feet: [[0.06, 0.1], [-0.06, 0.1]] },
       blockReady: { hipX: -0.02, hipY: 0.84, lean: 0.16, hand: [0.3, 1.62], feet: [[0.08, 0.06], [-0.08, 0.06]] },
@@ -719,7 +719,8 @@ const Court3D = (function () {
       return (p) => {
         const name = p.pose, J = p.jump || 0, q = pose(name, p.k || 0), v = a => V(a[0], a[1] + J / SCALE, a[2]), hip = v(q.hip), chest = v(q.chest), dir = chest.clone().sub(hip).normalize();
         const X = p.x - 9, Z = p.y - 4.5;
-        g.position.set(X, 0, Z); g.rotation.y = Math.atan2(-p.face[1], p.face[0]);
+        const turn = Math.atan2(-p.face[1], p.face[0]), side = p.hitter && name !== 'run' ? -0.24 * SCALE : 0;   // 치는 오른손이 공이 지나는 선에 오게
+        g.position.set(X + side * Math.sin(turn), 0, Z + side * Math.cos(turn)); g.rotation.y = turn;
         blob.position.set(X, 0.008, Z); blob.scale.setScalar(Math.max(0.5, 1 - J * 0.35)); mark.position.set(X, 0.012, Z); mark.visible = !!p.active;
         shirt.color.set(COL[p.team][p.lib ? 1 : 0]);
         torso.position.copy(hip); torso.quaternion.setFromUnitVectors(UP, dir); torso.scale.set(0.82, 1, 1.12);
@@ -857,7 +858,7 @@ const View = (function () {
   function labels(players) {
     c.textAlign = 'center'; c.textBaseline = 'middle';
     const used = [];
-    players.filter(p => p.team === 0 && p.role).sort((a, b) => (b.active - a.active) || (a.x - b.x)).forEach(p => {
+    players.filter(p => p.team === 0 && p.role && !(p.hitter && p.jump > 0.15)).sort((a, b) => (b.active - a.active) || (a.x - b.x)).forEach(p => {
       const q = pt(p.x, p.y, 2.28 + p.jump), size = Math.round(Math.max(9, Math.min(13, q[2] * 0.3))), t = p.role;
       c.font = `bold ${size}px sans-serif`; const w = c.measureText(t).width + 8;
       for (let k = 0; k < 4 && used.some(u => Math.abs(u[0] - q[0]) < (u[2] + w) / 2 && Math.abs(u[1] - q[1]) < size * 1.55); k++) q[1] -= size * 1.6;   // 겹치면 위로
@@ -1077,7 +1078,7 @@ const Cheer = (function () {
       else ai = { err: E.aiErr(lv(), M.r) };
     } else if (p.kind === 'recv') {
       pre = null;
-      if (human(p.team)) { if (p.can) { hint(p.info.touch ? '블로커에 맞고 뜬 공! 받으세요.' : p.info.serve ? `${p.info.name} · ${p.info.speed.toFixed(0)} m/s. 고리가 겹칠 때 받기!` : `스파이크 ${p.info.speed.toFixed(0)} m/s! 고리가 겹칠 때 받기!`); tapLabel('🤲 받기'); } else hint('빈 곳으로 온 공… 닿지 않습니다.'); }
+      if (human(p.team)) { if (p.can) { hint(p.info.touch ? '블로커에 맞고 뜬 공! 받으세요.' : !p.info.serve && p.info.speed < 9 ? '페인트! 네트 가까이 살짝 떨어집니다. 고리가 겹칠 때 받기!' : p.info.serve ? `${p.info.name} · ${p.info.speed.toFixed(0)} m/s. 고리가 겹칠 때 받기!` : `스파이크 ${p.info.speed.toFixed(0)} m/s! 고리가 겹칠 때 받기!`); tapLabel('🤲 받기'); } else hint('빈 곳으로 온 공… 닿지 않습니다.'); }
       else ai = { err: E.aiErr(lv(), M.r) };
     } else if (p.kind === 'pass') {
       if (human(p.team)) { picked = null; hint((p.good ? '좋은 리시브! 어디로 토스할까요?' : '리시브가 흔들렸습니다. 높은 토스만 됩니다.') + ' 고를 때까지 기다립니다.'); btns(p.opts.map(i => [i, setName(p, i)]), v => { picked = v; }); if (p.good) Cheer.say('나이스 리시브!'); }
@@ -1113,7 +1114,8 @@ const Cheer = (function () {
   }
   const next = () => enter(E.resolve(M, input()));
 
-  function flash(s, good) { const f = $('flash'); f.textContent = s; f.style.color = good ? '#3dff7a' : '#ffe14d'; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+  let flashTo = 0;
+  function flash(s, good) { const f = $('flash'); clearTimeout(flashTo); flashTo = setTimeout(() => f.classList.remove('go'), 850); f.textContent = s; f.style.color = good ? '#3dff7a' : '#ffe14d'; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
   function tap() {
     if (!M || !ph || !$('over').hidden) return;
     if (ph.kind === 'dead') { if (hold > 0.25 && M.winner === null) next(); return; }
@@ -1223,7 +1225,7 @@ const Cheer = (function () {
     if (mode === 'league') { closeAbandoned(); flush(); }
     $('exit').textContent = '나가기'; home();
   };
-  window.addEventListener('resize', () => { View.fit(); });
+  window.addEventListener('resize', () => { View.fit(); idle = 0; });
 
   /* ---------- 움직임 ---------- */
   /* cur = 지금 선수 위치, path = 장면마다 새로 짜는 이동 경로 [시각, x, y]…, men = 점프·방향 같은 동작 상태 */
@@ -1295,7 +1297,7 @@ const Cheer = (function () {
       let jump = 0, pose = null, hitter = false;
       const acting = P && P.team === team && P.actor === i;
       if (acting && (P.kind === 'toss' || P.kind === 'set')) {
-        hitter = true; jump = arc(P.tap, P.kind === 'toss' ? 0.55 : 0.85);
+        hitter = true; jump = arc(P.tap, P.kind === 'toss' ? 0.65 : 0.85);
         if (jump > 0 || t > P.tap) pose = t < P.tap - 0.07 ? 'cock' : t < P.tap + 0.1 ? 'swing' : 'follow';
       }
       if (P && P.kind === 'set' && P.decoy === i && P.team === team) { jump = arc(0.42, 0.6); if (jump > 0) pose = 'cock'; }
@@ -1333,7 +1335,7 @@ const Cheer = (function () {
       const lib = !!(M && M.lib && M.lib[team] === i);
       const active = team === 0 && !!P && ((acting && ['toss', 'recv', 'set'].includes(P.kind)) || (P.kind === 'pass' && P.team === 0 && P.setter === i) || blocker);
       m.hold = hitter || blocker || acting;                                          // 공을 다루는 선수는 밀지 않는다
-      out.push({ team, num: i, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.ROLE_NAME[lib ? 'L' : E.ROLE[i]] : '' });
+      out.push({ hitter, team, num: i, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.ROLE_NAME[lib ? 'L' : E.ROLE[i]] : '' });
     }
     /* 같은 팀 선수가 겹쳐 보이지 않게 화면에서만 살짝 벌린다 */
     for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) {
@@ -1348,8 +1350,11 @@ const Cheer = (function () {
   }
 
   /* ---------- 그리기 ---------- */
+  let lastSt = null, idle = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    if (window.VBPause && ph && window.VBPause(ph, t)) { last = now; if (!window.VBNoDraw && lastSt) View.draw(lastSt); return; }   // 시험용 정지
+    if (M) idle = 0; else if (++idle > 40) { last = now; return; }                  // 처음·결과 화면에서는 3D 를 계속 그리지 않는다
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; clock += dt; rotFlash = Math.max(0, rotFlash - dt);
     if (M && ph && ph.kind !== 'over') {
       if (ph.kind === 'serve') { hold += dt; if (human(ph.team) ? picked && hold > (ph.rotated === undefined ? 0 : 1.9) : hold > (ph.rotated === undefined ? 1.1 : 2.3)) { next(); return; } }
@@ -1385,12 +1390,13 @@ const Cheer = (function () {
       for (let i = 0; i < 6; i++) { const lib = M.lib[0] === i; cells[E.slotOf(M, 0, i)] = { name: E.ROLE_NAME[lib ? 'L' : E.ROLE[i]], lib }; }
       rot = { cells, serving: M.serving === 0, flash: rotFlash > 0 };
     }
-    if (!window.VBNoDraw) View.draw({ players, ball, trail, lane, land, ring, rot, cheer, now: clock });
+    lastSt = { players, ball, trail, lane, land, ring, rot, cheer, now: clock };
+    if (!window.VBNoDraw) View.draw(lastSt);
   }
 
   window.VBGame = { get state() { return { M, ph, t, sent, mode }; }, tap, API, enter };   // 시험용
   closeAbandoned(); View.fit(); home(); flush();
-  Court3D.load('../../vendor/three-0.186.1/build/three.module.js', $('gl'), () => View.fit());
+  Court3D.load('../../vendor/three-0.186.1/build/three.module.js', $('gl'), () => { View.fit(); idle = 0; });
   requestAnimationFrame(frame);
 })();
 </script>

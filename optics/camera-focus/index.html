@@ -54,7 +54,13 @@
   th,td { border:1px solid var(--border); padding:6px 8px; text-align:center; font-variant-numeric:tabular-nums; } th { background:#f4f6fc; }
   .src { font-size:.8em; color:var(--sub); margin-top:8px; }
 
+  .stage.nocols .ov-col { display:none; }
+  .stage:fullscreen, .stage.fakefs { height:100vh; border-radius:0; }
+  .stage.fakefs { position:fixed; inset:0; z-index:1000; width:100vw; }
   @media (max-width:980px) {
+    .stage.nocols .ov-col { display:none; }
+    .stage:fullscreen, .stage.fakefs { height:100vh; overflow:auto; background:#0b1224; padding:8px; }
+    .stage:fullscreen > *, .stage.fakefs > * { flex-shrink:0; }
     .stage { height:auto; overflow:visible; display:flex; flex-direction:column; gap:8px; background:transparent; }
     #view3d { position:relative; inset:auto; height:clamp(260px,60vw,440px); border-radius:12px; background:#0b1224; order:3; }
     .ov-bar, .ov-col, .ov-bottom { position:static; width:auto; }
@@ -74,12 +80,12 @@
 
 <div class="wrap">
 <div class="scene-card">
-  <div class="stage">
+  <div class="stage" id="stage">
     <div id="view3d"></div>
     <div class="ov-bar">
       <span><b style="color:var(--near)">● 가까운 꽃 30 cm</b>　<b style="color:var(--far)">● 먼 나무 90 cm</b>　렌즈 f = 10 cm</span>
       <span class="spacer"></span>
-      <button id="toNear">꽃에 초점</button><button id="toFar">나무에 초점</button><button id="viewBtn">시점 처음으로</button>
+      <button id="toNear">꽃에 초점</button><button id="toFar">나무에 초점</button><button id="viewBtn">시점 처음으로</button><button id="colsBtn" title="조작 패널 숨기기/보이기">🗔 패널</button><button id="fsBtn" title="전체 화면 (Esc로 나가기)">⛶ 전체 화면</button>
     </div>
     <div class="ov-col ov-left">
       <details class="ovp" open><summary>🔍 센서에 맺힌 '한 점'</summary>
@@ -141,6 +147,7 @@
       <tbody id="tbl"></tbody>
     </table>
     <p class="src">얇은 렌즈로 계산한 모형입니다. 수차와 회절은 넣지 않았습니다. 실제 카메라는 렌즈를 움직여 렌즈–센서 거리를 바꾸지만, 여기서는 물체 거리가 그대로이도록 센서를 움직입니다. 크기도 교실 광학대에 맞춰 키웠습니다. '선명' 기준 1 mm는 이 모형에서 정한 값입니다.</p>
+    <p class="src">교재: Hecht <i>Optics</i> 5판 §5.3 조리개(Stops) · Serway <i>Physics for Scientists and Engineers</i> §36.6 카메라</p>
   </div>
 </div>
 </div>
@@ -286,7 +293,7 @@ function updateScene() {
 
 let wide = null;
 function homeView() {
-  const w = box.clientWidth, h = box.clientHeight, side = innerWidth > 980;
+  const w = box.clientWidth, h = box.clientHeight, side = innerWidth > 980 && !$('#stage').classList.contains('nocols');
   const free = side ? Math.max(w - 264 - 390 - 32, 320) : w;
   const target = V(-41, -4, 0), half = Math.tan(camera.fov * Math.PI / 360);
   const dist = Math.max(60 * h / (free * half), 32 / half);
@@ -297,7 +304,7 @@ function homeView() {
 function resize() {
   const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
   renderer.setSize(w, h, false); camera.aspect = w / h;
-  const side = innerWidth > 980;
+  const side = innerWidth > 980 && !$('#stage').classList.contains('nocols');
   if (side) camera.setViewOffset(w, h, (390 - 264) / 2, 0, w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
   if (wide !== side) { wide = side; homeView(); } else render();
@@ -341,6 +348,18 @@ $('#auto').addEventListener('change', (e) => { S.auto = e.target.checked; update
 $('#toNear').addEventListener('click', () => { S.s = imageDist(OBJ[0].a); update(); });
 $('#toFar').addEventListener('click', () => { S.s = imageDist(OBJ[1].a); update(); });
 $('#viewBtn').addEventListener('click', homeView);
+$('#colsBtn').addEventListener('click', () => { $('#stage').classList.toggle('nocols'); resize(); });
+{ // 전체 화면: API가 안 되는 기기(아이폰 등)는 화면을 가득 채우는 고정 배치로 대신한다
+  const st = $('#stage'), btn = $('#fsBtn'), isFs = () => document.fullscreenElement === st || st.classList.contains('fakefs');
+  const sync = () => { btn.textContent = isFs() ? '✕ 전체 화면 끝' : '⛶ 전체 화면'; document.body.style.overflow = st.classList.contains('fakefs') ? 'hidden' : ''; requestAnimationFrame(resize); };
+  btn.addEventListener('click', async () => {
+    if (isFs()) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); st.classList.remove('fakefs'); sync(); return; }
+    try { if (!st.requestFullscreen) throw 0; await st.requestFullscreen(); } catch (e) { st.classList.add('fakefs'); }
+    sync();
+  });
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.classList.contains('fakefs')) { st.classList.remove('fakefs'); sync(); } });
+}
 S.s = +$('#s').value; S.N = STOPS[+$('#n').value]; S.auto = $('#auto').checked;
 update();
 window.__lab = { S, update, blurDiam, imageDist, rays };

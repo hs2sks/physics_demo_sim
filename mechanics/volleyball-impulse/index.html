@@ -555,15 +555,15 @@ function stage3(c, X0, Y0, W, H, o) {
   const R3 = V3, el = clamp(o.el, 0.02, 1.45), az = o.mirror ? Math.PI - o.az : o.az, cam = R3.cam, cz = o.cz || 0;
   cam.aspect = W / H; const t = Math.tan(cam.fov * D2R / 2), hw = Math.max(1.1, o.w / 2 * Math.abs(Math.cos(az)) + 0.8 * Math.abs(Math.sin(az))), d = Math.max(o.ym / 2 / t, hw / (t * cam.aspect)) + o.w * 0.2 * Math.abs(Math.sin(az));
   /* keep 에 적은 발 위치 [x, z] 는 발끝부터 머리까지 칸 안에 들어오게 그림을 올리거나 조금 물러난다 */
-  let dist = d;
-  for (let n = 0; ; n++) {
+  const place = dist => {
     const ty = lerp(0.8, dist * t - 0.25, Math.pow(Math.cos(el), 6));
     cam.position.set(o.cx + dist * Math.cos(el) * Math.sin(az), ty + dist * Math.sin(el), cz + dist * Math.cos(el) * Math.cos(az)); cam.lookAt(o.cx, ty, cz); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    let low = 0, high = H, left = W, right = 0; (o.keep || []).forEach(([x, z]) => [0, 2.1].forEach(y => { const p = R3.V(x, y, z).project(cam), px = (p.x + 1) / 2 * W - (o.shift || 0), py = (1 - p.y) / 2 * H; low = Math.max(low, py); high = Math.min(high, py); left = Math.min(left, px); right = Math.max(right, px); }));
-    const up = Math.max(0, low - (H - 8)), fits = !o.keep || (high - up >= 4 && left >= 18 && right <= W - 18);
-    if (fits || n >= 8) { if (o.shift || up) { cam.setViewOffset(W, H, o.shift || 0, up, W, H); cam.updateProjectionMatrix(); } break; }
-    dist *= 1.09;
-  }
+    let low = 0, high = H, left = W, right = 0, behind = false; (o.keep || []).forEach(([x, z]) => [0, 2.1].forEach(y => { if (R3.V(x, y, z).applyMatrix4(cam.matrixWorldInverse).z > -1) behind = true; const p = R3.V(x, y, z).project(cam), px = (p.x + 1) / 2 * W - (o.shift || 0), py = (1 - p.y) / 2 * H; low = Math.max(low, py); high = Math.min(high, py); left = Math.min(left, px); right = Math.max(right, px); }));
+    const up = Math.max(0, low - (H - 8)); return { up, fits: !o.keep || (!behind && high - up >= 4 && left >= 18 && right <= W - 18) };
+  };
+  let fit = place(d);
+  if (!fit.fits) { let lo = 1, hi = 4.5; for (let n = 0; n < 16; n++) { const mid = (lo + hi) / 2; if (place(d * mid).fits) hi = mid; else lo = mid; } fit = place(d * hi); }
+  if (o.shift || fit.up) { cam.setViewOffset(W, H, o.shift || 0, fit.up, W, H); cam.updateProjectionMatrix(); }
   const has = o.netX !== null && o.netX !== undefined; R3.court.position.x = has ? o.netX : o.cx; R3.netG.visible = has;
   R3.posts.forEach(p => { p.visible = p.position.z * Math.cos(az) < 0; });   // 보는 쪽의 기둥은 숨긴다
   R3.sun.position.set(o.cx - 4, 9, cz + (Math.cos(az) < 0 ? -6 : 6)); R3.sun.target.position.set(o.cx, 0, cz);
@@ -588,7 +588,7 @@ function handTags(c, T, q, names, offset = 0) { names.forEach((name, i) => { if 
 /* 그림을 끌면 시점이 돈다(가로: 돌리기, 세로: 마우스로 위아래) */
 function v3Drag(api) {
   const cv = api.canvas; if (!cv || cv.v3Drag) return; cv.v3Drag = true; let last = null, raf = 0;
-  const on = () => { const st = api.scenario.id === 'receive' ? S : AN[api.scenario.id]; return V3 && st && st.mode !== 'lab'; };
+  const on = () => { const st = api.scenario.id === 'receive' ? S : AN[api.scenario.id]; return V3 && st && st.mode === 'force'; };
   cv.addEventListener('pointerdown', e => { if (!on()) return; last = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
   const up = () => { last = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('pointermove', e => { if (!last || !on()) return; CAM.az -= (e.clientX - last[0]) * 0.008; if (e.pointerType === 'mouse') CAM.el = clamp(CAM.el + (e.clientY - last[1]) * 0.006, -1.3, 1.3); last = [e.clientX, e.clientY]; if (!raf) raf = requestAnimationFrame(() => { raf = 0; SIM.update(V3_API); }); });
@@ -817,7 +817,8 @@ function footDraw(api, id, st) {
   const deep = id === 'receive' && RP.ball === 'long', home = deep ? feetAt(id, 0).bx : 0;   /* 긴 공은 카메라를 고정해야 물러나는 것이 보인다 */
   const flipV = BY_HAND(id) && PREF.left, at = feetAt(id, ft).bx, sideView = deep ? { x0: Math.min(home, feetAt(id, 4).bx) - 0.9, x1: home + 1.9, ym: 3.7 } : { x0: at - 1.1, x1: id === 'receive' ? at + 2.3 : at + 1.7, ym: 3.7 }, netX = id === 'spike' ? 1.0 : id === 'block' ? ballPath('block')[CONTACT.block][0] + 0.22 : null;
   const pose = sidePose(id, ft), bp = ballAt(id, ft, m);
-  const side3 = footStage(c, box[0], id, ft, m, { cx: (sideView.x0 + sideView.x1) / 2, w: sideView.x1 - sideView.x0, ym: sideView.ym, netX, mirror: flipV, keep: [[at, (m ? -1 : 1) * (feetAt(id, ft).R.z + feetAt(id, ft).L.z) / 2]], cz: (m ? -1 : 1) * (feetAt(id, ft).R.z + feetAt(id, ft).L.z) / 2, az: -0.25 + CAM.az, el: 0.1 + CAM.el }, bp), T = side3 ? side3.T : court(c, sx, sy, sw, sh, sideView, netX, undefined, flipV);
+  const spots = (deep ? d.steps.map((q, k) => k) : [ft]).map(k => [feetAt(id, k).bx, (m ? -1 : 1) * (feetAt(id, k).R.z + feetAt(id, k).L.z) / 2]);
+  const side3 = footStage(c, box[0], id, ft, m, { cx: (sideView.x0 + sideView.x1) / 2, w: sideView.x1 - sideView.x0, ym: sideView.ym, netX, mirror: flipV, keep: spots, cz: (m ? -1 : 1) * (feetAt(id, ft).R.z + feetAt(id, ft).L.z) / 2, az: -0.25, el: 0.1 }, bp), T = side3 ? side3.T : court(c, sx, sy, sw, sh, sideView, netX, undefined, flipV);
   // 보는 쪽에 가까운 다리를 앞에 그린다: 오른손 쪽에서 보면 오른다리, 왼손 쪽에서 보면 왼다리
   const fp = feetAt(id, ft), right = m ? fp.L : fp.R, left = m ? fp.R : fp.L, far = flipV ? right : left, near = flipV ? left : right;
   if (!side3) { player(c, T, 0, { ...pose, ox: fp.bx, feet: [[far.x - fp.bx, far.y], [near.x - fp.bx, near.y]], shoes: flipV ? [SHOE.R, SHOE.L] : [SHOE.L, SHOE.R], tags: !BY_HAND(id) ? null : flipV ? ['왼', '오'] : ['오', '왼'] }, COL.b);
@@ -827,7 +828,7 @@ function footDraw(api, id, st) {
   c.restore();
   const arm = armPts(0, pose), dHit = arm.hand[0] - arm.sh[0], dOther = pose.hand2 ? pose.hand2[0] + 0 - arm.sh[0] : dHit, hitR = !BY_HAND(id) || !m;
   const zs = d.steps.flatMap(q => [footOf(q, 'R', m)[1], footOf(q, 'L', m)[1]]), z0 = Math.min(...zs) - 0.45, z1 = Math.max(...zs) + 0.45;
-  const front3 = footStage(c, box[1], id, ft, m, { cx: deep ? home : at, cz: (z0 + z1) / 2, w: (z1 - z0) * 0.9, ym: TILT[id] ? 2.6 : 3.5, netX: null, keep: [[at, (m ? -1 : 1) * (feetAt(id, ft).R.z + feetAt(id, ft).L.z) / 2]], az: (VIEW.back ? -1 : 1) * Math.PI / 2 + CAM.az, el: 0.1 + CAM.el }, bp);
+  const front3 = footStage(c, box[1], id, ft, m, { cx: deep ? home : at, cz: (z0 + z1) / 2, w: (z1 - z0) * 0.9, ym: TILT[id] ? 2.6 : 3.5, netX: null, keep: spots, az: (VIEW.back ? -1 : 1) * Math.PI / 2, el: 0.1 }, bp);
   if (front3) { tiltMarks(c, front3.T, front3.q, front3.tilt); text(c, VIEW.back ? '뒤에서 본 모습 (내 왼·오른과 같음)' : id === 'receive' ? (RP.over ? '앞(세터 쪽)에서 본 모습' : '앞(팔 면이 향하는 쪽)에서 본 모습') : '앞(네트 쪽)에서 본 모습', box[1][0] + 8, box[1][1] + 20, COL.text, 14, 'left', box[1][2] - 16); }
   else footFront(c, ...box[1], id, ft, m, pose.hipY, pose.lean, bp, { R: hitR ? dHit : dOther, L: hitR ? dOther : dHit });
   footTop(c, ...box[2], id, ft, m, bp);
@@ -868,7 +869,7 @@ function extras(api, id, st, redraw) {
   };
   const show = () => { force.hidden = st.mode !== 'force'; foot.hidden = move.hidden = st.mode !== 'foot'; hideForceUI(st.mode !== 'force'); if (lab) { lab.bar.hidden = lab.card.hidden = st.mode !== 'lab'; pr.hidden = handRow.hidden = playRow.hidden = st.mode === 'lab'; handRow.style.display = playRow.style.display = st.mode === 'lab' ? 'none' : 'flex'; } paintDrill(); showCam(); redraw(); fit(); };
   top.style.cssText = 'display:flex;flex-wrap:wrap;column-gap:18px;align-items:center';
-  group(top, '화면', [['force', '📈 힘 분석'], ['foot', '👣 발·손 움직임'], ['lab', '🔬 원리 실험']], () => st.mode, v => { st.mode = v; st.ft = 0; st.lt = 0; api.setPlaying(false); show(); if (v === 'lab') api.setPlaying(true); }, redraw);
+  group(top, '화면', [['force', '📈 힘 분석'], ['foot', '👣 발·손 움직임'], ['lab', '🔬 원리 실험']], () => st.mode, v => { st.mode = v; CAM.az = CAM.el = 0; st.ft = 0; st.lt = 0; api.setPlaying(false); show(); if (v === 'lab') api.setPlaying(true); }, redraw);
   if (BY_HAND(id)) group(top, '손잡이', [[false, '오른손잡이'], [true, '왼손잡이']], () => PREF.left, v => { PREF.left = v; paintDrill(); }, redraw);
   else if (id !== 'receive') group(top, '이동 방향', [[false, '오른쪽으로'], [true, '왼쪽으로']], () => !!st.mir, v => { st.mir = v; paintDrill(); }, redraw);
   const handRow = id === 'receive' ? document.createElement('div') : top.lastChild;   /* 리시브에는 손잡이 줄이 없다 */
@@ -1181,7 +1182,7 @@ const S = { t: null, v: 12, spin: 'none', view: 'both', ov: 'none', speed: 0.5, 
 function recvPanel(c, X0, W, Y0, H, side, r, t, o) {
   const col = side === 'A' ? COL.a : COL.b;
   c.save(); c.beginPath(); c.rect(X0, Y0, W, H); c.clip();
-  const T3 = stage3(c, X0, Y0, W, H, { cx: 3, w: 7.4, ym: 3.6, netX: NX, keep: [[feetAt('receive', 3 * clamp(t / 1.1, 0, 1), RECV_FORCE).bx, 0], [SX + 0.1, 0]], ...viewAngles() }), T = T3 || court(c, X0, Y0, W, H, { x0: -0.7, x1: 6.7 }, NX);
+  const T3 = stage3(c, X0, Y0, W, H, { cx: 3, w: 7.4, ym: 3.6, netX: NX, keep: [...[0, 0.5, 1, 1.5, 2, 2.5, 3].map(k => [feetAt('receive', k, RECV_FORCE).bx, 0]), [SX + 0.1, 0]], ...viewAngles() }), T = T3 || court(c, X0, Y0, W, H, { x0: -0.7, x1: 6.7 }, NX);
   const face = (x, y) => T(2 * (SX + 0.1) - x, y); face.s = T.s; face.base = T.base; face.flip = true; // 받는 사람 쪽을 보고 두 손을 이마 위에 든다
   const setter = { hipX: 0, hipY: 0.9, lean: 0, hand: [0.13, SY - 0.14], hand2: [0.09, SY - 0.13], bend: -1 };
   const q = clamp((t - T0) / dur(r), 0, 1), after = clamp((t - T0 - dur(r)) / 0.5, 0, 1), target = side === 'A' ? POSE_A : POSE_B;
@@ -1347,7 +1348,7 @@ function anPanel(c, X0, W, Y0, H, id, side, r, t, st) {
   const d = SK[id], col = side === 'A' ? COL.a : COL.b, dur = anDur(id, r), q = clamp((t - d.tc) / dur, 0, 1), after = t - d.tc - dur;
   c.save(); c.beginPath(); c.rect(X0, Y0, W, H); c.clip();
   // 스파이크는 착지 자세가 핵심이라 착지 전에 다시 가까이 본다
-  const z = id === 'spike' ? ease(clamp(after / 0.35, 0, 1)) * (1 - ease(clamp((t - 2.4) / 0.3, 0, 1))) : ease(clamp(after / 0.8, 0, 1)), view = { x0: lerp(d.near.x0, d.far.x0, z), x1: lerp(d.near.x1, d.far.x1, z), ym: lerp(d.near.ym, d.far.ym, z) }, T3 = stage3(c, X0, Y0, W, H, { cx: (view.x0 + view.x1) / 2, w: view.x1 - view.x0, ym: view.ym * 0.94, keep: z < 0.5 ? [[skPose(id, side, t, r).ox || 0, 0]] : [[0, 0]], shift: (flipV ? -1 : 1) * Math.min(250, W * 0.48) * 0.42 * (1 - z), netX: d.net, mirror: flipV, ...viewAngles() }), T = T3 || court(c, X0, Y0, W, H, view, d.net, undefined, flipV);
+  const z = id === 'spike' ? ease(clamp(after / 0.35, 0, 1)) * (1 - ease(clamp((t - 2.4) / 0.3, 0, 1))) : ease(clamp(after / 0.8, 0, 1)), view = { x0: lerp(d.near.x0, d.far.x0, z), x1: lerp(d.near.x1, d.far.x1, z), ym: lerp(d.near.ym, d.far.ym, z) }, T3 = stage3(c, X0, Y0, W, H, { cx: (view.x0 + view.x1) / 2, w: view.x1 - view.x0, ym: view.ym * 0.94, keep: Array.from({ length: 21 }, (_, i) => [skPose(id, side, SK[id].end * i / 20, r).ox || 0, 0]), shift: (flipV ? -1 : 1) * Math.min(250, W * 0.48) * 0.42 * (1 - z), netX: d.net, mirror: flipV, ...viewAngles() }), T = T3 || court(c, X0, Y0, W, H, view, d.net, undefined, flipV);
   if (id === 'serve') { const e = T(18, 0); c.fillStyle = '#fff'; c.fillRect(e[0] - 2, T.base - 8, 4, 8); if (z > 0.6) text(c, '코트 끝', e[0], T.base - 12, COL.dim, 11, 'center'); }
   const pose = skPose(id, side, t, r), q3 = T3 && anPose3(id, pose, flipV);
   const Rb = Math.max(4, 0.13 * T.s), cp = r.p; let bp, fly = null;

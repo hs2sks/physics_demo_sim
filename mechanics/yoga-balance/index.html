@@ -1,0 +1,563 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>요가 자세와 무게중심</title>
+<style>body{margin:0;background:#0f1a33;color:#e3ecff;font-family:sans-serif;padding:8px;line-height:1.5}canvas{width:100%;height:min(58vh,520px);display:block;touch-action:pan-y}button{padding:6px 10px;margin:2px}button.on{background:#ffc445;font-weight:700}p{margin:6px 2px;font-size:14px}#warn{color:#ffd27a}small{color:#9fb2d8}h1{font-size:19px;margin:4px 2px 8px}.home{display:inline-block;color:#e3ecff;text-decoration:none;border:1px solid #3a4a70;border-radius:8px;padding:4px 10px;margin-right:8px;font-size:14px}a:focus-visible,button:focus-visible{outline:3px solid #7fd0ff;outline-offset:2px}</style></head><body>
+<h1><a class="home" href="../../index.html">🏠 홈</a>요가 자세와 무게중심</h1>
+<p>자세를 고르고 노란 점(몸의 무게중심)이 바닥에 닿은 부분 위에 있는지 살펴보세요. 화면을 끌면 돌아갑니다.</p>
+<div id="list"></div><div><button id="mirror">좌우 바꾸기</button><button id="com">무게중심 보기</button></div>
+<canvas id="cv" aria-label="선택한 요가 자세를 보여 주는 3D 사람 모형"></canvas><p id="how"></p><p id="warn"></p>
+<p><small>자세 설명·주의: AYUSH/MDNIY, Common Yoga Protocol. 무게중심은 남성 분절 질량 비율(de Leva 1996)로 계산한 근사값입니다. 모형은 단순화한 것이며 운동 처방이 아닙니다. 아픈 곳이 있으면 전문가와 상의하세요.</small></p>
+<script>
+/* 사람 동작 3D 그리기 (배구 속 물리학에서 떼어 냄, 2026-12-14).
+   일반 스크립트다: <script>, 또는 build.py 에서 sim_js 앞에 이어 붙인다. import/export 없음.
+   좌표: x 앞, y 위, z 선수의 오른쪽(m). 팔·다리 배열 [0] = 왼쪽, [1] = 오른쪽.
+   원칙: 물리·자세 계산은 2D 그대로 두고 그리기만 바꾼다. 3D를 못 쓰면 null 이 돌아오니 2D 그림을 남겨 둔다. */
+const F3D_LEN = { torso: 0.56, thigh: 0.46, shin: 0.46, upper: 0.33, fore: 0.36, hipHalf: 0.1, shHalf: 0.2 };
+/* 두 마디의 꺾이는 점(2D). bend = ±1 */
+function f3dJoint(a, b, l1, l2, bend) { const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.abs(l1 - l2) + 1e-3, Math.min(l1 + l2 - 1e-3, Math.hypot(dx, dy))), al = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))), t = Math.atan2(dy, dx) + bend * al; return [a[0] + l1 * Math.cos(t), a[1] + l1 * Math.sin(t)]; }
+/* 옆모습 자세 {hipX, hipY, lean, hand, hand2?, jump?, ox?, bend?, feet?:[[x,y]오른,[x,y]왼]} → 3D 관절.
+   o = {x0, zr(몸 중심 z), hz:[왼,오른 손 z], fz:[왼,오른 발 z], tilt(오른 어깨가 올라간 높이), mirror(왼손잡이)} */
+function f3dPose(p, o = {}) {
+  const L = F3D_LEN, J = p.jump || 0, ox = (o.x0 || 0) + (p.ox || 0), zr = o.zr || 0, hz = o.hz || [-0.19, 0.19], fz = o.fz || [-0.14, 0.14];
+  const b = [p.hipX + L.torso * Math.sin(p.lean), p.hipY + L.torso * Math.cos(p.lean)], chest = [ox + b[0], b[1] + J, zr], F = p.feet || [[0.3, 0.06], [-0.28, 0.06]];
+  const out = { hip: [ox + p.hipX, p.hipY + J, zr], chest, head: [chest[0] + 0.19 * Math.sin(p.lean * 0.6), chest[1] + 0.21, zr], lean: p.lean, sh: [], hand: [], pole: [], foot: [] };
+  [-1, 1].forEach((s, i) => {
+    const h = i === 1 ? p.hand : (p.hand2 || p.hand), a = [b[0] + 0.03, b[1] - 0.03], el = f3dJoint(a, h, L.upper, L.fore, p.bend || -1), f = F[i === 1 ? 0 : 1];
+    out.sh[i] = [ox + a[0], a[1] + J + s * (o.tilt || 0), zr + s * L.shHalf]; out.hand[i] = [ox + h[0], h[1] + J, zr + hz[i]];
+    out.pole[i] = [el[0] - (a[0] + h[0]) / 2, el[1] - (a[1] + h[1]) / 2, s * 0.12]; out.foot[i] = [ox + f[0], f[1] + J, zr + fz[i]];
+  });
+  if (o.mirror) { const n = v => [v[0], v[1], -v[2]]; ['hip', 'chest', 'head'].forEach(k => { out[k] = n(out[k]); }); ['sh', 'hand', 'pole', 'foot'].forEach(k => { out[k] = [n(out[k][1]), n(out[k][0])]; }); }
+  return out;
+}
+/* opt = {floor:'wood'|[h,s,l], lines:[[가로,세로,x,z]…], net:{h, width, depth}, people: 최대 인원, ball: 무늬색 2개,
+          decorate(THREE, group) — 종목 장식(골대 등). group.position.x 는 stage 의 originX 를 따라간다} */
+function f3dCreate(THREE, opt = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setPixelRatio(1);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 2, 0.1, 300), V = (x, y, z) => new THREE.Vector3(x, y, z);
+  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5a3b22, 1.35));
+  const sun = new THREE.DirectionalLight(0xfff0da, 2.0), small = window.innerWidth < 560;
+  sun.castShadow = true; sun.shadow.mapSize.set(small ? 512 : 1024, small ? 512 : 1024); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.bias = -0.0005; scene.add(sun, sun.target);
+  const rim = new THREE.DirectionalLight(0x88b4ff, 0.35); rim.position.set(6, 4, -7); scene.add(rim);
+  const tex = (w, h, draw, rx = 1, ry = 1) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4; return t; };
+  const std = (color, rough = 0.6, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const wood = (base, rx, ry) => tex(512, 512, (g, w) => { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 16; i++) { let x = -r() * 200; while (x < w) { const len = 120 + r() * 220, l = (r() - 0.5) * 9; g.fillStyle = `hsl(${base[0]},${base[1]}%,${base[2] + l}%)`; g.fillRect(x, i * 32, len, 32); g.strokeStyle = 'rgba(70,35,10,.28)'; g.strokeRect(x, i * 32, len, 32); x += len; } } }, rx, ry);
+  const flat = (w, d, x, y, z, mat, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; parent.add(m); return m; };
+  const floor = opt.floor || 'wood', base = floor === 'wood' ? [29, 62, 55] : floor;
+  flat(60, 30, 4, -0.006, 0, new THREE.MeshStandardMaterial({ map: wood([215, 30, 30], 14, 7), roughness: 0.6 }), scene);
+  const ground = new THREE.Group(), netG = new THREE.Group(); scene.add(ground); ground.add(netG);
+  const court = opt.court || [18, 9];
+  flat(court[0], court[1], 0, 0, 0, new THREE.MeshStandardMaterial({ map: wood(base, 4, 2.5), roughness: 0.75 }), ground);
+  const white = new THREE.MeshBasicMaterial({ color: 0xf4f7fb });
+  (opt.lines || []).forEach(([w, d, x, z]) => flat(w, d, x, 0.003, z, white, ground));
+  const posts = [];
+  if (opt.net) {
+    const { h, width = 9.4, depth = 1 } = opt.net, mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), new THREE.MeshBasicMaterial({ map: tex(64, 64, g => { g.strokeStyle = 'rgba(235,242,255,.8)'; g.lineWidth = 4; g.strokeRect(0, 0, 64, 64); }, width * 9.6, depth * 10), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    mesh.rotation.y = Math.PI / 2; mesh.position.y = h - depth / 2; netG.add(mesh);
+    const box = (bw, bh, bd, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m); b.position.set(0, y, z); netG.add(b); return b; };
+    box(0.03, 0.09, width, h - 0.02, 0, white); box(0.02, 0.05, width, h - depth, 0, white);
+    [-width / 2 - 0.25, width / 2 + 0.25].forEach(z => posts.push(box(0.12, h + 0.12, 0.12, h / 2 + 0.06, z, std(0x8a97ad, 0.35, 0.7))));
+  }
+  if (opt.decorate) opt.decorate(THREE, ground);
+  const sph = new THREE.SphereGeometry(1, 20, 16), UP = V(0, 1, 0), tmp = V(0, 0, 0);
+  const put = (o, a, b) => { tmp.subVectors(b, a); const l = tmp.length(); o.position.addVectors(a, b).multiplyScalar(0.5); o.scale.y = Math.max(0.001, l); o.quaternion.setFromUnitVectors(UP, tmp.normalize()); };
+  const mixv = (a, b, k) => a.clone().lerp(b, k);
+  function bend(a, b, l1, l2, pole) {   // 끝점은 반드시 b 에 닿게 하고, 모자라면 마디를 조금 늘인다
+    const d = b.clone().sub(a), D = Math.max(0.05, d.length()), k = Math.max(1, D / (l1 + l2 - 0.002)); d.normalize(); l1 *= k; l2 *= k;
+    const x = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), p = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
+    return a.clone().addScaledVector(d, x).addScaledVector(p, h);
+  }
+  function athlete() {
+    const L = F3D_LEN, g = new THREE.Group(); scene.add(g);
+    const mesh = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+    const ball = (r, m) => { const o = mesh(sph, m); o.scale.setScalar(r); return o; };
+    const seg = (r0, r1, m) => mesh(new THREE.CylinderGeometry(r1, r0, 1, 16, 1), m);
+    const skin = std(0xeab58c, 0.65), shirt = std(0xffffff, 0.55), short = std(0x24345c, 0.7), pad = std(0x2b303c, 0.5), hair = std(0x2c2118, 0.8), sole = std(0x30384a, 0.6), eye = std(0x1b1f2a), band = std(0xffffff, 0.5);
+    const torso = mesh(new THREE.LatheGeometry([[0, 0], [0.125, 0], [0.118, 0.1], [0.108, 0.2], [0.135, 0.32], [0.165, 0.43], [0.16, 0.5], [0.1, 0.55], [0.045, 0.575], [0, 0.58]].map(p => new THREE.Vector2(...p)), 24), shirt);
+    const hips = ball(1, short), head = new THREE.Group(); g.add(head);
+    const hm = (geo, m, s, p) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.scale.set(...s); o.position.set(...p); head.add(o); return o; };
+    hm(sph, skin, [0.1, 0.12, 0.098], [0, 0, 0]);
+    hm(new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hair, [0.11, 0.13, 0.108], [-0.008, 0.006, 0]).rotation.z = 0.42;
+    hm(sph, skin, [0.02, 0.018, 0.016], [0.098, -0.008, 0]); [-1, 1].forEach(s => hm(sph, eye, [0.008, 0.012, 0.012], [0.091, 0.016, s * 0.034]));
+    const neck = seg(0.048, 0.043, skin), yoke = seg(0.062, 0.062, shirt);
+    const limbs = [-1, 1].map(s => { const shoe = std(0xf3f5f8, 0.35); return { s, shoe,
+      thigh: seg(0.083, 0.058, skin), short: seg(0.096, 0.08, short), shin: seg(0.056, 0.036, skin), knee: ball(0.062, skin), pad: seg(0.068, 0.064, pad), foot: ball(1, shoe), sole: ball(1, sole), hipB: ball(0.084, short),
+      up: seg(0.05, 0.037, skin), sleeve: seg(0.064, 0.05, shirt), shoulder: ball(0.068, shirt), fore: seg(0.038, 0.027, skin), elbow: ball(0.038, skin), hand: ball(1, skin), band: seg(0.032, 0.032, band) }; });
+    return { g, set(q, color, shoes) {
+      shirt.color.set(color); const v = a => V(...a), hip = v(q.hip), chest = v(q.chest), dir = chest.clone().sub(hip).normalize();
+      torso.position.copy(hip); torso.quaternion.setFromUnitVectors(UP, dir); torso.scale.set(0.82, 1, 1.12);
+      hips.position.copy(hip).addScaledVector(dir, 0.02); hips.scale.set(0.115, 0.11, 0.15);
+      put(neck, chest, v(q.head)); head.position.set(...q.head); head.rotation.z = -q.lean * 0.4; put(yoke, v(q.sh[0]), v(q.sh[1]));
+      limbs.forEach((m, i) => {
+        const h = hip.clone().add(V(0, 0, m.s * L.hipHalf)), f = v(q.foot[i]), knee = bend(h, f, L.thigh, L.shin, V(1, 0, 0));
+        put(m.thigh, h, knee); put(m.short, h, mixv(h, knee, 0.62)); put(m.shin, knee, f); m.knee.position.copy(knee); m.hipB.position.copy(h); put(m.pad, mixv(knee, h, 0.13), mixv(knee, f, 0.13));
+        m.foot.position.copy(f).add(V(0.055, -0.012, 0)); m.foot.scale.set(0.135, 0.05, 0.064); m.sole.position.copy(m.foot.position).add(V(0, -0.028, 0)); m.sole.scale.set(0.14, 0.024, 0.068);
+        m.shoe.color.set(shoes ? shoes[i] : 0xf3f5f8);
+        const sh = v(q.sh[i]), hand = v(q.hand[i]), el = bend(sh, hand, L.upper, L.fore, v(q.pole[i]));
+        m.shoulder.position.copy(sh); put(m.up, sh, el); put(m.sleeve, sh, mixv(sh, el, 0.55)); put(m.fore, el, hand); m.elbow.position.copy(el); put(m.band, mixv(el, hand, 0.8), mixv(el, hand, 0.9));
+        const d = hand.clone().sub(el).normalize(); m.hand.position.copy(hand); m.hand.quaternion.setFromUnitVectors(UP, d); m.hand.scale.set(0.03, 0.065, 0.046);
+      });
+    } };
+  }
+  const people = Array.from({ length: opt.people ?? 2 }, athlete);
+  const extras = [], add = obj => { scene.add(obj); obj.visible = false; extras.push(obj); return obj; };   // rig3d.js 등 바깥에서 만든 것
+  const [c1, c2] = opt.ball || ['#ffd33d', '#1d4fb8'];
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), new THREE.MeshStandardMaterial({ roughness: 0.45, map: tex(512, 256, (g, w, h) => { g.fillStyle = c1; g.fillRect(0, 0, w, h); g.fillStyle = c2; for (let i = 0; i < 6; i++) { g.beginPath(); const x = i * w / 6; g.moveTo(x, 0); g.bezierCurveTo(x + 90, h * 0.3, x - 20, h * 0.7, x + 70, h); g.lineTo(x + 104, h); g.bezierCurveTo(x + 14, h * 0.7, x + 124, h * 0.3, x + 34, 0); g.fill(); } }) }));
+  ball.castShadow = true; scene.add(ball);
+  const size = [1, 1];
+
+  /* 그림 한 칸을 2D 캔버스 c 의 (X0,Y0,W,H) 에 그린다. 가까이 보기는 look·radius.
+     o = {cx, cz, w(가로 m), ym(세로 m), az(0 = 옆, -0.55 = 뒤에서 비스듬히), el, originX(코트·네트 x, null 이면 네트 숨김), mirror, shift(px), keep:[[x,z]…]}
+     keep 에는 장면 전체에서 선수가 가는 자리를 모두 넣는다. 프레임마다 바뀌면 카메라가 흔들린다.
+     돌려주는 T(x,y) = z=0 평면의 화면 좌표, T.pr([x,y,z]). 글자·화살표는 render() 뒤에 2D 로 얹는다. */
+  function stage(c, X0, Y0, W, H, o) {
+    if (W < 20 || H < 20) return null;
+    const el = Math.max(0.02, Math.min(1.45, o.el)), az = o.mirror ? Math.PI - o.az : o.az, cz = o.cz || 0;
+    cam.aspect = W / H; const t = Math.tan(cam.fov * Math.PI / 360), hw = Math.max(1.1, o.w / 2 * Math.abs(Math.cos(az)) + 0.8 * Math.abs(Math.sin(az))), d = Math.max(o.ym / 2 / t, hw / (t * cam.aspect)) + o.w * 0.2 * Math.abs(Math.sin(az));
+    const place = dist => {
+      const ty = 0.8 + (dist * t - 0.25 - 0.8) * Math.pow(Math.cos(el), 6);
+      cam.position.set(o.cx + dist * Math.cos(el) * Math.sin(az), ty + dist * Math.sin(el), cz + dist * Math.cos(el) * Math.cos(az)); cam.lookAt(o.cx, ty, cz); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      let low = 0, high = H, left = W, right = 0, behind = false; (o.keep || []).forEach(([x, z]) => [0, 2.1].forEach(y => { if (V(x, y, z).applyMatrix4(cam.matrixWorldInverse).z > -1) behind = true; const p = V(x, y, z).project(cam), px = (p.x + 1) / 2 * W - (o.shift || 0), py = (1 - p.y) / 2 * H; low = Math.max(low, py); high = Math.min(high, py); left = Math.min(left, px); right = Math.max(right, px); }));
+      const up = Math.max(0, low - (H - 8)); return { up, fits: !o.keep || (!behind && high - up >= 4 && left >= 18 && right <= W - 18) };
+    };
+    let fit = place(d), lightFrom = null;
+    if (!fit.fits) { let lo = 1, hi = 4.5; for (let n = 0; n < 16; n++) { const m = (lo + hi) / 2; if (place(d * m).fits) hi = m; else lo = m; } fit = place(d * hi); }
+    if (o.look) {   // 가까이 보기: o.look = 볼 점, o.radius = 화면에 담을 반지름(m)
+      const dist = o.radius / Math.min(t, t * cam.aspect), [x, y, z] = o.look; fit = { up: 0 };
+      cam.position.set(x + dist * Math.cos(el) * Math.sin(az), y + dist * Math.sin(el), z + dist * Math.cos(el) * Math.cos(az)); cam.lookAt(x, y, z); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); lightFrom = cam.position;
+    }
+    if (o.shift || fit.up) { cam.setViewOffset(W, H, o.shift || 0, fit.up, W, H); cam.updateProjectionMatrix(); }
+    const has = o.originX !== null && o.originX !== undefined; ground.position.x = has ? o.originX : o.cx; netG.visible = has;
+    posts.forEach(p => { p.visible = p.position.z * Math.cos(az) < 0; });
+    if (lightFrom) { sun.position.set(lightFrom.x + (lightFrom.x - o.look[0]) * 3, o.look[1] + 4, lightFrom.z + (lightFrom.z - o.look[2]) * 3 + 2); sun.target.position.set(...o.look); }   // 가까이 볼 때는 보는 쪽에서 비춘다
+    else { sun.position.set(o.cx - 4, 9, cz + (Math.cos(az) < 0 ? -6 : 6)); sun.target.position.set(o.cx, 0, cz); }
+    people.forEach(p => { p.g.visible = false; }); ball.visible = false; extras.forEach(e => { e.visible = false; });
+    const pr = v => { const p = V(v[0], v[1], v[2]).project(cam); return [X0 + (p.x + 1) / 2 * W, Y0 + (1 - p.y) / 2 * H]; };
+    const T = (x, y) => pr([x, y, 0]); T.pr = pr; const a = pr([o.cx, 1, 0]), b = pr([o.cx, 2, 0]); T.s = Math.max(4, Math.hypot(a[0] - b[0], a[1] - b[1])); T.base = Math.min(Y0 + H - 14, pr([o.cx, 0, 0])[1]);
+    let n = 0;
+    T.show = obj => { obj.visible = true; };
+    T.info = () => renderer.info.render;
+    T.person = (q, color, shoes, at) => { const p = people[n++]; p.g.visible = true; p.g.position.set(at ? at.x : 0, 0, at ? at.z || 0 : 0); p.g.rotation.y = at ? at.turn || 0 : 0; p.set(q, color, shoes); };
+    T.ball = (x, y, z, r, spin = 0) => { ball.visible = true; ball.position.set(x, y, z); ball.scale.setScalar(r); ball.rotation.set(0.5, 0, -spin); };
+    T.render = () => {
+      const k = Math.min(2, c.getTransform().a || 1), pw = Math.round(W * k), ph = Math.round(H * k);
+      if (pw > size[0] || ph > size[1]) { size[0] = Math.max(pw, size[0]); size[1] = Math.max(ph, size[1]); renderer.setSize(size[0], size[1], false); }
+      renderer.setViewport(0, 0, pw, ph); renderer.render(scene, cam);
+      c.drawImage(renderer.domElement, 0, renderer.domElement.height - ph, pw, ph, X0, Y0, W, H);
+    };
+    return T;
+  }
+  return { stage, add, THREE };
+}
+/* three.js 를 불러 3D 를 준비한다. file:// 이거나 실패하면 done 을 부르지 않는다(2D 유지). */
+function f3dLoad(threeUrl, opt, done) {
+  if (typeof location === 'undefined' || !location.protocol.startsWith('http')) return;
+  import(new URL(threeUrl, location.href).href).then(T => done(f3dCreate(T, opt))).catch(() => {});
+}
+/* 캔버스를 끌면 cam.az(·마우스는 cam.el)가 바뀐다. enabled() 가 false 인 화면에서는 무시.
+   설명 글이 '앞에서'처럼 방향을 말하는 화면에서는 끌기를 끄고, 화면을 바꿀 때 cam 을 0 으로 되돌린다. */
+function f3dDrag(canvas, cam, redraw, enabled = () => true) {
+  let last = null, raf = 0; canvas.style.touchAction = 'pan-y';
+  canvas.addEventListener('pointerdown', e => { if (!enabled()) return; last = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+  const up = () => { last = null; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('pointermove', e => { if (!last || !enabled()) return; cam.az -= (e.clientX - last[0]) * 0.008; if (e.pointerType === 'mouse') cam.el = Math.max(-1.3, Math.min(1.3, cam.el + (e.clientY - last[1]) * 0.006)); last = [e.clientX, e.clientY]; if (!raf) raf = requestAnimationFrame(() => { raf = 0; redraw(); }); });
+  canvas.addEventListener('dblclick', () => { if (!enabled()) return; cam.az = cam.el = 0; redraw(); });
+}
+</script><script>
+/* 관절 나무로 만든 생물 모형 (figure3d v2). 일반 스크립트. THREE 를 인자로 받는다.
+   좌표: x 앞, y 위, z 오른쪽. 각도는 도(°). 모든 회전은 rig.rot() 를 거치며 관절 한계에서 잘린다.
+   구성: ① r3dRig 관절·모양 ② r3dIK(두 마디)·r3dCCD(여러 마디) ③ 몸 설계도 r3dHuman·r3dInsect ④ 손·표정 모음 */
+const R3D_D = Math.PI / 180;
+const r3dClamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/* 손 모양: 손가락 굽힘 0(폄)~1(쥠) [엄지, 검지, 중지, 약지, 새끼], 벌림 0~1 */
+const R3D_HANDS = {
+  open: { curl: [0, 0, 0, 0, 0], spread: 0.35 }, relaxed: { curl: [0.2, 0.2, 0.25, 0.3, 0.35], spread: 0.1 }, fist: { curl: [0.8, 1, 1, 1, 1], spread: 0 },
+  point: { curl: [0.7, 0, 1, 1, 1], spread: 0 }, platform: { curl: [0.25, 0.6, 0.65, 0.7, 0.7], spread: 0 }, setting: { curl: [0.1, 0.3, 0.3, 0.3, 0.35], spread: 1 }, block: { curl: [0, 0, 0, 0, 0], spread: 1 },
+};
+/* 표정: blink 눈 감음, brow 눈썹 올림, frown 찌푸림, smile 입꼬리(-1~1), open 입 벌림 */
+const R3D_FACES = {
+  neutral: {}, focus: { frown: 0.6, brow: -0.2 }, effort: { frown: 1, open: 0.6, blink: 0.35 }, smile: { smile: 1, brow: 0.2 }, surprise: { brow: 1, open: 1 }, blink: { blink: 1 },
+};
+const r3dLerp = (a, b, t) => a + (b - a) * t;
+const r3dHand = h => typeof h === 'string' ? R3D_HANDS[h] : h;
+/* 두 손 모양·표정 사이 (t = 0~1) */
+function r3dMixHand(a, b, t) { const p = r3dHand(a), q = r3dHand(b); return { curl: p.curl.map((v, i) => r3dLerp(v, q.curl[i], t)), spread: r3dLerp(p.spread, q.spread, t) }; }
+function r3dMixFace(a, b, t) { const p = typeof a === 'string' ? R3D_FACES[a] : a, q = typeof b === 'string' ? R3D_FACES[b] : b, o = {}; ['blink', 'brow', 'frown', 'smile', 'open'].forEach(k => { o[k] = r3dLerp(p[k] || 0, q[k] || 0, t); }); return o; }
+
+/* 관절 나무. add(이름, 부모, [x,y,z], 한계{x:[a,b],y,z}) — 한계를 안 적은 축은 고정(0) */
+function r3dRig(THREE) {
+  const group = new THREE.Group(), joints = {}, limits = {}, parents = {}, V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const sphere = new THREE.SphereGeometry(1, 18, 14), tubes = new Map(), mats = new Map();
+  const mat = (color, rough = 0.6) => { const k = color + ':' + rough; if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough })); return mats.get(k); };
+  const rig = {
+    THREE, group, joints, limits, parents, mat, V, clamps: [],
+    /* 한계에서 자른다. 1° 넘게 잘리면 rig.clamps 에 남긴다 */
+    lim(v, a, b, label) { const r = r3dClamp(v || 0, a, b); if (Math.abs(r - (v || 0)) > 1) rig.clamps.push(label + ' ' + Math.round(v) + '→' + r); return r; },
+    add(name, parent, at, lim = {}) { const o = new THREE.Object3D(); o.name = name; o.position.set(...at); (parent ? joints[parent] : group).add(o); joints[name] = o; limits[name] = lim; parents[name] = parent; return o; },
+    rot(name, x = 0, y = 0, z = 0, order = 'XZY') { const l = limits[name], c = (v, k) => l[k] ? rig.lim(v, l[k][0], l[k][1], name + '.' + k) : 0; joints[name].rotation.set(c(x, 'x') * R3D_D, c(y, 'y') * R3D_D, c(z, 'z') * R3D_D, order); },
+    mesh(to, geo, m, pos = [0, 0, 0], scale) { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.position.set(...pos); if (scale) o.scale.set(...scale); (typeof to === 'string' ? joints[to] : to).add(o); return o; },
+    ball(to, m, pos, scale) { return rig.mesh(to, sphere, m, pos, typeof scale === 'number' ? [scale, scale, scale] : scale); },
+    /* a → b 로 가늘어지는 마디 (관절 기준 좌표) */
+    seg(to, m, a, b, r0, r1, caps = true) {
+      const d = V(...b).sub(V(...a)), len = d.length(), key = r0 + ',' + r1; if (!tubes.has(key)) tubes.set(key, new THREE.CylinderGeometry(r1, r0, 1, 14, 1));
+      const o = rig.mesh(to, tubes.get(key), m, [0, 0, 0], [1, len, 1]); o.position.copy(V(...a)).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+      if (caps) { rig.ball(to, m, a, r0); rig.ball(to, m, b, r1); } return o;
+    },
+    world(name, offset = [0, 0, 0]) { group.updateWorldMatrix(true, true); return joints[name].localToWorld(V(...offset)); },
+  };
+  return rig;
+}
+/* 두 마디 역운동학. upper → lower → end 관절, 마디는 쉴 때 -y 방향. sign: 팔꿈치 +1, 무릎 -1.
+   target(월드)에 end 를 보낸다. 마디를 늘이지 않으며, 못 닿은 거리를 돌려준다. */
+function r3dIK(rig, upper, lower, end, target, pole, sign, maxBend = 155) {
+  const T = rig.THREE, U = rig.joints[upper], L = rig.joints[lower]; rig.group.updateWorldMatrix(true, true);
+  const S = U.getWorldPosition(new T.Vector3()), s = rig.group.getWorldScale(new T.Vector3()).x, l1 = L.position.length() * s, l2 = rig.joints[end].position.length() * s;
+  const d = target.clone().sub(S), D0 = d.length(), minD = Math.sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * Math.cos((180 - maxBend) * R3D_D)), D = r3dClamp(D0, minD, l1 + l2); if (D0 < 1e-6) d.set(0, -1, 0); d.normalize();
+  const p = pole.clone().addScaledVector(d, -pole.dot(d)); if (p.lengthSq() < 1e-8) { p.set(0, 0, 1).addScaledVector(d, -d.z); if (p.lengthSq() < 1e-8) p.set(1, 0, 0).addScaledVector(d, -d.x); } p.normalize();
+  const x = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), E = S.clone().addScaledVector(d, x).addScaledVector(p, h), Q = S.clone().addScaledVector(d, D);
+  const u = E.clone().sub(S).normalize(), v = Q.clone().sub(E).normalize(), Y = u.clone().negate(), Z = p.clone().cross(u).normalize().multiplyScalar(sign), X = Y.clone().cross(Z);
+  const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(X, Y, Z)), pq = U.parent.getWorldQuaternion(new T.Quaternion()).invert();
+  U.quaternion.copy(pq.multiply(q)); L.rotation.set(0, 0, sign * Math.acos(r3dClamp(u.dot(v), -1, 1)));
+  rig.group.updateWorldMatrix(true, true); return rig.joints[end].getWorldPosition(new T.Vector3()).distanceTo(target);
+}
+/* 여러 마디(꼬리·줄기·더듬이) 역운동학 CCD. chain = 관절 이름(뿌리부터), offset = 마지막 관절에서 끝점까지 */
+function r3dCCD(rig, chain, offset, target, iters = 12) {
+  const T = rig.THREE, end = () => rig.world(chain[chain.length - 1], offset);
+  for (let n = 0; n < iters; n++) for (let i = chain.length - 1; i >= 0; i--) {
+    const J = rig.joints[chain[i]], P = J.getWorldPosition(new T.Vector3()), a = end().sub(P).normalize(), b = target.clone().sub(P).normalize(), turn = new T.Quaternion().setFromUnitVectors(a, b);
+    const wq = J.getWorldQuaternion(new T.Quaternion()), pq = J.parent.getWorldQuaternion(new T.Quaternion()).invert(); J.quaternion.copy(pq.multiply(turn.multiply(wq)));
+    const l = rig.limits[chain[i]], e = new T.Euler().setFromQuaternion(J.quaternion, 'XZY'); ['x', 'y', 'z'].forEach(k => { e[k] = l[k] ? r3dClamp(e[k], l[k][0] * R3D_D, l[k][1] * R3D_D) : 0; }); J.rotation.copy(e); rig.group.updateWorldMatrix(true, true);
+  }
+  return end().distanceTo(target);
+}
+
+/* 전신 거울상(왼손잡이): 좌우 항목을 맞바꾸고, 좌우 방향 값의 부호를 뒤집는다. 안 적은 값은 그대로 기본값 */
+function r3dMirrorPose(q = {}) {
+  const o = {}, neg = v => -v, z3 = v => [v[0], v[1], -v[2]], swap = k => k.replace(/^(arm|hand|wrist|leg)([RL])$/, (_, p, s) => p + (s === 'R' ? 'L' : 'R'));
+  for (const [k, v] of Object.entries(q)) {
+    let w = v;
+    if (['heading', 'hips', 'twist', 'side', 'headYaw', 'hipSide'].includes(k)) w = neg(v);
+    else if (k === 'at') w = [v[0], -v[1]]; else if (k === 'look') w = z3(v); else if (k === 'gaze') w = [-v[0], v[1]];
+    else if (/^(arm|leg)[RL]$/.test(k) && v) w = { ...v, ...(v.to && { to: z3(v.to) }), ...(v.pole && { pole: z3(v.pole) }), ...(v.flat && { flat: [v.flat[0], -v.flat[1]] }) };
+    o[swap(k)] = w;
+  }
+  return o;
+}
+
+/* ---------- 사람 ---------- */
+const R3D_HUMAN = { hipY: 0.95, thigh: 0.46, shin: 0.46, upper: 0.33, fore: 0.36, ankleY: 0.07 };
+const R3D_FINGERS = [[0.03, [0.038, 0.025, 0.021]], [0.01, [0.043, 0.028, 0.022]], [-0.01, [0.04, 0.026, 0.022]], [-0.029, [0.031, 0.021, 0.019]]];   // [x 위치, 마디 길이]: 검지~새끼
+function r3dHuman(THREE, opt = {}) {
+  const rig = r3dRig(THREE), H = R3D_HUMAN, V = rig.V, m = rig.mat;
+  const skin = m(opt.skin || 0xeab58c, 0.65), shirt = m(opt.shirt || 0xff7a3d, 0.55), short = m(opt.shorts || 0x24345c, 0.7), hair = m(0x2c2118, 0.8), dark = m(0x1b1f2a, 0.5), white = m(0xf6f7fa, 0.35), shoe = m(0xf3f5f8, 0.35), sole = m(0x30384a), lip = m(0x8a3f3a, 0.5);
+  const all = { x: [-180, 180], y: [-180, 180], z: [-180, 180] }, detail = [], coarse = [];
+  rig.add('pelvis', null, [0, H.hipY, 0], all);
+  rig.add('spine1', 'pelvis', [0, 0.12, 0], { x: [-12, 12], y: [-15, 15], z: [-30, 20] });
+  rig.add('spine2', 'spine1', [0, 0.12, 0], { x: [-12, 12], y: [-20, 20], z: [-30, 20] });
+  rig.add('chest', 'spine2', [0, 0.14, 0], { x: [-12, 12], y: [-15, 15], z: [-25, 20] });
+  rig.add('neck', 'chest', [0, 0.18, 0], { x: [-25, 25], y: [-40, 40], z: [-35, 35] });
+  rig.add('head', 'neck', [0, 0.1, 0], { x: [-20, 20], y: [-45, 45], z: [-30, 30] });
+  /* 몸통: 관절마다 납작한 통 한 토막씩. 이음 지름을 맞춰 매끈하게 잇고, 비틀 때 토막마다 조금씩 돈다 */
+  const slab = (joint, mm, y0, y1, r0, r1) => { const g = new THREE.Group(); g.scale.set(0.74, 1, 1.18); rig.joints[joint].add(g); rig.seg(g, mm, [0, y0, 0], [0, y1, 0], r0, r1, false); return g; };
+  rig.ball('pelvis', short, [0, 0.0, 0], [0.095, 0.1, 0.14]);
+  slab('pelvis', short, 0, 0.12, 0.122, 0.11);
+  slab('spine1', shirt, -0.01, 0.125, 0.112, 0.11);
+  slab('spine2', shirt, -0.005, 0.145, 0.11, 0.135);
+  slab('chest', shirt, -0.005, 0.11, 0.135, 0.15);
+  rig.ball('chest', shirt, [0, 0.11, 0], [0.111, 0.065, 0.177]);
+  [['spine1', 0.111], ['spine2', 0.109], ['chest', 0.133]].forEach(([n, r]) => rig.ball(n, shirt, [0, 0, 0], [r * 0.74, r * 0.55, r * 1.18]));   // 크게 굽혀도 마디 사이가 벌어지지 않게
+  rig.seg('neck', skin, [0, -0.02, 0], [0, 0.1, 0], 0.048, 0.043, false);
+  /* 머리와 얼굴 (머리 관절에서 0.11 위가 머리 중심) */
+  const face = new THREE.Group(); face.position.set(0, 0.11, 0); rig.joints.head.add(face);
+  rig.ball(face, skin, [0, 0, 0], [0.098, 0.12, 0.094]);
+  const cap = rig.mesh(face, new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, [-0.008, 0.008, 0], [0.108, 0.128, 0.105]); cap.rotation.z = 0.45;
+  [-1, 1].forEach(s => rig.ball(face, skin, [-0.005, -0.005, s * 0.095], [0.018, 0.028, 0.012]));
+  rig.seg(face, skin, [0.092, 0.008, 0], [0.108, -0.022, 0], 0.008, 0.011, false); rig.ball(face, skin, [0.104, -0.023, 0], 0.011);
+  const eyes = [-1, 1].map(s => {
+    const c = new THREE.Group(); c.position.set(0.078, 0.014, s * 0.033); face.add(c);
+    detail.push(rig.ball(c, white, [0, 0, 0], 0.017));
+    const iris = new THREE.Group(); c.add(iris); detail.push(rig.ball(iris, dark, [0.0152, 0, 0], [0.004, 0.0075, 0.0075]));
+    const lid = rig.mesh(c, new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), skin, [0, 0, 0], [0.0195, 0.0195, 0.0195]); detail.push(lid);
+    const brow = rig.mesh(c, new THREE.BoxGeometry(0.006, 0.006, 0.03), hair, [0.022, 0.026, 0]);
+    return { s, iris, lid, brow };
+  });
+  const lips = rig.mesh(face, new THREE.TorusGeometry(0.022, 0.0035, 8, 20, Math.PI), lip, [0.091, -0.052, 0]); lips.rotation.order = 'YXZ'; lips.rotation.y = Math.PI / 2;
+  const mouth = rig.ball(face, dark, [0.084, -0.056, 0], [0.01, 0.001, 0.018]);
+  /* 팔·손·다리 */
+  [['R', 1], ['L', -1]].forEach(([S, s]) => {
+    rig.add('clav' + S, 'chest', [0, 0.11, s * 0.035], { x: [-35, 35], y: [-30, 30] });
+    rig.add('shoulder' + S, 'clav' + S, [0.02, 0, s * 0.165], all);
+    rig.add('elbow' + S, 'shoulder' + S, [0, -H.upper, 0], { z: [0, 155] });
+    rig.add('wrist' + S, 'elbow' + S, [0, -H.fore, 0], { x: [-90, 90], y: [-90, 90], z: [-30, 30] });
+    rig.seg('clav' + S, shirt, [0, 0, 0], [0.02, 0, s * 0.165], 0.045, 0.062);
+    rig.seg('shoulder' + S, skin, [0, 0, 0], [0, -H.upper, 0], 0.048, 0.036); rig.seg('shoulder' + S, shirt, [0, 0.01, 0], [0, -0.16, 0], 0.064, 0.05);
+    rig.seg('elbow' + S, skin, [0, 0, 0], [0, -H.fore, 0], 0.037, 0.024);
+    const digits = new THREE.Group(); rig.joints['wrist' + S].add(digits); detail.push(digits);
+    rig.ball('wrist' + S, skin, [0, -0.047, 0], [0.042, 0.05, 0.016]);
+    const mitt = rig.ball('wrist' + S, skin, [0, -0.11, -s * 0.006], [0.038, 0.048, 0.014]); coarse.push(mitt);
+    R3D_FINGERS.forEach(([x, len], i) => {
+      let parent = 'wrist' + S, at = [x, -0.09, 0];
+      len.forEach((l, k) => { const n = `f${S}${i + 1}_${k}`; rig.add(n, parent, at, { x: [-100, 100], z: k ? [0, 0] : [-20, 20] }); if (!k) { digits.add(rig.joints[n]); } rig.seg(n, skin, [0, 0, 0], [0, -l, 0], 0.0095 - k * 0.0011, 0.0085 - k * 0.0011); parent = n; at = [0, -l, 0]; });
+    });
+    let parent = 'wrist' + S, at = [0.028, -0.022, -s * 0.004];
+    [0.038, 0.03, 0.025].forEach((l, k) => { const n = `f${S}0_${k}`; rig.add(n, parent, at, { x: [-80, 80], z: [-60, 70] }); if (!k) digits.add(rig.joints[n]); rig.seg(n, skin, [0, 0, 0], [0, -l, 0], 0.0125 - k * 0.0017, 0.0108 - k * 0.0017); parent = n; at = [0, -l, 0]; });
+    rig.add('hip' + S, 'pelvis', [0, 0, s * 0.095], all);
+    rig.add('knee' + S, 'hip' + S, [0, -H.thigh, 0], { z: [-162, 0] });
+    rig.add('ankle' + S, 'knee' + S, [0, -H.shin, 0], all);
+    rig.add('toe' + S, 'ankle' + S, [0.11, -0.045, 0], { z: [-10, 70] });
+    rig.seg('hip' + S, skin, [0, 0, 0], [0, -H.thigh, 0], 0.078, 0.052); rig.seg('hip' + S, short, [0, 0.01, 0], [0, -0.26, 0], 0.092, 0.074);
+    rig.seg('knee' + S, skin, [0, 0, 0], [0, -H.shin, 0], 0.052, 0.033);
+    rig.seg('ankle' + S, shoe, [-0.025, -0.028, 0], [0.105, -0.04, 0], 0.043, 0.038); rig.seg('toe' + S, shoe, [0, 0.005, 0], [0.055, 0.002, 0], 0.036, 0.028);
+    rig.ball('ankle' + S, sole, [0.045, -0.062, 0], [0.11, 0.012, 0.046]);
+  });
+
+  function setHand(S, s, h) {
+    const q = r3dHand(h), c = q.curl.map(v => r3dClamp(v, 0, 1)), sp = r3dClamp(q.spread || 0, 0, 1);
+    for (let i = 1; i <= 4; i++) [80, 95, 70].forEach((a, k) => rig.rot(`f${S}${i}_${k}`, s * a * c[i], 0, k ? 0 : [13, 4, -5, -15][i - 1] * sp));
+    [[18, 40 - 35 * c[0] + 12 * sp], [45, 0], [55, 0]].forEach(([x, z], k) => rig.rot(`f${S}0_${k}`, s * x * c[0] + (k ? 0 : s * 12), 0, k ? -c[0] * 12 : z));
+  }
+  function setFace(f, gaze) {
+    const q = typeof f === 'string' ? R3D_FACES[f] : f || {}, blink = r3dClamp(q.blink || 0, 0, 1), frown = r3dClamp(q.frown || 0, 0, 1), up = r3dClamp(q.brow || 0, -1, 1), smile = r3dClamp(q.smile || 0, -1, 1), open = r3dClamp(q.open || 0, 0, 1), [gy, gp] = gaze || [0, 0];
+    eyes.forEach(e => { e.lid.rotation.z = -r3dLerp(-32, 92, blink) * R3D_D; e.iris.rotation.set(0, r3dClamp(gy, -28, 28) * R3D_D, r3dClamp(gp, -20, 20) * R3D_D); e.brow.position.y = 0.026 + 0.009 * up - 0.004 * frown; e.brow.rotation.x = -e.s * 0.45 * frown; });
+    lips.scale.y = Math.abs(smile) < 0.05 ? 0.08 : Math.abs(smile) * 0.7; lips.rotation.x = smile >= 0 ? Math.PI : 0; lips.position.y = -0.052 + (smile >= 0 ? 0.006 * smile : 0) - 0.008 * open;
+    mouth.scale.set(0.01, 0.001 + 0.017 * open, 0.018 - 0.004 * open);
+  }
+  /* 팔: {to:[월드], at:'wrist'|'palm', pole:[x,y,z]} 또는 {raise 드는 각(0 내림~180 위), plane 드는 방향(0 앞, 90 옆, 120 뒤쪽 옆), turn 바깥 돌림, elbow} */
+  function setArm(S, s, a, yawQ) {
+    rig.rot('clav' + S, -s * (a.shrug || 0), s * -(a.reach || 0), 0);
+    if (a.to && a.flat) {   // flat = 손끝 방향 [x,z]: 손바닥을 바닥과 나란히, to 는 손바닥 가운데
+      const f = V(a.flat[0], 0, a.flat[1]).normalize(), Y = f.clone().negate(), Z = V(0, s, 0), X = Y.clone().cross(Z), hq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+      const want = V(...a.to), miss = r3dIK(rig, 'shoulder' + S, 'elbow' + S, 'wrist' + S, want.clone().addScaledVector(f, -0.06), V(...(a.pole || [-0.6, -0.5, s * 0.6])).applyQuaternion(yawQ), 1);
+      rig.joints['wrist' + S].quaternion.copy(rig.joints['elbow' + S].getWorldQuaternion(new THREE.Quaternion()).invert().multiply(hq)); return miss;
+    }
+    if (a.to) {
+      const want = V(...a.to), pole = V(...(a.pole || [-0.6, -0.5, s * 0.6])).applyQuaternion(yawQ); let goal = want.clone();
+      for (let n = 0; n < 4; n++) { const miss = r3dIK(rig, 'shoulder' + S, 'elbow' + S, 'wrist' + S, goal, pole, 1); if (a.at !== 'palm') return miss; goal = want.clone().sub(rig.world('wrist' + S, [0, -0.06, 0]).sub(rig.world('wrist' + S))); }
+      return rig.world('wrist' + S, [0, -0.06, 0]).distanceTo(want);
+    }
+    const e = rig.lim(a.raise, 0, 180, S + '.raise') * R3D_D, p = rig.lim(a.plane, -100, 150, S + '.plane') * R3D_D, t = rig.lim(a.turn, -90, 110, S + '.armTurn') * R3D_D, Y = V(0, 1, 0), Q = (axis, ang) => new THREE.Quaternion().setFromAxisAngle(axis, ang);
+    rig.joints['shoulder' + S].quaternion.copy(Q(Y, -s * p).multiply(Q(V(0, 0, 1), e)).multiply(Q(Y, s * (p - t)))); rig.rot('elbow' + S, 0, 0, a.elbow || 0); return 0;
+  }
+  /* 다리: {to:[발목 월드], pole, toe, pitch} 또는 {flex, abduct, knee} */
+  function setLeg(S, s, a, yawQ, yaw) {
+    let miss = 0;
+    if (a.to) miss = r3dIK(rig, 'hip' + S, 'knee' + S, 'ankle' + S, V(...a.to), V(...(a.pole || [1, 0, s * 0.12])).applyQuaternion(yawQ), -1, 162);
+    else { rig.joints['hip' + S].rotation.set(-s * rig.lim(a.abduct, -30, 90, S + '.abduct') * R3D_D, -s * rig.lim(a.turn, -60, 90, S + '.legTurn') * R3D_D, rig.lim(a.flex, -40, 150, S + '.flex') * R3D_D, 'XZY'); rig.rot('knee' + S, 0, 0, -(a.knee || 0)); }
+    rig.group.updateWorldMatrix(true, true);
+    if (a.point === undefined) {   // 발바닥을 바닥에 나란히 (out = 발끝을 밖으로)
+      const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw - s * (a.out ?? 6) * R3D_D, (a.pitch || 0) * R3D_D, 'YZX'));
+      rig.joints['ankle' + S].quaternion.copy(rig.joints['knee' + S].getWorldQuaternion(new THREE.Quaternion()).invert().multiply(flat));
+    } else rig.joints['ankle' + S].rotation.set(0, 0, -rig.lim(a.point, -30, 90, S + '.point') * R3D_D);   // 정강이에 대한 발목 각(발끝 뻗기 +)
+    rig.rot('toe' + S, 0, 0, a.toe || 0);
+    return miss;
+  }
+  /* 전체 자세. 안 적은 것은 서 있는 자세.
+     at [x,z], hipY, heading(오른쪽 +), hips(골반 돌림), twist(골반에 대해 가슴을 오른쪽으로), lean(앞으로), side(오른쪽으로),
+     look [월드점] 또는 headYaw·headPitch, face, gaze, armR/armL, handR/handL, wristR/wristL {flex, turn, dev}, legR/legL */
+  function pose(q = {}) {
+    const [x, z] = q.at || [0, 0], heading = q.heading || 0, yaw = -heading * R3D_D, miss = {}; rig.clamps.length = 0;
+    rig.joints.pelvis.position.set(x, q.hipY ?? H.hipY, z); rig.rot('pelvis', q.hipSide || 0, -(heading + (q.hips || 0)), -(q.hipLean || 0), 'YZX');
+    const tw = q.twist || 0, ln = q.lean || 0, sd = q.side || 0;
+    [['spine1', 0.3, 0.35], ['spine2', 0.4, 0.4], ['chest', 0.3, 0.25]].forEach(([n, a, b]) => rig.rot(n, sd * b, -tw * a, -ln * b));
+    rig.rot('neck'); rig.rot('head'); rig.group.updateWorldMatrix(true, true);   // look 계산이 직전 고개 각도에 끌려가지 않게
+    const yawQ = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw), chestQ = rig.joints.chest.getWorldQuaternion(new THREE.Quaternion());
+    let hy = q.headYaw || 0, hp = q.headPitch || 0, gaze = q.gaze || [0, 0];
+    if (q.look) { const d = V(...q.look).sub(rig.world('head', [0, 0.11, 0])).applyQuaternion(chestQ.clone().invert()); hy = -Math.atan2(-d.z, d.x) / R3D_D; hp = Math.atan2(d.y, Math.hypot(d.x, d.z)) / R3D_D; gaze = [-(hy - r3dClamp(hy, -75, 75)), hp - r3dClamp(hp, -45, 45)]; }
+    rig.rot('neck', 0, -hy * 0.4, hp * 0.4); rig.rot('head', 0, -hy * 0.6, hp * 0.6);
+    const chestYaw = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw - ((q.hips || 0) + tw) * R3D_D);
+    [['R', 1], ['L', -1]].forEach(([S, s]) => {
+      miss['arm' + S] = setArm(S, s, q['arm' + S] || { raise: 9, plane: 65, elbow: 14 }, chestYaw);
+      const w = q['wrist' + S] || {}; rig.rot('wrist' + S, s * (w.flex || 0), -s * (w.turn || 0), w.dev || 0); setHand(S, s, q['hand' + S] || 'relaxed');
+      if (a_palm(q['arm' + S])) miss['arm' + S] = setArm(S, s, q['arm' + S], chestYaw);   // 손목을 돌린 뒤 손바닥 위치를 다시 맞춘다
+      const foot = V(0.02, H.ankleY, s * 0.13).applyQuaternion(yawQ);
+      miss['leg' + S] = setLeg(S, s, q['leg' + S] || { to: [x + foot.x, H.ankleY, z + foot.z] }, yawQ, yaw);
+    });
+    setFace(q.face, gaze); miss.clamped = rig.clamps.slice(); return miss;
+  }
+  const a_palm = a => a && a.to && a.at === 'palm';
+  /* 작게 보일 때는 손가락·눈을 빼고 벙어리장갑으로. 손이 화면에서 60px(T.s ≈ 330) 넘게 보일 때만 켜면 된다 */
+  const setDetail = on => { detail.forEach(o => { o.visible = on; }); coarse.forEach(o => { o.visible = !on; }); };
+  [...detail, face].forEach(o => o.traverse(c => { c.castShadow = false; }));
+  cap.castShadow = true;
+  setDetail(true); pose();
+  return { rig, group: rig.group, pose, detail: setDetail, at: (name, off) => { const p = rig.world(name, off); return [p.x, p.y, p.z]; }, color: c => shirt.color.set(c) };
+}
+
+/* ---------- 무게중심·바닥 접촉 (사람) ---------- */
+/* 분절 질량비와 질량중심 위치(몸쪽 끝에서의 비율): de Leva(1996) 남성 값, BMClab/BMC 의 BSPmale_ZdeLeva.txt. 끝점은 이 모형의 관절로 근사 */
+function r3dCom(h) {
+  const r = h.rig, W = (n, o) => r.world(n, o), sum = r.V(0, 0, 0); let total = 0;
+  const seg = (m, a, b, f) => { sum.addScaledVector(a.lerp(b, f), m); total += m; };
+  seg(0.0694, W('head', [0, 0.23, 0]), W('head', [0.03, 0.045, 0]), 0.5976);
+  seg(0.4346, W('neck'), W('hipR').add(W('hipL')).multiplyScalar(0.5), 0.4486);
+  for (const S of ['R', 'L']) {
+    seg(0.0271, W('shoulder' + S), W('elbow' + S), 0.5772); seg(0.0162, W('elbow' + S), W('wrist' + S), 0.4574); seg(0.0061, W('wrist' + S), W('wrist' + S, [0, -0.09, 0]), 0.79);
+    seg(0.1416, W('hip' + S), W('knee' + S), 0.4095); seg(0.0433, W('knee' + S), W('ankle' + S), 0.4395); seg(0.0137, W('ankle' + S, [-0.065, -0.055, 0]), W('toe' + S, [0.08, 0, 0]), 0.4415);
+  }
+  const p = sum.multiplyScalar(1 / total); return [p.x, p.y, p.z];
+}
+/* 겉면 꼭짓점을 관절별로 모은다(보이는 것만). 바닥에 닿은 곳·뚫고 들어간 곳 계산용 */
+function r3dSurface(h) {
+  const r = h.rig, T = r.THREE, names = new Map(Object.entries(r.joints).map(([n, o]) => [o, n])), out = {}; r.group.updateWorldMatrix(true, true);
+  r.group.traverseVisible(o => {
+    if (!o.isMesh) return; let j = o; while (j && !names.has(j)) j = j.parent; const n = names.get(j), a = o.geometry.attributes.position, v = new T.Vector3();
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); (out[n] ||= []).push(v.x, v.y, v.z); }
+  });
+  return out;
+}
+/* 바닥에서 tol 안에 있는 점들의 볼록 껍질(받침면)과 무게중심. inside = 받침면 밖으로 벗어난 거리(안이면 0) */
+function r3dBalance(h, tol = 0.015) {
+  const pts = []; for (const a of Object.values(r3dSurface(h))) for (let i = 0; i < a.length; i += 3) if (a[i + 1] < tol) pts.push([a[i], a[i + 2]]);
+  const com = r3dCom(h), c = [com[0], com[2]]; if (pts.length < 3) return { com, hull: pts, outside: Infinity };
+  pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = list => { const s = []; for (const p of list) { while (s.length > 1 && cross(s[s.length - 2], s[s.length - 1], p) <= 0) s.pop(); s.push(p); } s.pop(); return s; };
+  const hull = half(pts).concat(half(pts.slice().reverse())); let outside = 0, inside = true;
+  hull.forEach((a, i) => { const b = hull[(i + 1) % hull.length], dx = b[0] - a[0], dz = b[1] - a[1], t = r3dClamp(((c[0] - a[0]) * dx + (c[1] - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (cross(a, b, c) < 0) inside = false; const d = Math.hypot(c[0] - a[0] - t * dx, c[1] - a[1] - t * dz); if (i === 0 || d < outside) outside = d; });
+  return { com, hull, outside: inside ? 0 : outside };
+}
+
+/* ---------- 곤충 (구조 확인용 시험작. 생물학적 정확도는 따지지 않았다) ---------- */
+function r3dInsect(THREE, opt = {}) {
+  const rig = r3dRig(THREE), V = rig.V, body = rig.mat(opt.color || 0x6b3f1d, 0.35), leg = rig.mat(0x2a1a10, 0.5), eye = rig.mat(0x111111, 0.2), all = { x: [-180, 180], y: [-180, 180], z: [-180, 180] };
+  rig.add('thorax', null, [0, 0.28, 0], all); rig.ball('thorax', body, [0, 0, 0], [0.18, 0.12, 0.13]);
+  rig.add('head', 'thorax', [0.2, 0.02, 0], all); rig.ball('head', body, [0.06, 0, 0], [0.1, 0.085, 0.095]); [-1, 1].forEach(s => rig.ball('head', eye, [0.1, 0.03, s * 0.065], 0.035));
+  rig.add('abdomen', 'thorax', [-0.16, 0, 0], all); rig.ball('abdomen', body, [-0.2, 0.01, 0], [0.24, 0.13, 0.15]);
+  const legs = [];
+  [['F', 0.11, 0.34], ['M', 0, 0.02], ['B', -0.11, -0.32]].forEach(([p, x, fx]) => [['R', 1], ['L', -1]].forEach(([S, s]) => {
+    const n = p + S; rig.add('c' + n, 'thorax', [x, -0.04, s * 0.11], all); rig.add('t' + n, 'c' + n, [0, -0.26, 0], { z: [-170, 170] }); rig.add('e' + n, 't' + n, [0, -0.34, 0]);
+    rig.seg('c' + n, leg, [0, 0, 0], [0, -0.26, 0], 0.028, 0.02); rig.seg('t' + n, leg, [0, 0, 0], [0, -0.34, 0], 0.02, 0.008);
+    legs.push({ n, s, rest: [fx, s * 0.4], group: (p === 'M') === (s > 0) ? 1 : 0 });   // 세 다리씩 두 조(앞R·가운데L·뒤R)
+  }));
+  const ant = [-1, 1].map(s => { let parent = 'head', at = [0.14, 0.06, s * 0.035]; return [0, 1, 2, 3].map(k => { const n = `a${s > 0 ? 'R' : 'L'}${k}`; rig.add(n, parent, at, all); rig.seg(n, leg, [0, 0, 0], [0.09, 0.02, s * 0.012], 0.008, 0.006, false); parent = n; at = [0.09, 0.02, s * 0.012]; return n; }); });
+  /* phase: 걸음 주기(0~1 이 한 바퀴), stride: 보폭, wave: 더듬이 흔들림 */
+  function pose(q = {}) {
+    const ph = q.phase || 0, stride = q.stride ?? 0.16, miss = {}, feet = {};
+    ant.forEach(ch => ch.forEach(n => rig.joints[n].rotation.set(0, 0, 0)));
+    legs.forEach(l => {
+      const u = ((ph + l.group * 0.5) % 1 + 1) % 1, swing = u < 0.5, k = swing ? u * 2 : (u - 0.5) * 2, fx = l.rest[0] + stride * (swing ? k - 0.5 : 0.5 - k), y = 0.01 + (swing ? 0.09 * Math.sin(Math.PI * k) : 0);
+      const target = V(fx, y, l.rest[1]); miss[l.n] = r3dIK(rig, 'c' + l.n, 't' + l.n, 'e' + l.n, target, V(0, 1, l.s * 0.7), 1, 170); feet[l.n] = [fx, y, l.rest[1]];
+    });
+    const w = q.wave ?? Math.sin(ph * Math.PI * 2);
+    ant.forEach((ch, i) => { const s = i ? 1 : -1; r3dCCD(rig, ch, [0.09, 0.02, s * 0.012], rig.world('head', [0.4, 0.2 + 0.07 * w * s, s * 0.14]), 4); });
+    return { miss, feet };
+  }
+  pose(); return { rig, group: rig.group, pose, detail: () => {}, at: (name, off) => { const p = rig.world(name, off); return [p.x, p.y, p.z]; } };
+}
+</script><script>
+/* 요가 자세 모음 (rig3d.js 의 r3dHuman 용). 일반 스크립트.
+   출처: 인도 AYUSH 부·MDNIY, Common Yoga Protocol(영문). page = PDF 쪽. 설명·주의는 그 문서를 우리말로 줄여 옮긴 것.
+   p = 맞춰진 값, q(p) = 자세, contacts = 바닥에 닿는 부위(관절 이름), caution = 학생용 화면에 반드시 함께 보일 주의. */
+const r3dBoth = f => ({ R: f(1), L: f(-1) });
+const r3dSide = (arm, leg) => ({ armR: arm(1), armL: arm(-1), legR: leg(1), legL: leg(-1) });
+
+const R3D_YOGA = [
+  { id: 'tadasana', name: '산 자세(발뒤꿈치 들기)', sans: 'Tāḍāsana', page: 24, contacts: ['toeR', 'toeL'],
+    how: '발 사이를 약 5 cm 두고 서서 깍지 낀 손을 머리 위로 올리며 뒤꿈치를 든다. 10~30초.',
+    caution: '관절염·정맥류·어지럼증이 있으면 뒤꿈치를 들지 않는다.',
+    p: { ay: 0.128, pitch: 30.345, ax: -0.093, hy: 2.25 },
+    q: p => ({ hipY: p.ay + 0.915, headPitch: 0, handR: 'relaxed', handL: 'relaxed', wristR: { turn: 90 }, wristL: { turn: 90 },
+      ...r3dSide(s => ({ to: [0, p.hy, s * 0.035], at: 'palm', pole: [0, 0, s] }), s => ({ to: [p.ax, p.ay, s * 0.072], pitch: -p.pitch, toe: p.pitch, out: 0 })) }) },
+  { id: 'vrksasana', az: 1.3, name: '나무 자세', sans: 'Vṛkṣāsana', page: 24, contacts: ['ankleL'],
+    how: '한 발로 서서 다른 발바닥을 반대쪽 허벅지 안쪽에 대고, 두 손을 머리 위에서 모은다. 10~30초, 반대쪽도.',
+    caution: '관절염·어지럼증이 있으면 하지 않는다.',
+    p: { hz: -0.075, lz: -0.05, fy: 0.81, fz: 0.02, fx: 0.02, pt: 40, hy: 2.1 },
+    q: p => ({ at: [0, p.hz], handR: 'open', handL: 'open',
+      armR: { to: [0, p.hy, 0.014], at: 'palm', pole: [0, 0, 1] }, armL: { to: [0, p.hy, -0.014], at: 'palm', pole: [0, 0, -1] },
+      legL: { to: [0, 0.07, p.lz], out: 4 }, legR: { to: [p.fx, p.fy, p.fz], pole: [0.3, 0, 1], point: p.pt } }) },
+  { id: 'trikonasana', az: 1.45, name: '삼각 자세', sans: 'Trikoṇāsana', page: 27, contacts: ['ankleR', 'ankleL', 'wristR'],
+    how: '발을 약 90 cm 벌려 오른발을 바깥으로 돌리고, 옆으로 굽혀 오른손 끝을 오른발 바로 뒤에 둔다. 왼팔은 위로, 시선은 왼손.',
+    caution: '추간판 탈출·좌골신경통·복부 수술 뒤에는 피한다. 무리해서 굽히지 않고, 발이 안 닿으면 무릎을 잡는다.',
+    p: { hipY: 0.82, hz: -0.022, hx: 0.05, tilt: 68, side: 28, px: -0.12, pz: 0.4 },
+    q: p => ({ at: [p.hx, p.hz], hipY: p.hipY, hipSide: p.tilt, side: p.side, headYaw: -40, headPitch: 8, handR: 'open', handL: 'open', wristL: { turn: -20 },
+      armR: { to: [p.px, 0.02, p.pz], at: 'palm', flat: [0, 1], pole: [-1, 0.2, 0] }, armL: { raise: 90, plane: 90, elbow: 0 },
+      legR: { to: [0, 0.07, 0.455], out: 90, pole: [0, 0, 1] }, legL: { to: [0, 0.07, -0.455], out: 0 } }) },
+  { id: 'padahastasana', name: '선 앞으로 굽히기', sans: 'Pāda-hastāsana', page: 25, contacts: ['ankleR', 'ankleL', 'wristR', 'wristL'],
+    how: '팔을 올려 몸을 늘인 뒤 앞으로 굽혀 손바닥을 바닥에 댄다. 되는 만큼만. 10~30초.',
+    caution: '심장 질환·척추나 추간판 질환·복부 염증·탈장·궤양·녹내장·근시·어지럼증이 있으면 피한다.',
+    p: { hipY: 0.976, hx: -0.202, fold: 124.12, lean: 40, px: 0.13, hp: -10 },
+    q: p => ({ at: [p.hx, 0], hipY: p.hipY, hipLean: p.fold, lean: p.lean, headPitch: p.hp, handR: 'open', handL: 'open',
+      ...r3dSide(s => ({ to: [p.px, 0.018, s * 0.19], at: 'palm', flat: [1, 0], pole: [-1, 0, s * 0.6] }), s => ({ to: [0, 0.07, s * 0.075] })) }) },
+  { id: 'ardha-chakrasana', name: '반 바퀴 자세(뒤로 젖히기)', sans: 'Ardha Cakrāsana', page: 26, contacts: ['ankleR', 'ankleL'],
+    how: '서서 손가락으로 허리 옆을 받치고 허리부터 천천히 뒤로 젖힌다. 10~30초.',
+    caution: '어지럼증이 있으면 피한다. 고혈압이면 조심해서 굽힌다.',
+    p: { hx: 0.15, hipY: 0.985, tilt: -12, lean: -40, hy: 1.08 },
+    q: p => ({ at: [p.hx, 0], hipY: p.hipY, hipLean: p.tilt, lean: p.lean, headPitch: 30, handR: 'relaxed', handL: 'relaxed',
+      ...r3dSide(s => ({ to: [p.hx - 0.05, p.hy, s * 0.165], at: 'palm', pole: [-1, 0, s * 0.5] }), s => ({ to: [0, 0.07, s * 0.075] })) }) },
+  { id: 'janu', name: '무릎 운동(반 쪼그려 앉기)', sans: 'Knee movement', page: 23, contacts: ['ankleR', 'ankleL'],
+    how: '팔을 어깨높이로 앞으로 뻗고, 허벅지가 바닥과 나란해질 때까지 무릎을 굽혔다 편다.',
+    caution: '급성 관절염이면 피한다.',
+    p: { hx: -0.232, hipY: 0.47, ax: 0, lean: 35, hl: 10 },
+    q: p => ({ at: [p.hx, 0], hipY: p.hipY, hipLean: p.lean, lean: p.hl, headPitch: 25, handR: 'open', handL: 'open', wristR: { turn: -90 }, wristL: { turn: -90 },
+      ...r3dSide(() => ({ raise: 90 + p.lean + p.hl, plane: 0, elbow: 0 }), s => ({ to: [p.ax, 0.07, s * 0.1] })) }) },
+  { id: 'vajrasana', name: '금강 자세(무릎 꿇어앉기)', sans: 'Vajrāsana', page: 29, contacts: ['kneeR', 'kneeL', 'ankleR', 'ankleL'],
+    how: '무릎을 꿇고 엉덩이를 두 뒤꿈치 사이에 얹어 허리를 세운다. 손은 무릎 위.',
+    caution: '치질이 있거나 무릎 통증·발목 부상이 있으면 피한다.',
+    p: { hipY: 0.223, ax: -0.033, ay: 0.034, pt: 75.758, px: 0.33, py: 0.17 },
+    q: p => ({ hipY: p.hipY, handR: 'relaxed', handL: 'relaxed',
+      ...r3dSide(s => ({ to: [p.px, p.py, s * 0.11], at: 'palm', flat: [1, 0], pole: [-1, 0, s * 0.4] }), s => ({ to: [p.ax, p.ay, s * 0.1], pole: [1, -0.3, 0], point: p.pt })) }) },
+  { id: 'ushtrasana', name: '낙타 자세', sans: 'Uṣṭrāsana', page: 31, contacts: ['kneeR', 'kneeL', 'ankleR', 'ankleL'],
+    how: '무릎으로 서서 뒤로 젖히며 손바닥을 뒤꿈치에 댄다. 허벅지는 바닥에 수직, 목은 갑자기 젖히지 않는다.',
+    caution: '심장 질환·탈장이 있으면 하지 않는다.',
+    p: { hipY: 0.513, hx: -0.01, ax: -0.469, ay: 0.027, tilt: -29.408, lean: -48, px: -0.42, py: 0.12 },
+    q: p => ({ at: [p.hx, 0], hipY: p.hipY, hipLean: p.tilt, lean: p.lean, headPitch: 35, handR: 'relaxed', handL: 'relaxed',
+      ...r3dSide(s => ({ to: [p.px, p.py, s * 0.11], at: 'palm', pole: [-0.3, 0, s] }), s => ({ to: [p.ax, p.ay, s * 0.1], pole: [1, 0, 0], point: 80 })) }) },
+  { id: 'vakrasana', az: 0.9, name: '앉아 비틀기', sans: 'Vakrāsana', page: 34, contacts: ['pelvis', 'hipL', 'ankleL', 'ankleR', 'wristR'],
+    how: '다리를 뻗고 앉아 오른발을 왼무릎 옆에 세우고, 왼팔은 오른무릎 바깥으로, 오른손은 뒤를 짚고 오른쪽으로 비튼다.',
+    caution: '급성 요통·척추 질환·복부 수술 뒤·생리 중에는 피한다.',
+    p: { hipY: 0.096, lx: 0.936, ly: 0.07, tw: 45, bx: -0.2, bz: 0.22, fx: 0.45, fz: -0.24 },
+    q: p => ({ hipY: p.hipY, hips: 10, twist: p.tw, headYaw: 30, handR: 'open', handL: 'open',
+      armR: { to: [p.bx, 0.018, p.bz], at: 'palm', flat: [-1, 0.5], pole: [-1, 0.5, 0.6] }, armL: { to: [p.fx, 0.03, p.fz - 0.07], at: 'palm', flat: [1, 0], pole: [1, 0.4, -0.3] },
+      legL: { to: [p.lx, p.ly, -0.095], pole: [0, 1, 0], point: 0 }, legR: { to: [p.fx, 0.07, p.fz + 0.06], pole: [0, 1, 0.1] } }) },
+  { id: 'bhujangasana', name: '코브라 자세', sans: 'Bhujaṅgāsana', page: 36, contacts: ['pelvis', 'kneeR', 'kneeL', 'wristR', 'wristL'],
+    how: '엎드려 손바닥을 가슴 옆에 짚고, 숨을 들이쉬며 머리와 가슴을 배꼽 부위까지 들어 올린다. 다리는 붙인 채 힘을 준다.',
+    caution: '복부 수술 뒤 2~3개월, 탈장·궤양이 있으면 하지 않는다.',
+    p: { hipY: 0.095, lean: -48, tilt: 86.139, px: 0.4, lf: 0, pt: 80 },
+    q: p => ({ hipY: p.hipY, hipLean: p.tilt, lean: p.lean, headPitch: 15, handR: 'open', handL: 'open',
+      ...r3dSide(s => ({ to: [p.px, 0.018, s * 0.2], at: 'palm', flat: [1, 0], pole: [-1, 0.6, s * 0.15] }), () => ({ flex: p.lf, knee: 0, abduct: -5, point: p.pt })) }) },
+  { id: 'setubandhasana', name: '다리 자세', sans: 'Setubandhāsana', page: 38, contacts: ['ankleR', 'ankleL', 'head', 'chest'],
+    how: '누워 무릎을 세우고 발목을 잡은 채 엉덩이와 몸통을 들어 올린다. 어깨·목·머리는 바닥에 둔다.',
+    caution: '궤양·탈장이 있으면 하지 않는다.',
+    p: { hipY: 0.317, tilt: 25.725, fx: 0.17, hp: -51.658, hx: 0 },
+    q: p => ({ at: [p.hx, 0], hipY: p.hipY, hipLean: -(90 + p.tilt), headPitch: p.hp, handR: 'relaxed', handL: 'relaxed',
+      ...r3dSide(s => ({ to: [p.fx - 0.03, 0.09, s * 0.19], at: 'palm', pole: [0, 0.3, s] }), s => ({ to: [p.fx, 0.07, s * 0.12], pole: [0, 1, 0] })) }) },
+  { id: 'uttana-padasana', name: '누워 다리 들기(30°)', sans: 'Uttāna Pādāsana', page: 39, contacts: ['pelvis', 'chest', 'head', 'wristR', 'wristL'],
+    how: '누워 손을 몸 옆에 두고, 무릎을 편 채 두 다리를 바닥에서 30°까지 든다. 10~30초.',
+    caution: '고혈압·요통이 있으면 한 다리씩, 숨을 참지 않고 한다.',
+    p: { hipY: 0.099, hp: -2.678, ax: 0.02, az: 0.27, tilt: 89.069 },
+    q: p => ({ hipY: p.hipY, hipLean: -p.tilt, headPitch: p.hp, handR: 'open', handL: 'open',
+      ...r3dSide(s => ({ to: [p.ax, 0.018, s * p.az], at: 'palm', flat: [1, 0], pole: [0, 0.2, s] }), () => ({ flex: 30, knee: 0, abduct: -4, point: 20 })) }) },
+  { id: 'ardha-halasana', name: '반 쟁기 자세(90°)', sans: 'Ardha Halāsana', page: 40, contacts: ['pelvis', 'chest', 'head', 'wristR', 'wristL'],
+    how: '누워 무릎을 편 채 두 다리를 90°까지 천천히 들고, 내릴 때 머리를 들지 않는다. 10~30초.',
+    caution: '허리 아래 통증이 있으면 두 다리를 함께 들지 않는다. 복부 손상·탈장이 있으면 피한다.',
+    p: { hipY: 0.099, hp: -2.732, ax: 0.02, az: 0.27, tilt: 89.072 },
+    q: p => ({ hipY: p.hipY, hipLean: -p.tilt, headPitch: p.hp, handR: 'open', handL: 'open',
+      ...r3dSide(s => ({ to: [p.ax, 0.018, s * p.az], at: 'palm', flat: [1, 0], pole: [0, 0.2, s] }), () => ({ flex: 90, knee: 0, abduct: -4, point: 20 })) }) },
+];
+/* 자세 적용. left = true 면 좌우를 뒤집는다 */
+function r3dYogaPose(h, id, left) { const y = R3D_YOGA.find(a => a.id === id), q = y.q(y.p); return h.pose(left ? r3dMirrorPose(q) : q); }
+</script>
+<script>
+const cv = document.getElementById('cv'), $ = id => document.getElementById(id), CAM = { az: 0, el: 0 }, S = { id: 'tadasana', left: false, com: true };
+let F = null, man = null, dot = null, line = null;
+function draw() {
+  const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.font = '600 15px sans-serif'; c.fillStyle = '#e3ecff';
+  const y = R3D_YOGA.find(a => a.id === S.id); $('how').textContent = `${y.name} · ${y.sans}: ${y.how}`; $('warn').textContent = '주의: ' + y.caution;
+  if (!F) { c.fillText('3D를 불러올 수 없는 환경입니다 (http 주소와 WebGL 필요).', 12, 24); return; }
+  r3dYogaPose(man, S.id, S.left); man.detail(false); man.group.updateWorldMatrix(true, true);
+  const box = new F.THREE.Box3(); man.group.traverseVisible(o => { if (o.isMesh) box.expandByObject(o); });
+  const mid = box.getCenter(new F.THREE.Vector3()), size = box.getSize(new F.THREE.Vector3()), radius = Math.max(0.55, size.length() * 0.52);
+  const T = F.stage(c, 0, 0, W, H, { cx: 0, w: 2.4, ym: 2.3, az: (y.az ?? 0.55) + CAM.az, el: 0.16 + CAM.el, look: [mid.x, mid.y, mid.z], radius }); if (!T) return;
+  man.detail(T.s > 260); T.show(man.group);
+  if (S.com) { const p = r3dCom(man); dot.position.set(...p); line.position.set(p[0], p[1] / 2, p[2]); line.scale.y = p[1]; T.show(dot); T.show(line); }
+  T.render();
+  if (S.com) { c.fillStyle = 'rgba(15,26,51,.85)'; c.fillRect(8, 8, 250, 26); c.fillStyle = '#ffdf5a'; c.fillText('노란 점: 무게중심(근사)', 14, 26); }
+}
+R3D_YOGA.forEach(y => { const b = document.createElement('button'); b.textContent = y.name; b.dataset.id = y.id; b.onclick = () => { S.id = y.id; CAM.az = CAM.el = 0; paint(); draw(); }; $('list').appendChild(b); });
+const paint = () => { document.querySelectorAll('button[data-id]').forEach(b => b.classList.toggle('on', b.dataset.id === S.id)); $('mirror').classList.toggle('on', S.left); $('com').classList.toggle('on', S.com); };
+$('mirror').onclick = () => { S.left = !S.left; paint(); draw(); }; $('com').onclick = () => { S.com = !S.com; paint(); draw(); };
+paint(); addEventListener('resize', draw); f3dDrag(cv, CAM, draw, () => !!F); draw();
+f3dLoad('../../vendor/three-0.186.1/build/three.module.js', { people: 0 }, f => {
+  F = f; const T3 = f.THREE; man = r3dHuman(T3); f.add(man.group);
+  const m = new T3.MeshBasicMaterial({ color: 0xffdf5a, depthTest: false });
+  dot = new T3.Mesh(new T3.SphereGeometry(0.035, 16, 12), m); line = new T3.Mesh(new T3.CylinderGeometry(0.006, 0.006, 1, 8), m); dot.renderOrder = line.renderOrder = 9; f.add(dot); f.add(line); window.__f3d = true; draw();
+});
+</script></body></html>

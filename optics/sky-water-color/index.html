@@ -56,14 +56,18 @@ table{width:100%;border-collapse:collapse;font-size:.9em}th,td{border:1px solid 
     <div class="view"><canvas id="stage"></canvas></div>
     <div class="ctl">
       <div class="side">
-        <div class="box"><div class="seg" id="modes"><button data-m="sky">🌤 하늘의 노을</button><button data-m="water">🐟 물속의 색</button></div></div>
-        <div class="box"><label for="time">시각 <b id="vTime"></b></label><input type="range" id="time" min="6" max="18" step="0.1" value="12">
+        <div class="box"><div class="seg" id="modes"><button data-m="sky">🌤 하늘의 노을</button><button data-m="water">🐟 물속의 색</button><button data-m="zoom">🔍 확대해 보기</button></div></div>
+        <div class="box" data-only="sky water"><label for="time">시각 <b id="vTime"></b></label><input type="range" id="time" min="6" max="18" step="0.1" value="12">
       <div class="seg" style="margin-top:6px"><button data-t="6.1">🌄 아침 노을</button><button data-t="12">☀ 한낮</button><button data-t="17.9">🌇 저녁 노을</button><button id="play">▶ 하루 보기</button></div></div>
       </div>
       <div class="side">
+        <div class="box" data-only="zoom"><div class="seg" id="zooms"><button data-z="scatter">✨ 산란</button><button data-z="absorb">💧 흡수</button><button data-z="refract">📐 굴절</button></div></div>
+        <div class="box" data-only="zoom" data-z-only="scatter"><label for="size">알갱이 지름 <b id="vSize"></b></label><input type="range" id="size" min="-2" max="1" step="0.01" value="-2"><div class="seg" style="margin-top:6px"><button data-d="-2">분자처럼 작음</button><button data-d="-0.3">연무 0.5 µm</button><button data-d="1">구름 방울 10 µm</button></div></div>
+        <div class="box" data-only="zoom" data-z-only="absorb"><label for="len">물의 길이 <b id="vLen"></b></label><input type="range" id="len" min="0" max="30" step="0.5" value="5"></div>
+        <div class="box" data-only="zoom" data-z-only="refract"><label for="inc">입사각 <b id="vInc"></b></label><input type="range" id="inc" min="0" max="85" step="1" value="45"></div>
         <div class="box" data-only="water"><label for="depth">깊이 <b id="vDepth"></b></label><input type="range" id="depth" min="0" max="30" step="0.5" value="5"></div>
         <div class="box" data-only="water" data-lv="m h g"><label for="dist">물체까지 거리 <b id="vDist"></b></label><input type="range" id="dist" min="0" max="15" step="0.5" value="2"></div>
-        <div class="box" data-lv="h g"><label style="display:flex;justify-content:flex-start;gap:6px;font-weight:400"><input type="checkbox" id="ozone" checked> 오존의 흡수 넣기</label></div>
+        <div class="box" data-lv="h g" data-only="sky water"><label style="display:flex;justify-content:flex-start;gap:6px;font-weight:400"><input type="checkbox" id="ozone" checked> 오존의 흡수 넣기</label></div>
         <div class="box"><div class="seg"><button id="fs">⛶ 전체 화면</button></div></div>
       </div>
       <div class="side">
@@ -110,6 +114,33 @@ const skyColor = (mv, elev, du = 300) => { const m = airMass(elev), mo = ozoneAi
 
 // 수평면(수면)에 닿는 빛(대기 밖 햇빛 = 1): 직접 햇빛 × sin(고도) + 하늘빛. 하늘은 머리 위 밝기로 고르다고 본 근사(π·L = skyRadiance/4)
 const surfaceLight = (elev, du = 300) => ({ direct: sunlight(elev, du).map((v) => v * Math.sin(Math.max(0, elev) * Math.PI / 180)), sky: skyColor(1, elev, du).map((v) => v / 4) });
+
+/* ── 2-2. 미(Mie) 산란: 구형 알갱이, 실수 굴절률 m (Bohren & Huffman 의 급수) ── */
+// x = π·지름/파장(주변 매질 기준). 반환: Q = 산란 효율(산란 단면적/기하 단면적), S = 각도별 (|S1|²+|S2|²)/2
+function mie(x, m, angles) {
+  const N = Math.ceil(x + 4 * Math.cbrt(x) + 2), mx = m * x, top = Math.ceil(Math.max(N, mx)) + 16, D = new Float64Array(top + 1);
+  for (let n = top; n > 0; n--) D[n - 1] = n / mx - 1 / (D[n] + n / mx);
+  const a = [], b = []; let p0 = Math.cos(x), p1 = Math.sin(x), c0 = -Math.sin(x), c1 = Math.cos(x), Q = 0;
+  for (let n = 1; n <= N; n++) {
+    const psi = (2 * n - 1) / x * p1 - p0, chi = (2 * n - 1) / x * c1 - c0;
+    const coef = (f) => { const u = f * psi - p1, vr = f * psi - p1, vi = -(f * chi - c1), q = vr * vr + vi * vi; return [u * vr / q, -u * vi / q]; };
+    const an = coef(D[n] / m + n / x), bn = coef(m * D[n] + n / x);
+    a.push(an); b.push(bn); Q += (2 * n + 1) * (an[0] ** 2 + an[1] ** 2 + bn[0] ** 2 + bn[1] ** 2);
+    p0 = p1; p1 = psi; c0 = c1; c1 = chi;
+  }
+  const S = angles.map((th) => {
+    const mu = Math.cos(th); let pm = 0, pn = 1, r1 = 0, i1 = 0, r2 = 0, i2 = 0;
+    for (let n = 1; n <= N; n++) {
+      const tau = n * mu * pn - (n + 1) * pm, f = (2 * n + 1) / (n * (n + 1)), an = a[n - 1], bn = b[n - 1];
+      r1 += f * (an[0] * pn + bn[0] * tau); i1 += f * (an[1] * pn + bn[1] * tau);
+      r2 += f * (an[0] * tau + bn[0] * pn); i2 += f * (an[1] * tau + bn[1] * pn);
+      const next = ((2 * n + 1) * mu * pn - (n + 1) * pm) / n; pm = pn; pn = next;
+    }
+    return (r1 * r1 + i1 * i1 + r2 * r2 + i2 * i2) / 2;
+  });
+  return { Q: 2 * Q / (x * x), S };
+}
+const N_WATER = [1.3314, 1.3343, 1.3392];                            // 650·550·450 nm, 상온의 물(근삿값)
 
 /* ── 3. 수면파와 빛무늬(카우스틱) ────────────────────────── */
 // 파동 하나: {type:0 평면파, kx, kz, A, phase} 또는 {type:1 원형파, x, z, k, A, phase}. 길이 cm
@@ -375,6 +406,7 @@ function table() {
   el.innerHTML = `<p>지금 태양 고도 ${e.toFixed(1)}°, 공기의 대기량 m = ${m.toFixed(1)}, 오존의 대기량 = ${mo.toFixed(1)}</p><table><tr><th>파장</th><th>τ 산란</th><th>τ 오존</th><th>남은 햇빛</th><th>물 흡수 a (m⁻¹)</th></tr>${NM.map((n, i) => `<tr><td>${n} nm</td><td>${rayleighTau(n).toFixed(3)}</td><td>${o[i].toFixed(3)}</td><td>${(T[i] * 100).toFixed(T[i] < 0.1 ? 2 : 1)} %</td><td>${WATER_A[i]}</td></tr>`).join('')}</table>`;
 }
 function draw() {
+  if (S.mode === 'zoom') return zoomFrame(0);
   const dpr = Math.min(devicePixelRatio, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
   cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const e = elevAt(S.time), T = S.mode === 'sky' ? sky(W, H) : water(W, H), kid = S.level === 'e';
@@ -411,12 +443,15 @@ const TXT = {
 };
 const MATH = `<p class="eq">산란: τ(λ) = 0.097 (550/λ)⁴　　직접 햇빛: T = e^(−τ_산란·m − τ_오존·m_O3)</p><p class="eq">물속: I = I₀ e^(−a(λ)·d)</p><p class="eq">하늘빛: L ∝ m_v (e^(−τ m_v) − e^(−τ m_s)) / (m_s − m_v) · e^(−τ_오존 m_O3)</p><p>m_s: 햇빛이 지나는 대기량, m_v: 우리가 보는 방향의 대기량(머리 위 1, 지평선 쪽은 이 모형에서 20). 한 번 산란한 빛을 높이에 따라 더해(적분) 얻은 식입니다.</p><div id="live"></div>`;
 function show(p) {                                            // 질문에 맞는 장면 만들기
+  if (p.mode === 'zoom') return zoomShow(p);
   stop(); S.ozone = p.ozone ?? true; $('#ozone').checked = S.ozone;
   S.mode = p.mode;
   for (const id of ['time', 'depth', 'dist']) if (p[id] !== undefined) { S[id] = p[id]; $('#' + id).value = p[id]; }
   update(true);
 }
 function words() {
+  if (S.mode === 'zoom') return zoomWords();
+  $('#math').hidden = false;
   const t = TXT[S.level], [title, body] = t[S.mode];
   $('#story').innerHTML = `<h3>${title}</h3>${body}`;
   $('#quiz').innerHTML = `<h3>🤔 먼저 생각해 보기</h3>` + t.q.map(([q, a, p], i) => `<div class="q"><b>${i + 1}. ${q}</b>${p ? `<button data-q="${i}">▶ 화면에서 보기</button>` : ''}<details><summary>답 확인</summary><p>${a}</p></details></div>`).join('');
@@ -424,12 +459,13 @@ function words() {
   $('#math').innerHTML = S.level === 'h' ? `<h3>📐 식과 지금 값</h3>${MATH}` : S.level === 'g' ? `<details><summary>📐 계산에 쓴 식과 값 보기</summary>${MATH}</details>` : '';
 }
 function update(keep) {
-  $$('[data-only]').concat($$('[data-lv]')).forEach((el) => (el.hidden = (el.dataset.only && el.dataset.only !== S.mode) || !!(el.dataset.lv && !el.dataset.lv.includes(S.level))));
+  $$('[data-only]').concat($$('[data-lv]')).forEach((el) => (el.hidden = (el.dataset.only && !el.dataset.only.split(' ').includes(S.mode)) || !!(el.dataset.zOnly && el.dataset.zOnly !== S.zoom) || !!(el.dataset.lv && !el.dataset.lv.includes(S.level))));
   if (!'hg'.includes(S.level)) { S.ozone = true; $('#ozone').checked = true; }
   for (const b of $$('#levels button')) b.setAttribute('aria-pressed', b.dataset.l === S.level);
   for (const b of $$('#modes button')) b.setAttribute('aria-pressed', b.dataset.m === S.mode);
   const open = keep ? $$('#quiz details').map((d) => d.open) : [], pos = $('.right').scrollTop;
   words(); draw();
+  if (S.mode === 'zoom' && !zraf) zraf = requestAnimationFrame(zoomLoop);
   if (keep) { $$('#quiz details').forEach((d, i) => (d.open = open[i])); $('.right').scrollTop = pos; }
 }
 for (const b of $$('#levels button')) b.onclick = () => { S.level = b.dataset.l; update(); };
@@ -443,6 +479,175 @@ function stop() { clearInterval(timer); timer = 0; $('#play').textContent = '▶
 $('#play').onclick = () => { if (timer) return stop(); if (S.time > 17.8) setTime(6); $('#play').textContent = '⏸ 멈춤'; timer = setInterval(() => { setTime(Math.min(18, +(S.time + 0.1).toFixed(1))); if (S.time >= 18) stop(); }, 90); };
 $('#fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('#scene').requestFullscreen?.());
 document.addEventListener('fullscreenchange', () => { $('#fs').textContent = document.fullscreenElement ? '✕ 전체 화면 끝' : '⛶ 전체 화면'; });
+/* ── 확대해 보기: 산란(레일리·미) · 흡수 · 굴절 ── */
+const Z = { d: -2, len: 5, inc: 45, t: 0, photons: [], count: [0, 0, 0], pass: [0, 0, 0], emit: 0, key: '', mie: null };
+S.zoom = 'scatter';
+const HEX = ['#ef4444', '#22c55e', '#3b82f6'], NAMES = ['빨강', '초록', '파랑'];
+const ANG = Array.from({ length: 181 }, (_, i) => i * Math.PI / 180);
+
+function mieNow() {                                               // 지름이 ±15 % 섞인 알갱이 무리(무지갯빛 잔물결을 고른다)
+  const key = Z.d.toFixed(2); if (Z.key === key) return Z.mie;
+  const d = Math.pow(10, Z.d) * 1000, sizes = Array.from({ length: 15 }, (_, i) => d * (0.85 + 0.3 * i / 14));
+  const out = NM.map((lam, c) => {
+    const I = new Array(181).fill(0); let C = 0;
+    for (const s of sizes) { const r = mie(Math.PI * s / lam, 1.333, ANG), k = 2 * Math.PI / lam; C += r.Q * s * s; r.S.forEach((v, i) => (I[i] += v / (k * k))); }
+    const cdf = []; let acc = 0; I.forEach((v) => cdf.push((acc += v)));
+    return { C, I, cdf };
+  });
+  Z.key = key; Z.mie = out; return out;
+}
+const norm = (v) => { const p = Math.max(...v) || 1; return v.map((x) => x / p); };
+
+function dot(x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function label(text, x, y, align = 'left', col = '#e2e8f0') { g.fillStyle = col; g.textAlign = align; g.font = '13px sans-serif'; g.fillText(text, x, y); }
+
+function scatterView(W, H, dt) {
+  const m = mieNow(), C = m.map((o) => o.C), tall = W < 560, A = tall ? [0, 0, W, H * 0.5] : [0, 0, W * 0.52, H], B = tall ? [0, H * 0.5, W, H * 0.5] : [W * 0.52, 0, W * 0.48, H];
+  const cx = A[2] * 0.52, cy = A[3] * 0.5, um = Math.pow(10, Z.d), R = 7 + (Z.d + 2) * 13;
+  // 빛 알갱이: 왼쪽에서 들어와, 산란되는 색의 비율은 단면적에 비례
+  Z.emit += dt * 34;
+  while (Z.emit > 1) { Z.emit--; const c = Math.floor(Math.random() * 3); Z.photons.push({ c, x: 0, y: cy + (Math.random() - 0.5) * R * 1.6, a: 0, out: false, hit: Math.random() < 0.85 * C[c] / Math.max(...C) }); }
+  const v = A[2] * 0.55;
+  for (const p of Z.photons) {
+    p.x += v * dt * Math.cos(p.a); p.y += v * dt * Math.sin(p.a);
+    if (p.hit && !p.out && p.x >= cx) { p.out = true; const cdf = m[p.c].cdf, u = Math.random() * cdf[180]; let i = cdf.findIndex((q) => q >= u); p.a = (Math.random() < 0.5 ? -1 : 1) * i * Math.PI / 180; p.x = cx; p.y = cy; }
+  }
+  Z.photons = Z.photons.filter((p) => p.x > -5 && p.x < A[2] && p.y > 0 && p.y < A[3]);
+  for (const p of Z.photons) dot(p.x, p.y, 3, HEX[p.c]);
+  const gr = g.createRadialGradient(cx - R * 0.3, cy - R * 0.3, 1, cx, cy, R); gr.addColorStop(0, '#e2e8f0'); gr.addColorStop(1, '#475569');
+  g.globalAlpha = 0.9; g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.globalAlpha = 1;
+  label('햇빛 →', 10, cy - R - 14); label(`알갱이 (확대, 실제 지름 ${um < 0.1 ? um.toFixed(3) : um.toFixed(2)} µm)`, cx, A[3] - 12, 'center');
+  // 각분포(극좌표)
+  const px = B[0] + B[2] * 0.5, py = B[1] + B[3] * 0.5, rad = Math.min(B[2], B[3]) * 0.4;
+  const max = Math.max(...m.flatMap((o) => o.I)), ratio = m[1].I[0] / (m[1].I[90] || 1e-30), squash = ratio > 5 ? 0.2 : 1;
+  g.strokeStyle = '#334155'; g.lineWidth = 1; for (const k of [0.5, 1]) { g.beginPath(); g.arc(px, py, rad * k, 0, 7); g.stroke(); }
+  g.beginPath(); g.moveTo(px - rad, py); g.lineTo(px + rad, py); g.stroke();
+  m.forEach((o, c) => {
+    g.strokeStyle = HEX[c]; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i <= 360; i++) { const k = i <= 180 ? i : 360 - i, r = rad * Math.pow(o.I[k] / max, squash), t = i * Math.PI / 180; g.lineTo(px + r * Math.cos(t), py + r * Math.sin(t)); }
+    g.stroke();
+  });
+  dot(px, py, 3, '#fff'); label('산란된 빛의 방향별 세기', px, B[1] + 18, 'center'); label('앞 →', px + rad + 4, py - 4); label('← 뒤', px - rad - 4, py - 4, 'right');
+  if (squash < 1) label('앞으로 몰려서 반지름을 압축해 그림', px, B[1] + B[3] - 34, 'center', '#94a3b8');
+  [['앞(5°)', 5], ['옆(90°)', 90]].forEach(([name, i], j) => { const x = px - 100 + j * 120; dot(x, B[1] + B[3] - 16, 9, rgbCss(norm(m.map((o) => o.I[i])))); label(`${name}의 색`, x + 14, B[1] + B[3] - 11); });
+  return norm(C);
+}
+
+function molecule(x, y, shake) {
+  const j = shake ? Math.sin(Z.t * 40) * 4 * shake : 0;
+  dot(x - 7 - j, y + 6 + j * 0.5, 4, '#cbd5e1'); dot(x + 7 + j, y + 6 - j * 0.5, 4, '#cbd5e1'); dot(x, y, 7, shake ? '#f97316' : '#38bdf8');
+}
+function absorbView(W, H, dt) {
+  const x0 = 46, x1 = W - 20, L = Math.max(Z.len, 0.5), px = (x1 - x0) * 0.86 / L, cols = Math.floor((x1 - x0) * 0.86 / 48);
+  if (Z.key2 !== Z.len) { Z.key2 = Z.len; Z.count = [0, 0, 0]; Z.pass = [0, 0, 0]; Z.photons = []; Z.hits = []; }
+  Z.emit += dt * 30;
+  while (Z.emit > 1) { Z.emit--; const c = Math.floor(Math.random() * 3), stop = -Math.log(1 - Math.random()) / WATER_A[c]; Z.photons.push({ c, s: 0, stop, y: (Math.random() - 0.5) * H * 0.08 }); Z.count[c]++; if (stop >= Z.len) Z.pass[c]++; }
+  const lane = (c) => H * (0.2 + 0.3 * c), end = x0 + Z.len * px;
+  g.fillStyle = 'rgba(14,116,144,.35)'; g.fillRect(x0, H * 0.06, end - x0, H * 0.88);
+  for (let c = 0; c < 3; c++) {
+    for (let i = 0; i < cols; i++) { const mx = x0 + (i + 0.5) * (end - x0) / cols, hit = Z.hits.find((h) => h.c === c && h.i === i); if (Z.len > 0) molecule(mx, lane(c) + 26, hit ? hit.life : 0); }
+    label(NAMES[c], 6, lane(c) + 4, 'left', HEX[c]);
+    label(`통과 ${Z.count[c] ? (100 * Z.pass[c] / Z.count[c]).toFixed(0) : '–'} %  (식 e^(−ad) = ${(100 * Math.exp(-WATER_A[c] * Z.len)).toFixed(0)} %)`, x1, lane(c) - H * 0.07, 'right');
+  }
+  const speed = L / 2;                                            // 물을 2초에 지나는 느린 화면
+  for (const p of Z.photons) {
+    p.s += speed * dt;
+    if (p.s >= p.stop && p.stop < Z.len) { p.dead = true; Z.hits.push({ c: p.c, i: Math.min(cols - 1, Math.floor(p.stop / L * cols)), life: 1 }); }
+    else dot(x0 + p.s * px, lane(p.c) + p.y, 3, HEX[p.c]);
+  }
+  Z.photons = Z.photons.filter((p) => !p.dead && p.s * px < x1 - x0);
+  label(`← 물 ${Z.len} m →`, (x0 + end) / 2, H * 0.06 - 6, 'center');
+  Z.hits.forEach((h) => (h.life -= dt * 1.5)); Z.hits = Z.hits.filter((h) => h.life > 0);
+  label('흡수한 분자(주황)는 빛 에너지를 받아 떨립니다 → 열', W / 2, H - 6, 'center');
+  return WATER_A.map((a) => Math.exp(-a * Z.len));
+}
+
+function refractView(W, H) {
+  const cx = W * 0.42, cy = H * 0.5, i = Z.inc * Math.PI / 180, th = N_WATER.map((n) => Math.asin(Math.sin(i) / n)), L = Math.min(W, H) * 0.46;
+  g.fillStyle = 'rgba(14,116,144,.45)'; g.fillRect(0, cy, W, H - cy);
+  g.setLineDash([5, 5]); g.strokeStyle = '#94a3b8'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, cy - L); g.lineTo(cx, cy + L); g.stroke(); g.setLineDash([]);
+  // 파면: 물속에서는 파장이 1/n 로 짧아지고 느려진다(경계를 따라서는 이어진다)
+  const wave = (t, lam, sign) => {
+    const ux = Math.sin(t), uy = Math.cos(t);
+    g.strokeStyle = 'rgba(226,232,240,.6)'; g.lineWidth = 1.5;
+    for (let k = 0; k < 14; k++) {
+      const s = sign < 0 ? -(k * lam + lam - (Z.t * 30) % lam) : k * lam + ((Z.t * 30 * lam / 26) % lam);
+      if (Math.abs(s) > L) continue;
+      const mx = cx + ux * s, my = cy + uy * s;
+      g.beginPath(); g.moveTo(mx - uy * 28, my + ux * 28); g.lineTo(mx + uy * 28, my - ux * 28); g.stroke();
+    }
+  };
+  wave(i, 26, -1); wave(th[1], 26 / N_WATER[1], 1);
+  g.lineWidth = 2.5; g.strokeStyle = '#fde68a'; g.beginPath(); g.moveTo(cx - Math.sin(i) * L, cy - Math.cos(i) * L); g.lineTo(cx, cy); g.stroke();
+  th.forEach((t, c) => { g.strokeStyle = HEX[c]; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(t) * L, cy + Math.cos(t) * L); g.stroke(); });
+  label('공기 (n ≈ 1.000)', 10, cy - 10); label('물 (n ≈ 1.33)', 10, cy + 22);
+  label(`입사각 ${Z.inc}°`, cx - 12, cy - L * 0.5, 'right'); label(`굴절각 ${(th[1] * 180 / Math.PI).toFixed(1)}°`, cx - 12, cy + L * 0.6, 'right');
+  // 색마다 다른 꺾임을 40배로 벌려 보기
+  const ix = W * 0.82, iy = cy + H * 0.14, r = Math.min(W * 0.14, H * 0.24);
+  g.fillStyle = '#0f172a'; g.strokeStyle = '#fcd34d'; g.lineWidth = 2; g.beginPath(); g.arc(ix, iy, r, 0, 7); g.fill(); g.stroke();
+  th.forEach((t, c) => { const a = (t - th[1]) * 40; g.strokeStyle = HEX[c]; g.beginPath(); g.moveTo(ix - Math.sin(a) * r * 0.85, iy - Math.cos(a) * r * 0.85); g.lineTo(ix + Math.sin(a) * r * 0.85, iy + Math.cos(a) * r * 0.85); g.stroke(); });
+  label('🔍 색 사이 각 40배', ix, iy + r + 18, 'center'); label(`빨강−파랑 ${((th[0] - th[2]) * 180 / Math.PI).toFixed(2)}°`, ix, iy + r + 36, 'center');
+  return th.map((t) => t * 180 / Math.PI);
+}
+
+function zoomBars(v) {
+  window.__bars = v;
+  const kid = S.level === 'e', deg = S.zoom === 'refract';
+  bg.clearRect(0, 0, 320, 150); bg.font = '14px sans-serif'; bg.textAlign = 'left';
+  v.forEach((x, i) => { const y = 14 + i * 46, w = (deg ? x / 50 : x) * 240; bg.fillStyle = '#cbd5e1'; bg.fillText(kid ? NAMES[i] + '빛' : `${NAMES[i]} ${NM[i]} nm`, 4, y + 4); bg.fillStyle = HEX[i]; bg.fillRect(4, y + 10, w, 16); bg.fillStyle = '#fcd34d'; if (!kid) bg.fillText(deg ? x.toFixed(2) + '°' : (x * 100).toFixed(0) + ' %', w + 12, y + 23); });
+}
+let zlast = 0, zraf = 0;
+function zoomFrame(dt) {
+  const dpr = Math.min(devicePixelRatio, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#0b1224'; g.fillRect(0, 0, W, H);
+  zoomBars(S.zoom === 'scatter' ? scatterView(W, H, dt) : S.zoom === 'absorb' ? absorbView(W, H, dt) : refractView(W, H));
+  const um = Math.pow(10, Z.d);
+  $('#barTitle').textContent = { scatter: '산란이 잘 되는 정도(가장 큰 색 = 100)', absorb: '이 길이를 통과하는 빛', refract: '색마다 꺾인 각(굴절각)' }[S.zoom];
+  $('#note').textContent = { scatter: um < 0.1 ? '레일리 산란 영역: 짧은 파장이 훨씬 잘 흩어집니다.' : um < 2 ? '미산란 영역: 앞으로 몰리고 색 차이가 복잡해집니다.' : '큰 알갱이: 색 차이가 거의 없어 하얗게 흩어집니다.', absorb: '빛 알갱이를 세어 본 값이 지수 함수에 가까워집니다.', refract: '물속에서는 빛이 느려지고 파장이 짧아져 꺾입니다.' }[S.zoom];
+  $('#vSize').textContent = (um < 0.1 ? um.toFixed(3) : um.toFixed(2)) + ' µm'; $('#vLen').textContent = Z.len + ' m'; $('#vInc').textContent = Z.inc + '°';
+}
+function zoomLoop(ms) {
+  if (S.mode !== 'zoom') { zraf = 0; return; }
+  const dt = Math.min((ms - zlast) / 1000 || 0, 0.05); zlast = ms; Z.t += dt; zoomFrame(dt); zraf = requestAnimationFrame(zoomLoop);
+}
+
+/* 설명: [쉬운 말(초·중), 자세히(고·일반)] */
+const ZT = {
+  scatter: ['레일리 산란과 미산란', [
+    `<p>햇빛이 작은 알갱이를 만나면 사방으로 흩어져요. 이것이 <b>산란</b>이에요.</p><p><b>아주 작은 알갱이</b>(공기 분자)는 파란빛을 가장 잘 흩어요 → 파란 하늘.</p><p><b>큰 알갱이</b>(구름 물방울)는 모든 색을 비슷하게 흩어요 → 하얀 구름.</p>`,
+    `<p><b>레일리 산란</b>(지름 ≪ 파장): 세기 ∝ λ⁻⁴, 앞과 뒤로 대칭입니다. 하늘의 파랑이 여기서 옵니다.</p><p><b>미 산란</b>(지름 ≈ 파장 이상): 구형 알갱이의 전자기파 해(Mie 급수)로 계산합니다. 빛이 앞으로 몰리고, 알갱이가 클수록 파장 의존성이 약해집니다. 구름·안개가 희고 해 주위가 밝게 번지는 까닭입니다.</p><p class="src">굴절률 1.333의 물방울로 계산했습니다(분자에도 작은 알갱이 극한의 모양은 같습니다). 지름은 ±15 % 섞었습니다.</p>`]],
+  absorb: ['흡수를 확대해 보기', [
+    `<p>물속에서 빛의 일부는 물 분자에게 <b>에너지를 주고 사라져요</b>. 이것이 <b>흡수</b>예요. 빨간빛이 가장 먼저 흡수돼요.</p>`,
+    `<p>물의 빨간빛 흡수는 주로 O–H 결합 <b>진동의 배음</b>에서 옵니다. 광자 하나가 살아남을 확률이 거리마다 일정하게 줄어들어, 많은 광자를 세면 I/I₀ = e^(−ad)가 됩니다.</p><p class="src">분자 그림은 개념도입니다. 실제 분자 수와 간격, 빛의 속력은 비율대로가 아닙니다.</p>`]],
+  refract: ['굴절을 확대해 보기', [
+    `<p>빛이 공기에서 물로 들어가면 <b>느려지면서 꺾여요</b>. 그래서 물속의 물건은 실제보다 얕아 보여요. 색마다 꺾이는 정도가 아주 조금 달라요.</p>`,
+    `<p>경계를 따라 파면이 이어져야 하므로 sin i = n sin r(<b>스넬 법칙</b>)이 성립합니다. 물속 파장은 λ/n입니다. 파란빛의 n이 더 커서 더 많이 꺾입니다(<b>분산</b>). 이것이 무지개의 색을 가릅니다.</p>`]],
+};
+const ZQ = {
+  scatter: [['구름은 왜 하얄까요?', '물방울이 커서 모든 색을 비슷하게 흩기 때문입니다.', { mode: 'zoom', zoom: 'scatter', d: 1 }], ['하늘은 왜 파랄까요?', '아주 작은 공기 분자는 파란빛을 훨씬 잘 흩기 때문입니다.', { mode: 'zoom', zoom: 'scatter', d: -2 }], ['안개 속에서 앞쪽 불빛 주위가 뿌옇게 번지는 까닭은?', '큰 알갱이는 빛을 주로 앞쪽으로 흩습니다.', { mode: 'zoom', zoom: 'scatter', d: 0.7 }]],
+  absorb: [['물의 길이를 늘리면 가장 먼저 사라지는 색은?', '빨강입니다.', { mode: 'zoom', zoom: 'absorb', len: 5 }], ['파란빛은 30 m에서 얼마나 남을까요?', '약 76 %입니다(순수한 물).', { mode: 'zoom', zoom: 'absorb', len: 30 }]],
+  refract: [['똑바로(입사각 0°) 들어가면 꺾일까요?', '꺾이지 않습니다. 다만 속력과 파장은 달라집니다.', { mode: 'zoom', zoom: 'refract', inc: 0 }], ['입사각이 클 때 색 사이의 각은 어떻게 될까요?', '더 벌어집니다.', { mode: 'zoom', zoom: 'refract', inc: 80 }]],
+};
+function zoomWords() {
+  const [title, body] = ZT[S.zoom], deep = 'hg'.includes(S.level), list = ZQ[S.zoom];
+  $('#story').innerHTML = `<h3>${title}</h3>${body[deep ? 1 : 0]}`; $('#math').innerHTML = ''; $('#math').hidden = true;
+  $('#quiz').innerHTML = `<h3>🤔 먼저 생각해 보기</h3>` + list.map(([q, a], i) => `<div class="q"><b>${i + 1}. ${q}</b><button data-q="${i}">▶ 화면에서 보기</button><details><summary>답 확인</summary><p>${a}</p></details></div>`).join('');
+  for (const b of $$('#quiz [data-q]')) b.onclick = () => show(list[+b.dataset.q][2]);
+}
+function zoomReset() { Z.photons = []; Z.key2 = null; Z.hits = []; }
+function zoomPick(z) { S.zoom = z; zoomReset(); for (const b of $$('#zooms button')) b.setAttribute('aria-pressed', b.dataset.z === z); }
+function zoomShow(p) {
+  const turned = S.mode !== 'zoom' || S.zoom !== p.zoom; S.mode = 'zoom'; zoomPick(p.zoom);
+  for (const [k, id] of [['d', 'size'], ['len', 'len'], ['inc', 'inc']]) if (p[k] !== undefined) { Z[k] = p[k]; $('#' + id).value = p[k]; }
+  update(!turned);
+}
+for (const b of $$('#zooms button')) b.onclick = () => { zoomPick(b.dataset.z); update(); };
+for (const [id, k] of [['size', 'd'], ['len', 'len'], ['inc', 'inc']]) { $('#' + id).oninput = (e) => { Z[k] = +e.target.value; }; Z[k] = +$('#' + id).value; }
+for (const b of $$('[data-d]')) b.onclick = () => { Z.d = +b.dataset.d; $('#size').value = Z.d; };
+window.__z = Z;
+zoomPick('scatter');
+
 new ResizeObserver(draw).observe(cv.parentElement);
 for (const id of ['time', 'depth', 'dist']) S[id] = +$('#' + id).value;
 S.ozone = $('#ozone').checked;

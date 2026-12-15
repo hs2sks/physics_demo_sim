@@ -45,6 +45,7 @@ footer{padding:6px 8px 8px;background:#0b1522}
 #choices.many button{font-size:13px}
 #choices button.on{background:#1f6fd6;border-color:#8ec5ff;font-weight:700}
 #choices button:disabled{opacity:.55;cursor:default}
+#choices button.off{border-style:dashed;opacity:.35}
 #choices .none{flex:1;border:2px dashed #2c4466;border-radius:10px;color:#6f849e;font-size:13px;display:flex;align-items:center;justify-content:center}
 #tap{position:relative;overflow:hidden;width:100%;height:68px;border:0;border-radius:14px;background:#ffcf33;color:#1b2330;font-size:22px;font-weight:800;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #tap:disabled{background:#2a3b52;color:#8aa0bb}
@@ -102,6 +103,10 @@ tr.me{background:#1f4a7a;font-weight:700}
   #choices button,#choices .none{flex:1 1 0;min-height:0}
   #choices.many{flex-direction:row;flex-wrap:wrap}
   #choices.many button{flex:1 0 44%;font-size:12px;line-height:1.15}
+  /* 토스 4칸은 2×2: 위 = 왼쪽·오른쪽, 아래 = 가운데·변화 */
+  #choices.slots{flex-direction:row;flex-wrap:wrap}
+  #choices.slots button{flex:1 0 44%;font-size:13px;line-height:1.2}
+  #choices.slots button:nth-child(2){order:2}#choices.slots button:nth-child(3){order:1}#choices.slots button:nth-child(4){order:3}
   #swing{flex-direction:column-reverse}
   #swing button{min-height:0}
   #tap{line-height:1.3;padding:0 6px}
@@ -572,13 +577,17 @@ tr.me{background:#1f4a7a;font-weight:700}
       const i = [0, 1, 2, 3, 4, 5].filter(k => k !== setter && k !== lib && isFront(slotOf(m, t, k)))[0];
       hit[0] = i; opts = [0];
     }
+    /* 고르는 칸은 4개로 고정: 0 왼쪽 · 1 가운데(속공/시간차) · 2 오른쪽 · 3 변화(후위/평행/2단). 가운데·변화는 가능한 것 중 랠리마다 하나 */
+    const one = list => { const a = list.filter(c => opts.includes(c)); return a.length ? a[Math.floor(m.r() * a.length)] : null; };
+    const slots = [one([0]), one([1, 4]), one([2]), one([3, 5, 6])];
+    opts = slots.filter(c => c !== null);
     const o = other(t);
     pos[o] = baseDef(m, o, pos[o]).map((to, i) => clampMove(pos[o][i], to, T));
     /* 공격수는 도움닫기 자리로 물러난다 */
     [0, 1, 2, 3].forEach(c => { const i = hit[c]; if (i < 0) return; const back = !isFront(slotOf(m, t, i)); mine[i] = clampMove(mine[i], mir(t, ...(c === 2 && back ? [2.9, 8.0] : START[c])), T); });
     mine[setter] = [sp[0], sp[1]];
     const note = real ? '' : `세터가 못 잡는 공! ${nameOf(m, t, setter)}(이)가 대신 올린다`;
-    return { kind: 'pass', team: t, actor: first, setter, good, grade, note, flight: f, dur: f.T, rate: RATE.pass, pos, opts, hit, attacks: ph.attacks };
+    return { kind: 'pass', team: t, actor: first, setter, good, grade, note, flight: f, dur: f.T, rate: RATE.pass, pos, opts, slots, hit, attacks: ph.attacks };
   }
   const SETS = [{ name: '왼쪽', lane: 0, x: 8.1, T: 1.15 }, { name: '속공', lane: 1, x: 8.3, T: 0.6 }, { name: '오른쪽', lane: 2, x: 8.1, T: 1.15 }, { name: '후위', lane: 1, x: 5.8, T: 1.0 }, { name: '시간차', lane: 1, x: 8.1, T: 0.95 }, { name: '평행', lane: 0, x: 8.2, T: 0.75 }, { name: '2단 공격', lane: 1, x: 8.55, T: 0.6 }];
   function doSet(m, ph, choice) {
@@ -1603,8 +1612,8 @@ const Sfx = (function () {
   }
 
   function btns(list, onPick, sel, locked) {
-    const box = $('choices'); box.innerHTML = ''; box.classList.toggle('many', list.length > 4);
-    list.forEach(([val, label], n) => { const b = document.createElement('button'); b.textContent = label; b.dataset.v = val; b.dataset.k = 'QWERTYU'[n]; if (val === sel) b.className = 'on'; b.disabled = !!locked; b.onclick = () => { onPick(val); [...box.children].forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); });
+    const box = $('choices'); box.innerHTML = ''; box.classList.toggle('many', list.length > 4); box.classList.remove('slots');
+    list.forEach(([val, label], n) => { const b = document.createElement('button'); b.textContent = label; b.dataset.v = val; b.dataset.k = 'QWERTYU'[n]; if (val === sel) b.className = 'on'; if (val === null) b.className = 'off'; b.disabled = !!locked || val === null; b.onclick = () => { onPick(val); [...box.children].forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); });
     if (!list.length) { const d = document.createElement('div'); d.className = 'none'; d.textContent = '지금은 고를 것이 없어요'; box.appendChild(d); }
   }
   const hint = s => { $('hint').textContent = s; };
@@ -1713,7 +1722,7 @@ const Sfx = (function () {
     serve: ['1. 서브', '선수마다 자기 서브가 정해져 있어요. 아래 <b>큰 단추</b>를 눌러 공을 띄우세요.'],
     toss: ['2. 서브 치기', '공에 <b>고리</b>가 보여요. 큰 고리가 안쪽 원과 겹쳐 <b>초록색</b>이 되는 순간 <b>살살·보통·강타</b> 중 하나를 누르세요. 늦으면 네트, 빠르면 아웃!<br>강타는 빠른 대신 네트를 아슬아슬하게 넘고 타이밍 여유가 좁아요. <b>목표</b> 단추로 어디로 넣을지도 고를 수 있어요.'],
     recv: ['3. 받기', '고리가 겹칠 때 큰 단추를 <b>누르고</b>, 막대가 <b>초록 칸</b>에 오면 <b>떼세요</b>.<br>막대는 <b>팔로 미는 세기</b>예요. 빠른 공은 덜 밀고 팔을 살짝 빼 주면 공과 닿아 있는 시간이 길어져 힘이 줄어요. 느린 공은 더 밀어 올려요.'],
-    pass: ['4. 토스 고르기', '작은 단추로 공격을 고르세요. 시간은 기다려 줍니다.<br>리시브가 좋을수록 <b>속공·시간차·2단 공격</b>까지 고를 수 있고, 흔들리면 높은 토스만 돼요.'],
+    pass: ['4. 토스 고르기', '네 칸에서 공격을 고르세요. <b>왼쪽 · 가운데 · 오른쪽 · 변화</b> 자리는 늘 같아요. 시간은 기다려 줍니다.<br>리시브가 좋을수록 많이 열려요(가운데는 완벽할 때만). 세터가 못 올리거나 뛸 선수가 없으면 그 칸은 닫혀요.'],
     attack: ['5. 스파이크', '방향(직선·대각)을 고르고, 고리가 겹칠 때 세기 단추를 누르세요. 잘 맞으면 타점이 높아져요.<br><b>살살</b>은 블로커를 넘기는 페인트, <b>강타</b>는 빠르지만 아웃되기 쉬워요.'],
     defend: ['6. 블로킹 준비', '상대가 토스합니다. 블로커는 <b>알아서 따라가요</b>.<br>원하면 <b>미리 뛰기</b>를 고르세요. 맞히면 손이 더 높고, 틀리면 자리가 빕니다. 안 골라도 돼요.'],
     block: ['7. 블로킹 점프', '고리가 겹칠 때 <b>블로킹 점프</b>를 누르세요. 상대가 치기 <b>바로 전</b>에 뛰는 거예요.'],
@@ -1776,8 +1785,9 @@ const Sfx = (function () {
       if (p.note) Cheer.say(p.note);
       if (human(p.team)) {
         picked = null;
-        hint({ A: '완벽한 리시브! 공격 선택이 가장 많아요.', B: '좋은 리시브. 어디로 토스할까요?', C: '리시브가 흔들렸습니다. 높은 토스만 됩니다.' }[p.grade] + ' 고를 때까지 기다립니다.');
-        btns(p.opts.map(i => [i, setName(p, i)]), v => { picked = v; });
+        hint({ A: '완벽한 리시브!', B: '좋은 리시브.', C: '리시브가 흔들렸습니다. 높은 토스만 됩니다.' }[p.grade] + (p.setter !== 0 ? ' 세터가 못 올려 선택이 줄었어요.' : '') + ' 켜진 칸에서 고르세요. 고를 때까지 기다립니다.');
+        btns(p.slots.map((c, k) => [c, c === null ? `${['왼쪽', '가운데', '오른쪽', '변화'][k]}\n지금 안 됨` : setName(p, c)]), v => { picked = v; });   // 칸마다 자리가 고정(Q·W·E·R)
+        $('choices').classList.add('slots');
         $('taptext').textContent = '고르면 진행됩니다';
         if (p.grade === 'A' && !p.note) Cheer.say('나이스 리시브!');
       } else {
@@ -1891,7 +1901,7 @@ const Sfx = (function () {
       <li><b>서브</b>: 선수마다 서브가 정해져 있습니다(안전·플로터·점프 플로터·스파이크). 목표를 고르고 띄우고 → 세기를 골라 치기.</li>
       <li><b>세기</b>(서브·스파이크): 살살은 넣기 쉽고 받기도 쉽습니다. 강타는 빠르지만 네트 위 여유가 작고, 타이밍 허용 폭이 좁고, 방향이 흔들려 아웃이 납니다. 안전 서브·스파이크 서브의 강타는 손목으로 덮어 앞회전을 더해 더 빠른 공도 코트 안에 떨어지게 하고, 플로터는 무회전 그대로라 조금만 빨라집니다. 스파이크의 살살은 블로커 위로 넘기는 페인트입니다. 값은 게임용으로 정한 것입니다.</li>
       <li><b>받기</b>: 겹칠 때 누르고, 막대가 초록 칸일 때 뗍니다. 막대는 팔로 미는 세기입니다. 빠른 공은 덜 밀고(팔을 빼며 받기), 느린 공은 더 밉니다.</li>
-      <li><b>토스</b>: 리시브가 좋을수록 선택이 늘어납니다. 왼쪽·속공·오른쪽·후위·시간차·평행·2단 공격.</li>
+      <li><b>토스</b>: 네 칸은 자리가 고정입니다(PC는 Q·W·E·R). 왼쪽 · 가운데(속공 또는 시간차) · 오른쪽 · 변화(후위·평행·2단 중 하나). 가운데와 변화에 무엇이 나올지는 랠리마다 다르고, 리시브가 좋을수록 열리는 칸이 늘어납니다.</li>
       <li><b>블로킹</b>: 위치는 자동, 점프만 누릅니다. 원하면 토스 전에 미리 뛸 곳을 고르세요.</li>
       <li><b>선수</b>: 리베로는 받기, 센터는 블로킹, 라이트는 공격·서브가 강합니다(★). 선수도 가끔 실수합니다.</li>
       <li><b>작전타임</b>: 서브 전 ⏸ 단추. 세트당 2번(30초), 교체 6번. 나간 선발은 같은 자리로 한 번만 돌아옵니다. 컴퓨터 팀은 작전타임을 부르지 않습니다.</li>

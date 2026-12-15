@@ -164,6 +164,7 @@ tr.me{background:#1f4a7a;font-weight:700}
      spin = 손목으로 덮어 더하는 아래쪽 가속도(m/s²), slip = 선수 실수 확률 배율,
      diff = 받기 어려움에 더하는 값(서브), hit = 같은 값(스파이크). 값은 게임용으로 정한 것 */
   const SWING = [{ name: '살살', tight: 0.8, v: 0.85, margin: 0.75, spin: 0, slip: 0.4, diff: -0.06, hit: 0 }, { name: '보통', tight: 1, v: 1, margin: 0.32, spin: 0, slip: 1, diff: 0, hit: 0 }, { name: '강타', tight: 1.3, v: 1.15, margin: 0.14, spin: 3, slip: 2, diff: 0.22, hit: 0.14 }];
+  const SPREAD = { serveX: 4, serveY: 3, hitX: 4.5, hitY: 2.6 };                     // 강타의 방향 흔들림(m)
   const swingOf = pw => pw === 0 || pw === 2 ? pw : 1;
   const RATE = { toss: 0.6, recv: 0.48, pass: 0.65, set: 0.45, atk: 0.27, free: 0.55, dead: 0.8 };   // 화면 재생 배속(사람이 누를 수 있게 느리게)
   const WIN_AT = 11, CAP = 15, PROMOTE = 15;
@@ -409,10 +410,12 @@ tr.me{background:#1f4a7a;font-weight:700}
       const o = other(t), i = [0, 1, 2, 3, 4, 5].reduce((a, b) => statOf(m, o, b).recv < statOf(m, o, a).recv ? b : a), q = ph.pos[o][i], far = o === 1 ? q[0] - L / 2 : L / 2 - q[0];
       tgt = [o === 1 ? L / 2 + clamp(far + (m.r() - 0.5), 2.5, 8.4) : L / 2 - clamp(far + (m.r() - 0.5), 2.5, 8.4), clamp(q[1] + (m.r() - 0.5) * 1.2, 0.6, 8.4)]; slow = 1.5;
     } else if (aim === 'deep') tgt = mir(t, 16.6 + m.r() * 1.1, m.r() < 0.5 ? 0.7 + m.r() : 7.3 + m.r());   // 뒤 구석. 조금만 어긋나도 아웃
+    const spin = S.spin + (ph.type === 'safe' || ph.type === 'top' ? W_.spin : 0);    // 무회전 서브는 세게 쳐도 회전을 더하지 않는다
+    if (swingOf(pw) === 2) tgt = [tgt[0] + (t === 0 ? 1 : -1) * (m.r() - 0.4) * SPREAD.serveX, tgt[1] + (m.r() - 0.5) * SPREAD.serveY];   // 세게 치면 타이밍이 정확해도 흔들린다
     let v = (S.v - slow) * W_.v, f, nc;
     for (let i = 0; i < 30; i++) {                                                   // 네트를 넘는 가장 빠른 속력을 찾는다
       const d = Math.hypot(tgt[0] - p0[0], tgt[1] - p0[1]);
-      f = flight(p0, [tgt[0], tgt[1], 0], d / v, S.spin + W_.spin); nc = netCross(f);
+      f = flight(p0, [tgt[0], tgt[1], 0], d / v, spin); nc = netCross(f);
       if (nc.z >= NET + W_.margin) break; v -= 0.5;
     }
     const miss = Math.sign(err) * Math.max(0, Math.abs(err) - 0.07);                // 늦으면(+) 낮게, 빠르면(−) 높게
@@ -420,7 +423,7 @@ tr.me{background:#1f4a7a;font-weight:700}
     f.T = landTime(f); nc = netCross(f);
     if (!nc || nc.z < NET) { const hitT = nc ? nc.t : f.T; return end(m, ph, other(t), `서브 네트: 늦게 맞아 공이 낮게 나갔습니다(네트 위치 높이 ${Math.max(0, nc ? nc.z : 0).toFixed(2)} m < ${NET} m).`, Object.assign(f, { T: hitT }), 0, 'serveErr'); }
     const land = at(f, f.T);
-    if (!inCourt(other(t), land)) return end(m, ph, other(t), '서브 아웃: 일찍 맞아 공이 높게 떠서 코트를 벗어났습니다.', f, 0, 'serveErr');
+    if (!inCourt(other(t), land)) return end(m, ph, other(t), swingOf(pw) === 2 && miss >= -0.03 ? '서브 아웃: 강타는 방향이 흔들려 코트를 벗어났습니다.' : '서브 아웃: 일찍 맞아 공이 높게 떠서 코트를 벗어났습니다.', f, 0, 'serveErr');
     const pos = [ph.pos[0].map(p => p.slice()), ph.pos[1].map(p => p.slice())];
     pos[t] = baseDef(m, t, pos[t]).map((to, i) => clampMove(pos[t][i], to, f.T));     // 서브를 넣고 수비 자리로
     return receivePhase(m, pos, other(t), f, { serve: true, speed: v, diff: S.diff + (v - 12) / 60 + W_.diff, name: S.name, attacks: 0 });
@@ -601,7 +604,7 @@ tr.me{background:#1f4a7a;font-weight:700}
     else { tx = 14.5 + m.r() * 2; ty = clamp(cy + (m.r() - 0.5), 0.6, 8.4); }
     if (ph.back) tx = Math.max(tx, course === 2 ? 11 : 15.5);
     if (hard) {                                                                      // 세게 칠수록 방향이 흔들린다. 타이밍이 나쁘면 더
-      tx += (m.r() - 0.4) * (1.5 + 4 * (1 - q)); ty += (m.r() - 0.5) * (0.6 + 3 * (1 - q));
+      tx += (m.r() - 0.4) * (SPREAD.hitX + 4 * (1 - q)); ty += (m.r() - 0.5) * (SPREAD.hitY + 3 * (1 - q));
     }
     const tg = mir(t, tx, ty);
     const tgt = [tg[0], ty, 0];
@@ -690,9 +693,9 @@ tr.me{background:#1f4a7a;font-weight:700}
 
   /* ---------- 컴퓨터 선수 ---------- */
   function aiErr(level, r) { const e = gauss(r) * AI[level - 1].sd; return Math.abs(e) > 0.33 ? null : e; }
-  /* 컴퓨터의 치는 세기: 리그가 높을수록 강타를 많이 노린다 */
+  /* 컴퓨터의 치는 세기: 강타는 위험이 커서 상위 리그만 드물게 노린다 */
   function aiSwing(level, r, kind) {
-    const x = r(), hard = (kind === 'serve' ? [0, 0.05, 0.12, 0.25, 0.3] : [0.05, 0.12, 0.22, 0.32, 0.4])[level - 1];
+    const x = r(), hard = (kind === 'serve' ? [0, 0, 0, 0.02, 0.03] : [0, 0, 0.02, 0.03, 0.05])[level - 1];
     return x < hard ? 2 : kind === 'serve' && x > 1 - [0.2, 0.1, 0.05, 0, 0][level - 1] ? 0 : 1;
   }
   const pick = (a, r) => a[Math.floor(r() * a.length)];
@@ -728,7 +731,7 @@ tr.me{background:#1f4a7a;font-weight:700}
     return { league, points, delta, promoted };
   }
 
-  const E = { ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, SWING, aiErr, aiPower, aiSwing, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk, BENCH, TIMEOUTS, SUBS, TACTICS, nameOf, subError, applySub, timeout, snap };
+  const E = { ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, SWING, SPREAD, aiErr, aiPower, aiSwing, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk, BENCH, TIMEOUTS, SUBS, TACTICS, nameOf, subError, applySub, timeout, snap };
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.VB = E;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1841,7 +1844,7 @@ const Sfx = (function () {
     showPanel(`<h2>하는 방법</h2><ul>
       <li><b>고르기 단추 = 어디로</b>(폰·태블릿은 왼쪽), <b>큰 단추·세기 단추 = 언제·얼마나 세게</b>(오른쪽). 고리가 겹쳐 초록색이 될 때 누릅니다(PC는 스페이스, 세기는 A·S·D).</li>
       <li><b>서브</b>: 선수마다 서브가 정해져 있습니다(안전·플로터·점프 플로터·스파이크). 목표를 고르고 띄우고 → 세기를 골라 치기.</li>
-      <li><b>세기</b>(서브·스파이크): 살살은 넣기 쉽고 받기도 쉽습니다. 강타는 손목으로 덮어 앞회전을 더해 더 빠른 공도 코트 안에 떨어지지만, 네트 위 여유가 작고 타이밍 허용 폭이 좁습니다. 스파이크의 살살은 블로커 위로 넘기는 페인트입니다. 값은 게임용으로 정한 것입니다.</li>
+      <li><b>세기</b>(서브·스파이크): 살살은 넣기 쉽고 받기도 쉽습니다. 강타는 빠르지만 네트 위 여유가 작고, 타이밍 허용 폭이 좁고, 방향이 흔들려 아웃이 납니다. 안전 서브·스파이크 서브의 강타는 손목으로 덮어 앞회전을 더해 더 빠른 공도 코트 안에 떨어지게 하고, 플로터는 무회전 그대로라 조금만 빨라집니다. 스파이크의 살살은 블로커 위로 넘기는 페인트입니다. 값은 게임용으로 정한 것입니다.</li>
       <li><b>받기</b>: 겹칠 때 누르고, 막대가 초록 칸일 때 뗍니다. 막대는 팔로 미는 세기입니다. 빠른 공은 덜 밀고(팔을 빼며 받기), 느린 공은 더 밉니다.</li>
       <li><b>토스</b>: 리시브가 좋을수록 선택이 늘어납니다. 왼쪽·속공·오른쪽·후위·시간차·평행·2단 공격.</li>
       <li><b>블로킹</b>: 위치는 자동, 점프만 누릅니다. 원하면 토스 전에 미리 뛸 곳을 고르세요.</li>

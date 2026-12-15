@@ -97,6 +97,11 @@ tr.me{background:#1f4a7a;font-weight:700}
 #tap.now #ring{border-color:#fff}
 #tap.now:not(.hold){background:#3dff7a;color:#06330f}
 #tap.hold.now{border:3px solid #3dff7a}
+@media (max-width:480px){                                                         /* 좁은 폰: 머리줄이 넘치지 않게(나가기가 밀려나던 문제) */
+  header{gap:4px;padding:6px 5px}header a,header button{padding:6px 7px;font-size:13px}
+  header .hm{display:none}#board{font-size:16px}#board i{width:10px}
+}
+@media (max-width:340px){header{gap:3px}header a,header button{padding:5px 5px;font-size:12px}#board{font-size:14px}}
 #ctlBtn{margin-left:4px;font-size:11px;padding:1px 8px;border:1px solid #6f8db3;background:#22354d;color:#eef4fb;border-radius:9px;cursor:pointer}
 header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
 #panel button.on{background:#1f6fd6;font-weight:800}
@@ -146,7 +151,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
 <body>
 <div id="app">
   <header>
-    <a href="../../index.html" target="_top" aria-label="홈으로">🏠 홈</a>
+    <a href="../../index.html" target="_top" aria-label="홈으로">🏠<span class="hm"> 홈</span></a>
     <div id="board"><i id="serveUs"></i><span class="u">우리 <span id="us">0</span></span> : <span class="t"><span id="them">0</span> 상대</span><i id="serveThem"></i></div>
     <div id="dtitle" hidden></div>
     <button id="toBtn" type="button" hidden>⏸ 작전타임</button>
@@ -1612,7 +1617,16 @@ const Sfx = (function () {
   /* ---------- 방향 패드(왼손): hold = 누르고 있는 방향이 값(스파이크·서브 세기), pick = 눌러서 고름(토스·미리 뛸 곳) ---------- */
   let stick = { x: 0, y: 0 }, padCfg = null;
   const TILE = { u: 'pt-u', l: 'pt-l', r: 'pt-r', d: 'pt-d', c: 'pt-c' }, ARROW = { u: '↑', d: '↓', l: '←', r: '→' };
-  function padSet(cfg) { padCfg = cfg; stick = { x: 0, y: 0 }; drawPad(); }
+  let rawPtr = null;                                                                  // 손가락이 패드 위에 있는 동안의 위치(-.5~.5)
+  const keysHeld = new Set();                                                         // 눌린 방향 키(u d l r)
+  function stickRaw() {                                                               // 서브 띄우기 → 치기처럼 패드가 바뀌어도 누르고 있던 방향은 그대로 이어진다
+    const th = 0.17; let x = 0, y = 0;
+    if (rawPtr) { x = rawPtr.dx < -th ? -1 : rawPtr.dx > th ? 1 : 0; y = rawPtr.dy < -th ? -1 : rawPtr.dy > th ? 1 : 0; }
+    if (keysHeld.has('l')) x = -1; else if (keysHeld.has('r')) x = 1;
+    if (keysHeld.has('u')) y = -1; else if (keysHeld.has('d')) y = 1;
+    return { x, y };
+  }
+  function padSet(cfg) { padCfg = cfg; stick = cfg && cfg.mode === 'hold' ? stickRaw() : { x: 0, y: 0 }; drawPad(); }
   function drawPad() {
     const c = padCfg, pick = c && c.mode === 'pick';
     $('dpad').classList.toggle('lock', !!(c && c.locked));
@@ -1644,7 +1658,7 @@ const Sfx = (function () {
     if (spike) { t.l = { s: side === 1 ? '대각' : '직선', sub: side === 1 ? '반대쪽으로' : '라인 따라' }; t.r = { s: side === 1 ? '직선' : '대각', sub: side === 1 ? '라인 따라' : '반대쪽으로' }; }
     return { mode: 'hold', t, center: () => (spike && strength() === 0 ? '페인트' : ['살살', '보통', '강타'][strength()]) + (spike && stick.x ? '\n' + (courseOf(side) ? '대각' : '직선') : '') };
   }
-  const ctlText = () => { const b = $('ctlBtn'); if (b) b.textContent = easy() ? '🎮 간편' : '🎮 고급'; };
+  const ctlText = () => { const b = $('ctlBtn'); if (!b) return; const lock = M && !(mode === 'practice' || mode === 'drill' || mode === 'tutorial'); b.textContent = lock ? '🎮 고급(점수 경기)' : easy() ? '🎮 간편' : '🎮 고급'; b.disabled = !!lock; };
   function clearPad() { padSet(null); $('toBtn').hidden = true; }
   /* ---------- 타이밍 큐: 코트 고리와 같은 박자로 A 단추 안에서 고리가 줄어들고, 박자음 3번 + 딩, 겹치면 초록 ---------- */
   const BEATS = [0.45, 0.30, 0.15, 0];
@@ -1803,7 +1817,7 @@ const Sfx = (function () {
     plan(p); Cheer.clear();
     $('us').textContent = M.score[me]; $('them').textContent = M.score[1 - me];
     $('serveUs').textContent = M.serving === me ? '●' : ''; $('serveThem').textContent = M.serving !== me ? '●' : '';
-    tapLabel(''); clearPad();
+    tapLabel(''); clearPad(); ctlText();
     if (p.kind === 'serve') {
       pre = picked = null; course = 0; aim = null;
       const name = `${E.nameOf(M, p.team, p.actor)}의 ${E.SERVES[p.stype].name}`;
@@ -1923,13 +1937,13 @@ const Sfx = (function () {
       html += `<p>${E.LEAGUES[s.league - 1]} 리그 · ${s.points}점${s.league < 5 ? ` / ${E.PROMOTE}점` : ''}</p>`;
       flush();
     } else html += `<p>${mode === 'pvp' ? '1:1 대전은' : mode === 'tutorial' ? '튜토리얼은' : '연습 경기는'} 점수에 들어가지 않습니다.</p>`;
-    M = null; Cheer.clear(); tapLabel(''); const pvp = mode === 'pvp'; if (pvp) leave(false); showPanel(Cheer.end(win) + html + `<button class="big" data-go="${pvp ? 'pvp' : 'again'}">${pvp ? '다른 대전' : '한 판 더'}</button><button data-go="home">처음 화면</button>`);
+    M = null; ctlText(); Cheer.clear(); tapLabel(''); const pvp = mode === 'pvp'; if (pvp) leave(false); showPanel(Cheer.end(win) + html + `<button class="big" data-go="${pvp ? 'pvp' : 'again'}">${pvp ? '다른 대전' : '한 판 더'}</button><button data-go="home">처음 화면</button>`);
   }
 
   /* ---------- 처음 화면·랭킹 ---------- */
   function showPanel(html) { $('panel').innerHTML = html; $('over').hidden = false; $('panel').scrollTop = 0; }
   function home() {
-    M = null; closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
+    M = null; ctlText(); closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
     showPanel(`<h1>🏐 6인제 배구 한판</h1>
       <div class="card"><div class="lg">${E.LEAGUES.map((n, i) => `<span class="${i + 1 === s.league ? 'on' : i + 1 < s.league ? 'done' : ''}">${n}</span>`).join('')}</div>
         <p><b>${E.LEAGUES[s.league - 1]} 리그</b> · ${s.points}점${s.league < 5 ? ` (승급 ${E.PROMOTE}점)` : ' (최상위)'} · ${s.wins}승 ${s.losses}패</p>
@@ -2003,20 +2017,21 @@ const Sfx = (function () {
   $('tap').addEventListener('pointerdown', e => { e.preventDefault(); tap(e.pointerId); });
   $('cv').addEventListener('pointerdown', e => { if (!pad.matches) tap(e.pointerId); });   // 폰·태블릿은 큰 단추로만 친다
   const dp = $('dpad'); let dpId = null;
-  const dpPos = e => { const r = dp.getBoundingClientRect(); padAxis((e.clientX - r.left) / r.width - 0.5, (e.clientY - r.top) / r.height - 0.5, e.type === 'pointerdown'); };
+  const dpPos = e => { const r = dp.getBoundingClientRect(), dx = (e.clientX - r.left) / r.width - 0.5, dy = (e.clientY - r.top) / r.height - 0.5; rawPtr = { dx, dy }; padAxis(dx, dy, e.type === 'pointerdown'); };
   dp.addEventListener('pointerdown', e => { e.preventDefault(); if (dpId !== null) return; dpId = e.pointerId; try { dp.setPointerCapture(e.pointerId); } catch (x) { /* 캡처 실패해도 패드 안에서는 동작 */ } dpPos(e); });
   dp.addEventListener('pointermove', e => { if (e.pointerId === dpId) dpPos(e); });
-  for (const ev of ['pointerup', 'pointercancel']) dp.addEventListener(ev, e => { if (e.pointerId !== dpId) return; dpId = null; if (padCfg && padCfg.mode === 'hold') { stick = { x: 0, y: 0 }; drawPad(); } });
+  for (const ev of ['pointerup', 'pointercancel']) dp.addEventListener(ev, e => { if (e.pointerId !== dpId) return; dpId = null; rawPtr = null; if (padCfg && padCfg.mode === 'hold') { stick = { x: 0, y: 0 }; drawPad(); } });
   dp.addEventListener('contextmenu', e => e.preventDefault());
   $('toBtn').onclick = () => askTimeout();
   $('ctlBtn').onclick = () => { put('ctl', easy() ? 'hard' : 'easy'); ctlText(); };
   for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, e => { if (holding === e.pointerId) release(); });
   $('tap').addEventListener('contextmenu', e => e.preventDefault());                // 길게 눌러도 메뉴가 뜨지 않게
-  window.addEventListener('blur', () => release());
+  window.addEventListener('blur', () => { release(); keysHeld.clear(); });
   $('mute').onclick = () => { $('mute').textContent = Sfx.toggle() ? '🔇' : '🔊'; };
   $('mute').textContent = Sfx.mute ? '🔇' : '🔊';
   document.addEventListener('pointerdown', () => Sfx.unlock(), { once: true });
   const KEYDIR = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
+  document.addEventListener('keydown', e => { const kd = KEYDIR[e.code]; if (kd) { keysHeld.delete(kd === 'l' ? 'r' : kd === 'r' ? 'l' : kd === 'u' ? 'd' : 'u'); keysHeld.add(kd); } });
   document.addEventListener('keydown', e => {
     if (!M || !$('over').hidden || e.repeat) return;
     if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (card) $('ok').click(); else tap(e.code); }
@@ -2027,7 +2042,8 @@ const Sfx = (function () {
   });
   document.addEventListener('keyup', e => {
     if (holding === e.code) release();
-    const k = KEYDIR[e.code]; if (k && padCfg && padCfg.mode === 'hold') { stick = { x: k === 'l' || k === 'r' ? 0 : stick.x, y: k === 'u' || k === 'd' ? 0 : stick.y }; drawPad(); }
+    const k = KEYDIR[e.code]; if (k) keysHeld.delete(k);
+    if (k && padCfg && padCfg.mode === 'hold') { stick = { x: k === 'l' || k === 'r' ? 0 : stick.x, y: k === 'u' || k === 'd' ? 0 : stick.y }; drawPad(); }
   });
   $('exit').onclick = () => {
     if (!M) return home();

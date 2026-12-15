@@ -1085,10 +1085,11 @@ const Court3D = (function () {
       const skin = std([0xeab58c, 0xd9a074, 0xf3c9a4, 0xc98d63][n % 4], 0.65), shirt = std(0xffffff, 0.55), short = std(n < 6 ? 0x17264d : 0x3a1620, 0.7), pad = std(0x232833, 0.5), hair = std([0x231a13, 0x4a2f1d, 0x14110f, 0x6b4a2a][(n * 3) % 4], 0.8), sole = std(0x30384a, 0.6), eye = std(0x1b1f2a), band = std(0xffffff, 0.5), shoe = std(0xf3f5f8, 0.35);
       const torso = mk(lathe, shirt), hips = ball(1, short), head = new THREE.Group(); g.add(head);
       const hm = (geom, m, s, p) => { const o = new THREE.Mesh(geom, m); o.castShadow = !small; o.scale.set(...s); o.position.set(...p); head.add(o); return o; };
+      head.scale.setScalar(1.3);                                                       // 머리를 크게(작은 화면에서도 보이게). 관절 길이는 그대로
       hm(sph, skin, [0.108, 0.128, 0.104], [0, 0, 0]);
       hm(hairGeo, hair, [0.118, 0.138, 0.116], [-0.008, 0.006, 0]).rotation.z = 0.42;
       if (n % 6 === 2 || n % 6 === 4) hm(sph, hair, [0.06, 0.09, 0.05], [-0.12, -0.03, 0]).rotation.z = -0.5;   // 묶은 머리
-      hm(sph, skin, [0.02, 0.018, 0.016], [0.104, -0.008, 0]); [-1, 1].forEach(s => hm(sph, eye, [0.009, 0.014, 0.014], [0.098, 0.016, s * 0.036]));
+      hm(sph, skin, [0.02, 0.018, 0.016], [0.104, -0.008, 0]); [-1, 1].forEach(s => hm(sph, eye, [0.013, 0.02, 0.02], [0.098, 0.012, s * 0.04]));
       const neck = seg(0.048, 0.043, skin), yoke = seg(0.062, 0.062, shirt), belt = seg(0.122, 0.122, band);
       const limbs = [-1, 1].map(s => ({ s,
         thigh: seg(0.083, 0.058, skin), short: seg(0.098, 0.082, short), shin: seg(0.056, 0.036, skin), knee: ball(0.062, skin), pad: seg(0.07, 0.066, pad), sock: seg(0.052, 0.042, band), foot: ball(1, shoe), sole: ball(1, sole), hipB: ball(0.084, short),
@@ -1113,7 +1114,7 @@ const Court3D = (function () {
           m.foot.position.copy(f).add(V(0.055, -0.012, 0)); m.foot.scale.set(0.135, 0.055, 0.066); m.sole.position.copy(m.foot.position).add(V(0, -0.03, 0)); m.sole.scale.set(0.14, 0.024, 0.07);
           const sh = v(q.sh[i]), hand = v(q.hand[i]), el = bend(sh, hand, L.upper, L.fore, V(...q.pole[i]));
           m.shoulder.position.copy(sh); put(m.up, sh, el); put(m.sleeve, sh, mixv(sh, el, 0.55)); put(m.fore, el, hand); m.elbow.position.copy(el);
-          const d = hand.clone().sub(el).normalize(); m.hand.position.copy(hand); m.hand.quaternion.setFromUnitVectors(UP, d); m.hand.scale.set(0.034, 0.07, 0.05);
+          const d = hand.clone().sub(el).normalize(); m.hand.position.copy(hand); m.hand.quaternion.setFromUnitVectors(UP, d); m.hand.scale.set(0.044, 0.09, 0.064);
         });
       };
     }
@@ -1347,11 +1348,12 @@ const Cheer = (function () {
   let n = 0;
   const el = id => document.getElementById(id);
   return {
+    color: null, phrase: null,                                                       // 꾸미기에서 고른 팀 색·응원 문구
     point(win, tag) {
-      const mood = win ? 'win' : 'lose', k = n++, shirt = '#1565c0';
-      el('cut').innerHTML = `<span class="${win ? 'up' : ''}">${kid(mood, shirt, HAIR[k % 3], k % 2)}</span><b class="${mood}">${(win ? WIN : LOSE)[tag] || (win ? '득점!' : '다음 공!')}</b><span class="${win ? 'up' : ''}">${mascot(mood)}</span>`;
+      const mood = win ? 'win' : 'lose', k = n++, shirt = Cheer.color || '#1565c0';
+      el('cut').innerHTML = `<span class="${win ? 'up' : ''}">${kid(mood, shirt, HAIR[k % 3], k % 2)}</span><b class="${mood}">${(win ? WIN : LOSE)[tag] || (win ? (Cheer.phrase || '득점!') : '다음 공!')}</b><span class="${win ? 'up' : ''}">${mascot(mood)}</span>`;
     },
-    end(win) { const m = win ? 'win' : 'lose'; return `<div class="art">${kid(m, '#1565c0', HAIR[0], 0)}${mascot(m)}${kid(m, '#1565c0', HAIR[1], 1)}</div>`; },
+    end(win) { const m = win ? 'win' : 'lose', sh = Cheer.color || '#1565c0'; return `<div class="art">${kid(m, sh, HAIR[0], 0)}${mascot(m)}${kid(m, sh, HAIR[1], 1)}</div>`; },
     say(text) { el('cheer').innerHTML = text ? `<span>${text}</span>` : ''; },
     clear() { el('cut').innerHTML = ''; el('cheer').innerHTML = ''; },
   };
@@ -1592,6 +1594,7 @@ const Fx = (function () {
   function receive(x) {
     const n = net2;
     if (x.t === 'bye') return drop('상대가 나갔습니다.');
+    if (x.t === 'style') { oppStyle = { c: idx(x.c, COLORS.length, 1), p: idx(x.p, PHRASES.length, 0) }; applyStyle(); return; }
     if (n.role === 'guest') {
       if (x.t === 'ph') { n.queue.push(x); if (!M) startPvp(); } else if (x.t === 'jump') n.jump = x;
       else if (x.t === 'to' && M) {
@@ -1626,7 +1629,7 @@ const Fx = (function () {
     leave(false); closeTimeout(); M = null; Cheer.clear();
     showPanel(`<h2>👥 1:1 대전</h2><p>${why}</p><button class="big" data-go="home">처음 화면</button>`);
   }
-  function leave(tell) { pause = 0; if (net2 && tell) send({ t: 'bye' }); net2 = null; me = 0; }   // 이미 넣은 메시지는 끝까지 보낸다
+  function leave(tell) { oppStyle = null; pause = 0; if (net2 && tell) send({ t: 'bye' }); net2 = null; me = 0; }   // 이미 넣은 메시지는 끝까지 보낸다
   const newNet = (role, code, key) => ({ role, code, key, after: 0, seq: 0, queue: [], lane: null, peer: null, started: false, ok: Date.now(), out: Promise.resolve() });
   async function hostRoom() {
     showPanel('<h2>👥 1:1 대전</h2><p class="s">방을 만드는 중…</p><button data-go="home">취소</button>');
@@ -1660,7 +1663,7 @@ const Fx = (function () {
     cur = []; men = []; Cheer.clear(); rotFlash = 0; ph = null; picked = pre = null; tut = null; card = false; $('coach').hidden = true;
     $('over').hidden = true; $('exit').textContent = '나가기'; exitArm = false;
     View.fit(); idle = 0; enter(M.ph);
-    flash(`상대: ${net2.peer || '선수'}`, true);
+    flash(`상대: ${net2.peer || '선수'}`, true); send(Object.assign({ t: 'style' }, myStyle()));
   }
 
   /* ---------- 경기 ---------- */
@@ -1979,7 +1982,7 @@ const Fx = (function () {
     plan(p); Cheer.clear();
     $('us').textContent = M.score[me]; $('them').textContent = M.score[1 - me];
     $('serveUs').textContent = M.serving === me ? '●' : ''; $('serveThem').textContent = M.serving !== me ? '●' : '';
-    tapLabel(''); clearPad(); ctlText(); musicFor();
+    tapLabel(''); clearPad(); ctlText(); musicFor(); applyStyle();
     if (p.kind === 'serve') {
       pre = picked = null; course = 0; aim = null;
       const name = `${E.nameOf(M, p.team, p.actor)}의 ${E.SERVES[p.stype].name}`;
@@ -2115,7 +2118,7 @@ const Fx = (function () {
       <button class="green" data-go="learn">🔰 처음이라면: 배우기 · 연습</button>
       <button class="big" data-go="pvp">👥 1:1 대전</button>
       <div class="card"><b>연습 경기</b> <span class="s">점수에 안 들어감</span><div class="row">${E.LEAGUES.map((n, i) => `<button data-go="p${i + 1}">${i + 1}. ${n}</button>`).join('')}</div></div>
-      <div class="row"><button data-go="rank">📊 랭킹</button><button data-go="how">❓ 방법</button><button data-go="name">${pf ? '✏ ' + esc(pf.nick) : '✏ 닉네임 정하기'}</button></div>`);
+      <div class="row"><button data-go="style">🎨 꾸미기</button><button data-go="rank">📊 랭킹</button><button data-go="how">❓ 방법</button><button data-go="name">${pf ? '✏ ' + esc(pf.nick) : '✏ 닉네임 정하기'}</button></div>`);
   }
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   function how() {
@@ -2165,8 +2168,29 @@ const Fx = (function () {
     showPanel(`<h2>📊 랭킹</h2>${me}${body}<button class="big" data-go="home">돌아가기</button>`);
   }
 
+  /* ---------- 꾸미기: 팀 색·득점 문구(정해진 목록에서만 고른다. 글자를 직접 쓰는 기능은 일부러 없다) ---------- */
+  const COLORS = [['파랑', '#1565c0', '#ffb300'], ['빨강', '#c62828', '#2e7d32'], ['초록', '#2e7d32', '#ffd54f'], ['보라', '#7b1fa2', '#ffee58'], ['주황', '#ef6c00', '#0d47a1'], ['청록', '#00838f', '#ff8a65'], ['분홍', '#d81b60', '#fff176'], ['검정', '#263238', '#ff7043']];   // [이름, 선수, 리베로]
+  const PHRASES = ['득점!', '나이스!', '좋았어!', '한 번 더!', '파이팅!', '우리가 최고!'];
+  const idx = (v, n, d) => Number.isInteger(v) && v >= 0 && v < n ? v : d;                // 받은 값은 목록 안의 번호만 인정
+  const myStyle = () => { const s = get('style', {}) || {}; return { c: idx(s.c, COLORS.length, 0), p: idx(s.p, PHRASES.length, 0) }; };
+  let oppStyle = null;
+  function applyStyle() {
+    const m = myStyle(); let oc = net2 && oppStyle ? idx(oppStyle.c, COLORS.length, 1) : (m.c === 1 ? 0 : 1);
+    if (oc === m.c) oc = (m.c + 1) % COLORS.length;                                      // 같은 색이면 상대 색을 바꿔 구분한다
+    Court3D.COL[0] = [COLORS[m.c][1], COLORS[m.c][2]]; Court3D.COL[1] = [COLORS[oc][1], COLORS[oc][2]];
+    Cheer.color = COLORS[m.c][1]; Cheer.phrase = PHRASES[m.p];
+  }
+  function styleMenu() {
+    const m = myStyle();
+    showPanel(`<h2>🎨 꾸미기</h2><p class="s">우리 팀 색과 득점 문구를 고르세요. 대전에서는 상대에게 팀 색만 보입니다.</p>
+      <p><b>팀 색</b></p><div class="row">${COLORS.map((c, i) => `<button data-st="c${i}" style="background:${c[1]};color:#fff;border:3px solid ${i === m.c ? '#fff' : c[2]};${i === m.c ? 'font-weight:900' : ''}">${i === m.c ? '✔ ' : ''}${c[0]}</button>`).join('')}</div>
+      <p><b>득점 문구</b></p><div class="row">${PHRASES.map((p, i) => `<button data-st="p${i}" class="${i === m.p ? 'on' : ''}">${i === m.p ? '✔ ' : ''}${esc(p)}</button>`).join('')}</div>
+      <button class="big" data-go="home">완료</button>`);
+  }
   let lastStart = ['practice', 1];
   $('panel').addEventListener('click', e => {
+    const st = e.target.closest('[data-st]');
+    if (st) { const v = myStyle(), k = st.dataset.st[0], n = +st.dataset.st.slice(1); put('style', k === 'c' ? { c: idx(n, COLORS.length, 0), p: v.p } : { c: v.c, p: idx(n, PHRASES.length, 0) }); return styleMenu(); }
     const b = e.target.closest('[data-go]'); if (!b) return; const g = b.dataset.go;
     if (g === 'league') { lastStart = ['league']; start('league'); }
     else if (g === 'tutorial') { lastStart = ['tutorial']; start('tutorial'); }
@@ -2175,7 +2199,7 @@ const Fx = (function () {
     else if (g.startsWith('dr-')) startDrill(g.slice(3), false);
     else if (/^p\d$/.test(g)) { lastStart = ['practice', +g[1]]; start('practice', +g[1]); }
     else if (g === 'again') start(...lastStart);
-    else if (g === 'pvp') pvpMenu(); else if (g === 'host') hostRoom(); else if (g === 'join') joinRoom(); else if (g === 'home') home(); else if (g === 'how') how(); else if (g === 'name') nameForm(); else if (g === 'save') save(); else if (g === 'rank') rank(); else if (g === 'rankc') rank(true);
+    else if (g === 'pvp') pvpMenu(); else if (g === 'host') hostRoom(); else if (g === 'join') joinRoom(); else if (g === 'home') home(); else if (g === 'style') styleMenu(); else if (g === 'how') how(); else if (g === 'name') nameForm(); else if (g === 'save') save(); else if (g === 'rank') rank(); else if (g === 'rankc') rank(true);
   });
   $('tap').addEventListener('pointerdown', e => { e.preventDefault(); tap(e.pointerId); });
   $('tapB').addEventListener('pointerdown', e => { e.preventDefault(); tap(e.pointerId, true); });

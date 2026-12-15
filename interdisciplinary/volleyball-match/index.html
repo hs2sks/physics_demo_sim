@@ -25,6 +25,7 @@ header a,header button{flex:none;color:#eef4fb;background:#22354d;border:0;borde
 #cv,#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #cheer{position:absolute;left:0;right:0;bottom:42px;text-align:center;pointer-events:none}
 #cheer span{display:inline-block;background:#fff;color:#1b2330;font-weight:800;font-size:15px;border-radius:16px;padding:5px 14px;box-shadow:0 2px 8px #0008;animation:pop .35s ease-out}
+table.tt{width:100%;border-collapse:collapse;margin:6px 0}.tt td,.tt th{padding:3px 6px;border-bottom:1px solid #2c4466;text-align:left}
 #fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 #banner{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:clamp(34px,9vw,76px);font-weight:900;letter-spacing:2px;color:#fff;-webkit-text-stroke:2px #0b1522;text-shadow:0 5px 0 #0b1522,0 0 24px #ffd54a;opacity:0;pointer-events:none;transform:scale(.4)}
 #banner.win{color:#ffd54a}#banner.lose{color:#9ec5ff;font-size:clamp(24px,6vw,48px);text-shadow:0 4px 0 #0b1522}
@@ -1627,7 +1628,7 @@ const Fx = (function () {
   }
   function drop(why) {
     leave(false); closeTimeout(); M = null; Cheer.clear();
-    showPanel(`<h2>👥 1:1 대전</h2><p>${why}</p><button class="big" data-go="home">처음 화면</button>`);
+    showPanel(`<h2>👥 1:1 대전</h2><p>${why}</p>${tour ? '<button class="big" data-go="tour">🏆 대회 화면으로</button>' : ''}<button class="big" data-go="home">처음 화면</button>`);
   }
   function leave(tell) { oppStyle = null; pause = 0; if (net2 && tell) send({ t: 'bye' }); net2 = null; me = 0; }   // 이미 넣은 메시지는 끝까지 보낸다
   const newNet = (role, code, key) => ({ role, code, key, after: 0, seq: 0, queue: [], lane: null, peer: null, started: false, ok: Date.now(), out: Promise.resolve() });
@@ -2049,7 +2050,7 @@ const Fx = (function () {
       return { err: ai.err, pw: ai.pw, course: net2 ? ai.course : dr ? (M.r() < 0.5 ? 0 : 1) : E.aiCourse(lv(), M.r, to, ph.atkY), jumpErr: jumped, pre: picked };
     }
     if (ph.kind === 'toss') return human(ph.team) ? { err: sent, pw: swing, aim: aim || undefined } : { err: ai.err, pw: ai.pw, aim: ai.aim };
-    if (ph.kind === 'recv') return human(ph.team) ? { err: sent, power } : { err: ai.err, power: ai.power };
+    if (ph.kind === 'recv') return human(ph.team) ? { err: sent, power } : ai ? { err: ai.err, power: ai.power } : {};   // 1:1 대전에서 상대가 닿지 못하는 공은 입력을 받지 않으므로 ai 가 비어 있다
     if (ph.kind === 'pass') return { choice: human(ph.team) ? picked : ai.choice };
     return {};
   }
@@ -2094,7 +2095,8 @@ const Fx = (function () {
 
   function finish() {
     if (mode === 'tutorial') put('learn', Object.assign({}, get('learn', {}), { match: true }));
-    const a = M.score[me], b = M.score[1 - me], win = M.winner === me;
+    const a = M.score[me], b = M.score[1 - me], win = M.winner === me, isTour = mode === 'pvp' && !!(net2 && net2.tour) && !!tour;
+    if (isTour) { reportTour(a, b); setTimeout(() => { if (!M && !net2 && !$('over').hidden && $('panel').querySelector('[data-go="tour"]')) tourScreen(); }, 6000); }   // 결과를 잠깐 보여 준 뒤 다음 라운드를 기다리는 대회 화면으로
     let html = `<h2>${win ? '🏆 승리!' : '아쉬운 패배'} ${a} : ${b}</h2>`;
     if (mode === 'league') {
       const r = record(open, a, b, false);
@@ -2102,21 +2104,23 @@ const Fx = (function () {
       const s = state();
       html += `<p>${E.LEAGUES[s.league - 1]} 리그 · ${s.points}점${s.league < 5 ? ` / ${E.PROMOTE}점` : ''}</p>`;
       flush();
-    } else html += `<p>${mode === 'pvp' ? '1:1 대전은' : mode === 'tutorial' ? '튜토리얼은' : '연습 경기는'} 점수에 들어가지 않습니다.</p>`;
-    M = null; ctlText(); Cheer.clear(); Fx.clear(); Music.stop(); tapLabel(''); const pvp = mode === 'pvp'; if (pvp) leave(false); showPanel(Cheer.end(win) + html + `<button class="big" data-go="${pvp ? 'pvp' : 'again'}">${pvp ? '다른 대전' : '한 판 더'}</button><button data-go="home">처음 화면</button>`);
+    } else if (isTour) html += '<p>결과를 대회 기록으로 보냈어요.</p>';
+    else html += `<p>${mode === 'pvp' ? '1:1 대전은' : mode === 'tutorial' ? '튜토리얼은' : '연습 경기는'} 점수에 들어가지 않습니다.</p>`;
+    M = null; ctlText(); Cheer.clear(); Fx.clear(); Music.stop(); tapLabel(''); const pvp = mode === 'pvp'; if (pvp) leave(false); showPanel(Cheer.end(win) + html + `<button class="big" data-go="${isTour ? 'tour' : pvp ? 'pvp' : 'again'}">${isTour ? '🏆 대회 화면으로' : pvp ? '다른 대전' : '한 판 더'}</button><button data-go="home">처음 화면</button>`);
   }
 
   /* ---------- 처음 화면·랭킹 ---------- */
   function showPanel(html) { $('panel').innerHTML = html; $('over').hidden = false; $('panel').scrollTop = 0; }
   function home() {
-    M = null; ctlText(); Fx.clear(); Music.stop(); closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
+    tourOn = false; M = null; ctlText(); Fx.clear(); Music.stop(); closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
     showPanel(`<h1>🏐 6인제 배구 한판</h1>
       <div class="card"><div class="lg">${E.LEAGUES.map((n, i) => `<span class="${i + 1 === s.league ? 'on' : i + 1 < s.league ? 'done' : ''}">${n}</span>`).join('')}</div>
         <p><b>${E.LEAGUES[s.league - 1]} 리그</b> · ${s.points}점${s.league < 5 ? ` (승급 ${E.PROMOTE}점)` : ' (최상위)'} · ${s.wins}승 ${s.losses}패</p>
         <button class="big" data-go="league">리그전 시작</button>
         <p class="s">승리 +3(5점 차 이상 +4), 패배 −2. 중간에 나가면 패배로 처리됩니다. 11점 선취(듀스는 15점까지).</p></div>
       <button class="green" data-go="learn">🔰 처음이라면: 배우기 · 연습</button>
-      <button class="big" data-go="pvp">👥 1:1 대전</button>
+      ${tour ? `<button class="green" data-go="tour">🏆 대회 계속하기 (${esc(tour.name)})</button>` : ''}
+      <button class="big" data-go="pvp">👥 1:1 대전</button><button class="big" data-go="tourform">🏆 학급 대회</button>
       <div class="card"><b>연습 경기</b> <span class="s">점수에 안 들어감</span><div class="row">${E.LEAGUES.map((n, i) => `<button data-go="p${i + 1}">${i + 1}. ${n}</button>`).join('')}</div></div>
       <div class="row"><button data-go="style">🎨 꾸미기</button><button data-go="rank">📊 랭킹</button><button data-go="how">❓ 방법</button><button data-go="name">${pf ? '✏ ' + esc(pf.nick) : '✏ 닉네임 정하기'}</button></div>`);
   }
@@ -2169,11 +2173,13 @@ const Fx = (function () {
   }
 
   /* ---------- 꾸미기: 팀 색·득점 문구(정해진 목록에서만 고른다. 글자를 직접 쓰는 기능은 일부러 없다) ---------- */
-  const COLORS = [['파랑', '#1565c0', '#ffb300'], ['빨강', '#c62828', '#2e7d32'], ['초록', '#2e7d32', '#ffd54f'], ['보라', '#7b1fa2', '#ffee58'], ['주황', '#ef6c00', '#0d47a1'], ['청록', '#00838f', '#ff8a65'], ['분홍', '#d81b60', '#fff176'], ['검정', '#263238', '#ff7043']];   // [이름, 선수, 리베로]
+  const COLORS = [['파랑', '#1565c0', '#ffb300'], ['빨강', '#c62828', '#2e7d32'], ['초록', '#2e7d32', '#ffd54f'], ['보라', '#7b1fa2', '#ffee58'], ['주황', '#ef6c00', '#0d47a1'], ['청록', '#00838f', '#ff8a65'], ['분홍', '#d81b60', '#fff176'], ['검정', '#263238', '#ff7043'], ['흰색', '#eceff1', '#fb8c00']];   // [이름, 선수, 리베로]
   const PHRASES = ['득점!', '나이스!', '좋았어!', '한 번 더!', '파이팅!', '우리가 최고!'];
   const idx = (v, n, d) => Number.isInteger(v) && v >= 0 && v < n ? v : d;                // 받은 값은 목록 안의 번호만 인정
-  const myStyle = () => { const s = get('style', {}) || {}; return { c: idx(s.c, COLORS.length, 0), p: idx(s.p, PHRASES.length, 0) }; };
+  const myStyle = () => { const s = get('style', {}) || {}, o = { c: idx(s.c, COLORS.length, 0), p: idx(s.p, PHRASES.length, 0) }; if (tour && net2 && net2.tour && TCOL[tour.color] !== undefined) o.c = TCOL[tour.color]; return o; };   // 청백전은 팀 색이 청(파랑)·백(흰색)으로 정해진다
   let oppStyle = null;
+  let tour = get('tour', null), tourOn = false, tourTimer = null, tourSt = null, tourHtml = '';
+  const TCOL = { b: 0, w: 8 };
   function applyStyle() {
     const m = myStyle(); let oc = net2 && oppStyle ? idx(oppStyle.c, COLORS.length, 1) : (m.c === 1 ? 0 : 1);
     if (oc === m.c) oc = (m.c + 1) % COLORS.length;                                      // 같은 색이면 상대 색을 바꿔 구분한다
@@ -2187,6 +2193,64 @@ const Fx = (function () {
       <p><b>득점 문구</b></p><div class="row">${PHRASES.map((p, i) => `<button data-st="p${i}" class="${i === m.p ? 'on' : ''}">${i === m.p ? '✔ ' : ''}${esc(p)}</button>`).join('')}</div>
       <button class="big" data-go="home">완료</button>`);
   }
+  /* ---------- 학급 대회: 교사가 만든 번호로 참가 → 서버가 대진마다 방을 만들어 알려 주면 자동으로 경기가 열린다 ---------- */
+  function tourForm(msg) {
+    tourOn = false; clearTimeout(tourTimer);
+    const pf = get('profile', null);
+    showPanel(`<h2>🏆 학급 대회</h2><p class="s">선생님이 알려 준 번호 4자리와 우리 팀 이름을 넣으세요. (한 기기가 한 팀이에요. 실명은 쓰지 마세요.)</p>
+      <p><input id="tcode" inputmode="numeric" maxlength="4" placeholder="대회 번호 4자리" style="font-size:20px;width:9em"></p>
+      <p><input id="tname" maxlength="10" placeholder="팀 이름(2~10자)" value="${pf ? esc(pf.nick) : ''}" style="font-size:20px;width:9em"></p>
+      <p id="tmsg" class="s">${esc(msg || '')}</p><button class="big" data-go="tjoin">참가하기</button><button data-go="home">처음 화면</button>`);
+  }
+  async function tourJoin() {
+    const code = $('tcode').value.trim(), name = $('tname').value.trim();
+    if (!/^\d{4}$/.test(code) || name.length < 2) { $('tmsg').textContent = '번호 4자리와 팀 이름(2자 이상)을 넣으세요.'; return; }
+    const r = await call('POST', '/t/join', { code, name });
+    if (!r.ok || !r.key) { $('tmsg').textContent = r.msg || '서버에 연결하지 못했습니다.'; return; }
+    tour = { code, key: r.key, name: r.name, color: r.color, mode: r.mode }; put('tour', tour); tourSt = null; tourScreen();
+  }
+  function tourScreen() { if (!tour) return tourForm(); tourOn = true; tourHtml = ''; renderTour(); clearTimeout(tourTimer); tourPoll(); }
+  async function tourPoll() {
+    if (!tourOn || !tour) return;
+    const r = await call('GET', `/t/state?code=${tour.code}&key=${tour.key}`);
+    if (!tourOn) return;
+    if (r.status === 404) { tour = null; put('tour', null); return tourForm('대회를 찾을 수 없어요. 다시 참가해 주세요.'); }
+    if (r.ok) { tourSt = r; tour.color = r.me.color; renderTour(); if (r.game && r.game.startIn <= 0 && r.game.room) return tourStart(r.game); }
+    tourTimer = setTimeout(tourPoll, 2000);
+  }
+  function tourStart(g) {
+    tourOn = false; clearTimeout(tourTimer);
+    net2 = newNet(g.side === 0 ? 'host' : 'guest', g.room, g.key); net2.peer = g.opp; net2.tour = true;
+    const mine = net2; (function watch() { setTimeout(async () => {                       // 상대가 안 오거나 교사가 결과를 정해 이 경기가 닫히면 대회 화면으로 돌아온다
+      if (net2 !== mine || M) return;
+      const r = await call('GET', `/t/state?code=${tour.code}&key=${tour.key}`);
+      if (net2 !== mine || M) return;
+      if (r.ok && (!r.game || r.game.id !== g.id)) { leave(false); tourSt = r; return tourScreen(); }
+      watch();
+    }, 3000); })();
+    showPanel(`<h2>🏐 ${esc(g.opp)} 팀과 경기</h2><p>상대를 연결하는 중… 잠시만요.</p><button data-go="home">나가기(기권)</button>`);
+    poll();
+  }
+  async function reportTour(a, b) {
+    for (let k = 0; k < 4; k++) { const r = await call('POST', '/t/report', { code: tour.code, key: tour.key, score: [a, b] }); if (r.ok || r.status === 400 || r.status === 404) return r; await new Promise(f => setTimeout(f, 800)); }
+  }
+  function renderTour() {
+    const s = tourSt, col = c => c === 'b' ? '<b style="color:#4aa3ff">청</b>' : c === 'w' ? '<b>백</b>' : '';
+    let html;
+    if (!s) html = `<h2>🏆 ${esc(tour.name)}</h2><p>대회 정보를 불러오는 중…</p>`;
+    else {
+      const g = s.game, rows = s.teams.map(x => `<tr class="${x.name === s.me.name ? 'me' : ''}"><td>${x.name === s.me.name ? '👉 ' : ''}${esc(x.name)} ${col(x.color)}</td><td>${x.w}</td><td>${x.l}</td><td>${x.pd}</td></tr>`).join('');
+      const st = s.phase === 'lobby' ? '참가를 받는 중이에요. 선생님이 시작하면 <b>자동으로</b> 경기가 열립니다. 이 화면을 켜 두세요.'
+        : s.phase === 'done' ? (s.colors ? `🏁 끝! 청팀 <b>${s.colors.b.w}승</b> : 백팀 <b>${s.colors.w.w}승</b> → <b>${s.colors.b.w === s.colors.w.w ? (s.colors.b.pd === s.colors.w.pd ? '무승부' : (s.colors.b.pd > s.colors.w.pd ? '청팀' : '백팀') + ' 득실 우세') : s.colors.b.w > s.colors.w.w ? '청팀 승리' : '백팀 승리'}</b>` : '🏁 대회가 끝났어요!')
+        : g ? `다음 경기: <b>${esc(g.opp)}</b> 팀 ${g.startIn > 0 ? `· ${Math.ceil(g.startIn)}초 뒤 자동 시작` : '· 곧 시작'}`
+        : '지금은 쉬는 차례이거나 다른 경기가 끝나기를 기다리는 중이에요.';
+      const recent = s.games.filter(x => x.status === 'done' && x.b).slice(-6).reverse().map(x => `<div class="s">R${x.rnd} ${esc(x.a)} ${x.sa} : ${x.sb} ${esc(x.b)}${x.note ? ' · ' + esc(x.note) : ''}</div>`).join('');
+      html = `<h2>🏆 ${esc(s.name)}</h2><p>${esc(s.me.name)} ${col(s.me.color)} · ${s.phase === 'running' ? `라운드 ${s.round}/${s.rounds}` : s.mode === 'bw' ? '청백전' : '개인전'}</p><p>${st}</p>
+        <table class="tt"><tr><th>팀</th><th>승</th><th>패</th><th>득실</th></tr>${rows}</table>${recent ? '<p><b>최근 결과</b></p>' + recent : ''}`;
+    }
+    html += `<button data-go="home">처음 화면(대회는 유지)</button><button data-go="tleave">대회에서 나가기</button>`;
+    if (html !== tourHtml) { tourHtml = html; showPanel(html); }
+  }
   let lastStart = ['practice', 1];
   $('panel').addEventListener('click', e => {
     const st = e.target.closest('[data-st]');
@@ -2199,7 +2263,7 @@ const Fx = (function () {
     else if (g.startsWith('dr-')) startDrill(g.slice(3), false);
     else if (/^p\d$/.test(g)) { lastStart = ['practice', +g[1]]; start('practice', +g[1]); }
     else if (g === 'again') start(...lastStart);
-    else if (g === 'pvp') pvpMenu(); else if (g === 'host') hostRoom(); else if (g === 'join') joinRoom(); else if (g === 'home') home(); else if (g === 'style') styleMenu(); else if (g === 'how') how(); else if (g === 'name') nameForm(); else if (g === 'save') save(); else if (g === 'rank') rank(); else if (g === 'rankc') rank(true);
+    else if (g === 'pvp') pvpMenu(); else if (g === 'host') hostRoom(); else if (g === 'join') joinRoom(); else if (g === 'home') home(); else if (g === 'tourform') tourForm(); else if (g === 'tjoin') tourJoin(); else if (g === 'tour') tourScreen(); else if (g === 'tleave') { tour = null; put('tour', null); tourOn = false; home(); } else if (g === 'style') styleMenu(); else if (g === 'how') how(); else if (g === 'name') nameForm(); else if (g === 'save') save(); else if (g === 'rank') rank(); else if (g === 'rankc') rank(true);
   });
   $('tap').addEventListener('pointerdown', e => { e.preventDefault(); tap(e.pointerId); });
   $('tapB').addEventListener('pointerdown', e => { e.preventDefault(); tap(e.pointerId, true); });

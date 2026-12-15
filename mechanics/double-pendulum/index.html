@@ -110,6 +110,11 @@ input[type=range]:disabled { opacity: .35; cursor: not-allowed; }
 
 .note-box { background: var(--surface); border: 1px solid var(--border); border-radius: 3px; padding: 8px 10px; font-size: 11px; line-height: 1.65; color: var(--muted); }
 .note-box strong { color: var(--text); }
+.vt { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 11px; font-family: 'Noto Sans KR', sans-serif; }
+.vt th { text-align: left; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--border); padding: 2px 4px 3px 0; }
+.vt td { padding: 4px 4px 4px 0; border-bottom: 1px dotted var(--border); vertical-align: top; font-variant-numeric: tabular-nums; }
+.vt td:first-child { color: var(--text); }
+.vt-note { margin-top: 6px; font-size: 10px; line-height: 1.6; color: var(--muted); }
 @media (max-width: 760px) { .layout { grid-template-columns: minmax(0,1fr); } .sidebar { border-left: none; border-top: 1px solid var(--border); } .canvas-area { padding: 12px; } header { padding: 11px 14px; } }
 </style>
 </head>
@@ -286,6 +291,13 @@ input[type=range]:disabled { opacity: .35; cursor: not-allowed; }
       <div class="deriv-step hl4"><div class="ds-label">감쇠 항</div><div class="ds-eq">D₁ = −b₁ω₁ − μ₁·sgn(ω₁)<br>D₂ = −b₂ω₂ − μ₂·sgn(ω₂)<br><span style="font-size:10px;color:#aaa">b: 공기저항(점성), μ: 피벗 쿨롱 마찰</span></div></div>
       <div class="deriv-step"><div class="ds-label">연립 방정식 → 각가속도</div><div class="ds-eq">M·[α₁; α₂] = [C₁+D₁; C₂+D₂]<br><span style="font-size:10px;color:#aaa">2×2 크래머 공식으로 매 스텝 α₁, α₂ 계산</span></div></div>
       <div class="deriv-step hl3"><div class="ds-label">수치 적분 · RK4</div><div class="ds-eq">dt = 1/240 s, 4차 룽게-쿠타<br><span style="font-size:10px;color:#aaa">감쇠 = 0일 때 에너지 편차 &lt; 0.001% (60 s)</span></div></div>
+      <div class="deriv-step hl3"><div class="ds-label">계산이 믿을 만한가? (측정값 vs 이론값)</div>
+        <table class="vt" id="vtTable">
+          <thead><tr><th>항목</th><th>이론</th><th>계산</th><th>차이</th></tr></thead>
+          <tbody id="vtBody"></tbody>
+        </table>
+        <div class="vt-note" id="vtNote"></div>
+      </div>
       <div class="deriv-step"><div class="ds-label">에너지</div><div class="ds-eq">K = ½m₁L₁²ω₁² + ½m₂[L₁²ω₁² + L₂²ω₂²<br>&nbsp;&nbsp;&nbsp;&nbsp;+ 2L₁L₂ω₁ω₂cos(θ₁−θ₂)]<br>U = −(m₁+m₂)gL₁cosθ₁ − m₂gL₂cosθ₂ + C</div></div>
       <div class="note-box">
         <strong>주의</strong> — 이중진자는 결정론적 계이지만 초기조건에 극도로 민감한 <strong>혼돈계</strong>다.
@@ -313,6 +325,8 @@ let speed = 1;
 let accumulator = 0;
 let lastTs = null;
 let E0 = 0;                       // 리셋 시점 총에너지 (E/E0 표시용)
+let driftMax = 0;                 // 리셋 후 |E−E0|/E0 의 최댓값 (감쇠 0일 때 검증표용)
+const INITIAL_HASH = (location.hash || '').slice(1);   // #regular · #chaos · #damped
 
 let trail1 = [], trail2 = [];     // {x, y} 화면 좌표 아님 — 물리 좌표(m) 저장
 let trailMaxPts = 8 * 60;         // 궤적 길이(초) × 60fps
@@ -419,6 +433,7 @@ function frame(ts) {
       const e = energy(state, params);
       energyHistory.push(e);
       if (energyHistory.length > MAX_HIST) energyHistory.shift();
+      if (E0 > 0) driftMax = Math.max(driftMax, Math.abs(e.E - E0) / E0);
     }
   }
 
@@ -541,15 +556,19 @@ function readParams() {
   $('disp-b2').textContent = params.b2.toFixed(2);
   $('disp-mu1').textContent = params.mu1.toFixed(3);
   $('disp-mu2').textContent = params.mu2.toFixed(3);
+  vtDirty = true;
+  if ($('tab-eq').classList.contains('active')) refreshVerify();
 }
 
 function onParamChange() {
   readParams();
-  if (paused) { E0 = energy(state, params).E; draw(); }
+  clearHash();
+  if (paused) { E0 = energy(state, params).E; driftMax = 0; draw(); }
 }
 
 function onAngleChange() {
-  if (!paused) return;   // 재생 중엔 슬라이더가 disabled라 호출되지 않지만 방어
+  if (!paused) return;
+  clearHash();   // 재생 중엔 슬라이더가 disabled라 호출되지 않지만 방어
   const t1 = parseFloat($('sl-th1').value);
   const t2 = parseFloat($('sl-th2').value);
   $('disp-th1').textContent = t1.toFixed(1) + '°';
@@ -559,6 +578,7 @@ function onAngleChange() {
   clearTrails();
   energyHistory = [];
   E0 = energy(state, params).E;
+  driftMax = 0;
   draw();
 }
 
@@ -571,6 +591,7 @@ function onTrailLenChange() {
 function clearTrails() { trail1 = []; trail2 = []; draw(); }
 
 function setDamping(b, mu) {
+  clearHash();
   $('sl-b1').value = b; $('sl-b2').value = b;
   $('sl-mu1').value = mu; $('sl-mu2').value = mu;
   readParams();
@@ -604,6 +625,7 @@ function switchTab(name) {
     $('tab-' + t).classList.toggle('active', t === name);
     $('tabbtn-' + t).classList.toggle('active', t === name);
   });
+  if (name === 'eq') refreshVerify();
 }
 
 const PRESETS = {
@@ -620,6 +642,12 @@ function applyPreset(name) {
   onAngleChange();
   document.querySelectorAll('.snap-btn').forEach(b => b.classList.remove('active'));
   $('pre-' + name).classList.add('active');
+  try { history.replaceState(null, '', '#' + name); } catch (e) {}
+}
+
+// 슬라이더·끌기로 값을 바꾸면 주소의 프리셋 이름을 지운다(주소와 화면이 달라지므로)
+function clearHash() {
+  if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
 }
 
 function updateReadouts() {
@@ -633,6 +661,73 @@ function updateReadouts() {
   $('pe-val').textContent = e.PE.toFixed(3) + ' J';
   $('te-val').textContent = e.E.toFixed(3) + ' J';
   $('r-eratio').textContent = E0 > 0 ? ((e.E / E0) * 100).toFixed(1) + ' %' : '—';
+  updateEnergyRow(e.E);
+}
+
+// ============================================================
+// 검증표: 작은 각 이론(고유 진동수) vs 같은 RK4로 따로 돌려 잰 주기
+// ============================================================
+let vtDirty = true;
+
+// 작은 각(sinθ≈θ, cos≈1)에서 det(K − ω²M) = 0 의 두 근 → 정규 모드
+function modeTheory(p) {
+  const { m1, m2, L1, L2 } = p;
+  const M11 = (m1 + m2) * L1 * L1, M12 = m2 * L1 * L2, M22 = m2 * L2 * L2;
+  const K1 = (m1 + m2) * g * L1, K2 = m2 * g * L2;
+  const a = M11 * M22 - M12 * M12, b = -(K1 * M22 + K2 * M11), c = K1 * K2;
+  const disc = Math.sqrt(Math.max(b * b - 4 * a * c, 0));
+  return [(-b - disc) / (2 * a), (-b + disc) / (2 * a)].map(lam => {
+    let v = [lam * M12, K1 - lam * M11];
+    const k = Math.abs(v[0]) >= Math.abs(v[1]) ? 0 : 1;
+    if (v[k] < 0) v = [-v[0], -v[1]];
+    const n = Math.hypot(v[0], v[1]);
+    return { T: 2 * Math.PI / Math.sqrt(lam), v: [v[0] / n, v[1] / n], k, same: v[0] * v[1] > 0 };
+  });
+}
+
+// 모드 모양으로 0.57°(0.01 rad)만 벌려 감쇠 없이 풀고, 큰 쪽 각이 위→아래로 0을 지나는 시각의 간격 평균
+function measureModePeriod(p0, mode) {
+  const p = Object.assign({}, p0, { b1: 0, b2: 0, mu1: 0, mu2: 0 });
+  let s = [0.01 * mode.v[0], 0.01 * mode.v[1], 0, 0];
+  const k = mode.k, tMax = 14 * mode.T;
+  let t = 0, prev = s[k];
+  const downs = [];
+  while (t < tMax && downs.length < 6) {
+    const nx = rk4Step(s, DT, p);
+    if (prev > 0 && nx[k] <= 0) downs.push(t + DT * prev / (prev - nx[k]));
+    prev = nx[k]; s = nx; t += DT;
+  }
+  return downs.length >= 3 ? (downs[downs.length - 1] - downs[0]) / (downs.length - 1) : null;
+}
+
+function refreshVerify() {
+  if (!vtDirty) return;
+  vtDirty = false;
+  const modes = modeTheory(params);
+  const rows = modes.map((m, i) => {
+    const T = measureModePeriod(params, m);
+    const name = (i === 0 ? '느린 모드' : '빠른 모드') + ' 주기<br><span style="color:var(--muted);font-size:10px">' + (m.same ? '두 추 같은 방향' : '두 추 반대 방향') + '</span>';
+    const diff = T ? ((T - m.T) / m.T * 100) : null;
+    return `<tr><td>${name}</td><td>${m.T.toFixed(4)} s</td><td>${T ? T.toFixed(4) + ' s' : '—'}</td><td>${diff === null ? '—' : (diff >= 0 ? '+' : '−') + Math.abs(diff).toFixed(4) + ' %'}</td></tr>`;
+  });
+  rows.push('<tr><td id="vt-e-name">에너지 보존</td><td id="vt-e-th">—</td><td id="vt-e-me">—</td><td id="vt-e-df">—</td></tr>');
+  $('vtBody').innerHTML = rows.join('');
+  $('vtNote').innerHTML = '주기: 이론은 sinθ≈θ 로 푼 고유 진동수 2π/ω. 계산은 이 시뮬레이션과 같은 RK4로 0.57°만 벌려 따로 돌려 잰 값이라 차이는 거의 모두 작은 각 근사 때문이라 벌린 각을 절반으로 줄이면 1/4로 줄어듭니다(RK4 수치 오차는 그보다 훨씬 작음). 에너지: 감쇠가 0이면 E는 처음 E₀ 그대로여야 하고, 차이는 RK4(dt=1/240 s)의 오차입니다.';
+}
+
+function updateEnergyRow(Enow) {
+  const th = $('vt-e-th'); if (!th) return;
+  const damped = params.b1 > 0 || params.b2 > 0 || params.mu1 > 0 || params.mu2 > 0;
+  if (E0 <= 0) { th.textContent = $('vt-e-me').textContent = $('vt-e-df').textContent = '—'; return; }
+  if (damped) {
+    th.textContent = '감쇠가 있어 비교 안 함';
+    $('vt-e-me').textContent = Enow.toFixed(4) + ' J';
+    $('vt-e-df').textContent = '에너지가 열로 줄어듦 (E/E₀ ' + (Enow / E0 * 100).toFixed(1) + ' %)';
+    return;
+  }
+  th.textContent = 'E₀ = ' + E0.toFixed(4) + ' J';
+  $('vt-e-me').textContent = 'E = ' + Enow.toFixed(4) + ' J';
+  $('vt-e-df').textContent = simTime > 0 ? (driftMax * 100 < 0.00001 ? '최대 < 0.00001 %' : '최대 ' + (driftMax * 100).toFixed(5) + ' %') : '재생하면 표시';
 }
 
 // ============================================================
@@ -683,6 +778,8 @@ window.addEventListener('mousemove', (ev) => {
   trail1 = []; trail2 = [];
   energyHistory = [];
   E0 = energy(state, params).E;
+  driftMax = 0;
+  clearHash();
   draw();
 });
 
@@ -704,6 +801,8 @@ cv.classList.add('draggable');
 $('pauseBadge').classList.add('show');
 $('dragHint').classList.add('show');
 $('pre-chaos').classList.add('active');
+if (PRESETS[INITIAL_HASH]) applyPreset(INITIAL_HASH);
+window.addEventListener('hashchange', () => { const n = (location.hash || '').slice(1); if (PRESETS[n]) applyPreset(n); });
 requestAnimationFrame(frame);
 </script>
 </body>

@@ -251,7 +251,7 @@
   function labTiles() {
     function lab(ic, t, d, slug) { return tile(ic, t, d, BOARD + '/lab/' + slug, '열기'); }
     return h('div', { class: 'tiles' }, [
-      lab('🧬', '머리카락 회절 · 레이저로 굵기 재기', '영상 따라 하기 → 우리 반 머리카락 데이터로 가설 세우기 · 폰·Tracker·phyphox·아두이노·마이크로비트·앱으로 확장', 'hair-diffraction'),
+      tile('🧬', '머리카락 회절 · 레이저로 굵기 재기', '진행 가이드와 보고서를 한 화면에서 · 영상 따라 하기 → 우리 반 머리카락 데이터로 가설 세우기 · 폰·Tracker·phyphox·아두이노로 확장', 'labs/hair-diffraction/index.html', '열기'),
       lab('☀️', '태양전지 효율 측정', '멀티미터·아두이노로 I–V 곡선과 효율 측정 · 광원·날씨 기록 안내', 'solar-cell'),
       lab('💡', 'LED로 알아보는 광자 에너지', 'LED 문턱 전압과 색(파장)으로 플랑크 상수 추정 · 정의에 따른 오차 비교 · 확장: LED를 빛 센서로 쓰는 광발전', 'led-planck')]);
   }

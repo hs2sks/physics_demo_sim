@@ -1,53 +1,8 @@
-/* core.js — 마을 수비대 TD 판정 로직(화면 없음, node에서도 시험). 좌표는 px, 칸 40px, 맵 16×9칸. */
+/* core.js — 판정 엔진(화면 없음, node에서도 시험). 데이터는 data.js. 좌표 px, 칸 40px. */
 (function (root) {
   'use strict';
-  const TD = root.TD = root.TD || {};
-  const CELL = 40, COLS = 16, ROWS = 10;
-  TD.CELL = CELL; TD.COLS = COLS; TD.ROWS = ROWS;
-  const SP = [0, 2], EX = [15, 7];                 // 출발·도착 칸(데스크탑 타워 디펜스식: 열린 격자, 포탑이 곧 벽)
-  TD.SPAWN = SP; TD.EXIT = EX;
-  const cc = (cx, cy) => [cx * CELL + CELL / 2, cy * CELL + CELL / 2];
-
-  /* 적: speed px/s, mass(상대 질량), fly=공중, armor=직접 피해 배율, heat=불 피해 배율 */
-  TD.ENEMY = {
-    boar:    { name: '멧돼지',     icon: '🐗', hp: 14,  speed: 62, mass: 1, fly: false, armor: 1,   heat: 1,   reward: 4,  leak: 1, note: '빠르고 가벼워요. 가벼울수록 충격을 받으면 멀리 밀려요.' },
-    rhino:   { name: '갑옷 코뿔소', icon: '🦏', hp: 48,  speed: 32, mass: 3, fly: false, armor: 0.5, heat: 1,   reward: 9, leak: 2, note: '두꺼운 갑옷이라 화살·돌이 반만 들어가요. 질량이 커서 잘 안 밀려요.' },
-    eagle:   { name: '독수리',     icon: '🦅', hp: 12,  speed: 70, mass: 1, fly: true,  armor: 1,   heat: 1,   reward: 5,  leak: 1, note: '하늘을 날아서 땅의 함정과 포물선 포탄이 안 닿아요.' },
-    ice:     { name: '얼음 정령',  icon: '🥶', hp: 28,  speed: 42, mass: 2, fly: false, armor: 1,   heat: 2,   reward: 7, leak: 1, note: '열에 약해요. 불 피해를 두 배로 받아요.' },
-    mammoth: { name: '털매머드',   icon: '🦣', hp: 260, speed: 22, mass: 8, fly: false, armor: 0.6, heat: 1,   reward: 50, leak: 5, note: '아주 무거워요. 밀어내기는 거의 안 통하고 느려지게 하는 게 좋아요.' },
-  };
-
-  /* 포탑. place: 'side'=경로 옆 칸, 'path'=경로 위 칸. up2=2단계, a/b=3단계 갈림길 */
-  TD.TOWER = {
-    catapult: { name: '투석기', icon: '🪨', cost: 60, place: 'side', concept: '포물선 운동',
-      base: { range: 140, cd: 1.7, dmg: 13, splash: 50, vh: 150 },
-      desc: '포물선으로 돌을 던져 땅 위 적을 범위로 맞혀요. 적의 속도를 계산해 앞 지점을 겨냥하지만, 날아가는 동안 적이 느려지거나 꺾이면 빗나가요. 공중 적은 못 맞혀요.',
-      up2: { label: '큰 돌 (피해 +60%, 범위 +15%)', mod: { dmg: 1.6, splash: 1.15 } },
-      a: { label: '확산탄 (범위 ×1.6)', mod: { splash: 1.6 } },
-      b: { label: '정밀 투석 (사거리 +30%, 피해 +40%)', mod: { range: 1.3, dmg: 1.4 } } },
-    slide: { name: '미끄럼 함정', icon: '🛝', cost: 30, place: 'any', concept: '마찰·빗면',
-      base: { slow: 0.55, dps: 0 },
-      desc: '바닥에 깔아요(길을 막지 않아요). 밟고 지나는 땅 위 적이 마찰을 받아 느려져요. 공중 적에게는 소용없어요.',
-      up2: { label: '거친 자갈 (속력 배율 0.42)', set: { slow: 0.42 } },
-      a: { label: '가시 자갈 (느려짐 + 초당 4 피해)', set: { slow: 0.42, dps: 4 } },
-      b: { label: '찐득한 송진 (속력 배율 0.2)', set: { slow: 0.2 } } },
-    log: { name: '통나무 굴림', icon: '🪵', cost: 50, place: 'side', concept: '충격량과 운동량',
-      base: { range: 105, cd: 4.5, dmg: 5, J: 110, rad: 34 },
-      desc: '통나무를 굴려 적을 뒤로 밀어요. 같은 충격량이면 질량이 작은 적일수록 멀리 밀려나요(밀린 거리 = 충격량 ÷ 질량). 공중 적은 못 밀어요.',
-      up2: { label: '굵은 통나무 (충격량 +40%)', mod: { J: 1.4, dmg: 1.4 } },
-      a: { label: '바위 굴림 (충격량 ×1.8)', mod: { J: 1.8, dmg: 1.6 } },
-      b: { label: '연속 굴림 (재사용 시간 ÷2)', mod: { cd: 0.5 } } },
-    fire: { name: '불화살', icon: '🔥', cost: 45, place: 'side', concept: '열과 에너지',
-      base: { range: 125, cd: 0.75, dmg: 2.2, burn: 1.6, burnT: 3 },
-      desc: '화살에 불을 붙여 쏘면 맞은 적이 3초 동안 불타요. 공중 적도 맞혀요. 얼음 정령은 불 피해를 두 배로 받고, 갑옷은 화살 직접 피해를 반만 통과시켜요.',
-      up2: { label: '송진 화살 (피해 +50%, 화상 +40%)', mod: { dmg: 1.5, burn: 1.4 } },
-      a: { label: '기름 화살 (화상 ×2.2)', mod: { burn: 2.2 } },
-      b: { label: '연발 활 (재사용 시간 ×0.5)', mod: { cd: 0.5 } } },
-  };
-  TD.TOWER.wall = { name: '돌무더기', icon: '🧱', cost: 5, place: 'any', concept: '길 만들기', base: {}, block: true,
-    desc: '싸게 쌓는 벽이에요. 적은 벽을 돌아 가므로, 벽으로 길을 꼬불꼬불 길게 만들수록 포탑이 오래 쏠 수 있어요. 길을 완전히 막으면 설치할 수 없어요.' };
-  const TKEYS = Object.keys(TD.TOWER);
-  TD.TKEYS = TKEYS;
+  const TD = root.TD = root.TD || (root.TD = {});
+  const CELL = 40;
 
   function stat(t) {                               // 포탑의 현재 능력치(단계·갈림길 반영)
     const def = TD.TOWER[t.type], s = Object.assign({}, def.base);
@@ -56,33 +11,30 @@
     if (t.lv >= 3) apply(def[t.branch]);
     return s;
   }
-  TD.stat = stat;
   const upCost = t => Math.round(TD.TOWER[t.type].cost * (t.lv === 1 ? 0.7 : 1.0));
-  TD.upCost = upCost;
+  TD.stat = stat; TD.upCost = upCost;
 
-  /* 웨이브(월드 1: 신석기) */
-  TD.WAVES = [
-    [['boar', 6, 1.3]],
-    [['boar', 9, 1.0]],
-    [['boar', 6, 1.0], ['eagle', 3, 1.5]],
-    [['rhino', 3, 3.0], ['boar', 6, 1.0]],
-    [['ice', 5, 2.0], ['boar', 8, 0.9]],
-    [['eagle', 6, 1.2], ['rhino', 4, 2.5]],
-    [['rhino', 6, 2.0], ['ice', 6, 1.6], ['boar', 10, 0.7]],
-    [['mammoth', 1, 1], ['rhino', 4, 2.2], ['eagle', 5, 1.1], ['ice', 4, 1.6]],
-  ];
-
-  TD.create = function () {
-    const g = { gold: 250, lives: 12, wave: 0, running: false, over: null, kills: 0, time: 0,
-      towers: [], enemies: [], projs: [], fx: [], queue: [], wt: 0, nextId: 1, field: null };
+  TD.create = function (stageNo, diffKey) {
+    const st = TD.stage(stageNo), D = TD.DIFF[diffKey || 'normal'];
+    const rows = st.map, COLS = rows[0].length, ROWS = rows.length;
+    const cc = (cx, cy) => [cx * CELL + CELL / 2, cy * CELL + CELL / 2];
     const key = (x, y) => y * COLS + x;
+    const spawns = [], exits = [], stat0 = new Set(), mud = new Set();
+    rows.forEach((r, y) => { for (let x = 0; x < COLS; x++) { const ch = r[x];
+      if (ch === 'S') spawns.push([x, y]); else if (ch === 'E') exits.push([x, y]);
+      else if (ch === '#' || ch === 'W') stat0.add(key(x, y)); else if (ch === 'm') mud.add(key(x, y)); } });
+    const exitSet = new Set(exits.map(e => key(e[0], e[1])));
+    const g = { stage: st, diff: diffKey || 'normal', D, COLS, ROWS, spawns, exits, rows, mud, staticBlocked: stat0,
+      gold: Math.round(st.startGold * D.gold), maxLives: D.lives, lives: D.lives, wave: 0, running: false, over: null, kills: 0, time: 0,
+      towers: [], enemies: [], projs: [], fx: [], queue: [], wt: 0, nextId: 1, spawnIdx: 0, stats: { walls: 0, built: {} }, avail: TD.towersFor(stageNo) };
+
+    const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     const blockedSet = extra => {
-      const s = new Set(); for (const t of g.towers) if (TD.TOWER[t.type].block) s.add(key(t.cx, t.cy));
+      const s = new Set(stat0); for (const t of g.towers) if (TD.TOWER[t.type].block) s.add(key(t.cx, t.cy));
       if (extra) s.add(key(extra[0], extra[1])); return s;
     };
-    const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-    function bfs(blocked) {                         // 도착 칸에서 거꾸로 퍼지는 거리장(칸 수)
-      const f = new Array(COLS * ROWS).fill(Infinity), q = [EX]; f[key(EX[0], EX[1])] = 0;
+    function bfs(blocked) {                         // 도착 칸들에서 거꾸로 퍼지는 거리장(칸 수)
+      const f = new Array(COLS * ROWS).fill(Infinity), q = exits.slice(); q.forEach(e => { f[key(e[0], e[1])] = 0; });
       for (let i = 0; i < q.length; i++) {
         const [x, y] = q[i];
         for (const [dx, dy] of DIRS) {
@@ -93,44 +45,45 @@
       }
       return f;
     }
-    g.blocked = blockedSet(); g.field = bfs(g.blocked);
     const recompute = () => { g.blocked = blockedSet(); g.field = bfs(g.blocked); };
+    recompute();
     const cellOf = (x, y) => [Math.floor(x / CELL), Math.floor(y / CELL)];
-    function nextCell(cx, cy, field) {              // 이웃 중 거리장이 가장 작은 칸
+    function nextCell(cx, cy, field) {
       let best = null, bv = field[key(cx, cy)];
       for (const [dx, dy] of DIRS) { const nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
         const v = field[key(nx, ny)]; if (v < bv) { bv = v; best = [nx, ny]; } }
       return best;
     }
-    g.routeLen = () => g.field[key(SP[0], SP[1])];
-    g.route = () => { const r = [cc(SP[0], SP[1])]; let c = SP.slice(), n; while ((n = nextCell(c[0], c[1], g.field))) { r.push(cc(n[0], n[1])); c = n; } return r; };
+    g.routeLen = () => Math.min(...spawns.map(s => g.field[key(s[0], s[1])]));
+    g.routes = () => spawns.map(s => { const r = [cc(s[0], s[1])]; let c = s.slice(), n, k = 0; while ((n = nextCell(c[0], c[1], g.field)) && k++ < 999) { r.push(cc(n[0], n[1])); c = n; } return r; });
 
-    /* 이동 시뮬(예측용 공용): 상태 {x,y,cx,cy,tx,ty}를 dist px 만큼 앞으로 */
-    function walk(st, dist, field) {
-      while (dist > 0 && st.tx != null) {
-        const [px, py] = cc(st.tx, st.ty), d = Math.hypot(px - st.x, py - st.y);
-        if (d <= dist) { st.x = px; st.y = py; dist -= d; st.cx = st.tx; st.cy = st.ty; const n = nextCell(st.cx, st.cy, field); if (n) { st.tx = n[0]; st.ty = n[1]; } else { st.tx = null; } }
-        else { st.hx = (px - st.x) / d; st.hy = (py - st.y) / d; st.x += st.hx * dist; st.y += st.hy * dist; dist = 0; }
+    function walk(st2, dist, field) {
+      while (dist > 0 && st2.tx != null) {
+        const [px, py] = cc(st2.tx, st2.ty), d = Math.hypot(px - st2.x, py - st2.y);
+        if (d <= dist) { st2.x = px; st2.y = py; dist -= d; st2.cx = st2.tx; st2.cy = st2.ty; const n = nextCell(st2.cx, st2.cy, field); if (n) { st2.tx = n[0]; st2.ty = n[1]; } else st2.tx = null; }
+        else { st2.hx = (px - st2.x) / d; st2.hy = (py - st2.y) / d; st2.x += st2.hx * dist; st2.y += st2.hy * dist; dist = 0; }
       }
-      return st;
+      return st2;
     }
     const predict = (e, d) => {
-      if (e.def.fly) { const [ex, ey] = cc(EX[0], EX[1]), L = Math.hypot(ex - e.x, ey - e.y) || 1, k = Math.min(1, d / L); return [e.x + (ex - e.x) * k, e.y + (ey - e.y) * k]; }
-      const st = walk({ x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty }, d, g.field); return [st.x, st.y];
+      if (e.def.fly) { const L = Math.hypot(e.fx - e.x, e.fy - e.y) || 1, k = Math.min(1, d / L); return [e.x + (e.fx - e.x) * k, e.y + (e.fy - e.y) * k]; }
+      const s2 = walk({ x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty }, d, g.field); return [s2.x, s2.y];
     };
 
     g.towerAt = (cx, cy) => g.towers.find(t => t.cx === cx && t.cy === cy);
     g.canPlace = (type, cx, cy) => {
       if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return '맵 밖이에요';
+      if (stat0.has(key(cx, cy))) return '바위나 연못 위에는 지을 수 없어요';
       if (g.towerAt(cx, cy)) return '이미 무언가 있어요';
-      if ((cx === SP[0] && cy === SP[1]) || (cx === EX[0] && cy === EX[1])) return '출발·도착 칸은 비워 둬요';
+      if (spawns.some(s => s[0] === cx && s[1] === cy) || exitSet.has(key(cx, cy))) return '출발·도착 칸은 비워 둬요';
+      if (!g.avail.includes(type)) return '아직 열리지 않았어요';
       const def = TD.TOWER[type];
       if (g.gold < def.cost) return '자원이 부족해요';
       if (def.block) {
         for (const e of g.enemies) if (!e.def.fly) { const [x, y] = cellOf(e.x, e.y); if (x === cx && y === cy) return '적이 서 있어요'; }
         const f = bfs(blockedSet([cx, cy]));
-        if (f[key(SP[0], SP[1])] === Infinity) return '길을 완전히 막을 수는 없어요';
+        if (spawns.some(s => f[key(s[0], s[1])] === Infinity)) return '길을 완전히 막을 수는 없어요';
         for (const e of g.enemies) if (!e.def.fly) { const [x, y] = cellOf(e.x, e.y); if (f[key(x, y)] === Infinity) return '적이 갇혀서 설치할 수 없어요'; }
       }
       return '';
@@ -140,9 +93,11 @@
       g.gold -= TD.TOWER[type].cost;
       const [x, y] = cc(cx, cy);
       const t = { id: g.nextId++, type, cx, cy, x, y, lv: 1, branch: null, cd: 0.3, spent: TD.TOWER[type].cost };
-      g.towers.push(t); recompute(); return t;
+      g.towers.push(t); recompute();
+      if (type === 'wall') g.stats.walls++; g.stats.built[type] = (g.stats.built[type] || 0) + 1;
+      return t;
     };
-    g.canUpgrade = t => (TD.TOWER[t.type].block ? '강화할 수 없어요' : t.lv >= 3 ? '최고 단계예요' : g.gold < upCost(t) ? '자원이 부족해요' : '');
+    g.canUpgrade = t => (TD.TOWER[t.type].up2 ? (t.lv >= 3 ? '최고 단계예요' : g.gold < upCost(t) ? '자원이 부족해요' : '') : '강화할 수 없어요');
     g.upgrade = (t, branch) => {
       if (g.canUpgrade(t)) return false;
       if (t.lv === 2 && branch !== 'a' && branch !== 'b') return false;
@@ -151,21 +106,29 @@
     g.sell = t => { g.gold += Math.round(t.spent * 0.7); g.towers.splice(g.towers.indexOf(t), 1); recompute(); };
 
     g.startWave = () => {
-      if (g.running || g.over || g.wave >= TD.WAVES.length) return false;
-      const w = TD.WAVES[g.wave]; g.queue = []; let t0 = 0;
+      if (g.running || g.over || g.wave >= TD.WAVE_N) return false;
+      const w = TD.genWave(st, g.wave + 1); g.queue = []; let t0 = 0;
       for (const [type, n, gap] of w) { for (let i = 0; i < n; i++) g.queue.push({ t: t0 + i * gap, type }); t0 += (n - 1) * gap + 1.5; }
       g.queue.sort((a, b) => a.t - b.t);
       g.wave++; g.running = true; g.wt = 0; return true;
     };
+    g.waveInfo = n => TD.genWave(st, n);          // 다음 웨이브 미리보기
 
     function hurt(e, d, kind) {
       if (!e.alive) return;
       if (kind === 'direct') d *= e.def.armor;
-      if (kind === 'heat') d *= e.def.heat;
+      else if (kind === 'pierce') { const a = e.def.armor; d *= a + (1 - a) * 0.6; }
+      else if (kind === 'heat') d *= e.def.heat;
       e.hp -= d; e.hit = 0.12;
-      if (e.hp <= 0) { e.alive = false; g.gold += e.def.reward; g.kills++; g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '+' + e.def.reward }); }
+      if (e.hp <= 0) { e.alive = false; const r = Math.max(1, Math.round(e.def.reward * D.reward * TD.TUNE.reward)); g.gold += r; g.kills++; g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '+' + r }); }
     }
-    const exitC = cc(EX[0], EX[1]);
+    function mk(type, sx, sy, hm) {
+      const def = TD.ENEMY[type], [x, y] = cc(sx, sy);
+      const n = nextCell(sx, sy, g.field) || [sx, sy];
+      let fx = x, fy = y;
+      if (def.fly) { let bd = 1e9; for (const ex of exits) { const [px, py] = cc(ex[0], ex[1]), d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; fx = px; fy = py; } } }
+      return { id: g.nextId++, type, def, hm, hp: def.hp * hm, maxhp: def.hp * hm, alive: true, burn: 0, burnDps: 0, slow: 1, hit: 0, x, y, cx: sx, cy: sy, tx: n[0], ty: n[1], hx: 1, hy: 0, rem: 0, fx, fy, sm: def.summon ? def.summon.every : 0 };
+    }
 
     g.step = dt => {
       if (g.over) return;
@@ -173,10 +136,9 @@
       if (g.running) {
         g.wt += dt;
         while (g.queue.length && g.queue[0].t <= g.wt) {
-          const q = g.queue.shift(), def = TD.ENEMY[q.type], hm = 1.3 + 0.12 * g.wave;   // 웨이브가 갈수록 튼튼해짐
-          const [x, y] = cc(SP[0], SP[1]), n = nextCell(SP[0], SP[1], g.field) || EX;
-          g.enemies.push({ id: g.nextId++, type: q.type, def, hp: def.hp * hm, maxhp: def.hp * hm, alive: true, burn: 0, burnDps: 0, slow: 1, hit: 0,
-            x, y, cx: SP[0], cy: SP[1], tx: n[0], ty: n[1], hx: 1, hy: 0, rem: 0 });
+          const q = g.queue.shift(), hm = D.hp * TD.TUNE.hp * (1 + TD.TUNE.grow * (g.wave - 1)) * (1 + 0.1 * (st.n - 1));
+          const sp = spawns[g.spawnIdx++ % spawns.length];
+          g.enemies.push(mk(q.type, sp[0], sp[1], hm));
         }
       }
       for (const e of g.enemies) e.slow = 1;
@@ -187,34 +149,40 @@
           if (s.dps) hurt(e, s.dps * dt, 'plain');
         }
       }
+      for (const e of g.enemies) if (e.alive && !e.def.fly && mud.has(key(Math.floor(e.x / CELL), Math.floor(e.y / CELL)))) e.slow = Math.min(e.slow, 0.6);
+      const spawnedNow = [];
       for (const e of g.enemies) {
         if (!e.alive) continue;
         if (e.burn > 0) { e.burn -= dt; hurt(e, e.burnDps * dt, 'heat'); if (!e.alive) continue; }
         if (e.hit > 0) e.hit -= dt;
+        if (e.def.summon) { e.sm -= dt; if (e.sm <= 0) { e.sm = e.def.summon.every;
+          for (let i = 0; i < e.def.summon.n; i++) { const c = cellOf(e.x, e.y), m = mk(e.def.summon.type, c[0], c[1], e.hm * 0.8); m.x = e.x + (i ? 10 : -10); m.y = e.y; spawnedNow.push(m); }
+          g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '소환!' }); } }
         const step = e.def.speed * e.slow * dt;
         if (e.def.fly) {
-          const dx = exitC[0] - e.x, dy = exitC[1] - e.y, d = Math.hypot(dx, dy);
-          if (d <= step) { e.x = exitC[0]; e.y = exitC[1]; } else { e.x += dx / d * step; e.y += dy / d * step; e.hx = dx / d; e.hy = dy / d; }
-          e.rem = Math.hypot(exitC[0] - e.x, exitC[1] - e.y);
+          const dx = e.fx - e.x, dy = e.fy - e.y, d = Math.hypot(dx, dy);
+          if (d <= step) { e.x = e.fx; e.y = e.fy; } else { e.x += dx / d * step; e.y += dy / d * step; e.hx = dx / d; e.hy = dy / d; }
+          e.rem = Math.hypot(e.fx - e.x, e.fy - e.y);
           if (e.rem < 2) { e.alive = false; g.lives -= e.def.leak; g.fx.push({ k: 'leak', x: e.x - 20, y: e.y, t: 0 }); }
         } else {
-          if (e.tx != null && g.blocked.has(key(e.tx, e.ty))) { e.tx = e.cx; e.ty = e.cy; }     // 앞에 벽이 생기면 되돌아가 길을 다시 찾음
+          if (e.tx != null && g.blocked.has(key(e.tx, e.ty))) { e.tx = e.cx; e.ty = e.cy; }
           if (e.tx == null || (e.tx === e.cx && e.ty === e.cy && Math.hypot(cc(e.cx, e.cy)[0] - e.x, cc(e.cx, e.cy)[1] - e.y) < 0.5)) {
             const n = nextCell(e.cx, e.cy, g.field); if (n) { e.tx = n[0]; e.ty = n[1]; }
           }
-          walk(e, step, g.field); if (e.hx == null) e.hx = 1;
-          if (e.cx === EX[0] && e.cy === EX[1]) { e.alive = false; g.lives -= e.def.leak; g.fx.push({ k: 'leak', x: e.x - 20, y: e.y, t: 0 }); }
-          else { const c = e.tx != null ? cc(e.tx, e.ty) : cc(e.cx, e.cy); e.rem = (g.field[key(e.tx != null ? e.tx : e.cx, e.ty != null ? e.ty : e.cy)] || 0) * CELL + Math.hypot(c[0] - e.x, c[1] - e.y); }
+          walk(e, step, g.field);
+          if (exitSet.has(key(e.cx, e.cy))) { e.alive = false; g.lives -= e.def.leak; g.fx.push({ k: 'leak', x: e.x - 20, y: e.y, t: 0 }); }
+          else { const tx = e.tx != null ? e.tx : e.cx, ty = e.ty != null ? e.ty : e.cy, c = cc(tx, ty); e.rem = (g.field[key(tx, ty)] || 0) * CELL + Math.hypot(c[0] - e.x, c[1] - e.y); }
         }
       }
+      g.enemies.push(...spawnedNow);
       for (const t of g.towers) {
-        if (t.type === 'slide' || t.type === 'wall') continue;
+        if (!t.type || !TD.TOWER[t.type].base.range) continue;
         const s = stat(t); t.cd -= dt;
         if (t.cd > 0) continue;
         let best = null;
         for (const e of g.enemies) {
           if (!e.alive || Math.hypot(e.x - t.x, e.y - t.y) > s.range) continue;
-          if (t.type !== 'fire' && e.def.fly) continue;
+          if ((t.type === 'catapult' || t.type === 'log') && e.def.fly) continue;
           if (!best || e.rem < best.rem) best = e;
         }
         if (!best) continue;
@@ -230,16 +198,17 @@
           g.fx.push({ k: 'log', x0: t.x, y0: t.y, x1: px, y1: py, t: 0 });
           for (const e of g.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - px, e.y - py) <= s.rad) {
             hurt(e, s.dmg, 'direct');
-            if (e.alive) {                           // 충격량 J → 밀린 거리 = J/질량(벽에 닿으면 멈춤)
-              let back = s.J / e.def.mass;
+            if (e.alive) {
+              let back = s.J / e.def.mass;           // 충격량 J → 밀린 거리 = J/질량(벽에 닿으면 멈춤)
               while (back > 0) { const k = Math.min(4, back), nx = e.x - e.hx * k, ny = e.y - e.hy * k, [qx, qy] = cellOf(nx, ny);
                 if (qx < 0 || qy < 0 || qx >= COLS || qy >= ROWS || g.blocked.has(key(qx, qy))) break; e.x = nx; e.y = ny; back -= k; }
-              const [qx, qy] = cellOf(e.x, e.y); e.cx = qx; e.cy = qy; const n = nextCell(qx, qy, g.field); if (n) { e.tx = n[0]; e.ty = n[1]; } else { e.tx = null; }
+              const [qx, qy] = cellOf(e.x, e.y); e.cx = qx; e.cy = qy; const n = nextCell(qx, qy, g.field); if (n) { e.tx = n[0]; e.ty = n[1]; } else e.tx = null;
             }
           }
         } else if (t.type === 'fire') {
-          const d0 = Math.hypot(best.x - t.x, best.y - t.y);
-          g.projs.push({ k: 'arrow', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, d0 / 320), dmg: s.dmg, burn: s.burn, burnT: s.burnT });
+          g.projs.push({ k: 'arrow', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 320), dmg: s.dmg, burn: s.burn, burnT: s.burnT });
+        } else if (t.type === 'spear') {
+          g.projs.push({ k: 'spear', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 420), dmg: s.dmg });
         }
       }
       for (const p of g.projs) {
@@ -250,8 +219,8 @@
           g.fx.push({ k: 'boom', x: p.tx, y: p.ty, t: 0, r: p.splash });
           for (const e of g.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - p.tx, e.y - p.ty) <= p.splash) hurt(e, p.dmg, 'direct');
         } else if (p.e.alive) {
-          hurt(p.e, p.dmg, 'direct');
-          if (p.e.alive) { p.e.burn = p.burnT; p.e.burnDps = Math.max(p.e.burnDps, p.burn); }
+          hurt(p.e, p.dmg, p.k === 'spear' ? 'pierce' : 'direct');
+          if (p.k === 'arrow' && p.e.alive) { p.e.burn = p.burnT; p.e.burnDps = Math.max(p.e.burnDps, p.burn); }
         }
       }
       g.projs = g.projs.filter(p => !p.done);
@@ -260,13 +229,20 @@
       g.fx = g.fx.filter(f => f.t < 0.7);
       if (g.lives <= 0) { g.lives = 0; g.over = 'lose'; g.running = false; return; }
       if (g.running && !g.queue.length && !g.enemies.length) {
-        g.running = false; g.gold += 10 + g.wave * 2;
-        if (g.wave >= TD.WAVES.length) g.over = 'win';
+        g.running = false; g.gold += Math.round((10 + g.wave * 2) * D.reward * TD.TUNE.reward);
+        if (g.wave >= TD.WAVE_N) g.over = 'win';
       }
     };
+
+    /* 별: ① 클리어 ② 목숨 60% 이상 ③ 스테이지 특수 목표 */
+    g.goalMet = () => { const go = st.goal; if (!go) return false;
+      if (go.t === 'walls') return g.stats.walls <= go.max;
+      if (go.t === 'noType') return !g.stats.built[go.type];
+      if (go.t === 'noLeak') return g.lives === g.maxLives;
+      return false; };
+    g.stars = () => (g.over !== 'win' ? 0 : 1 + (g.lives >= Math.ceil(g.maxLives * 0.6) ? 1 : 0) + (g.goalMet() ? 1 : 0));
     g.score = () => g.lives * 100 + g.gold + g.kills * 5;
-    g.stars = () => (g.over !== 'win' ? 0 : g.lives >= 11 ? 3 : g.lives >= 7 ? 2 : 1);
     return g;
   };
-  if (typeof module !== 'undefined') module.exports = TD;
+  if (typeof module !== 'undefined') { if (!root.TD || !root.TD.DIFF) { require('./data.js'); } module.exports = TD; }
 })(typeof window !== 'undefined' ? window : globalThis);

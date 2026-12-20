@@ -289,14 +289,14 @@
   // local = 이 사이트 안의 게임(오른쪽 내용 영역에서 실행), full = 셸 밖 전체 화면으로 연다
   var GAMES = [
     { id: 'volleyball', ic: '🏐', t: '스파이크 식스 (Spike Six)', d: '컴퓨터·친구와 겨루는 6인제 배구. 서브·리시브·토스·스파이크·블로킹에 포물선·충격량·마그누스 효과, 작전과 로테이션까지.', local: 'interdisciplinary/volleyball-match/index.html' },
-    { id: 'platformer', ic: '🪐', t: '법칙 탐험대', d: '8개 행성을 달리는 물리 러너. 행성마다 다른 중력·스프링·진자·로켓 비행으로 판을 깬다.', local: 'mechanics/physics-platformer/index.html' },
-    { id: 'defense', ic: '🛡', t: '시대를 건너는 마을 수비대', d: '포물선으로 날리는 디펜스. 시대가 바뀌며 새 무기와 적이 나온다.', local: 'interdisciplinary/village-defense/index.html' },
+    { id: 'platformer', ic: '🪐', t: '행성 지오메트릭', d: '8개 행성을 달리는 물리 러너. 행성마다 다른 중력·스프링·진자·로켓 비행으로 판을 깬다.', local: 'mechanics/physics-platformer/index.html' },
+    { id: 'defense', ic: '🛡', t: '물리 타워디펜스', d: '벽과 포탑으로 길을 만들어 막는 디펜스. 시대가 바뀌며 새 포탑과 적이 나온다.', local: 'interdisciplinary/village-defense/index.html' },
     { id: 'energy-city', ic: '🏙', t: '에너지 도시 건설 (3D)', d: '발전 방식과 에너지 효율을 고르며 도시를 키운다.', local: 'interdisciplinary/energy-city/index.html' },
     { id: 'light-workshop', ic: '💡', t: '빛 공방 · 협력 보드게임', d: '빛의 간섭·얇은 막을 다루는 사건 파일을 모둠이 함께 푼다.', local: 'optics/light-workshop/index.html' },
     { id: 'maru', ic: '🗺', t: '마루 연대기', d: '이야기 속에서 과학을 만나는 장편 게임(0~3장). 전체 화면으로 열려요.', full: 'interdisciplinary/first-question/index.html' }
   ];
   var GAMES_WIP = [
-    ['🪐', '법칙 탐험대 · 월드 2~', '탄성 충돌을 다루는 바운스볼 월드, 아이템, 효과음·음악'],
+    ['🪐', '행성 지오메트릭 · 월드 2~', '탄성 충돌을 다루는 바운스볼 월드, 아이템, 효과음·음악'],
     ['🗺', '마루 연대기 · 4장 「떨림」', '갯마을 이야기와 소리·진동 실험. 3장까지 플레이 가능'],
     ['🏐', '스파이크 식스 · 다듬는 중', '리시브 대형·작전·말풍선 콜 등 세부를 계속 고치고 있어요'],
     ['🕹', '학생 오락실 갤러리', '학생이 만든 게임을 반별로 모아 좋아요·한줄평을 남기는 곳']];

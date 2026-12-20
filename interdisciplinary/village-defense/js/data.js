@@ -1,0 +1,166 @@
+/* data.js — 포탑·적·난이도·스테이지(맵·스토리·웨이브 규칙). 스테이지 추가는 이 파일만 고친다. */
+(function (root) {
+  'use strict';
+  const TD = root.TD = root.TD || {};
+  TD.CELL = 40;
+
+  TD.DIFF = {
+    easy:   { name: 'Easy',   ko: '쉬움',   hp: 0.75, gold: 1.3, lives: 15, reward: 0.8, color: '#6ccf6c' },
+    normal: { name: 'Normal', ko: '보통',   hp: 1.0,  gold: 1.0, lives: 12, reward: 1.0, color: '#ffd54a' },
+    hard:   { name: 'Hard',   ko: '어려움', hp: 1.4,  gold: 0.8, lives: 8,  reward: 1.6, color: '#ff7a5a' },
+  };
+
+  /* 적: threat=웨이브 예산 계산용 위험도, speed px/s, mass 상대 질량, fly 공중, armor 직접피해 배율, heat 불 피해 배율, leak 도착 시 목숨 감소 */
+  TD.ENEMY = {
+    boar:    { name: '멧돼지',     icon: '🐗', hp: 14,  speed: 62, mass: 1,  fly: false, armor: 1,   heat: 1,    reward: 4,  leak: 1, threat: 1,   note: '빠르고 가벼워요. 가벼울수록 충격을 받으면 멀리 밀려요.' },
+    wolf:    { name: '늑대',       icon: '🐺', hp: 9,   speed: 88, mass: 1,  fly: false, armor: 1,   heat: 1,    reward: 3,  leak: 1, threat: 0.8, note: '아주 빨라요. 무리로 몰려오니 길게 돌아가는 길로 시간을 벌어요.' },
+    eagle:   { name: '독수리',     icon: '🦅', hp: 12,  speed: 70, mass: 1,  fly: true,  armor: 1,   heat: 1,    reward: 5,  leak: 1, threat: 1.2, note: '하늘을 날아 벽을 넘어요. 땅의 함정·투석기·통나무가 안 닿아요.' },
+    rhino:   { name: '갑옷 코뿔소', icon: '🦏', hp: 48,  speed: 32, mass: 3,  fly: false, armor: 0.5, heat: 1,    reward: 9,  leak: 2, threat: 3,   note: '두꺼운 갑옷이라 돌·화살이 반만 들어가요. 뾰족한 창(압력)이 잘 통해요.' },
+    ice:     { name: '얼음 정령',  icon: '🥶', hp: 28,  speed: 42, mass: 2,  fly: false, armor: 1,   heat: 2,    reward: 7,  leak: 1, threat: 2,   note: '열에 약해요. 불 피해를 두 배로 받아요.' },
+    bronze:  { name: '청동 병사',  icon: '🛡️', hp: 36,  speed: 40, mass: 2,  fly: false, armor: 0.6, heat: 0.8,  reward: 8,  leak: 1, threat: 2.5, note: '청동 갑옷을 입었어요. 창끝처럼 좁은 곳에 힘이 모이면 갑옷을 뚫어요.' },
+    fspirit: { name: '불 정령',    icon: '👹', hp: 40,  speed: 46, mass: 1.5, fly: false, armor: 1,  heat: 0.12, reward: 9,  leak: 1, threat: 3,   note: '불에서 태어나 열 공격이 거의 안 먹혀요. 돌·통나무·창으로 막아요.' },
+    mammoth: { name: '털매머드',   icon: '🦣', hp: 260, speed: 22, mass: 8,  fly: false, armor: 0.6, heat: 1,    reward: 40, leak: 5, threat: 8,   note: '아주 무거워요. 밀어내기는 거의 안 통해요. 느려지게 해 오래 때려요.' },
+    /* 보스 */
+    mammothKing: { name: '털매머드 왕', icon: '🦣', boss: true, hp: 900, speed: 20, mass: 14, fly: false, armor: 0.55, heat: 1, reward: 150, leak: 12, threat: 30,
+      note: '【보스】 질량이 어마어마해요. 충격량이 같아도 거의 밀리지 않고, 갑옷도 두꺼워요. 느려지게 하고 창과 불로 오래 공략하세요.' },
+    fireGiant: { name: '불의 거인', icon: '🌋', boss: true, hp: 1200, speed: 24, mass: 6, fly: false, armor: 0.8, heat: 0.1, reward: 200, leak: 12, threat: 40,
+      summon: { type: 'wolf', n: 2, every: 7 },
+      note: '【보스】 불에는 거의 안 다치고, 7초마다 늑대 둘을 불러내요. 돌·통나무·창으로 힘을 모으세요.' },
+  };
+
+  /* 포탑. place='any'. block=길을 막는 벽 역할 */
+  TD.TOWER = {
+    wall: { name: '돌무더기', icon: '🧱', cost: 5, concept: '길 만들기', base: {}, block: true,
+      desc: '싸게 쌓는 벽이에요. 적은 벽을 돌아 가므로, 벽으로 길을 꼬불꼬불 길게 만들수록 포탑이 오래 쏠 수 있어요. 길을 완전히 막으면 설치할 수 없어요.' },
+    fire: { name: '불화살', icon: '🔥', cost: 45, concept: '열과 에너지', block: true,
+      base: { range: 125, cd: 0.75, dmg: 2.2, burn: 1.6, burnT: 3 },
+      desc: '화살에 불을 붙여 쏘면 맞은 적이 3초 동안 불타요. 공중 적도 맞혀요. 얼음 정령은 불 피해를 두 배, 갑옷은 화살 직접 피해를 반만 받아요.',
+      up2: { label: '송진 화살 (피해 +50%, 화상 +40%)', mod: { dmg: 1.5, burn: 1.4 } },
+      a: { label: '기름 화살 (화상 ×2.2)', mod: { burn: 2.2 } },
+      b: { label: '연발 활 (재사용 시간 ×0.5)', mod: { cd: 0.5 } } },
+    catapult: { name: '투석기', icon: '🪨', cost: 60, concept: '포물선 운동', block: true,
+      base: { range: 140, cd: 1.7, dmg: 13, splash: 50, vh: 150 },
+      desc: '포물선으로 돌을 던져 땅 위 적을 범위로 맞혀요. 가는 길을 따라 앞 지점을 겨냥하지만 적이 느려지거나 꺾이면 빗나가요. 공중 적은 못 맞혀요.',
+      up2: { label: '큰 돌 (피해 +60%, 범위 +15%)', mod: { dmg: 1.6, splash: 1.15 } },
+      a: { label: '확산탄 (범위 ×1.6)', mod: { splash: 1.6 } },
+      b: { label: '정밀 투석 (사거리 +30%, 피해 +40%)', mod: { range: 1.3, dmg: 1.4 } } },
+    slide: { name: '미끄럼 함정', icon: '🛝', cost: 30, concept: '마찰·빗면', block: false,
+      base: { slow: 0.55, dps: 0 },
+      desc: '바닥에 깔아요(길을 막지 않아요). 밟고 지나는 땅 위 적이 마찰을 받아 느려져요. 공중 적에게는 소용없어요.',
+      up2: { label: '거친 자갈 (속력 배율 0.42)', set: { slow: 0.42 } },
+      a: { label: '가시 자갈 (느려짐 + 초당 4 피해)', set: { slow: 0.42, dps: 4 } },
+      b: { label: '찐득한 송진 (속력 배율 0.2)', set: { slow: 0.2 } } },
+    log: { name: '통나무 굴림', icon: '🪵', cost: 50, concept: '충격량과 운동량', block: true,
+      base: { range: 105, cd: 4.5, dmg: 5, J: 110, rad: 34 },
+      desc: '통나무를 굴려 적을 뒤로 밀어요. 같은 충격량이면 질량이 작은 적이 멀리 밀려나요(밀린 거리 = 충격량 ÷ 질량). 공중 적은 못 밀어요.',
+      up2: { label: '굵은 통나무 (충격량 +40%)', mod: { J: 1.4, dmg: 1.4 } },
+      a: { label: '바위 굴림 (충격량 ×1.8)', mod: { J: 1.8, dmg: 1.6 } },
+      b: { label: '연속 굴림 (재사용 시간 ÷2)', mod: { cd: 0.5 } } },
+    spear: { name: '투창', icon: '🔱', cost: 55, concept: '압력 (힘÷면적)', block: true,
+      base: { range: 150, cd: 1.5, dmg: 16, pierce: 0.6 },
+      desc: '뾰족한 창끝에 힘이 좁은 면적으로 모여 압력이 커져요. 갑옷도 잘 뚫어요(갑옷 효과를 60% 무시). 공중 적도 맞혀요.',
+      up2: { label: '청동 창끝 (피해 +50%)', mod: { dmg: 1.5 } },
+      a: { label: '연발 투창 (재사용 시간 ×0.55)', mod: { cd: 0.55 } },
+      b: { label: '장창 (사거리 +40%, 피해 +30%)', mod: { range: 1.4, dmg: 1.3 } } },
+  };
+  TD.TKEYS = ['wall', 'fire', 'catapult', 'slide', 'log', 'spear'];
+
+  /* ---------- 스테이지 (시대 ①: 신석기·청동기, 1~10) ----------
+     map: '.'풀 '#'바위(못 지음·못 지남) 'W'연못(못 지음·못 지남) 'm'진흙(느려짐) 'S'출발 'E'도착
+     towers: 이 스테이지에서 새로 열리는 포탑. pool: [적, 처음 나오는 웨이브]. goal: 별3 조건 */
+  const ERA1 = [
+    { n: 1, name: '첫 사냥', concept: '열과 에너지', startGold: 200, towers: ['wall', 'fire'], pool: [['boar', 1], ['ice', 9]],
+      map: ['............', '............', 'S...........', '............', '............', '...........E', '............', '............'],
+      goal: { t: 'walls', max: 14, txt: '돌무더기를 14개 이하로 쓰기' },
+      intro: [['불쇠(대장장이)', '움집 마을에 첫 사냥철이 왔어. 그런데 대장간 옆 「시공의 문」이 덜컹거려…'], ['불쇠', '굶주린 멧돼지들이 몰려와! 돌무더기로 길을 길게 꼬아 놓고, 불화살로 막자.']],
+      card: '불이 붙은 화살은 화학 에너지가 열에너지가 돼요. 맞은 적이 계속 타며 열을 받아 피해가 쌓여요. 얼음 정령은 열에 약해요.',
+      outro: [['불쇠', '해냈다! 불은 어둠도 짐승도 물리쳐 주는구나. 그런데 문 너머에서 또 소리가…']] },
+    { n: 2, name: '던지는 돌', concept: '포물선 운동', startGold: 230, towers: ['catapult'], pool: [['boar', 1], ['wolf', 5], ['ice', 11]],
+      map: ['..............', '..#...........', 'S.............', '..............', '......##......', '.............E', '..............', '...........#..', '..............'],
+      goal: { t: 'noType', type: 'fire', txt: '불화살 없이 클리어' },
+      intro: [['불쇠', '돌을 던지는 막대기를 만들었어. 공중에서 둥글게 날아가는 걸 포물선이라고 해.'], ['불쇠', '움직이는 적은 앞을 보고 던져야 맞아. 적이 느려지거나 꺾이면 빗나간다고!']],
+      card: '던진 돌은 수평으로는 일정한 속도, 수직으로는 중력으로 가속돼요. 그래서 포물선을 그려요. 움직이는 목표는 도착할 위치를 예측해야 해요.',
+      outro: [['불쇠', '돌이 딱 앞에 떨어졌어! 던진 돌의 길이 눈에 보이는 것 같아.']] },
+    { n: 3, name: '미끄러운 길', concept: '마찰과 빗면', startGold: 240, towers: ['slide'], pool: [['boar', 1], ['wolf', 6], ['rhino', 10], ['ice', 14]],
+      map: ['..............', '..............', 'S...mmmm......', '....mmmm......', '..............', '......mmmm...E', '......mmmm....', '..............', '..............'],
+      goal: { t: 'noLeak', txt: '한 마리도 놓치지 않기' },
+      intro: [['불쇠', '이 진흙탕을 봐. 짐승들이 푹푹 빠져서 느려져. 바닥이 거칠수록 마찰이 커지거든.'], ['불쇠', '거친 자갈을 깔아 더 느리게 만들자. 느려진 적은 더 오래 맞아!']],
+      card: '마찰력은 면이 거칠수록, 누르는 힘이 클수록 커요. 마찰이 크면 움직이는 물체가 빨리 느려져요. 진흙과 자갈 함정이 그 예예요.',
+      outro: [['불쇠', '느리게 만드는 것도 큰 힘이구나. 그런데 문 너머에 늑대 울음소리가…']] },
+    { n: 4, name: '굴러라 통나무', concept: '충격량과 운동량', startGold: 250, towers: ['log'], pool: [['boar', 1], ['wolf', 1], ['rhino', 6], ['ice', 10], ['eagle', 13]],
+      map: ['......#.......', '..............', 'S.............', '.......#......', '..............', '..#..........E', '..............', '.....#........', '..............'],
+      goal: { t: 'walls', max: 18, txt: '돌무더기를 18개 이하로 쓰기' },
+      intro: [['불쇠', '이번엔 통나무야! 굴러서 부딪치면 짐승을 뒤로 밀어낼 수 있어.'], ['불쇠', '가벼운 늑대는 멀리 날아가지만, 무거운 코뿔소는 잘 안 밀려. 질량 때문이야.']],
+      card: '충격량(힘×시간)이 같으면 속도 변화는 질량에 반비례해요. 가벼운 적은 멀리 밀리고 무거운 적은 조금 밀려요. 밀어내기는 가벼운 적에게 효과적이에요.',
+      outro: [['불쇠', '밀어내서 길을 벌었어! 그런데 저 산 너머에 거대한 그림자가…']] },
+    { n: 5, name: '털매머드 왕', concept: '질량과 관성', boss: 'mammothKing', startGold: 280, towers: [], pool: [['boar', 1], ['wolf', 1], ['rhino', 4], ['ice', 8], ['eagle', 12], ['mammoth', 16]],
+      map: ['................', '................', 'S...............', '......##........', '......##...mm...', '..mm............', '...mm...........', '..mm.........#..', '................', '...............E'],
+      goal: { t: 'noLeak', txt: '매머드 왕 포함 한 마리도 놓치지 않기' },
+      intro: [['불쇠', '땅이 울린다… 털매머드 왕이다! 20번째 파도에 올 거야.'], ['불쇠', '왕은 너무 무거워서 통나무로 밀어도 꿈쩍 안 해. 느리게 하고, 창과 불로 오래 공략하자!']],
+      card: '질량이 크면 관성(운동 상태를 유지하려는 성질)도 커서 힘을 줘도 속도가 잘 안 변해요. 그래서 거대한 매머드는 밀기가 어려워요.',
+      outro: [['불쇠', '왕을 쓰러뜨렸다! 문이 활짝 열렸어. 이제 청동기 마을로 가 보자!']] },
+    { n: 6, name: '창의 끝', concept: '압력', startGold: 280, towers: ['spear'], pool: [['boar', 1], ['rhino', 1], ['bronze', 5], ['wolf', 8], ['ice', 12], ['eagle', 15]],
+      map: ['S...............', '................', '....##..........', '....##.......#..', '................', '...............E', '................', '..#.......##....', '................', 'S...............'],
+      goal: { t: 'noType', type: 'catapult', txt: '투석기 없이 클리어' },
+      intro: [['불쇠', '청동기 마을이다! 청동으로 뾰족한 창끝을 만들었어.'], ['불쇠', '같은 힘도 끝이 좁으면 압력이 훨씬 커져. 두꺼운 갑옷도 뚫을 수 있지!']],
+      card: '압력 = 힘 ÷ 면적. 같은 힘을 아주 좁은 면적에 주면 압력이 매우 커져요. 창끝·못·칼날이 날카로운 이유예요.',
+      outro: [['불쇠', '갑옷이 뚫리는구나! 이제 하늘에서 오는 놈들만 막으면…']] },
+    { n: 7, name: '하늘의 습격', concept: '날개와 사거리', startGold: 300, towers: [], pool: [['boar', 1], ['eagle', 1], ['bronze', 4], ['wolf', 7], ['rhino', 9], ['ice', 13]],
+      map: ['................', '......WW........', 'S.....WW........', '......WW...m....', '................', '..........WW...E', '..m.......WW....', '..m.............', '................', '................'],
+      goal: { t: 'walls', max: 20, txt: '돌무더기를 20개 이하로 쓰기' },
+      intro: [['불쇠', '이번엔 독수리떼야! 연못도 벽도 넘어 직선으로 날아와.'], ['불쇠', '땅의 함정과 돌은 안 닿아. 불화살과 창으로 하늘을 지키자.']],
+      card: '날아다니는 적은 길을 따르지 않고 직선으로 이동해요. 벽으로 길을 꼬아도 소용없으니, 날아오는 직선 위에 사거리가 닿는 포탑이 필요해요.',
+      outro: [['불쇠', '하늘도 지켰다! 청동의 불꽃 쪽에서 이상한 열기가…']] },
+    { n: 8, name: '청동의 불꽃', concept: '열과 합금', startGold: 300, towers: [], pool: [['boar', 1], ['bronze', 1], ['wolf', 4], ['eagle', 7], ['rhino', 9], ['ice', 12], ['fspirit', 16]],
+      map: ['........S.......', '................', '..##........##..', '..##........##..', 'S..............E', '...mmm.....mmm..', '...mmm.....mmm..', '..##........##..', '..##........##..', '................'],
+      goal: { t: 'noLeak', txt: '한 마리도 놓치지 않기' },
+      intro: [['불쇠', '구리와 주석을 섞으면 청동이 돼. 합금은 원래 금속보다 단단하지!'], ['불쇠', '그런데 저 불 정령은 뭐지? 불화살이 안 먹혀… 돌과 창으로 막아야겠어.']],
+      card: '합금은 서로 다른 금속 원자가 섞여 층이 미끄러지기 어려워져 더 단단해져요. 청동 병사의 갑옷이 단단한 이유예요.',
+      outro: [['불쇠', '힘들었지만 막았어. 그런데 정령들의 우두머리가 가까워졌다…']] },
+    { n: 9, name: '불의 정령', concept: '열 면역과 상성', startGold: 320, towers: [], pool: [['fspirit', 1], ['wolf', 1], ['bronze', 3], ['rhino', 6], ['ice', 9], ['eagle', 12]],
+      map: ['S.................', '..................', '...WW......WW.....', '...WW......WW.....', '..................', '.......mmm.......E', '..................', '...WW......WW.....', '...WW......WW.....', '..................', 'S.................'],
+      goal: { t: 'noType', type: 'fire', txt: '불화살 없이 클리어' },
+      intro: [['불쇠', '불 정령 무리야! 불에서 태어나 불은 아무 소용 없어.'], ['불쇠', '이럴 땐 열이 아니라 힘으로 막아야 해. 상대의 성질에 맞는 무기를 골라!']],
+      card: '효과적인 공격은 상대의 성질에 따라 달라요. 열에 강한 적에게는 열 에너지가 거의 전달되지 않으니 충격과 압력 같은 역학적 방법이 낫습니다.',
+      outro: [['불쇠', '정령들이 물러났어. 하지만 불의 거인이 깨어난다고!']] },
+    { n: 10, name: '불의 거인', concept: '에너지 보존', boss: 'fireGiant', startGold: 340, towers: [], pool: [['boar', 1], ['wolf', 1], ['bronze', 3], ['fspirit', 6], ['rhino', 8], ['eagle', 10], ['ice', 13], ['mammoth', 17]],
+      map: ['..................', '.##..........##...', '.##..........##...', '..................', 'S........mm.......', '........mmmm.....E', 'S........mm.......', '..................', '.##..........##...', '.##..........##...', '..................'],
+      goal: { t: 'noLeak', txt: '불의 거인 포함 한 마리도 놓치지 않기' },
+      intro: [['불쇠', '불의 거인이 온다! 7초마다 늑대를 불러내고 불도 안 먹혀.'], ['불쇠', '거인을 쓰러뜨리면 첫 번째 시대가 끝나. 모든 포탑을 모아 길을 꼬아 막아내자!']],
+      card: '에너지는 새로 생기거나 사라지지 않고 모양만 바뀌어요(에너지 보존). 불이 열이 되고 빛이 되듯이, 운동 에너지가 열이 되면 적은 느려지고 피해를 입어요.',
+      outro: [['불쇠', '해냈다! 첫 번째 시대를 지켰어. 시공의 문이 다음 시대로 열린다…(다음 시대는 준비 중이에요)']] },
+  ];
+  TD.STAGES = ERA1;
+  TD.ERAS = [{ id: 1, name: '신석기·청동기', from: 1, to: 10 }];
+  TD.stage = n => TD.STAGES[n - 1];
+  /* 스테이지까지 열린 포탑(누적) */
+  TD.towersFor = n => { const s = new Set(); for (let i = 0; i < n; i++) for (const t of TD.STAGES[i].towers) s.add(t); return TD.TKEYS.filter(k => s.has(k)); };
+
+  /* ---------- 웨이브 생성: 20웨이브 ---------- */
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  TD.WAVE_N = 20;
+  TD.RELEASE = { stages: 3, diffs: ['easy'] };           // 1차 게시 범위: 스테이지 1~3, Easy만. 파트별로 넓혀 간다
+  TD.TUNE = { budget: 1.3, reward: 0.7, hp: 1.2, grow: 0.22 };     // 난이도 곡선 조절값(밸런스 시험용)
+  TD.genWave = function (st, w) {          // → [[type, n, gap], ...]
+    const r = rng(st.n * 1000 + w), pool = st.pool.filter(p => p[1] <= w).map(p => p[0]);
+    const E = TD.ENEMY, big = w === 20, budget = TD.TUNE.budget * (3 + 1.2 * w + 0.5 * st.n) * (big ? 1.3 : 1) * (w % 5 === 0 ? 1.1 : 1);
+    const out = [];
+    const add = (type, share) => { const n = Math.max(1, Math.round(budget * share / E[type].threat)); out.push([type, n, Math.max(0.5, (1.35 - 0.02 * w) * 62 / Math.max(30, E[type].speed) * 0.9 + 0.35)]); };
+    if (big && st.boss) { out.push([st.boss, 1, 1]); const e = pool.filter(t => !E[t].fly).slice(-2); e.forEach(t => add(t, 0.35)); return out; }
+    if (w % 5 === 0 && w < 20) {           // 특수 웨이브
+      const kind = w / 5;
+      const fast = pool.filter(t => E[t].speed >= 85 || E[t].fly), heavy = pool.filter(t => E[t].threat >= 3);
+      if (kind === 1 && pool.includes('wolf')) { add('wolf', 1.0); return out; }
+      if (kind === 2 && pool.includes('eagle')) { add('eagle', 0.9); return out; }
+      if (kind === 3 && heavy.length) { add(heavy[Math.floor(r() * heavy.length)], 0.9); return out; }
+      if (fast.length) { add(fast[Math.floor(r() * fast.length)], 0.9); return out; }
+    }
+    const k = w < 4 ? 1 : 2, newest = pool.slice(-2), picks = [];
+    picks.push(newest[newest.length - 1]);
+    if (k === 2) { const rest = pool.filter(t => t !== picks[0]); picks.push(rest.length ? rest[Math.floor(r() * rest.length)] : picks[0]); }
+    const uniq = [...new Set(picks)];
+    uniq.forEach(t => add(t, 1 / uniq.length));
+    return out;
+  };
+  if (typeof module !== 'undefined') module.exports = TD;
+})(typeof window !== 'undefined' ? window : globalThis);

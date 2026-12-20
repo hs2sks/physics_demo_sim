@@ -27,11 +27,11 @@ DOPPLER_IDS = {76, 77, 79, 80, 81}
 # 정리 뒤에도 남으면 그 작품은 전시하지 않는다(학번+이름, '학번', '이름:' 꼴).
 PII_CHECK = re.compile(r"(?<!\d)\d{4,5}\s*[가-힣]{2,4}(?![가-힣])|학번\s*[:：]|이름\s*[:：]")
 
-# 아래층일수록 2학년, 위층일수록 3학년(2026-12-20 사용자 지시). 1학기 물리학2(CodePen 링크 31점)는 전시관 안에서 열리지 않아 뺐다(12/20). 3층은 12/20 사용자 지시로 '물리·수학·예술 프로젝트'(물리로 그리는 작품 예시 4점)와 도플러 교사 자료를 함께 둔다(안내서는 일정·배점 [교사 입력]이 남아 잠금 폴더에 둠).
+# 아래층일수록 2학년, 위층일수록 3학년(2026-12-20 사용자 지시). 1학기 물리학2(CodePen 링크 31점)는 전시관 안에서 열리지 않아 뺐다(12/20). 3층은 12/20 사용자 지시로 '물리·수학·예술 프로젝트'(물리로 그리는 작품 예시 4점, 수학 시뮬레이션 전부, 도플러 교사 자료)를 둔다(안내서는 일정·배점 [교사 입력]이 남아 잠금 폴더에 둠).
 FLOORS = [
     dict(id="f1", n=1, name="1층 · 2학년 물리학", sub="등가속도 운동 · 돌림힘 평형", color="#f29e4c"),
     dict(id="f2", n=2, name="2층 · 2학년 역학과 에너지", sub="포물선 운동 · 역학적 에너지 보존", color="#5fc48a"),
-    dict(id="f3", n=3, name="3층 · 물리·수학·예술 프로젝트", sub="물리로 그리는 작품 · 도플러 효과", color="#ef6f6f"),
+    dict(id="f3", n=3, name="3층 · 물리·수학·예술 프로젝트", sub="물리로 그리는 작품 · 수학 시뮬레이션 · 도플러 효과", color="#ef6f6f"),
     dict(id="f4", n=4, name="4층 · 3학년 물리학Ⅱ", sub="빛과 물질 · 상대성이론 · 전자기", color="#b77be8"),
     dict(id="f5", n=5, name="5층 · 물리 체험실", sub="기구를 눌러 시뮬레이션 열기", color="#38c6b5", kind="lab"),
     dict(id="f6", n=6, name="6층 · 시뮬레이션 갤러리", sub="기구와 관련 없는 나머지 시뮬레이션", color="#d4b035"),
@@ -91,7 +91,9 @@ def lab_and_gallery():
         if x.get("thumb"):
             w["thumb"] = "../../" + x["thumb"]
         gal.append(w)
-    return lab, gal
+    mathw = [w for w, x in zip(gal, rest) if x["field"] == "math"]   # 수학 시뮬레이션은 3층에 건다(6층에서는 뺀다)
+    gal = [w for w, x in zip(gal, rest) if x["field"] != "math"]
+    return lab, gal, mathw
 
 
 def main():
@@ -103,9 +105,9 @@ def main():
     f3 = [w for w in f3 if w not in dop_students]
     f4 = [w for w in f4all if w not in dop_students]
     teacher = json.loads((HERE / "tools" / "teacher_doppler.json").read_text(encoding="utf-8"))
+    lab, gal, mathw = lab_and_gallery()
     art = json.loads((HERE / "tools" / "teacher_art.json").read_text(encoding="utf-8"))
-    f5_dop = [dict(w, k="t") for w in art] + dop_students + [dict(w, k="t") for w in teacher]
-    lab, gal = lab_and_gallery()
+    f5_dop = [dict(w, k="t") for w in art] + mathw + dop_students + [dict(w, k="t") for w in teacher]
     for ws in (f2, f3, f4, f5_dop):
         for w in ws:
             w.pop("bid", None)

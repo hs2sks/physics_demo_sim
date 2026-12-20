@@ -59,6 +59,14 @@
   canvas { width:100%; display:block; background:#0d1117; border:1px solid var(--line); border-radius:8px; margin-top:8px; }
   a { color:var(--acc); }
   a.home { position:fixed; left:12px; bottom:12px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:20px; padding:8px 14px; font-size:.85rem; text-decoration:none; z-index:10; }
+  #splitPanel iframe { height:70vh; min-height:360px; margin-top:6px; }
+  @media (min-width:1000px) {
+    body.split { max-width:1500px; }
+    body.split #vReview:not(.hidden) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); column-gap:14px; align-items:start; }
+    body.split #vReview > .panel { grid-column:1; }
+    body.split #vReview > #splitPanel { grid-column:2; grid-row:1 / span 3; position:sticky; top:8px; }
+    body.split #splitPanel iframe { height:calc(100vh - 110px); }
+  }
   body.solo .team-only { display:none !important; }
   .ans td:first-child { color:var(--sub); width:42%; }
 </style>
@@ -142,6 +150,13 @@
       <iframe id="simFrame" class="hidden" title="시뮬레이션" loading="lazy"></iframe>
       <div class="sub" id="simCap" style="margin-top:4px"></div>
       <p style="margin-top:10px" id="rvLink"></p>
+    </div>
+    <div class="panel hidden" id="splitPanel">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+        <h2 style="margin:0">🔬 관련 시뮬레이션 <span class="sub">(직접 값을 바꿔 보세요)</span></h2>
+        <a id="splitNew" target="_blank" rel="noopener" class="sub">새 탭에서 열기 ↗</a>
+      </div>
+      <iframe id="splitFrame" title="관련 시뮬레이션" loading="lazy"></iframe>
     </div>
     <div class="panel team-only"><b>이번 사건 결과</b><div id="rvTeams" class="teamline" style="margin-top:6px"></div>
       <div class="sub" style="margin-top:8px">선생님이 정리해 주면 다음 사건으로 넘어가요.</div></div>
@@ -236,6 +251,7 @@
     $('risk').style.width = Math.min(100, R.risk / R.risk_max * 100) + '%';
     $('riskTxt').textContent = R.risk + ' / ' + R.risk_max;
     ['vLobby','vCase','vReview','vDone'].forEach(id => $(id).classList.add('hidden'));
+    if (R.phase !== 'review') document.body.classList.remove('split');
     const key = R.phase + ':' + R.case_idx;
     const fresh = key !== viewKey; viewKey = key;
     if (R.phase === 'lobby') {
@@ -344,11 +360,20 @@
       $('rvExplain').innerHTML = '<b>풀이</b><br>' + rv.explain;
       $('rvLink').innerHTML = rv.link ? '🔗 <a href="' + esc(rv.link.href) + '" target="_blank" rel="noopener">' + esc(rv.link.label) + '</a>' : '';
       startSim(rv.sim);
+      const same = u => typeof u === 'string' && u.indexOf('../') === 0;
+      const src = rv.sim.type === 'iframe' && same(rv.sim.src) ? rv.sim.src : (rv.link && same(rv.link.href) ? rv.link.href : '');
+      showSplit(src);
     }
     $('rvMine').innerHTML = m.solved ? '<div class="win">🎉 ' + (solo ? '해결' : '우리 모둠 해결') + ' (+' + m.points + '점)</div>'
                                      : '<div class="hintbox" style="border-color:var(--bad);background:#2a1212">' + (solo ? '이번엔 풀지 못했어요. 아래 풀이를 읽고 어디서 막혔는지 짚어 봐요.' : '우리 모둠은 시간 안에 못 풀었어요. 아래 풀이를 읽고 어디서 막혔는지 이야기해 봐요.') + '</div>';
     if (!solo) { $('rvTeams').innerHTML = chips(d.teams.map(t => ({html: t.team + '모둠 ' + (t.solved ? '✅' : '❌') + (t.hinted ? ' 💡' : '')})));
     [...$('rvTeams').children].forEach((el, i) => el.classList.toggle('ok', d.teams[i].solved)); }
+  }
+  function showSplit(src){
+    const pn = $('splitPanel'), fr = $('splitFrame');
+    document.body.classList.toggle('split', !!src); pn.classList.toggle('hidden', !src);
+    if (src) { if (fr.getAttribute('src') !== src) fr.setAttribute('src', src); $('splitNew').href = src; $('rvLink').innerHTML = ''; }
+    else fr.removeAttribute('src');
   }
   function renderDone(d){
     $('doneTitle').textContent = '🏁 ' + d.room.act_title + ' 종료'; $('verdict').textContent = d.summary.verdict;
@@ -384,7 +409,7 @@
     stopAnim(); const cv = $('simCv'), fr = $('simFrame'); let cap = '';
     const isFrame = s.type === 'iframe' && typeof s.src === 'string' && s.src.indexOf('../') === 0;   // 같은 사이트의 시뮬만
     cv.classList.toggle('hidden', isFrame || s.type === 'none'); fr.classList.toggle('hidden', !isFrame);
-    if (isFrame) { if (fr.getAttribute('src') !== s.src) fr.setAttribute('src', s.src); $('simCap').textContent = '직접 값을 바꿔 보며 확인해 보세요. (슬라이더를 움직일 수 있어요)'; return; }
+    if (isFrame) { fr.classList.add('hidden'); $('simCap').textContent = ''; return; }   // 시뮬은 분할 뷰(showSplit)에서 보여 준다
     if (s.type === 'none') { $('simCap').textContent = ''; return; }
     if (s.type === 'scale') {
       const [c,w,h] = fit(cv); c.fillStyle = '#0d1117'; c.fillRect(0,0,w,h);

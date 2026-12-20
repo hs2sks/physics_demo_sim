@@ -546,16 +546,18 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const dist = i => Math.hypot(pos[team][i][0] - hitPt[0], pos[team][i][1] - hitPt[1]);
     const nearest = (list, extra) => list.reduce((a, b) => dist(b) + extra(b) < dist(a) + extra(a) ? b : a);
     const all = [0, 1, 2, 3, 4, 5].filter(i => !(info.blockers || []).includes(i));
-    let best = nearest(all, i => (i === 0 ? 1.2 : 0) - 0.25 * reachOf(i));                    // 세터는 되도록 첫 공을 받지 않는다
+    let best = nearest(all, i => (i === 0 ? 2.5 : 0) - 0.04 * reachOf(i));                    // 세터는 되도록 첫 공을 받지 않는다
     if (info.serve) {                                                                // 서브는 리시브 담당 3명이 먼저
-      const R = roles(m, team), passers = [R.front.L, R.back.M, R.back.L], p = nearest(passers, () => 0);
+      const R = roles(m, team), passers = [R.front.L, R.back.M, R.back.L], p = nearest(all.filter(i => i !== 0), i => passers.includes(i) ? 0 : 0.6);   // 리시브 담당이 우선이되, 가까운 자리 선수가 있으면 그가 받는다(멀리서 가로지르지 않는다)
       if (dist(p) <= reachOf(p)) best = p;
     }
     if (dist(best) > reachOf(best)) best = nearest(all, () => 0);
     const bd = dist(best), reach = reachOf(best), can = bd <= reach;
     pos[team][best] = can ? [hitPt[0], hitPt[1]] : [pos[team][best][0] + (hitPt[0] - pos[team][best][0]) * reach / bd, pos[team][best][1] + (hitPt[1] - pos[team][best][1]) * reach / bd];
-    for (let i = 0; i < 6; i++) {                                                    // 동료들은 공 쪽으로 다가가 커버
+    const cover = nearest(all.filter(i => i !== best && i !== 0), () => 0);          // 커버는 가장 가까운 동료 한 명만 다가가고, 나머지는 자기 자리를 지킨다(동선이 겹치지 않게)
+    for (let i = 0; i < 6; i++) {
       if (i === best || (info.blockers || []).includes(i)) continue;
+      if (i !== cover && i !== 0) continue;
       if (i === 0 && info.serve) { pos[team][0] = clampMove(pos[team][0], mir(team, SET_X, 5.4), tap); continue; }   // 세터는 서브가 오는 동안 토스 자리로 파고든다
       const p = pos[team][i], d = dist2(p, hitPt), step = Math.min(info.serve ? 0.6 : 1.4, run(tap), Math.max(0, d - 2.0));
       if (step > 0.05) pos[team][i] = [p[0] + (hitPt[0] - p[0]) * step / d, p[1] + (hitPt[1] - p[1]) * step / d];

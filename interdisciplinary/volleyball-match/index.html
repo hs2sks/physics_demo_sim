@@ -94,6 +94,18 @@ body[data-ps=l]{--dp:140px;--bh:124px;--pr:276px;--dl:140px}
 #padL,#padR{pointer-events:auto;min-width:0}
 #padL{flex:none;width:var(--dp)}
 #padR{flex:none;width:min(54vw,var(--pr));display:flex;flex-direction:column}
+#cutin{position:absolute;right:6px;top:52px;z-index:6;display:flex;align-items:center;gap:8px;max-width:min(62vw,260px);padding:5px 14px 5px 5px;border-radius:6px;background:#0b1522ee;border:3px solid var(--cc,#1565c0);color:#fff;pointer-events:none;box-shadow:0 4px 0 #0008;transform:skewX(-6deg)}
+#cutin[hidden]{display:none}
+#cutin canvas{width:56px;height:56px;image-rendering:pixelated;flex:none;border:2px solid #0b1522;background:linear-gradient(#ffe9a8,#ffc04d);transform:skewX(6deg)}
+#cutin .ct{display:flex;flex-direction:column;min-width:0;transform:skewX(6deg)}
+#cutin .who{font-size:12px;font-weight:700;color:#9fc4ee;letter-spacing:.5px}
+#cutin b{font-size:clamp(20px,5.2vw,28px);font-weight:900;line-height:1.1;color:#ffe14d;-webkit-text-stroke:1px #0b1522;text-shadow:0 2px 0 #0b1522;white-space:nowrap}
+#cutin.in{animation:cin 1.5s ease-out forwards}
+@keyframes cin{0%{opacity:0;transform:translateX(60px) skewX(-6deg)}12%{opacity:1;transform:translateX(0) skewX(-6deg)}80%{opacity:1;transform:translateX(0) skewX(-6deg)}100%{opacity:0;transform:translateX(30px) skewX(-6deg)}}
+@media (prefers-reduced-motion:reduce){#cutin.in{animation:none}}
+#stage.mp::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;box-shadow:inset 0 0 90px 26px #000b;animation:mpp 1.8s ease-in-out infinite alternate}
+@keyframes mpp{from{opacity:.55}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#stage.mp::after{animation:none}}
 #hint{position:absolute;left:6px;right:46px;top:6px;z-index:5;min-height:0;margin:0;padding:4px 10px;background:#0b1522d9;border-radius:8px;font-size:13px;line-height:1.3;pointer-events:none}
 #hint:empty{display:none}
 #gear{position:absolute;right:6px;top:6px;z-index:6}
@@ -546,7 +558,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     pos[t] = baseDef(m, t, pos[t]).map((to, i) => clampMove(pos[t][i], to, f.T));     // 서브를 넣고 수비 자리로
     const shape = m.tactics ? m.tactics[other(t)].recv : 'base', hardS = ph.type === 'top' || ph.type === 'jfloat';
     const df = (S.diff + (v - 12) / 60 + W_.diff) * (shape === 'deep' ? (hardS ? 0.75 : 1.25) : shape === 'short' ? (hardS ? 1.25 : 0.75) : 1);   // 뒤로 선 대형은 강서브에, 앞으로 선 대형은 약한 서브에 강하다
-    const sv = receivePhase(m, pos, other(t), f, { serve: true, speed: v, diff: df, name: S.name, attacks: 0, spin: spin });
+    const sv = receivePhase(m, pos, other(t), f, { serve: true, speed: v, diff: df, name: S.name, attacks: 0, spin: spin, server: ph.actor });
     if (spin >= 6) sv.note = '톱스핀 강서브!';
     return sv;
   }
@@ -875,7 +887,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     if (!inCourt(d, at(f, f.T))) return end(m, ph2, d, '아웃: 공이 코트를 벗어났습니다.', f, 0, 'hitErr');
     const spd = Math.hypot(f.vx, f.vy);
     const tac = m.tactics[d], ease = (tac.block === 'one' ? 0.8 : 1) * (tac.def === 'back' ? 0.75 : tac.def === 'front' ? 1.18 : 1);
-    const nx = receivePhase(m, pos, d, f, { speed: spd, diff: course === 2 ? (tac.def === 'back' ? 0.04 : 0) : (clamp((spd - 11) / 34, 0, 0.42) + 0.05 + (hard ? SWING[2].hit : 0)) * ease, attacks: ph.attacks + 1, blockers, rate: course === 2 ? RATE.free : RATE.atk, tip: course === 2, spin: spikeSpin });
+    const nx = receivePhase(m, pos, d, f, { speed: spd, diff: course === 2 ? (tac.def === 'back' ? 0.04 : 0) : (clamp((spd - 11) / 34, 0, 0.42) + 0.05 + (hard ? SWING[2].hit : 0)) * ease, attacks: ph.attacks + 1, blockers, rate: course === 2 ? RATE.free : RATE.atk, tip: course === 2, spin: spikeSpin, hitter: ph.actor });
     if (course !== 2 && hard && q >= 0.6) nx.note = '톱스핀 강타!';
     return nx;
   }
@@ -1575,6 +1587,55 @@ const Cheer = (function () {
 })();
 </script>
 <script>
+/* cutin.js — 선수 컷인 카드: 서브 에이스·스파이크·블로킹·몸을 던진 디그가 나오면 그 선수의 도트 만화 얼굴이 미끄러져 들어온다.
+   얼굴은 16×16 픽셀을 코드로 그린다(사진·외부 그림 없음). 선수 번호로 피부색·머리색·머리 모양이 정해져 3D 선수와 같다. */
+'use strict';
+const Cutin = (function () {
+  const SKIN = ['#eab58c', '#d9a074', '#f3c9a4', '#c98d63'], HAIR = ['#231a13', '#4a2f1d', '#14110f', '#6b4a2a'], INK = '#2b2118';
+  let el = null, cv = null, c = null, tx = null, sub = null, timer = null, lastAt = 0;
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function init(stage) {
+    el = document.createElement('div'); el.id = 'cutin'; el.hidden = true; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<canvas width="16" height="16"></canvas><div class="ct"><span class="who"></span><b></b></div>';
+    stage.appendChild(el); cv = el.querySelector('canvas'); c = cv.getContext('2d'); sub = el.querySelector('.who'); tx = el.querySelector('b');
+  }
+  /* kind: 'shout'(외침·주먹) · 'save'(이를 악문 디그) */
+  function face(n, kind, main, accent) {
+    c.clearRect(0, 0, 16, 16);
+    const px = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w || 1, h || 1); };
+    const skin = SKIN[n % 4], hair = HAIR[(n * 3) % 4], style = n % 3;
+    px(2, 12, 12, 4, main); px(6, 12, 4, 1, '#fff'); px(2, 12, 1, 4, accent); px(13, 12, 1, 4, accent);         // 어깨(팀 색)
+    px(3, 2, 10, 10, INK); px(4, 3, 8, 8, skin); px(7, 11, 2, 1, skin);                                          // 머리와 윤곽
+    px(3, 2, 10, 3, hair); px(4, 1, 8, 1, hair);                                                                  // 머리카락
+    if (style === 0) { px(2, 3, 1, 4, hair); px(13, 3, 1, 4, hair); px(4, 5, 2, 1, hair); }                      // 짧은 옆머리
+    else if (style === 1) { px(5, 0, 1, 1, hair); px(8, 0, 2, 1, hair); px(11, 0, 1, 1, hair); px(11, 5, 1, 1, hair); }   // 삐죽
+    else { px(13, 2, 2, 7, hair); px(3, 5, 1, 1, hair); px(12, 5, 1, 1, hair); }                                  // 묶음머리
+    if (kind === 'save') {                                                                                         // 디그: 눈을 찡그리고 이를 악문다, 땀 한 방울
+      px(5, 6, 3, 1, INK); px(9, 6, 3, 1, INK); px(5, 5, 1, 1, INK); px(11, 5, 1, 1, INK);
+      px(6, 9, 4, 2, '#fff'); px(6, 9, 4, 1, INK); px(6, 11, 4, 1, INK); px(8, 9, 1, 2, INK);
+      px(13, 4, 1, 2, '#7fd4ff');
+    } else {                                                                                                       // 파이팅: 눈썹을 치켜세우고 크게 외친다
+      px(5, 5, 1, 1, INK); px(6, 4, 2, 1, INK); px(11, 5, 1, 1, INK); px(9, 4, 2, 1, INK);
+      px(6, 6, 2, 2, '#fff'); px(9, 6, 2, 2, '#fff'); px(7, 6, 1, 2, INK); px(9, 6, 1, 2, INK);
+      px(6, 9, 4, 2, '#8c1d2b'); px(7, 10, 2, 1, '#e8636f');
+    }
+    px(4, 8, 1, 1, '#f08a8a'); px(11, 8, 1, 1, '#f08a8a');                                                       // 볼
+  }
+  /* o = { n 선수 번호(0~11), role 이름표, text 큰 글자, kind, main, accent } */
+  function show(o) {
+    if (!el) return;
+    const now = Date.now(); if (now - lastAt < 900) return; lastAt = now;       // 연달아 나와도 어지럽지 않게
+    face(o.n, o.kind || 'shout', o.main || '#1565c0', o.accent || '#ffb300');
+    sub.textContent = o.role || ''; tx.textContent = o.text || '';
+    el.style.setProperty('--cc', o.main || '#1565c0'); el.dataset.side = o.team === 0 ? 'l' : 'r';
+    el.hidden = false; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+    clearTimeout(timer); timer = setTimeout(hide, reduce ? 1800 : 1500);
+  }
+  function hide() { if (el) { el.hidden = true; el.classList.remove('in'); } }
+  return { init, show, hide };
+})();
+</script>
+<script>
 /* sfx.js — 효과음(음원 파일 없이 WebAudio 로 합성). 첫 누름 뒤에 소리가 난다. */
 'use strict';
 const Sfx = (function () {
@@ -1699,6 +1760,9 @@ const Fx = (function () {
     for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(60, 160 + 260 * p); parts.push({ t: 0, life: rnd(0.25, 0.5), x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, g: 400, sz: rnd(3, 7), col: hard || kind === 'spike' ? '#ffd54a' : '#fff' }); }
   }
 
+  /* 글자만 크게(매치 포인트 같은 알림) */
+  function say(text, win) { if (banner) { banner.textContent = text || ''; banner.className = win === false ? 'lose' : 'win'; void banner.offsetWidth; banner.classList.add('go'); } }
+
   /* 득점: 꽃가루와 글자. win 이면 크게 */
   function point(win, text, big) {
     if (!on || !c) return;
@@ -1730,7 +1794,7 @@ const Fx = (function () {
     c.globalAlpha = 1;
   }
   const clear = () => { parts = []; stop = slowT = shakeT = 0; for (const e of shakeEls) e.style.transform = ''; };
-  return { init, hit, point, step, draw, clear, set enabled(v) { on = !!v; if (!v) clear(); }, get enabled() { return on; }, reduce };
+  return { init, hit, point, say, step, draw, clear, set enabled(v) { on = !!v; if (!v) clear(); }, get enabled() { return on; }, reduce };
 })();
 </script>
 <script>
@@ -1893,6 +1957,7 @@ const Fx = (function () {
   const TOUR_EASE = 0.45;                                                                   // 학급 대회: 모두 같은 값(고급 0.55보다 조금 너그럽게)
   const easeOf = () => net2 && net2.tour ? TOUR_EASE : easy() ? 0.4 : 0.55;                                                // 사람의 타이밍 오차를 줄여 판정하는 비율(간편은 더 너그럽게)                                         // FILL = 세기 막대가 다 차는 시간(초)
   let power = null, holding = null, holdT = 0, jumped = null, go = false, tut = null, card = false;
+  let lastScorer = null, celeb = null, streak = [0, 0], mpKey = '';                                       // 득점자(컷인·세리머니), 연속 득점, 매치 포인트 알림
   let swing = 1, aim = null, lastHard = false;                                                          // swing = 친 세기(0 살살·1 보통·2 강타), aim = 이번 서브 목표(null = 작전 그대로)
   const AIMS = [['any', '아무 곳'], ['weak', '약한 선수'], ['deep', '뒤 구석']];
   const pad = window.matchMedia('(pointer:coarse)');                                  // 폰·태블릿: 왼손·오른손 패드
@@ -1977,6 +2042,7 @@ const Fx = (function () {
   function start(kind, level, ready) {
     if (!ready && kind !== 'tutorial') return preMatch(kind, level);
     closeTimeout(); pause = 0; endDrill(); me = 0; net2 = null; tut = kind === 'tutorial' ? new Set() : null; card = false; $('coach').hidden = true;
+    streak = [0, 0]; mpKey = ''; lastScorer = null; celeb = null; $('stage').classList.remove('mp'); Cutin.hide();
     if (kind === 'tutorial') level = 1;
     if (kind === 'league') { closeAbandoned(); level = state().league; open = { mid: hex(12), league: level }; put('open', open); const pf = get('profile', null); if (pf) flush().then(r => r.ok && open && call('POST', '/start', { token: pf.token, mid: open.mid })); }
     else open = null;
@@ -2169,6 +2235,16 @@ const Fx = (function () {
     Music.mood = hi >= E.WIN_AT - 2 && hi - lo <= 2 ? 'tense' : 'play';
     Music.start();
   }
+  /* 득점한 선수: 에이스(서버)·스파이크 득점(공격수)·블로킹 득점(블로커). 모르면 null → 팀 전체가 모인다 */
+  function scorerOf(p, prev) {
+    if (!prev) return null;
+    if (p.tag === 'ace' && prev.info && prev.info.server !== undefined) return { team: 1 - prev.team, i: prev.info.server, text: '에이스!' };
+    if (p.tag === 'kill' && prev.info && prev.info.hitter !== undefined) return { team: 1 - prev.team, i: prev.info.hitter, text: '스파이크!' };
+    if (p.tag === 'block' && prev.kind === 'set' && prev.blocker !== undefined) return { team: 1 - prev.team, i: prev.blocker, text: '블로킹!' };
+    return null;
+  }
+  const looks = team => ({ main: Court3D.COL[team] ? Court3D.COL[team][0] : '#1565c0', accent: Court3D.COL[team] ? Court3D.COL[team][1] : '#ffb300' });
+  function cut(team, i, text, kind) { if (!M || dr) return; Cutin.show(Object.assign({ n: team * 6 + i, team, role: E.nameOf(M, team, i, true), text, kind }, looks(team))); }
   /* 타격감·득점 연출(그리기 전용). 공이 맞은 자리의 화면 좌표를 직전 그림에서 구한다 */
   function fxFor(p, prev, pow) {
     if (!lastSt || !prev) return;
@@ -2180,10 +2256,13 @@ const Fx = (function () {
     if (p.kind === 'recv' && prev.kind === 'toss') Fx.hit('serve', pow(p.info.speed), x, y, s, hardNow);
     else if (p.kind === 'recv' && prev.kind === 'set') Fx.hit(p.info.touch ? 'block' : 'spike', pow(p.info.speed), x, y, s, hardNow);
     else if (p.kind === 'pass') Fx.hit('bump', prev.info ? pow(prev.info.speed) : 0.4, x, y, s, false);
+    if (p.kind === 'pass' && prev.kind === 'recv' && prev.style && prev.style !== 'dig' && p.grade !== 'C') cut(prev.team, prev.actor, prev.style === 'roll' ? '구르기 디그!' : '다이빙 디그!', 'save');
     else if (p.kind === 'dead') {
       if (p.tag === 'block') Fx.hit('block', 0.9, x, y, s, false); else if (prev.kind === 'set' && p.tag !== 'hitErr') Fx.hit('spike', 0.8, x, y, s, hardNow);
       const big = (prev.kind === 'set' && p.tag !== 'hitErr' && p.tag !== 'net') || p.tag === 'block' || p.tag === 'ace';
-      Fx.point(p.winner === me, p.winner === me ? (p.tag === 'block' ? '블로킹!' : p.tag === 'wipe' ? '블로킹 아웃!' : p.tag === 'ace' ? '에이스!' : big ? '스파이크!' : '득점!') : '', big);
+      const sc = lastScorer, run = streak[p.winner], hot = run >= 3 && !dr && mode !== 'tutorial';
+      if (sc) cut(sc.team, sc.i, sc.text, 'shout');
+      Fx.point(p.winner === me, p.winner === me ? (hot ? `🔥 ${run}연속 득점!` : p.tag === 'block' ? '블로킹!' : p.tag === 'wipe' ? '블로킹 아웃!' : p.tag === 'ace' ? '에이스!' : big ? '스파이크!' : '득점!') : (hot ? `상대 ${run}연속 득점…` : ''), big || hot);
     }
   }
   /* 튜토리얼: 처음 만나는 상황에서 멈추고 설명한다 */
@@ -2223,6 +2302,7 @@ const Fx = (function () {
     if (p.kind === 'over') return finish();
     if (dr && p.kind !== 'dead' && dr.slow) p.rate *= 0.65;
     if (!net2 && !dr && mode !== 'tutorial' && human(p.team) && (p.kind === 'pass' || p.kind === 'set')) p.rate *= p.kind === 'pass' ? FAST_PASS : FAST_SET;   // 내 공격 장면은 덜 기다린다(토스 .45→.65, 패스 .65→.8)                          // 연습의 "느리게"
+    if (p.kind === 'dead') { lastScorer = scorerOf(p, prev); if (!dr && mode !== 'tutorial') { streak[p.winner]++; streak[1 - p.winner] = 0; } } else if (p.kind === 'serve') { lastScorer = null; celeb = null; }
     sounds(p, prev);
     if (dr && dr.over) { tapLabel(''); clearPad(); hint(p.kind === 'dead' ? p.why : '공이 어디로 가는지 보세요.'); $('us').textContent = $('them').textContent = 0; plan(p); return; }
     lesson(p);
@@ -2231,6 +2311,12 @@ const Fx = (function () {
     $('us').textContent = M.score[me]; $('them').textContent = M.score[1 - me];
     $('serveUs').textContent = M.serving === me ? '●' : ''; $('serveThem').textContent = M.serving !== me ? '●' : '';
     tapLabel(''); clearPad(); ctlText(); musicFor(); applyStyle();
+    if (p.kind === 'serve' && !dr && mode !== 'tutorial') {                           // 매치 포인트: 화면 가장자리가 어두워지고 알린다
+      const hi = Math.max(M.score[0], M.score[1]), lo = Math.min(M.score[0], M.score[1]), mp = hi >= E.WIN_AT - 1 && (hi - lo >= 1 || hi >= E.CAP - 1);
+      $('stage').classList.toggle('mp', mp);
+      if (mp && mpKey !== M.score.join('-')) Fx.say('매치 포인트!', M.score[me] >= M.score[1 - me]);
+      mpKey = mp ? M.score.join('-') : '';
+    } else if (p.kind === 'over') $('stage').classList.remove('mp');
     if (p.kind === 'serve') {
       pre = picked = null; course = 0; aim = null;
       const name = `${E.nameOf(M, p.team, p.actor)}의 ${E.SERVES[p.stype].name}`;
@@ -2612,8 +2698,14 @@ const Fx = (function () {
       set(p.team, p.actor, [[go, ...cur[p.team][p.actor]], [p.tap - 0.28, ...p.run.take], [p.tap + 0.3, ...p.run.land]]);
       if (p.decoy >= 0) { const to = p.pos[p.team][p.decoy]; set(p.team, p.decoy, [[0.34, ...to], [0.7, to[0] + net(p.team) * 0.5, to[1]]]); }
     } else if (p.kind === 'dead') {                                                  // 득점한 팀은 모여서 환호
-      const w = p.winner, cx = w === 0 ? 4.8 : 13.2;
-      for (let i = 0; i < 6; i++) { const an = i / 6 * 6.283, to = [cx + Math.cos(an) * 1.3, 4.5 + Math.sin(an) * 1.3]; set(w, i, [[0.35, ...cur[w][i]], [1.25, ...to]]); }
+      const w = p.winner, sc = lastScorer && lastScorer.team === w ? lastScorer.i : -1, home = w === 0 ? 4.8 : 13.2;
+      const c0 = sc >= 0 ? [Math.max(w === 0 ? 1.8 : 10.8, Math.min(w === 0 ? 7.2 : 16.2, cur[w][sc][0])), Math.max(2.2, Math.min(6.8, cur[w][sc][1]))] : [home, 4.5];   // 득점한 선수 곁으로 모인다
+      celeb = { x: c0[0], y: c0[1] }; let k = 0;
+      for (let i = 0; i < 6; i++) {
+        if (i === sc) { set(w, i, [[0.35, ...cur[w][i]], [0.9, ...c0]]); continue; }
+        const an = (sc >= 0 ? (k++ + 0.5) / 5 : i / 6) * 6.283 + 0.3, r = sc >= 0 ? 1.15 : 1.3, to = [c0[0] + Math.cos(an) * r, c0[1] + Math.sin(an) * r];
+        set(w, i, [[0.35, ...cur[w][i]], [1.25, ...to]]);
+      }
       for (let i = 0; i < 6; i++) set(1 - w, i, [[0.6, ...cur[1 - w][i]]]);
     }
   }
@@ -2655,7 +2747,7 @@ const Fx = (function () {
       if (!P) pose = 'ready';
       else if (P.kind === 'dead' || P.kind === 'over') {
         const winner = P.kind === 'dead' ? P.winner : M ? M.winner : 0;
-        if (team === winner && speed < 1 && t > 0.35) { pose = 'cheer'; jump = 0.3 * Math.abs(Math.sin(clock * 7 + i * 1.3)); }
+        if (team === winner && speed < 1 && t > 0.35) { pose = 'cheer'; jump = (lastScorer && lastScorer.team === team && lastScorer.i === i ? 0.5 : 0.3) * Math.abs(Math.sin(clock * 7 + i * 1.3)); }
         else if (team !== winner && t > 0.7 && jump < 0.05) pose = 'sad';
       }
       if (!pose && P) {
@@ -2674,7 +2766,7 @@ const Fx = (function () {
       let fx = ball[0] - at[0], fy = ball[1] - at[1];
       if (hitter || blocker || pose === 'blockReady' || Math.hypot(fx, fy) < 0.8) { fx = net(team); fy = 0; }
       if (hitter && pose === 'run' && moved > 0.001) { fx = at[0] - was[0]; fy = at[1] - was[1]; }
-      if (pose === 'cheer') { fx = (team === 0 ? 4.8 : 13.2) - at[0]; fy = 4.5 - at[1]; }
+      if (pose === 'cheer') { const cc = celeb || { x: team === 0 ? 4.8 : 13.2, y: 4.5 }; fx = cc.x - at[0]; fy = cc.y - at[1]; }
       const fl = Math.hypot(fx, fy) || 1, q = Math.min(1, dt * 12);
       let gx = m.face[0] + (fx / fl - m.face[0]) * q, gy = m.face[1] + (fy / fl - m.face[1]) * q;
       const gl = Math.hypot(gx, gy);
@@ -2800,7 +2892,7 @@ const Fx = (function () {
     if (!window.VBNoDraw) View.draw(lastSt);
   }
 
-  ctlText(); Fx.init($('fx'), $('banner'), [$('gl'), $('cv')]);
+  ctlText(); Fx.init($('fx'), $('banner'), [$('gl'), $('cv')]); Cutin.init($('stage'));
   window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card, dr, tp }; }, askTimeout, tap, release, API, enter, padPick, setStick: (x, y) => { stick = { x, y }; } };   // 시험용
   closeAbandoned(); View.fit(); home(); flush();
   /* 첫 접속 인트로: 3D 경기장이 준비되면 '시작하기'. 3D 가 안 되거나 10초가 지나면 2D 로도 시작할 수 있다 */

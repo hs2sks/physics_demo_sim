@@ -138,6 +138,7 @@
       .then(function (r) { return r.json(); }).then(function (j) {
         document.getElementById('v-today').textContent = j.today.toLocaleString();
         document.getElementById('v-total').textContent = j.total.toLocaleString();
+        document.getElementById('v-since').textContent = j.since || '–';
         document.getElementById('visits').hidden = false;
         if (first) { try { localStorage.setItem(key, d); } catch (e) { /* 무시 */ } }
       }).catch(function () { /* 방문자 수는 없어도 된다 */ });
@@ -375,7 +376,7 @@
       h('li', { text: '맨 위 메뉴와 왼쪽 메뉴는 그대로 있고, 오른쪽 내용만 바뀌어요. 왼쪽 위 « 버튼으로 왼쪽 메뉴를 줄이거나 펼 수 있어요.' }),
       h('li', { text: '길을 잃으면 왼쪽 위 로고(홈)나 🔎 검색(/ 키)을 쓰세요. 자료 위의 ↗ 는 새 탭으로 열어요.' }),
       h('li', { text: '모든 자료는 설치 없이 브라우저에서 열려요. 폰·태블릿도 괜찮아요.' }),
-      h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요. 사이트가 열리지 않을 때는 맨 아래 “백업 주소”를 쓰세요.' })])]);
+      h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요.' })])]);
 
     setView([h('div', { class: 'wrap' }, [hero,
       h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [guide, steps, teach]),

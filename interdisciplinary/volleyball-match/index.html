@@ -537,6 +537,29 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
       }
     }
   }
+  /* 동선 비켜 주기: 같은 팀 두 선수가 같은 순간에 CLEAR 안으로 스치면, 움직이는 쪽이 아니라 '비켜 주는' 쪽(주인공 keep 이 아닌 사람)의 도착 자리를 옆으로 민다 */
+  const CLEAR = 1.0;
+  function clearPaths(prev, pos, team, keep, T) {
+    const lo = team === 0 ? 0.3 : L / 2 + 0.3, hi = team === 0 ? L / 2 - 0.3 : L - 0.3, at2 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    for (let it = 0; it < 4; it++) {
+      let moved = false;
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+        if (i === j || (keep !== undefined && i === keep) || !prev[i] || !prev[j]) continue;
+        let worst = null, wd = CLEAR;
+        for (let a = 1; a <= 10; a++) {
+          const f = a / 10, pi = at2(prev[i], pos[i], f), pj = at2(prev[j], pos[j], f), d = Math.hypot(pi[0] - pj[0], pi[1] - pj[1]);
+          if (d < wd) { wd = d; worst = [pi[0] - pj[0], pi[1] - pj[1], f]; }
+        }
+        if (!worst) continue;
+        const dl = Math.hypot(worst[0], worst[1]), ux = dl > 1e-6 ? worst[0] / dl : (i < j ? -1 : 1), uy = dl > 1e-6 ? worst[1] / dl : 0, k = (CLEAR - wd + 0.05) / Math.max(0.3, worst[2]);
+        let np = [clamp(pos[i][0] + ux * k, lo, hi), clamp(pos[i][1] + uy * k, 0.3, W - 0.3)];
+        const trav = Math.hypot(np[0] - prev[i][0], np[1] - prev[i][1]), lim = run(T);                         // 비켜 줘도 사람이 뛸 수 있는 거리를 넘지 않는다
+        if (trav > lim && trav > 1e-6) np = [prev[i][0] + (np[0] - prev[i][0]) * lim / trav, prev[i][1] + (np[1] - prev[i][1]) * lim / trav];
+        pos[i] = np; moved = true;
+      }
+      if (!moved) break;
+    }
+  }
   function receivePhase(m, prevPos, team, f, info) {
     const land = at(f, f.T), catchZ = 0.8;
     let tap = f.T; for (let t = f.T; t > 0; t -= 0.01) if (at(f, t)[2] >= catchZ) { tap = t; break; }
@@ -562,7 +585,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
       const p = pos[team][i], d = dist2(p, hitPt), step = Math.min(info.serve ? 0.6 : 1.4, run(tap), Math.max(0, d - 2.0));
       if (step > 0.05) pos[team][i] = [p[0] + (hitPt[0] - p[0]) * step / d, p[1] + (hitPt[1] - p[1]) * step / d];
     }
-    spread(pos[team], team, best);
+    spread(pos[team], team, best); clearPaths(prevPos[team], pos[team], team, best, tap);
     const isLib = !!(m.lib && m.lib[team] === best), dgs = statOf(m, team, best).dig;
     const style = bd <= 1.7 ? 'dig' : isLib ? 'roll' : bd >= 2.4 || dgs < 0.5 ? 'save' : 'dive';   // 두 팔 언더 · 다이브 · 한 손 세이브 · 구르기
     return { kind: 'recv', style, team, actor: best, flight: f, tap, dur: tap + 0.3 * (info.rate || RATE.recv), rate: info.rate || RATE.recv, pos, info, can, dist: bd, land, attacks: info.attacks };
@@ -658,7 +681,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     /* 공격수는 도움닫기 자리로 물러난다 */
     [0, 1, 2, 3].forEach(c => { const i = hit[c]; if (i < 0) return; const back = !isFront(slotOf(m, t, i)); mine[i] = clampMove(mine[i], mir(t, ...(c === 2 && back ? [2.9, 8.0] : START[c])), T); });
     mine[setter] = [sp[0], sp[1]];
-    spread(mine, t, setter);
+    spread(mine, t, setter); clearPaths(ph.pos[t], mine, t, setter, f.T);
     const note = real ? '' : `세터가 못 잡는 공! ${nameOf(m, t, setter)}(이)가 대신 올린다`;
     return { kind: 'pass', team: t, actor: first, setter, good, grade, note, flight: f, dur: f.T, rate: RATE.pass, pos, opts, slots, hit, attacks: ph.attacks };
   }
@@ -696,7 +719,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     }
     const o = other(t);
     pos[o] = defense(m, o, p[1], null, pos[o]).pos.map((to, i) => moveOf(m, o, i, pos[o][i], to, T));
-    spread(pos[t], t, hitter);
+    spread(pos[t], t, hitter); clearPaths(ph.pos[t], pos[t], t, hitter, T);
     return { kind: 'set', team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, toss: hv, tossTight: TS.tight, zc, note: sloppy ? '토스가 흔들렸다!' : hv ? TS.name + (hv > 0 ? ' — 천천히 기다려요' : ' — 서두르세요!') : '', flight: f, tap: T, dur: T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
   }
 

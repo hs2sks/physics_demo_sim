@@ -701,12 +701,12 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const pos = copy(ph.pos), mine = pos[t], lib = liberoOf(m, t);
     /* 두 번째 공: 세터가 닿으면 세터, 아니면 처음 받은 사람을 뺀 가장 가까운 사람 */
     const can = i => i !== first && dist2(mine[i], sp) <= run(T) + 0.5;
-    let setter = 0;
-    if (!can(0)) {
-      const rest = [0, 1, 2, 3, 4, 5].filter(i => i !== first && i !== 0);
-      setter = rest.reduce((a, b) => dist2(mine[b], sp) + (b === lib ? 0.5 : 0) < dist2(mine[a], sp) + (a === lib ? 0.5 : 0) ? b : a);   // 리베로는 되도록 올리지 않는다
-      sp = clampMove(mine[setter], sp, T, 0.5);
-    }
+    /* 좋은 리시브면 세터가 올리지만, 공이 세터에서 멀수록 가까운 동료가 올린다(세터 실력이 낮은 동료일수록 불리) */
+    const bonus = grade === 'A' ? 1.6 : grade === 'B' ? 0.9 : -0.2;
+    const cost = i => dist2(mine[i], sp) + (i === 0 ? -bonus : 1.2 * (1 - statOf(m, t, i).set) + (i === lib ? 0.6 : 0));
+    const cand = [0, 1, 2, 3, 4, 5].filter(can);
+    let setter = cand.length ? cand.reduce((a, b) => cost(b) < cost(a) ? b : a) : [0, 1, 2, 3, 4, 5].filter(i => i !== first).reduce((a, b) => dist2(mine[b], sp) < dist2(mine[a], sp) ? b : a);
+    if (setter !== 0 || !can(0)) sp = clampMove(mine[setter], sp, T, 0.5);
     const f = flight(p0, [sp[0], sp[1], 2.3], T);
     const hit = hitters(m, t, mine, T, setter, first), real = setter === 0;
     const libFront = setter === lib && lib >= 0 && (t === 0 ? sp[0] : L - sp[0]) > 6;      // 리베로가 3 m 선 앞에서 올린 공은 네트 위에서 때릴 수 없다(규칙)
@@ -769,7 +769,9 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const drop = rd.map((to, i) => !full.blockers.includes(i) && isFront(slotOf(m, o, i)) ? full.pos[i] : to);   // 블로킹에 안 뛸 전위(3 m 선으로 빠지는 선수·1인 블로킹의 한 명)는 토스가 올라가는 동안 미리 물러난다
     pos[o] = drop.map((to, i) => moveOf(m, o, i, pos[o][i], to, T));
     spread(pos[t], t, hitter); clearPaths(ph.pos[t], pos[t], t, hitter, T);
-    return { kind: 'set', libFront: ph.libFront, team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, toss: hv, tossTight: TS.tight, zc, note: sloppy ? '토스가 흔들렸다!' : hv ? TS.name + (hv > 0 ? ' — 천천히 기다려요' : ' — 서두르세요!') : '', flight: f, tap: T, dur: T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
+    const aL = laneOf(p[1]), ws = defense(m, o, p[1], aL, pos[o]).blockers, bsx = ws.reduce((a, i) => a + statOf(m, o, i).block, 0) / ws.length, bfx = ws.reduce((a, i) => a + fm(m, o, i), 0) / ws.length;
+    const misLane = m.r() < 0.12 * (1 - bsx) * bfx ? [0, 1, 2].filter(x => x !== aL)[Math.floor(m.r() * 2)] : null;   // 블로커가 방향을 잘못 읽는 경우는 토스 때 정해 두어 화면의 블로커도 같은 쪽으로 움직인다
+    return { kind: 'set', libFront: ph.libFront, misLane, team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, toss: hv, tossTight: TS.tight, zc, note: sloppy ? '토스가 흔들렸다!' : hv ? TS.name + (hv > 0 ? ' — 천천히 기다려요' : ' — 서두르세요!') : '', flight: f, tap: T, dur: T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
   }
 
   /* 블로커가 공격 자리까지 갔는가: 토스 종류가 빠를수록 늦는다. 미리 맞게 찍었으면 늦지 않는다 */
@@ -800,8 +802,8 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     if (q > 0 && m.r() < 0.09 * (1 - hs) * fm(m, t, ph.actor)) { q = Math.min(q, 0.3); blame(m, t, ph.actor); }
     const aLane = laneOf(ph.atkY), pre = [0, 1, 2].includes(inp.pre) ? inp.pre : null;
     const wings = defense(m, d, ph.atkY, aLane, ph.pos[d]).blockers, bs = wings.reduce((a, i) => a + statOf(m, d, i).block, 0) / wings.length;
-    const bfm = wings.reduce((a, i) => a + fm(m, d, i), 0) / wings.length, misread = inp.misread || m.r() < 0.12 * (1 - bs) * bfm;                            // 블로커가 방향을 잘못 읽기도 한다
-    const block = pre !== null ? pre : misread ? [0, 1, 2].filter(x => x !== aLane)[Math.floor(m.r() * 2)] : aLane, by = LANE[block];
+    const bfm = wings.reduce((a, i) => a + fm(m, d, i), 0) / wings.length, misread = inp.misread || ph.misLane !== null && ph.misLane !== undefined;                            // 블로커가 방향을 잘못 읽기도 한다
+    const block = pre !== null ? pre : misread ? (ph.misLane !== null && ph.misLane !== undefined ? ph.misLane : [0, 1, 2].filter(x => x !== aLane)[Math.floor(m.r() * 2)]) : aLane, by = LANE[block];
     let ready = blockReady(ph.tap, ph.choice, block, pre) * tapQ(adj(inp.jumpErr, bs));
     if (ready > 0 && m.r() < 0.06 * (1 - bs) * bfm) ready *= 0.4;
     const D = defense(m, d, ph.atkY, block), blockers = D.blockers;
@@ -1336,12 +1338,12 @@ const Court3D = (function () {
       renderer.setPixelRatio(Math.min(small ? 1.5 : 2, window.devicePixelRatio || 1)); renderer.setSize(w, h, false);
       const tall = w / h < 0.85, el = tall ? 0.86 : 0.47, target = V(0, 0.8, 0);
       cam.aspect = w / h;
-      const keep = [[-10.4, 0, -4.6], [-10.4, 0, 4.6], [9, 0, -4.7], [9, 0, 4.7], [0, 3.6, 0], [-9.6, 2.2, 2], [-7, 2, -4.5]];
+      const keep = [[-9.6, 0, -4.5], [-9.6, 0, 4.5], [9, 0, -4.5], [9, 0, 4.5], [0, 3.4, 0], [-9.2, 2.0, 2], [-7, 1.9, -4.4]];   // 코트 선 바로 바깥까지만 화면에 넣어 코트를 크게 보인다
       const place = d => {
         cam.position.set(target.x - d * Math.cos(el), target.y + d * Math.sin(el), 0); cam.lookAt(target); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
         let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
         keep.forEach(k => { const p = V(...k).project(cam), px = (p.x + 1) / 2 * w, py = (1 - p.y) / 2 * h; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); });
-        return { ok: x0 >= 4 && x1 <= w - 4 && y1 - y0 <= h - inset - 8, y0, y1 };
+        return { ok: x0 >= 2 && x1 <= w - 2 && y1 - y0 <= h - inset - 8, y0, y1 };
       };
       let lo = 8, hi = 110; for (let n = 0; n < 24; n++) { const m = (lo + hi) / 2; if (place(m).ok) hi = m; else lo = m; }
       const r = place(hi); cam.setViewOffset(w, h, 0, (r.y0 + r.y1) / 2 - (inset + h) / 2, w, h); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -2689,7 +2691,9 @@ const Fx = (function () {
       const s = p.pos[p.team][p.actor];
       set(p.team, p.actor, [[Math.max(0.05, p.tap - 0.75), s[0] - net(p.team) * 1.1, s[1]], [p.tap, ...s]]);
     } else if (p.kind === 'recv') {
-      set(p.team, p.actor, [[Math.min(0.12, p.tap * 0.2), ...cur[p.team][p.actor]], [Math.max(0.15, p.tap * 0.95), ...p.pos[p.team][p.actor]]]);   // 마지막은 몸을 던진다
+      const A = cur[p.team][p.actor], Z = p.pos[p.team][p.actor], D = Math.hypot(Z[0] - A[0], Z[1] - A[1]), rt = E.rtOf(M, p.team, p.actor), end = Math.max(0.15, p.tap * 0.95);   // 먼저 달리고 마지막 순간에 몸을 던진다(달리는 속력은 사람 수준)
+      const ls = Math.max(Math.min(rt, end - 0.05), end - 0.22), f = Math.min(1, RUN * E.spd(M, p.team, p.actor) * Math.max(0, ls - rt) / Math.max(0.01, D));
+      set(p.team, p.actor, [[Math.min(rt, end - 0.05), ...A], [ls, A[0] + (Z[0] - A[0]) * f, A[1] + (Z[1] - A[1]) * f], [end, ...Z]]);
     } else if (p.kind === 'pass') {
       const a = cur[p.team][p.setter], to = p.pos[p.team][p.setter];
       set(p.team, p.setter, [[0.1, ...a], [Math.max(p.dur * 0.6, Math.min(p.dur * 0.95, 0.15 + Math.hypot(to[0] - a[0], to[1] - a[1]) / RUN)), ...to]]);
@@ -2717,7 +2721,7 @@ const Fx = (function () {
     let block = null;
     if (M && P && P.kind === 'set') {                                                // 블로커: 토스를 보고 따라간다(미리 뛰면 바로)
       const team = 1 - P.team, chosen = human(team) ? picked : ai && ai.pre;
-      const lane = chosen === null || chosen === undefined ? (t > 0.22 ? E.laneOf(P.atkY) : null) : chosen;
+      const lane = chosen === null || chosen === undefined ? (t > 0.22 ? (P.misLane !== null && P.misLane !== undefined ? P.misLane : E.laneOf(P.atkY)) : null) : chosen;
       const err = human(team) ? jumped : ai && ai.jumpErr;                           // 뛴 시각(없으면 안 뜀)
       block = Object.assign({ team, jt: err === null || err === undefined ? null : P.tap - E.LEAD + (human(team) ? err / easeOf() : err) * P.rate }, E.defense(M, team, P.atkY, lane, P.pos[team]));
     }
@@ -2893,7 +2897,7 @@ const Fx = (function () {
   }
 
   ctlText(); Fx.init($('fx'), $('banner'), [$('gl'), $('cv')]); Cutin.init($('stage'));
-  window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card, dr, tp }; }, askTimeout, tap, release, API, enter, padPick, setStick: (x, y) => { stick = { x, y }; } };   // 시험용
+  window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card, dr, tp, cur }; }, askTimeout, tap, release, API, enter, padPick, setStick: (x, y) => { stick = { x, y }; } };   // 시험용
   closeAbandoned(); View.fit(); home(); flush();
   /* 첫 접속 인트로: 3D 경기장이 준비되면 '시작하기'. 3D 가 안 되거나 10초가 지나면 2D 로도 시작할 수 있다 */
   (function intro() {

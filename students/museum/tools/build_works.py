@@ -22,6 +22,11 @@ BODY_PII = [
 ]
 TITLE_TAG = re.compile(r"(<title>)\s*\d{4,5}\s*[가-힣]{2,4}\s*[-–—:·]\s*", re.S)
 
+# 게시판에서 아직 승인 전인 도플러 관련 제출물(board_id). 승인되면 어느 과목 목록에 들어가든 5층으로 모은다.
+DOPPLER_IDS = {76, 77, 79, 80, 81}
+# 정리 뒤에도 남으면 그 작품은 전시하지 않는다(학번+이름, '학번', '이름:' 꼴).
+PII_CHECK = re.compile(r"(?<!\d)\d{4,5}\s*[가-힣]{2,4}(?![가-힣])|학번\s*[:：]|이름\s*[:：]")
+
 FLOORS = [
     dict(id="f1", n=1, name="1층 · 1학기 물리학Ⅱ 역학", sub="원운동·포물선·충돌·케플러·열역학", color="#3fa7d6"),
     dict(id="f2", n=2, name="2층 · 2학년 물리학", sub="등가속도 운동 · 돌림힘 평형", color="#f29e4c"),
@@ -56,7 +61,12 @@ def student_floor(set_dir, floor, title_ok=lambda t: True):
         t = scrub_title(it["title"])
         run = ST / "2026-2" / set_dir / it["run"]
         rel = clean_copy(run, f"{set_dir}-{Path(it['run']).stem}") or f"../2026-2/{set_dir}/{it['run']}"
-        out.append(dict(id=f"{set_dir}-{it['board_id']}", t=t, u=rel, k="s"))
+        path = HERE / rel if rel.startswith("clean/") else (HERE / rel).resolve()
+        body = re.sub(r"<script[^>]*>.*?</script>", "", path.read_text(encoding="utf-8", errors="ignore"), flags=re.S)
+        if PII_CHECK.search(t) or PII_CHECK.search(body):
+            print(f"제외(개인정보 의심): {set_dir} board_id={it['board_id']}")
+            continue
+        out.append(dict(id=f"{set_dir}-{it['board_id']}", t=t, u=rel, k="s", bid=it["board_id"]))
     return out
 
 
@@ -78,12 +88,15 @@ def main():
     f2 = student_floor("physics", "f2")
     f3 = student_floor("physics2", "f3")
     f4all = student_floor("mechanics-energy", "f4")
-    dop_students = [w for w in f2 + f3 + f4all if "도플러" in w["t"]]
+    dop_students = [w for w in f2 + f3 + f4all if "도플러" in w["t"] or w.get("bid") in DOPPLER_IDS]
     f2 = [w for w in f2 if w not in dop_students]
     f3 = [w for w in f3 if w not in dop_students]
     f4 = [w for w in f4all if w not in dop_students]
     teacher = json.loads((HERE / "tools" / "teacher_doppler.json").read_text(encoding="utf-8"))
     f5 = dop_students + [dict(w, k="t") for w in teacher]
+    for ws in (f1, f2, f3, f4, f5):
+        for w in ws:
+            w.pop("bid", None)
     data = {"floors": []}
     for fl, ws in zip(FLOORS, [f1, f2, f3, f4, f5]):
         for i, w in enumerate(ws, 1):

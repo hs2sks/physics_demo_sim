@@ -27,12 +27,13 @@ DOPPLER_IDS = {76, 77, 79, 80, 81}
 # 정리 뒤에도 남으면 그 작품은 전시하지 않는다(학번+이름, '학번', '이름:' 꼴).
 PII_CHECK = re.compile(r"(?<!\d)\d{4,5}\s*[가-힣]{2,4}(?![가-힣])|학번\s*[:：]|이름\s*[:：]")
 
+# 아래층일수록 2학년, 위층일수록 3학년(2026-12-20 사용자 지시). 도플러는 2학년 역학과 에너지 수업이라 2학년 층 사이에 둔다.
 FLOORS = [
-    dict(id="f1", n=1, name="1층 · 1학기 물리학Ⅱ 역학", sub="원운동·포물선·충돌·케플러·열역학", color="#3fa7d6"),
-    dict(id="f2", n=2, name="2층 · 2학년 물리학", sub="등가속도 운동 · 돌림힘 평형", color="#f29e4c"),
-    dict(id="f3", n=3, name="3층 · 3학년 물리학Ⅱ", sub="빛과 물질 · 상대성이론 · 전자기", color="#b77be8"),
-    dict(id="f4", n=4, name="4층 · 2학년 역학과 에너지", sub="포물선 운동 · 역학적 에너지 보존", color="#5fc48a"),
-    dict(id="f5", n=5, name="5층 · 도플러 효과", sub="소리 높낮이가 달라지는 까닭", color="#ef6f6f"),
+    dict(id="f1", n=1, name="1층 · 2학년 물리학", sub="등가속도 운동 · 돌림힘 평형", color="#f29e4c"),
+    dict(id="f2", n=2, name="2층 · 2학년 역학과 에너지", sub="포물선 운동 · 역학적 에너지 보존", color="#5fc48a"),
+    dict(id="f3", n=3, name="3층 · 도플러 효과", sub="소리 높낮이가 달라지는 까닭", color="#ef6f6f"),
+    dict(id="f4", n=4, name="4층 · 1학기 3학년 물리학Ⅱ 역학", sub="원운동·포물선·충돌·케플러·열역학", color="#3fa7d6"),
+    dict(id="f5", n=5, name="5층 · 2학기 3학년 물리학Ⅱ", sub="빛과 물질 · 상대성이론 · 전자기", color="#b77be8"),
 ]
 
 
@@ -93,12 +94,12 @@ def main():
     f3 = [w for w in f3 if w not in dop_students]
     f4 = [w for w in f4all if w not in dop_students]
     teacher = json.loads((HERE / "tools" / "teacher_doppler.json").read_text(encoding="utf-8"))
-    f5 = dop_students + [dict(w, k="t") for w in teacher]
-    for ws in (f1, f2, f3, f4, f5):
+    f5_dop = dop_students + [dict(w, k="t") for w in teacher]
+    for ws in (f1, f2, f3, f4, f5_dop):
         for w in ws:
             w.pop("bid", None)
     data = {"floors": []}
-    for fl, ws in zip(FLOORS, [f1, f2, f3, f4, f5]):
+    for fl, ws in zip(FLOORS, [f2, f4, f5_dop, f1, f3]):
         for i, w in enumerate(ws, 1):
             w["no"] = i
         data["floors"].append(dict(fl, works=ws, student=sum(1 for w in ws if w["k"] == "s")))

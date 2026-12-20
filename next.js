@@ -24,7 +24,7 @@
     { k: 'make', t: '실험·코딩', i: '🛠', h: '#/make' },
     { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
     { k: 'essay', t: '논술 연습방', i: '✍️', h: '#/essay' },
-    { k: 'students', t: '학생 작품', i: '🎓', h: '#/students' },
+    { k: 'students', t: '메타버스 체험관', i: '🏛', h: '#/students/museum%2Findex.html' },   // 메뉴를 누르면 '물리 시뮬레이션 3D 전시관'이 바로 열린다. 학생 작품 갤러리 목록은 왼쪽 '전체'
     { k: 'library', t: '교사 자료실', i: '🧰', h: '#/library', need: 'library' }   // need: board /api/me 가 알려 주는 기능이 있을 때만 보인다
   ];   // 홈은 메뉴 항목 없이 왼쪽 위 로고로 간다. 클리커는 교사 전용이라 로그인 후 '교사 센터'에 모았다(#/clicker 주소는 그대로 열린다)
   var CIRCUIT = 'electromagnetism/circuit-lab/index.html', ARDUINO = 'electromagnetism/arduino-lab/index.html', MICROBIT = 'tools/microbit-lab/index.html', PHYPHOX = 'tools/phyphox-lab/index.html', TRACKER = 'tools/tracker-guide/index.html';
@@ -369,7 +369,7 @@
       h('li', null, [h('div', null, [h('b', { text: '🎬 모션그래픽' }), h('span', { text: '한 개념을 짧은 영상으로 정리했어요. 수업 전에 미리 보거나 시험 전에 복습할 때 쓰세요. 아래 재생 바로 원하는 장면을 다시 볼 수 있어요.' }), h('a', { href: '#/motion', text: ' 모션그래픽 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎮 물리 게임' }), h('span', { text: '배구·행성 러너·디펜스·도시 건설·보드게임·이야기 게임을 한곳에 모았어요. 놀다 보면 포물선·중력·충격량 같은 법칙이 몸에 익어요. 만들고 있는 게임도 미리 볼 수 있어요.' }), h('a', { href: '#/games', text: ' 물리 게임 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🛠 실험·코딩' }), h('span', { text: '회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 마이크로비트 실험실은 파이썬이나 블록으로 센서 실험을 해요. 모두 예제부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.' }), h('a', { href: '#/make', text: ' 실험·코딩 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '🎓 학생 작품' }), h('span', { text: '학생들이 만든 웹 작품을 둘러보고 직접 실행해 보세요.' }), h('a', { href: '#/students', text: ' 학생 작품 →' })])])])]);
+      h('li', null, [h('div', null, [h('b', { text: '🏛 메타버스 체험관' }), h('span', { text: '3D 전시관을 걸어 다니며 학생 작품과 실험 기구, 시뮬레이션을 둘러보고 직접 실행해 보세요.' }), h('a', { href: '#/students/museum%2Findex.html', text: ' 메타버스 체험관 →' })])])])]);
 
     var tips = h('div', { class: 'panel' }, [h('h3', { text: '💡 알아 두면 좋아요' }), h('ul', { style: 'margin:0;padding-left:1.2em;color:var(--sub)' }, [
       h('li', { text: '맨 위 메뉴와 왼쪽 메뉴는 그대로 있고, 오른쪽 내용만 바뀌어요. 왼쪽 위 « 버튼으로 왼쪽 메뉴를 줄이거나 펼 수 있어요.' }),
@@ -525,7 +525,7 @@
     var open = parts[1] || '';
     var side = [navLink({ href: hashOf(['students']), ic: '☰', label: '전체', n: C.students.length, cur: !open })];
     C.students.forEach(function (s) {
-      side.push(navLink({ href: hashOf(['students', s.path]), ic: '🎓', label: s.title || (s.year + '-' + s.semester + ' ' + s.subject + (s.unit ? ' · ' + s.unit : '')), n: s.count, cur: open === s.path }));
+      side.push(navLink({ href: hashOf(['students', s.path]), ic: s.title ? '🏛' : '🎓', label: (s.title && s.title.replace(/^🏛\s*/, '')) || (s.year + '-' + s.semester + ' ' + s.subject + (s.unit ? ' · ' + s.unit : '')), n: s.count, cur: open === s.path }));
     });
     var main, frame = false;
     if (open) {
@@ -533,18 +533,18 @@
       frame = true;
       main = s0 ? frameNode(BASE + 'students/' + s0.path, s0.title || (s0.year + '학년도 ' + s0.semester + '학기 ' + s0.subject), hashOf(['students'])) : notFound(hashOf(['students']));
     } else {
-      var wrap = h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🎓 학생 작품' }),
-        h('p', { class: 'lead', text: '학생들이 직접 만든 시뮬레이션이에요. 선생님이 확인한 작품만 올라와요.' })]);
+      var wrap = h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🏛 메타버스 체험관' }),
+        h('p', { class: 'lead', text: '3D 전시관에서 학생 작품과 시뮬레이션을 걸으며 볼 수 있어요. 학생 작품 갤러리는 선생님이 확인한 작품만 올라와요.' })]);
       var g = h('div', { class: 'grid' });
       C.students.forEach(function (s) {
-        g.appendChild(card({ href: hashOf(['students', s.path]), icon: '🎓', thumb: s.thumb ? BASE + 'students/' + s.thumb : '', title: s.title || (s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : '')), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));
+        g.appendChild(card({ href: hashOf(['students', s.path]), icon: s.title ? '🏛' : '🎓', thumb: s.thumb ? BASE + 'students/' + s.thumb : '', title: s.title || (s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : '')), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));
       });
       wrap.appendChild(g);
       wrap.appendChild(h('h2', { class: 'st', text: '과제 제출방' }));
       wrap.appendChild(h('div', { class: 'tiles' }, [h('a', { class: 'tile', href: '#/assign' }, [h('div', { class: 'ic', text: '📝' }), h('b', { text: '제출된 과제 보기' }), h('span', { text: '이번 과제와 제출 현황을 모아 봐요.' }), h('em', { text: '열기 →' })])]));
       main = wrap;
     }
-    layout({ side: side, sideTitle: '학생 작품', main: main, frame: frame, active: 'students', title: '학생 작품' });
+    layout({ side: side, sideTitle: '메타버스 체험관', main: main, frame: frame, active: 'students', title: '메타버스 체험관' });
   }
 
   /* ── 과제 제출방·코드 작성방·클리커: board 화면을 내용 영역에 띄운다(같은 사이트 계열이라 관리자 로그인이 그대로 유지된다) ── */

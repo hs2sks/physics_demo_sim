@@ -13,7 +13,7 @@
     { label: '시뮬레이션', href: 'index.html#/sims', on: SIM.indexOf(top) >= 0 },
     { label: '물리 게임', href: 'index.html#/games', on: false },
     { label: '실험·코딩', href: 'index.html#/make', on: false },
-    { label: '학생 작품', href: 'index.html#/students', on: top === 'students' }
+    { label: '메타버스 체험관', href: 'index.html#/students/museum%2Findex.html', on: top === 'students' }
   ];
   var css = document.createElement('style');
   css.textContent =

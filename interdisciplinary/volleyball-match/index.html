@@ -1874,18 +1874,23 @@ const Fx = (function () {
     const n = net2; if (!n) return;
     n.out = n.out.then(async () => { for (let k = 0; k < 4; k++) { const r = await call('POST', '/pvp/send', { code: n.code, key: n.key, msg }); if (r.ok || r.status === 404) return; await new Promise(f => setTimeout(f, 500)); } });
   }
-  async function poll() {
+  /* 받기: 경기 중에는 0.1초마다 새 요청을 겹쳐서 보낸다(응답을 기다렸다 다시 묻지 않는다). 왕복이 0.3초여도 상대 메시지를 평균 0.15초 안에 본다 */
+  function poll() {
     const n = net2; if (!n) return;
+    n.flying = 0;
+    const again = () => { if (net2 !== n) return; if (n.flying < 3) { n.flying++; one(n).finally(() => { n.flying--; }); } setTimeout(again, M && M.winner === null ? 100 : 300); };
+    again();
+  }
+  async function one(n) {
     const r = await call('GET', `/pvp/poll?code=${n.code}&key=${n.key}&after=${n.after}`);
     if (net2 !== n) return;
     if (r.ok) {
       n.ok = Date.now();
       if (r.peer) n.peer = r.peer;
-      for (const x of r.msgs) { n.after = x.id; receive(x.msg); if (net2 !== n) return; }
+      for (const x of r.msgs) { if (x.id <= n.after) continue; n.after = x.id; receive(x.msg); if (net2 !== n) return; }   // 겹친 요청이 같은 메시지를 두 번 주지 않게 번호로 거른다
       if (r.peer && r.age > 25 && !(M && M.winner !== null)) return drop('상대와 연결이 끊겼습니다.');
       if (n.role === 'host' && r.peer && !n.started) { n.started = true; startPvp(); }
     } else if (r.status === 404 || Date.now() - n.ok > 25000) return drop('대전 연결이 끊겼습니다.');
-    setTimeout(poll, 300);
   }
   function receive(x) {
     const n = net2;
@@ -2857,6 +2862,8 @@ const Fx = (function () {
         t = Math.min(t, ph.dur);
       }
     }
+    if (inp && !done && actor && n.sentSeq !== n.seq && holding === null && (ph.kind === 'pass' ? picked !== null : ph.kind !== 'serve' && sent !== null)) { n.sentSeq = n.seq; send({ t: 'in', seq: n.seq, inp }); }   // 누르거나 고르는 즉시 보낸다(장면이 끝날 때까지 기다리지 않는다)
+    if (inp && !done && mineSet && !actor && jumped !== null && n.sentSeq !== n.seq) { n.sentSeq = n.seq; send({ t: 'in', seq: n.seq, inp }); }   // 블로커가 뛰었으면 바로 알린다(장면이 끝나길 기다리지 않는다)
     if (mineSet && n.jump && n.jump.seq === n.seq && human(ph.team)) { ai.jumpErr = errOf(n.jump.jumpErr); ai.pre = preOf(n.jump.pre); }
     if (!done) return;
     if (inp && n.sentSeq !== n.seq) { n.sentSeq = n.seq; send({ t: 'in', seq: n.seq, inp }); }
@@ -2927,7 +2934,7 @@ const Fx = (function () {
   }
 
   ctlText(); Fx.init($('fx'), $('banner'), [$('gl'), $('cv')]); qText(); Cutin.init($('stage'));
-  window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card, dr, tp, cur }; }, askTimeout, tap, release, API, enter, padPick, setStick: (x, y) => { stick = { x, y }; } };   // 시험용
+  window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card, dr, tp, cur, me, seq: net2 && net2.seq, qlen: net2 && net2.queue ? net2.queue.length : 0 }; }, askTimeout, tap, release, API, enter, padPick, setStick: (x, y) => { stick = { x, y }; } };   // 시험용
   closeAbandoned(); View.fit(); home(); flush();
   /* 첫 접속 인트로: 3D 경기장이 준비되면 '시작하기'. 3D 가 안 되거나 10초가 지나면 2D 로도 시작할 수 있다 */
   (function intro() {

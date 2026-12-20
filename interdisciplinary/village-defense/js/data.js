@@ -5,7 +5,7 @@
   TD.CELL = 40;
 
   TD.DIFF = {
-    easy:   { name: 'Easy',   ko: '쉬움',   hp: 0.75, gold: 1.3, lives: 15, reward: 0.8, color: '#6ccf6c' },
+    easy:   { name: 'Easy',   ko: '쉬움',   hp: 0.6, gold: 1.5, lives: 15, reward: 1.0, color: '#6ccf6c' },
     normal: { name: 'Normal', ko: '보통',   hp: 1.0,  gold: 1.0, lives: 12, reward: 1.0, color: '#ffd54a' },
     hard:   { name: 'Hard',   ko: '어려움', hp: 1.4,  gold: 0.8, lives: 8,  reward: 1.6, color: '#ff7a5a' },
   };

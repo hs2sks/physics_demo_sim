@@ -546,7 +546,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     pos[team][best] = can ? [hitPt[0], hitPt[1]] : [pos[team][best][0] + (hitPt[0] - pos[team][best][0]) * reach / bd, pos[team][best][1] + (hitPt[1] - pos[team][best][1]) * reach / bd];
     for (let i = 0; i < 6; i++) {                                                    // 동료들은 공 쪽으로 다가가 커버
       if (i === best || (info.blockers || []).includes(i)) continue;
-      if (i === 0 && info.serve) { pos[team][0] = clampMove(pos[team][0], mir(team, 8.4, 5.4), tap); continue; }   // 세터는 서브가 오는 동안 토스 자리로 파고든다
+      if (i === 0 && info.serve) { pos[team][0] = clampMove(pos[team][0], mir(team, SET_X, 5.4), tap); continue; }   // 세터는 서브가 오는 동안 토스 자리로 파고든다
       const p = pos[team][i], d = dist2(p, hitPt), step = Math.min(info.serve ? 0.6 : 1.4, run(tap), Math.max(0, d - 2.0));
       if (step > 0.05) pos[team][i] = [p[0] + (hitPt[0] - p[0]) * step / d, p[1] + (hitPt[1] - p[1]) * step / d];
     }
@@ -587,6 +587,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
 
   /* ---------- 리시브 → 세터 ---------- */
   /* 도움닫기 출발점(팀 좌표): 왼쪽·속공·오른쪽·후위 */
+  const SET_X = 7.2;                                                                   // 세터가 올리는 자리: 네트에서 1.8 m 뒤(그물에 붙지 않는다)
   const START = [[5.0, -0.4], [6.1, 3.7], [5.0, 9.4], [2.9, 4.2]];
   const ATK_ROLE = [['OH'], ['MB'], ['OPP', 'S'], ['OH', 'OPP']], ATK_T = [1.15, 0.6, 1.15, 1.0];
   /* 공격 자리마다 누가 갈 수 있는가: 패스 + 토스 시간 안에 닿는 사람 중 가깝고 제 역할인 사람. 없으면 -1 */
@@ -615,7 +616,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   function passPhase(m, ph, grade) {
     const t = ph.team, p0 = at(ph.flight, ph.tap), first = ph.actor;
     const good = grade !== 'C';
-    let sp = grade === 'A' ? mir(t, 8.4, 5.4) : good ? mir(t, 7.6, 4.6 + m.r()) : mir(t, 5.6 + m.r(), 3 + m.r() * 3);
+    let sp = grade === 'A' ? mir(t, SET_X, 5.4) : good ? mir(t, SET_X - 0.5, 4.6 + m.r()) : mir(t, 5.6 + m.r(), 3 + m.r() * 3);
     const T = grade === 'A' ? 1.15 : good ? 1.25 : 1.35;
     const pos = copy(ph.pos), mine = pos[t], lib = liberoOf(m, t);
     /* 두 번째 공: 세터가 닿으면 세터, 아니면 처음 받은 사람을 뺀 가장 가까운 사람 */
@@ -645,6 +646,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     /* 공격수는 도움닫기 자리로 물러난다 */
     [0, 1, 2, 3].forEach(c => { const i = hit[c]; if (i < 0) return; const back = !isFront(slotOf(m, t, i)); mine[i] = clampMove(mine[i], mir(t, ...(c === 2 && back ? [2.9, 8.0] : START[c])), T); });
     mine[setter] = [sp[0], sp[1]];
+    spread(mine, t, setter);
     const note = real ? '' : `세터가 못 잡는 공! ${nameOf(m, t, setter)}(이)가 대신 올린다`;
     return { kind: 'pass', team: t, actor: first, setter, good, grade, note, flight: f, dur: f.T, rate: RATE.pass, pos, opts, slots, hit, attacks: ph.attacks };
   }
@@ -682,6 +684,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     }
     const o = other(t);
     pos[o] = defense(m, o, p[1], null, pos[o]).pos.map((to, i) => moveOf(m, o, i, pos[o][i], to, T));
+    spread(pos[t], t, hitter);
     return { kind: 'set', team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, toss: hv, tossTight: TS.tight, zc, note: sloppy ? '토스가 흔들렸다!' : hv ? TS.name + (hv > 0 ? ' — 천천히 기다려요' : ' — 서두르세요!') : '', flight: f, tap: T, dur: T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
   }
 
@@ -2542,7 +2545,7 @@ const Fx = (function () {
       out.push({ st: M && M.st ? M.st[team][i] : undefined, fc: M && M.fc ? M.fc[team][i] : undefined, hitter, team, num: i, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.nameOf(M, team, i, true) : '' });
     }
     /* 같은 팀 선수가 겹쳐 보이지 않게 화면에서만 살짝 벌린다 */
-    for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) {
+    for (let it = 0; it < 3; it++) for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) {
       const p = out[a], q = out[b]; if (p.team !== q.team) continue;
       let dx = q.x - p.x, dy = q.y - p.y; const d = Math.hypot(dx, dy), need = 0.95;
       if (d >= need) continue;

@@ -227,7 +227,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     { sd: 0.101, read: 0.56, react: 0.30, serve: ['float', 'float', 'top'], sets: [0, 1, 2, 3, 4, 5], dink: 0.12, smart: 0.65 },
     { sd: 0.092, read: 0.64, react: 0.24, serve: ['float', 'top', 'top'], sets: [0, 1, 1, 2, 3, 4, 5, 6], dink: 0.12, smart: 0.85 },
   ];
-  const SERVES = { safe: { name: '안전 서브', v: 12.5, spin: 0, diff: 0, k: 3.5 }, float: { name: '플로터(무회전)', v: 16, spin: 0, diff: 0.14, k: 5 }, jfloat: { name: '점프 플로터', v: 17.5, spin: 0, diff: 0.19, k: 5.5 }, top: { name: '스파이크 서브(톱스핀)', v: 19, spin: 4, diff: 0.24, k: 7 } };
+  const SERVES = { safe: { name: '안전 서브', v: 12.5, spin: 0, diff: 0, k: 3.5 }, float: { name: '플로터(무회전)', v: 16, spin: 0, diff: 0.14, k: 5, wob: 0.6 }, jfloat: { name: '점프 플로터', v: 17.5, spin: 0, diff: 0.19, k: 5.5, wob: 0.8 }, top: { name: '스파이크 서브(톱스핀)', v: 19, spin: 4, diff: 0.24, k: 7 } };
   /* 치는 세기(서브·스파이크): 0 살살 · 1 보통 · 2 강타. tight = 타이밍 오차 배율, v = 속력 배율, margin = 네트 위 여유(m),
      spin = 손목으로 덮어 더하는 아래쪽 가속도(m/s²), slip = 선수 실수 확률 배율,
      diff = 받기 어려움에 더하는 값(서브), hit = 같은 값(스파이크). 값은 게임용으로 정한 것 */
@@ -249,7 +249,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const a = G + (spin || 0);
     return { p0: p0.slice(), vx: (p1[0] - p0[0]) / T, vy: (p1[1] - p0[1]) / T, vz: (p1[2] - p0[2] + a * T * T / 2) / T, a, T };
   }
-  function at(f, t) { return [f.p0[0] + f.vx * t, f.p0[1] + f.vy * t, f.p0[2] + f.vz * t - f.a * t * t / 2]; }
+  function at(f, t) { return [f.p0[0] + f.vx * t, f.p0[1] + f.vy * t + (f.wob ? f.wob * Math.sin(4 * Math.PI * t / f.T) * (t / f.T) : 0), f.p0[2] + f.vz * t - f.a * t * t / 2]; }   // wob = 플로터의 끝에서 흔들리는 폭(m, 착지점은 그대로)
   function netCross(f) { if (!f.vx) return null; const t = (L / 2 - f.p0[0]) / f.vx; if (t <= 0) return null; const p = at(f, t); return { t, y: p[1], z: p[2] }; }
   function landTime(f) { return (f.vz + Math.sqrt(f.vz * f.vz + 2 * f.a * Math.max(0, f.p0[2]))) / f.a; }
   const inCourt = (team, p) => p[1] >= 0 && p[1] <= W && (team === 0 ? p[0] >= 0 && p[0] <= L / 2 : p[0] >= L / 2 && p[0] <= L);
@@ -296,7 +296,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     11: { name: '예비 세터', short: '세터2', serveType: 'safe', stat: { serve: 0.6, recv: 0.55, set: 0.9, atk: 0.5, block: 0.5, dig: 0.55 } },
   };
   const TIMEOUTS = 2, SUBS = 6;
-  const TACTICS = { serve: ['any', 'weak', 'deep'], block: ['two', 'one'], def: ['base', 'back', 'front'] };
+  const TACTICS = { serve: ['any', 'weak', 'deep'], block: ['two', 'one'], def: ['base', 'back', 'front'], recv: ['base', 'deep', 'short'] };
   const newSquad = () => ({ court: [1, 2, 3, 4, 5, 6], left: {}, back: {}, used: {}, subs: 0, timeouts: 0 });
   const nameOf = (m, team, i, short) => {
     if (m.lib && m.lib[team] === i) return ROLE_NAME.L;
@@ -447,8 +447,8 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const rf = rng(m.seed ^ 0x9e3779b9);                                              // 체력·집중은 따로 난수(기존 경기 흐름을 안 건드림)
     m.st = [0, 1].map(() => [1, 1, 1, 1, 1, 1]);
     m.fc = [0, 1].map(() => ROLE.map(() => Math.round((0.86 + rf() * 0.12) * 100) / 100));   // 선수마다 집중 기준값 ±
-    m.lose = [0, 0];
-    m.tactics = [0, 1].map(() => ({ serve: 'any', block: 'two', def: 'base' }));
+    m.lose = [0, 0]; m.seen = [{}, {}];
+    m.tactics = [0, 1].map(() => ({ serve: 'any', block: 'two', def: 'base', recv: 'base' }));
     const pickServe = () => { const x = m.r(); return x < 0.2 ? 'safe' : x < 0.52 ? 'float' : x < 0.77 ? 'jfloat' : 'top'; };
     m.serveType = [0, 1].map(() => ROLE.map(pickServe));                              // 선수마다 자기 서브가 있다
     m.baseServe = m.serveType.map(a => a.slice());
@@ -460,11 +460,31 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   const slotOf = (m, team, i) => (i + m.rot[team]) % 6;
   const playerAt = (m, team, slot) => (slot - m.rot[team] + 60) % 6;
 
+  /* 리시브 대형(작전): 뒤 = 후위가 물러나 강서브·점프 서브에 강하고 짧은 공에 약함 · 앞 = 당겨 서서 약한 서브·플로터에 강하고 깊은 공에 약함. 간격은 1.9 m 이상 */
+  function recvShape(pos, r, shape) {
+    const dep = shape === 'deep' ? -1.0 : shape === 'short' ? 0.8 : 0;
+    for (let i = 0; i < 6; i++) {
+      const tc = mir(r, pos[i][0], pos[i][1]);
+      if (tc[0] < 6.2) pos[i] = mir(r, clamp(tc[0] + dep, 0.8, 6.4), tc[1]);
+    }
+    spread(pos, r, -1, 1.9);
+  }
+  /* 컴퓨터 팀 전술: 경기 전에는 무작위, 연속 실점하면 작전타임을 불러 상대 서브 경향에 맞게 고친다 */
+  function randTactics(r) { const o = {}; for (const k in TACTICS) o[k] = TACTICS[k][Math.floor(r() * TACTICS[k].length)]; return o; }
+  function aiTimeout(m, team, r) {
+    const sq = m.squad[team];
+    if (m.winner !== null || sq.timeouts >= TIMEOUTS || m.lose[team] < 3 || r() < 0.3) return null;
+    const seen = m.seen ? m.seen[team] : {}, tot = Object.values(seen).reduce((a, b) => a + b, 0), hard = (seen.top || 0) + (seen.jfloat || 0), soft = (seen.safe || 0) + (seen.float || 0);
+    const tac = randTactics(r);
+    if (tot >= 3) tac.recv = hard / tot > 0.5 ? 'deep' : soft / tot > 0.6 ? 'short' : 'base';
+    const res = timeout(m, team, { tactics: tac }); return res.ok ? tac : null;
+  }
   function servePhase(m) {
     const t = m.serving, r = other(t), pos = [formation(m, 0), formation(m, 1)], who = playerAt(m, t, 0);
     pos[t][who] = mir(t, -0.6, 6.5);
     const sSlot = slotOf(m, r, 0) + 1;
     pos[r] = pos[r].map((_, i) => mir(r, ...RECV[sSlot][slotOf(m, r, i)]));
+    recvShape(pos[r], r, m.tactics ? m.tactics[r].recv : 'base');   // 상대 서브가 어떤 종류일지는 모르니 리시브 대형은 우리 작전으로 정한다
     m.lib = [liberoOf(m, 0), liberoOf(m, 1)];
     return { kind: 'serve', team: t, actor: who, stype: m.serveType[t][who], pos, attacks: 0 };
   }
@@ -495,6 +515,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     if (err !== null) err *= W_.tight;
     if (err !== null && m.r() < ({ safe: 0, float: 0.02, jfloat: 0.035, top: 0.06 })[ph.type] * (1.6 - sk) * W_.slip * fm(m, t, ph.actor)) { err = m.r() < 0.5 ? 0.25 : -0.25; blame(m, t, ph.actor); }
     if (err === null || tapQ(err) === 0) return end(m, ph, other(t), '서브 실패: 공을 맞히지 못했습니다. 공이 손 높이(3.0 m)에 올 때 누르세요.', ph.flight, ph.tap, 'serveErr');
+    if (m.seen) m.seen[other(t)][ph.type] = (m.seen[other(t)][ph.type] || 0) + 1;                     // 받는 팀이 본 서브 종류(컴퓨터 작전타임이 쓴다)
     const aim = ['any', 'weak', 'deep'].includes(want) ? want : m.tactics[t].serve;
     let tgt = mir(t, 12.2 + m.r() * 4.4, 1 + m.r() * 7), slow = 0;
     if (aim === 'weak') {                                                            // 받기가 가장 약한 선수 근처. 정확히 보내느라 조금 느리다
@@ -511,28 +532,31 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     }
     const miss = Math.sign(err) * Math.max(0, Math.abs(err) - 0.07);                // 늦으면(+) 낮게, 빠르면(−) 높게
     f.vz -= miss * S.k;
-    f.T = landTime(f); nc = netCross(f);
+    f.T = landTime(f); if (S.wob) f.wob = S.wob * (m.r() < 0.5 ? -1 : 1) * (0.7 + 0.6 * m.r()); nc = netCross(f);
     if (!nc || nc.z < NET) { const hitT = nc ? nc.t : f.T; return end(m, ph, other(t), `서브 네트: 늦게 맞아 공이 낮게 나갔습니다(네트 위치 높이 ${Math.max(0, nc ? nc.z : 0).toFixed(2)} m < ${NET} m).`, Object.assign(f, { T: hitT }), 0, 'serveErr'); }
     const land = at(f, f.T);
     if (!inCourt(other(t), land)) return end(m, ph, other(t), swingOf(pw) === 2 && miss >= -0.03 ? '서브 아웃: 강타는 방향이 흔들려 코트를 벗어났습니다.' : '서브 아웃: 일찍 맞아 공이 높게 떠서 코트를 벗어났습니다.', f, 0, 'serveErr');
     const pos = [ph.pos[0].map(p => p.slice()), ph.pos[1].map(p => p.slice())];
     pos[t] = baseDef(m, t, pos[t]).map((to, i) => clampMove(pos[t][i], to, f.T));     // 서브를 넣고 수비 자리로
-    return receivePhase(m, pos, other(t), f, { serve: true, speed: v, diff: S.diff + (v - 12) / 60 + W_.diff, name: S.name, attacks: 0 });
+    const shape = m.tactics ? m.tactics[other(t)].recv : 'base', hardS = ph.type === 'top' || ph.type === 'jfloat';
+    const df = (S.diff + (v - 12) / 60 + W_.diff) * (shape === 'deep' ? (hardS ? 0.75 : 1.25) : shape === 'short' ? (hardS ? 1.25 : 0.75) : 1);   // 뒤로 선 대형은 강서브에, 앞으로 선 대형은 약한 서브에 강하다
+    return receivePhase(m, pos, other(t), f, { serve: true, speed: v, diff: df, name: S.name, attacks: 0 });
   }
 
   /* ---------- 받기(서브 리시브·디그) ---------- */
   const DIVE0 = 1.1, DIVE1 = 1.2, APART = 1.3, TIP_READ = 0.35;                                  // 페인트는 속임수라 수비가 읽는 데 더 걸린다(초)
   //                                                     // 몸 던져 더 닿는 거리, 동료와 최소 간격(m)
   /* 같은 팀 선수가 겹치지 않게 간격을 벌린다. keep(공을 받는 사람)은 움직이지 않고, 나머지는 자기 코트 안에서만 비켜 선다 */
-  function spread(pos, team, keep) {
+  function spread(pos, team, keep, apart) {
+    const AP = apart || APART;
     const lo = team === 0 ? 0.3 : L / 2 + 0.3, hi = team === 0 ? L / 2 - 0.3 : L - 0.3;
     for (let it = 0; it < 4; it++) for (let i = 0; i < 6; i++) {
       if (i === keep) continue;
       for (let j = 0; j < 6; j++) {
         if (j === i) continue;
         const dx = pos[i][0] - pos[j][0], dy = pos[i][1] - pos[j][1], d = Math.hypot(dx, dy);
-        if (d >= APART) continue;
-        const ux = d > 1e-6 ? dx / d : (i < j ? -1 : 1), uy = d > 1e-6 ? dy / d : 0, k = j === keep ? APART - d : (APART - d) / 2;
+        if (d >= AP) continue;
+        const ux = d > 1e-6 ? dx / d : (i < j ? -1 : 1), uy = d > 1e-6 ? dy / d : 0, k = j === keep ? AP - d : (AP - d) / 2;
         pos[i] = [clamp(pos[i][0] + ux * k, lo, hi), clamp(pos[i][1] + uy * k, 0.3, W - 0.3)];
       }
     }
@@ -586,9 +610,10 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
       if (step > 0.05) pos[team][i] = [p[0] + (hitPt[0] - p[0]) * step / d, p[1] + (hitPt[1] - p[1]) * step / d];
     }
     spread(pos[team], team, best); clearPaths(prevPos[team], pos[team], team, best, tap);
+    const yielder = all.filter(i => i !== best && i !== 0).reduce((a, i) => dist(i) < 2.4 && (a < 0 || dist(i) < dist(a)) ? i : a, -1);   // 같이 달려오던 동료는 '내 거야' 소리에 비켜 준다
     const isLib = !!(m.lib && m.lib[team] === best), dgs = statOf(m, team, best).dig;
     const style = bd <= 1.7 ? 'dig' : isLib ? 'roll' : bd >= 2.4 || dgs < 0.5 ? 'save' : 'dive';   // 두 팔 언더 · 다이브 · 한 손 세이브 · 구르기
-    return { kind: 'recv', style, team, actor: best, flight: f, tap, dur: tap + 0.3 * (info.rate || RATE.recv), rate: info.rate || RATE.recv, pos, info, can, dist: bd, land, attacks: info.attacks };
+    return { kind: 'recv', style, call: { who: best, yielder }, team, actor: best, flight: f, tap, dur: tap + 0.3 * (info.rate || RATE.recv), rate: info.rate || RATE.recv, pos, info, can, dist: bd, land, attacks: info.attacks };
   }
   function doReceive(m, ph, err, power) {
     const t = ph.team, i = ph.info, sk = statOf(m, t, ph.actor)[i.serve || i.touch ? 'recv' : 'dig'];
@@ -659,14 +684,16 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     let setter = 0;
     if (!can(0)) {
       const rest = [0, 1, 2, 3, 4, 5].filter(i => i !== first && i !== 0);
-      setter = rest.reduce((a, b) => dist2(mine[b], sp) - (b === lib ? 1 : 0) < dist2(mine[a], sp) - (a === lib ? 1 : 0) ? b : a);
+      setter = rest.reduce((a, b) => dist2(mine[b], sp) + (b === lib ? 0.5 : 0) < dist2(mine[a], sp) + (a === lib ? 0.5 : 0) ? b : a);   // 리베로는 되도록 올리지 않는다
       sp = clampMove(mine[setter], sp, T, 0.5);
     }
     const f = flight(p0, [sp[0], sp[1], 2.3], T);
     const hit = hitters(m, t, mine, T, setter, first), real = setter === 0;
+    const libFront = setter === lib && lib >= 0 && (t === 0 ? sp[0] : L - sp[0]) > 6;      // 리베로가 3 m 선 앞에서 올린 공은 네트 위에서 때릴 수 없다(규칙)
     /* 리시브가 좋을수록 고를 수 있는 공격이 많다. 속공·시간차·2단은 세터가 직접 올릴 때만 */
     let opts = grade === 'C' ? [0, 2] : grade === 'B' || !real ? [0, 2, 3, 5] : [0, 1, 2, 3, 4, 5];
     opts = opts.filter(c => hit[c] >= 0 && (real || c !== 5));
+    if (libFront) opts = opts.filter(c => c === 0 || c === 2);
     if (grade === 'A' && real && isFront(slotOf(m, t, 0))) opts.push(6);
     if (!opts.length) {                                                              // 아무도 도움닫기를 못 하면 가까운 전위에게 높이
       const i = [0, 1, 2, 3, 4, 5].filter(k => k !== setter && k !== lib && isFront(slotOf(m, t, k)))[0];
@@ -682,8 +709,8 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     [0, 1, 2, 3].forEach(c => { const i = hit[c]; if (i < 0) return; const back = !isFront(slotOf(m, t, i)); mine[i] = clampMove(mine[i], mir(t, ...(c === 2 && back ? [2.9, 8.0] : START[c])), T); });
     mine[setter] = [sp[0], sp[1]];
     spread(mine, t, setter); clearPaths(ph.pos[t], mine, t, setter, f.T);
-    const note = real ? '' : `세터가 못 잡는 공! ${nameOf(m, t, setter)}(이)가 대신 올린다`;
-    return { kind: 'pass', team: t, actor: first, setter, good, grade, note, flight: f, dur: f.T, rate: RATE.pass, pos, opts, slots, hit, attacks: ph.attacks };
+    const note = libFront ? '리베로가 3 m 선 앞에서 올려서 이번 공격은 네트 위에서 때릴 수 없다(밀어 넣기만)' : real ? '' : `세터가 못 잡는 공! ${nameOf(m, t, setter)}(이)가 대신 올린다`;
+    return { kind: 'pass', libFront, team: t, actor: first, setter, good, grade, note, flight: f, dur: f.T, rate: RATE.pass, pos, opts, slots, hit, attacks: ph.attacks };
   }
   const SETS = [{ name: '왼쪽', lane: 0, x: 8.1, T: 1.15 }, { name: '속공', lane: 1, x: 8.3, T: 0.6 }, { name: '오른쪽', lane: 2, x: 8.1, T: 1.15 }, { name: '후위', lane: 1, x: 5.8, T: 1.0 }, { name: '시간차', lane: 1, x: 8.1, T: 0.95 }, { name: '평행', lane: 0, x: 8.2, T: 0.75 }, { name: '2단 공격', lane: 1, x: 8.55, T: 0.6 }];
   /* 토스 높이: 세터 실력이 낮을수록·리시브가 흔들릴수록 높이·낮게 뜬다. dT = 공이 닿는 때가 늦어지는 시간, z = 닿는 높이, tight = 타이밍 허용폭 배율(낮은 토스는 빨라서 어렵다) */
@@ -720,7 +747,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const o = other(t);
     pos[o] = defense(m, o, p[1], null, pos[o]).pos.map((to, i) => moveOf(m, o, i, pos[o][i], to, T));
     spread(pos[t], t, hitter); clearPaths(ph.pos[t], pos[t], t, hitter, T);
-    return { kind: 'set', team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, toss: hv, tossTight: TS.tight, zc, note: sloppy ? '토스가 흔들렸다!' : hv ? TS.name + (hv > 0 ? ' — 천천히 기다려요' : ' — 서두르세요!') : '', flight: f, tap: T, dur: T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
+    return { kind: 'set', libFront: ph.libFront, team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, toss: hv, tossTight: TS.tight, zc, note: sloppy ? '토스가 흔들렸다!' : hv ? TS.name + (hv > 0 ? ' — 천천히 기다려요' : ' — 서두르세요!') : '', flight: f, tap: T, dur: T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
   }
 
   /* 블로커가 공격 자리까지 갔는가: 토스 종류가 빠를수록 늦는다. 미리 맞게 찍었으면 늦지 않는다 */
@@ -743,7 +770,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   /* in: {err, course: 0 직선 1 대각 2 페인트, pw: 세기(살살 = 페인트), jumpErr: 점프 타이밍(null=안 뜀), pre: 미리 뛸 곳|null, misread} */
   function doSpike(m, ph, inp) {
     const t = ph.team, d = other(t), hs = statOf(m, t, ph.actor).atk;
-    const pw = ph.choice === 6 || inp.course === 2 ? 0 : swingOf(inp.pw), hard = pw === 2;
+    const pw = ph.choice === 6 || inp.course === 2 || ph.libFront ? 0 : swingOf(inp.pw), hard = pw === 2;
     const e0 = adj(inp.err, hs);
     let q = tapQ(e0 === null ? null : e0 * (hard ? SWING[2].tight : 1) * (ph.tossTight || 1));
     const p0 = at(ph.flight, ph.tap);
@@ -761,6 +788,13 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const pos = copy(ph.pos);
     pos[d] = D.pos.map((to, i) => moveOf(m, d, i, ph.pos[d][i], to, ph.tap));               // 블로커·수비는 토스를 보고 움직인 만큼
     const atkPos = baseDef(m, t, ph.pos[t]).map((to, i) => clampMove(ph.pos[t][i], to, 0.6)); atkPos[ph.actor] = [ph.run.land[0], ph.run.land[1]];
+    /* 커버 대형: 공격수 뒤·옆 반원에 가장 가까운 동료 3명이 서서 블로킹에 막혀 되돌아오는 공을 받을 준비를 한다 */
+    const hc = mir(t, ph.run.land[0], ph.run.land[1]), spots = [[hc[0] - 2.0, hc[1] - 2.4], [hc[0] - 2.0, hc[1] + 2.4], [hc[0] - 3.8, hc[1]]].map(([x, y]) => mir(t, clamp(x, 1.0, 8.2), clamp(y, 0.8, 8.2)));
+    const free = [0, 1, 2, 3, 4, 5].filter(i => i !== ph.actor);
+    for (const sp of spots) {
+      const i = free.reduce((a, b) => dist2(ph.pos[t][b], sp) < dist2(ph.pos[t][a], sp) ? b : a); free.splice(free.indexOf(i), 1);
+      atkPos[i] = clampMove(ph.pos[t][i], sp, 0.9);
+    }
     pos[t] = atkPos;                                                                 // 때린 뒤 수비 자리로 돌아가는 중
     const ph2 = Object.assign({}, ph, { pos, blocker, blockers, blockY: by, ready });
     if (q === 0) return end(m, ph2, d, inp.err === null || inp.err === undefined ? '공격 실패: 점프 타이밍을 놓쳤습니다.' : '공격 실패: 타이밍이 크게 어긋나 헛손질했습니다.', ph.flight, ph.tap, 'hitErr');
@@ -803,13 +837,19 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const top = NET + 0.05 + 0.45 * ready + (pre === aLane ? 0.1 : 0);
     if (covered && nc.z < top + 0.16) {
       const hit = at(f, nc.t);
-      if (nc.z < top - 0.12 && m.r() < 0.3) {
+      if (nc.z < top - 0.12 && m.r() < 0.35) {
         if (m.r() < (aLane === 1 ? 0.07 : 0.18)) {                                    // 블로커 손을 스친 공이 코트 밖으로: 마지막에 닿은 쪽(블로커)의 실점
           const to = [mir(t, 6.5 + m.r() * 2, 0)[0], hit[1] < 4.5 ? -(0.7 + m.r() * 2) : W + 0.7 + m.r() * 2, 0];
           return end(m, ph2, t, '블로킹 아웃(와이프): 블로커 손에 맞은 공이 코트 밖으로 나가 공격 팀 득점입니다.', flight(hit, to, 0.6), 0, 'wipe');
         }
-        const down = mir(t, 6.8 + m.r(), 0)[0];
-        return end(m, ph2, d, `블로킹 성공! 공이 네트를 ${nc.z.toFixed(2)} m 높이로 지나는데 블로커 손은 ${top.toFixed(2)} m 까지 올라갔습니다.`, flight(hit, [down, clamp(hit[1] + (m.r() - 0.5), 0.5, 8.5), 0], 0.55), 0, 'block');
+        const down = mir(t, 6.8 + m.r(), 0)[0], dy2 = clamp(hit[1] + (m.r() - 0.5), 0.5, 8.5), dn = flight(hit, [down, dy2, 0], 0.55);
+        /* 블로킹 터치 후 연결: 막혀 되돌아온 공을 커버 선수가 걷어 올리면 랠리가 이어진다 */
+        const cv = [0, 1, 2, 3, 4, 5].filter(i => i !== ph.actor).reduce((a, i) => dist2(pos[t][i], [down, dy2]) < dist2(pos[t][a], [down, dy2]) ? i : a), cd = dist2(pos[t][cv], [down, dy2]);
+        if (cd <= run(0.55) + 0.5 + 0.8 * statOf(m, t, cv).dig && m.r() < 0.06 + 0.25 * statOf(m, t, cv).dig) {
+          const nx = receivePhase(m, pos, t, dn, { speed: 9, diff: 0.18, attacks: ph.attacks + 1, touch: true, cover: true, rate: RATE.atk });
+          nx.note = '블로킹에 막힌 공을 커버가 살렸다!'; return nx;
+        }
+        return end(m, ph2, d, `블로킹 성공! 공이 네트를 ${nc.z.toFixed(2)} m 높이로 지나는데 블로커 손은 ${top.toFixed(2)} m 까지 올라갔습니다.`, dn, 0, 'block');
       }
       if (m.r() < 0.025) {                                                           // 약하게 걸린 공이 블로커 쪽 코트 밖으로
         const to = [mir(d, 2 + m.r() * 4, 0)[0], hit[1] < 4.5 ? -(0.8 + m.r() * 2) : W + 0.8 + m.r() * 2, 0];
@@ -938,7 +978,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     return { league, points, delta, promoted };
   }
 
-  const E = { rtOf, moveOf, perfectWin, TOSS, stOf, spd, fm, tire, FAT_SPD, FAT_SK, ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, SWING, SPREAD, aiErr, aiPower, aiSwing, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk, BENCH, TIMEOUTS, SUBS, TACTICS, nameOf, subError, applySub, timeout, snap };
+  const E = { TACTICS, randTactics, aiTimeout, rtOf, moveOf, perfectWin, TOSS, stOf, spd, fm, tire, FAT_SPD, FAT_SK, ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, SWING, SPREAD, aiErr, aiPower, aiSwing, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk, BENCH, TIMEOUTS, SUBS, TACTICS, nameOf, subError, applySub, timeout, snap };
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.VB = E;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1391,6 +1431,19 @@ const View = (function () {
       }
     });
   }
+  /* 말풍선: 받는 선수의 '마이!', 양보하는 동료의 '네!' */
+  function bubbles(players) {
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const p of players) {
+      if (!p.say) continue;
+      const q = pt(p.x, p.y, 2.75 + p.jump), size = Math.round(Math.max(11, Math.min(16, q[2] * 0.36))); c.font = `bold ${size}px sans-serif`;
+      const w = c.measureText(p.say).width + 12, h = size * 1.5, x = q[0] - w / 2, y = q[1] - h;
+      c.fillStyle = p.say === '마이!' ? '#fff3b0' : '#e8f1ff'; c.strokeStyle = '#1b2330'; c.lineWidth = 1.5;
+      c.beginPath(); c.roundRect(x, y, w, h, 6); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(q[0] - 4, y + h); c.lineTo(q[0], y + h + 6); c.lineTo(q[0] + 4, y + h); c.fill();
+      c.fillStyle = '#1b2330'; c.fillText(p.say, q[0], y + h / 2 + 1);
+    }
+  }
   /* 왼쪽 위: 우리 팀 로테이션 표. 윗줄 = 전위(자리 4·3·2), 아랫줄 = 후위(5·6·1) */
   function rotation(r) {
     const cw = Math.min(46, (W - 20) / 8), ch = 24, x0 = 6, y0 = 6, w = cw * 3 + 8, h = ch * 2 + 26;
@@ -1450,7 +1503,7 @@ const View = (function () {
       items.push({ d: raw(9, 4.5, 1.7)[2], f: net }, { d: raw(st.ball[0], st.ball[1], st.ball[2])[2], f: () => ball(st.ball) });
       items.sort((a, b) => b.d - a.d).forEach(i => i.f());
     }
-    labels(st.players);
+    labels(st.players); bubbles(st.players);
     if (st.aim) aimDraw(st.aim);
     if (st.ring !== null && st.ring !== undefined) ring(st.ball, st.ring, st.ringWin);
     if (st.rot) { rotation(st.rot); side(st.ball, st.trail); }
@@ -1903,13 +1956,29 @@ const Fx = (function () {
   function endDrill() { dr = null; $('board').hidden = false; $('dtitle').hidden = true; }
   function toMenu() { home(); learnMenu(); }
 
-  function start(kind, level) {
+  const RECV_OPTS = [['base', '기본'], ['deep', '뒤로 물러서기'], ['short', '앞으로 당겨 서기']];
+  const TAC_ROWS = [['serve', '서브 목표 — 약한 선수: 조금 느려짐 · 뒤 구석: 아웃 위험', [['any', '아무 곳'], ['weak', '약한 선수'], ['deep', '뒤 구석']]],
+    ['block', '블로킹 — 1인: 막는 폭이 좁고, 받기는 쉬워짐', [['two', '2인 (기본)'], ['one', '1인 + 수비']]],
+    ['def', '수비 위치 — 뒤: 강타에 강함 · 앞: 페인트에 강함', [['base', '기본'], ['back', '뒤로'], ['front', '앞으로']]],
+    ['recv', '리시브 대형 — 상대 서브가 어떨지 모르니 미리 정해 둡니다. 뒤: 강서브·점프 서브에 강함 · 앞: 약한 서브·플로터에 강함', RECV_OPTS]];
+  let preTac = null;
+  function preMatch(kind, level) {                                                    // 경기 전 기본 전술 고르기(경기 중엔 작전타임에서 바꾼다)
+    preTac = Object.assign({ serve: 'any', block: 'two', def: 'base', recv: 'base' }, get('tac', {}));
+    const draw = () => showPanel(`<div class="to"><h2>📋 경기 전 작전</h2><p class="s">상대 팀 작전은 경기마다 달라지고, 상대도 작전타임에 바꿉니다. 경기 중에는 작전타임으로 고칠 수 있어요.</p>
+      ${TAC_ROWS.map(([k, t, list]) => `<small>${t}</small><div class="opt">${list.map(([v, l]) => `<button data-pt="${k}" data-v="${v}" class="${preTac[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`).join('')}
+      <button class="big" data-pt="go">경기 시작 ▶</button></div>`);
+    draw();
+    $('panel').onclick = e => { const b = e.target.closest('[data-pt]'); if (!b) return; if (b.dataset.pt === 'go') { put('tac', preTac); $('panel').onclick = null; $('over').hidden = true; start(kind, level, true); return; } preTac[b.dataset.pt] = b.dataset.v; draw(); };
+  }
+  function start(kind, level, ready) {
+    if (!ready && kind !== 'tutorial') return preMatch(kind, level);
     closeTimeout(); pause = 0; endDrill(); me = 0; net2 = null; tut = kind === 'tutorial' ? new Set() : null; card = false; $('coach').hidden = true;
     if (kind === 'tutorial') level = 1;
     if (kind === 'league') { closeAbandoned(); level = state().league; open = { mid: hex(12), league: level }; put('open', open); const pf = get('profile', null); if (pf) flush().then(r => r.ok && open && call('POST', '/start', { token: pf.token, mid: open.mid })); }
     else open = null;
     mode = kind;
     M = E.newMatch({ level, seed: parseInt(hex(4), 16) });
+    if (kind !== 'tutorial') { Object.assign(M.tactics[0], preTac || {}); M.tactics[1] = E.randTactics(Math.random); }   // 내 작전은 고른 대로, 상대는 무작위
     cur = []; men = []; Cheer.clear(); rotFlash = 0;
     $('over').hidden = true; $('exit').textContent = '나가기'; exitArm = false;
     View.fit(); enter(M.ph);
@@ -2045,6 +2114,7 @@ const Fx = (function () {
       ${tac('serve', '서브 목표 — 약한 선수: 조금 느려짐 · 뒤 구석: 아웃 위험', [['any', '아무 곳'], ['weak', '약한 선수'], ['deep', '뒤 구석']])}
       ${tac('block', '블로킹 — 1인: 막는 폭이 좁고, 받기는 쉬워짐', [['two', '2인 (기본)'], ['one', '1인 + 수비']])}
       ${tac('def', '수비 위치 — 뒤: 강타에 강함 · 앞: 페인트에 강함', [['base', '기본'], ['back', '뒤로'], ['front', '앞으로']])}
+      ${tac('recv', '리시브 대형 — 뒤: 강서브·점프 서브에 강함 · 앞: 약한 서브·플로터에 강함', RECV_OPTS)}
       <button class="big" data-t="go">경기 계속 ▶</button></div>`);
   }
   $('panel').addEventListener('click', e => {
@@ -2140,6 +2210,7 @@ const Fx = (function () {
     $('skip').onclick = () => { $('coach').hidden = true; card = false; tut = new Set(Object.keys(LESSON)); };
   }
   function enter(p) {
+    if (p.kind === 'serve' && !net2 && !dr && mode !== 'tutorial' && M && M.winner === null && p === M.ph && E.aiTimeout(M, 1, Math.random)) { p = M.ph; flash('상대가 작전타임을 불러 전술을 바꿨어요', true); }   // 연속 실점한 컴퓨터는 작전타임으로 전술을 고친다
     const prev = ph;
     ph = p; sent = null; t = 0; hold = 0; ai = null; got = null; waitFor = 0; power = null; holding = null; holdT = 0; jumped = null; go = false; swing = 1;
     if (net2 && net2.role === 'host') send({ t: 'ph', seq: ++net2.seq, ph: p, m: snapshot() });
@@ -2600,8 +2671,9 @@ const Fx = (function () {
       m.face = gl < 0.2 ? [fx / fl, fy / fl] : [gx / gl, gy / gl];
       const lib = !!(M && M.lib && M.lib[team] === i);
       const active = team === me && !!P && ((acting && ['toss', 'recv', 'set'].includes(P.kind)) || (P.kind === 'pass' && P.team === me && P.setter === i) || blocker);
+      const say = P && P.kind === 'recv' && P.call && P.team === team && t > 0.12 && t < P.tap + 0.15 ? (i === P.call.who ? '마이!' : i === P.call.yielder ? '네!' : '') : '';   // 받는 선수가 외치고 같이 오던 동료는 비킨다
       m.hold = hitter || blocker || acting;                                          // 공을 다루는 선수는 밀지 않는다
-      out.push({ st: M && M.st ? M.st[team][i] : undefined, fc: M && M.fc ? M.fc[team][i] : undefined, hitter, team, num: i, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.nameOf(M, team, i, true) : '' });
+      out.push({ st: M && M.st ? M.st[team][i] : undefined, fc: M && M.fc ? M.fc[team][i] : undefined, hitter, team, num: i, say, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.nameOf(M, team, i, true) : '' });
     }
     /* 같은 팀 선수가 겹쳐 보이지 않게 화면에서만 살짝 벌린다 */
     for (let it = 0; it < 3; it++) for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) {

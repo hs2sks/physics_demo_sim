@@ -33,6 +33,8 @@ FLOORS = [
     dict(id="f2", n=2, name="2층 · 2학년 역학과 에너지", sub="포물선 운동 · 역학적 에너지 보존", color="#5fc48a"),
     dict(id="f3", n=3, name="3층 · 도플러 효과", sub="소리 높낮이가 달라지는 까닭", color="#ef6f6f"),
     dict(id="f4", n=4, name="4층 · 3학년 물리학Ⅱ", sub="빛과 물질 · 상대성이론 · 전자기", color="#b77be8"),
+    dict(id="f5", n=5, name="5층 · 물리 체험실", sub="기구를 눌러 시뮬레이션 열기", color="#38c6b5", kind="lab"),
+    dict(id="f6", n=6, name="6층 · 시뮬레이션 갤러리", sub="기구와 관련 없는 나머지 시뮬레이션", color="#d4b035"),
 ]
 
 
@@ -70,6 +72,28 @@ def student_floor(set_dir, floor, title_ok=lambda t: True):
     return out
 
 
+def lab_and_gallery():
+    """5층 체험실(기구 11개)과 6층 갤러리(기구에 쓰이지 않은 나머지 시뮬레이션)는 사이트 시뮬레이션 목록(catalog.json)에서 만든다."""
+    cat = json.loads((ST.parent / "catalog.json").read_text(encoding="utf-8"))["sims"]
+    by_href = {x["href"]: x for x in cat}
+    spec = json.loads((HERE / "tools" / "lab_instruments.json").read_text(encoding="utf-8"))
+    lab = []
+    for it in spec:
+        assert it["href"] in by_href, it["href"]
+        lab.append(dict(id="lab-" + it["model"], t=it["t"], d=it["d"], u="../../" + it["href"], k="t", model=it["model"], area=it["area"]))
+    used = {it["href"] for it in spec}
+    order = ["mechanics", "electromagnetism", "optics", "modern-physics", "thermodynamics", "semiconductor", "interdisciplinary", "chemistry", "biology", "earth-science", "math"]
+    rest = [x for x in cat if x["href"] not in used and not x.get("wip") and x["field"] in order]   # 분석 도구(tools)는 시뮬레이션이 아니라 뺀다
+    rest.sort(key=lambda x: order.index(x["field"]))
+    gal = []
+    for x in rest:
+        w = dict(id="g-" + x["href"].replace("/index.html", "").replace("/", "-"), t=x["title"], d=x.get("desc", ""), u="../../" + x["href"], k="t")
+        if x.get("thumb"):
+            w["thumb"] = "../../" + x["thumb"]
+        gal.append(w)
+    return lab, gal
+
+
 def main():
     f2 = student_floor("physics", "f2")
     f3 = student_floor("physics2", "f3")
@@ -80,11 +104,12 @@ def main():
     f4 = [w for w in f4all if w not in dop_students]
     teacher = json.loads((HERE / "tools" / "teacher_doppler.json").read_text(encoding="utf-8"))
     f5_dop = dop_students + [dict(w, k="t") for w in teacher]
+    lab, gal = lab_and_gallery()
     for ws in (f2, f3, f4, f5_dop):
         for w in ws:
             w.pop("bid", None)
     data = {"floors": []}
-    for fl, ws in zip(FLOORS, [f2, f4, f5_dop, f3]):
+    for fl, ws in zip(FLOORS, [f2, f4, f5_dop, f3, lab, gal]):
         for i, w in enumerate(ws, 1):
             w["no"] = i
         data["floors"].append(dict(fl, works=ws, student=sum(1 for w in ws if w["k"] == "s")))

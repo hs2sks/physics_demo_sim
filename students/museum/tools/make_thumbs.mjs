@@ -6,7 +6,7 @@ const { chromium } = createRequire("/home/westray/workshop/tools/browser/")("pla
 const HERE = path.dirname(new URL(import.meta.url).pathname), M = path.join(HERE, ".."), base = process.argv[2] || "http://localhost:8765", force = process.argv.includes("--force");
 const data = JSON.parse(fs.readFileSync(path.join(M, "works.json"), "utf8"));
 fs.mkdirSync(path.join(M, "thumbs"), { recursive: true });
-const jobs = data.floors.flatMap(f => f.works).filter(w => !w.ext && !w.thumb && !/^https?:/.test(w.u));
+const jobs = data.floors.flatMap(f => f.works).filter(w => !w.ext && !w.thumb && !w.model && !/^https?:/.test(w.u));
 const b = await chromium.launch(); let done = 0, fail = [];
 async function one(w) {
   const out = path.join(M, "thumbs", w.id + ".jpg");

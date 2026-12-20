@@ -517,14 +517,14 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   }
 
   /* ---------- 서브 ---------- */
-  function startToss(m, ph, type) {
-    const t = ph.team, s = mir(t, -0.6, 6.5), p0 = [s[0], s[1], 1.6], hit = type === 'jfloat' ? 3.1 : 3.0;
+  function startToss(m, ph, type, sy) {
+    const t = ph.team, s = mir(t, -0.6, Number.isFinite(sy) ? clamp(sy, 0.8, 8.2) : 6.5), p0 = [s[0], s[1], 1.6], hit = type === 'jfloat' ? 3.1 : 3.0;
     const f = { p0, vx: 0, vy: 0, vz: Math.sqrt(2 * G * (hit + 0.6 - p0[2])), a: G };
     const tap = (f.vz + Math.sqrt(f.vz * f.vz - 2 * G * (hit - p0[2]))) / G;          // 내려오며 3.0 m
     f.T = tap;
-    return { kind: 'toss', team: t, actor: ph.actor, type, flight: f, tap, dur: tap + 0.3, rate: RATE.toss, pos: ph.pos, attacks: 0 };
+    return { kind: 'toss', team: t, actor: ph.actor, type, flight: f, tap, dur: tap + 0.3, rate: RATE.toss, pos: ph.pos.map((r, k) => k === t ? r.map((q, i) => i === ph.actor && Number.isFinite(sy) ? [q[0], s[1]] : q) : r), attacks: 0 };
   }
-  function doServe(m, ph, err, pw, want) {
+  function doServe(m, ph, err, pw, want, zone) {
     const t = ph.team, S = SERVES[ph.type], W_ = SWING[swingOf(pw)];
     const p0 = at(ph.flight, ph.tap);
     const sk = statOf(m, t, ph.actor).serve;
@@ -540,6 +540,10 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
       const o = other(t), i = [0, 1, 2, 3, 4, 5].reduce((a, b) => statOf(m, o, b).recv < statOf(m, o, a).recv ? b : a), q = ph.pos[o][i], far = o === 1 ? q[0] - L / 2 : L / 2 - q[0];
       tgt = [o === 1 ? L / 2 + clamp(far + (m.r() - 0.5), 2.5, 8.4) : L / 2 - clamp(far + (m.r() - 0.5), 2.5, 8.4), clamp(q[1] + (m.r() - 0.5) * 1.2, 0.6, 8.4)]; slow = 1.5;
     } else if (aim === 'deep') tgt = mir(t, 16.6 + m.r() * 1.1, m.r() < 0.5 ? 0.7 + m.r() : 7.3 + m.r());   // 뒤 구석. 조금만 어긋나도 아웃
+    if (zone && (zone.tx || zone.deep)) {                                          // 사람이 방향패드로 고른 목표: 왼쪽·오른쪽(서 있는 선수 기준) · 깊게
+      const ty = zone.tx ? (t === 0 ? LANE[zone.tx < 0 ? 0 : 2] : W - LANE[zone.tx < 0 ? 0 : 2]) + (m.r() - 0.5) * 1.6 : 1 + m.r() * 7;
+      tgt = zone.deep ? mir(t, 16.2 + m.r() * 1.4, clamp(ty, 0.7, 8.3)) : mir(t, 12.2 + m.r() * 4.0, clamp(ty, 0.7, 8.3));
+    }
     const spin = S.spin + (ph.type === 'safe' || ph.type === 'top' ? W_.spin : 0);    // 무회전 서브는 세게 쳐도 회전을 더하지 않는다
     if (swingOf(pw) === 2) tgt = [tgt[0] + (t === 0 ? 1 : -1) * (m.r() - 0.4) * SPREAD.serveX, tgt[1] + (m.r() - 0.5) * SPREAD.serveY];   // 세게 치면 타이밍이 정확해도 흔들린다
     let v = (S.v - slow) * W_.v, f, nc;
@@ -905,8 +909,8 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   function resolve0(m, inp) {
     const ph = m.ph;
     m.blame = '';
-    if (ph.kind === 'serve') m.ph = startToss(m, ph, ph.stype);
-    else if (ph.kind === 'toss') m.ph = doServe(m, ph, inp.err === undefined ? null : inp.err, inp.pw, inp.aim);
+    if (ph.kind === 'serve') m.ph = startToss(m, ph, ph.stype, inp.sy);
+    else if (ph.kind === 'toss') m.ph = doServe(m, ph, inp.err === undefined ? null : inp.err, inp.pw, inp.aim, inp.zone);
     else if (ph.kind === 'recv') m.ph = doReceive(m, ph, inp.err === undefined ? null : inp.err, inp.power);
     else if (ph.kind === 'pass') m.ph = doSet(m, ph, inp.choice);
     else if (ph.kind === 'set') m.ph = doSpike(m, ph, inp);
@@ -1967,6 +1971,8 @@ const Fx = (function () {
   const easeOf = () => net2 && net2.tour ? TOUR_EASE : easy() ? 0.4 : 0.55;                                                // 사람의 타이밍 오차를 줄여 판정하는 비율(간편은 더 너그럽게)                                         // FILL = 세기 막대가 다 차는 시간(초)
   let power = null, holding = null, holdT = 0, jumped = null, go = false, tut = null, card = false;
   let lastScorer = null, celeb = null, streak = [0, 0], mpKey = '';                                       // 득점자(컷인·세리머니), 연속 득점, 매치 포인트 알림
+  let sv = { y: null };                                                                  // 사람이 서브할 때 서 있는 자리(y). 목표는 방향패드(←→ 좌우 · ↑ 깊게)로 토스 중에 고른다
+  const svOn = () => !net2 && me === 0 && ph && M && human(ph.team) && ph.kind === 'serve' && !go;
   let swing = 1, aim = null, lastHard = false;                                                          // swing = 친 세기(0 살살·1 보통·2 강타), aim = 이번 서브 목표(null = 작전 그대로)
   const AIMS = [['any', '아무 곳'], ['weak', '약한 선수'], ['deep', '뒤 구석']];
   const pad = window.matchMedia('(pointer:coarse)');                                  // 폰·태블릿: 왼손·오른손 패드
@@ -2104,6 +2110,8 @@ const Fx = (function () {
   const courseOf = side => stick.x === 0 ? 0 : side === 0 ? (stick.x < 0 ? 0 : 1) : stick.x === side ? 0 : 1;
   function strengthCfg(spike, side) {
     const t = { c: { s: '보통' } }; if (!spike) t.d = { s: '살살', sub: '안전하게' };
+    if (!spike && side === 'toss') { t.l = { s: '왼쪽', sub: '목표' }; t.r = { s: '오른쪽', sub: '목표' }; t.u = { s: '깊게', sub: '뒤 구석' }; }
+    if (!spike && side === 'serve') { t.l = { s: '← 자리', sub: '엔드라인' }; t.r = { s: '자리 →', sub: '엔드라인' }; delete t.d; }
     if (spike) { t.l = { s: side === 1 ? '대각' : '직선', sub: side === 1 ? '반대쪽으로' : '라인 따라' }; t.r = { s: side === 1 ? '직선' : '대각', sub: side === 1 ? '라인 따라' : '반대쪽으로' }; }
     return { mode: 'hold', atk: spike, t, center: () => spike ? (stick.x ? (courseOf(side) ? '대각' : '직선') : '직선') : strength() === 0 ? '살살' : '보통' };
   }
@@ -2327,14 +2335,14 @@ const Fx = (function () {
       mpKey = mp ? M.score.join('-') : '';
     } else if (p.kind === 'over') $('stage').classList.remove('mp');
     if (p.kind === 'serve') {
-      pre = picked = null; course = 0; aim = null;
+      pre = picked = null; course = 0; aim = null; sv = { y: null };
       const name = `${E.nameOf(M, p.team, p.actor)}의 ${E.SERVES[p.stype].name}`;
       if (p.rotated === me) Cheer.say('서브권을 가져왔다! 한 칸 로테이션');
-      if (human(p.team)) { hint(`${p.rotated === me ? '↻ 로테이션! ' : ''}우리 서브: ${name} (${stars(p.team, p.actor, 'serve')}). A로 공을 띄우세요. (치기: A 보통 · B 강타 · 패드 ↓ 살살)`); tapLabel('🏐 공 띄우기'); padSet(strengthCfg(false)); }
+      if (human(p.team)) { hint(`${p.rotated === me ? '↻ 로테이션! ' : ''}우리 서브: ${name} (${stars(p.team, p.actor, 'serve')}). 패드 ← → 로 서는 자리를 옮기고 A로 공을 띄우세요.`); tapLabel('🏐 공 띄우기'); padSet(strengthCfg(false, 'serve')); }
       else hint(`상대 서브: ${name}. 공이 오면 받을 준비!`);
       timeoutButton();
     } else if (p.kind === 'toss') {
-      if (human(p.team)) { hint(`${E.SERVES[p.type].name}! 고리가 겹치는 순간 A(보통) 또는 B(강타)를 누르세요. 살살은 패드 ↓를 잡고 A.`); tapLabel('🏐 서브 치기'); padSet(strengthCfg(false)); }
+      if (human(p.team)) { hint(`${E.SERVES[p.type].name}! 패드로 목표(← → 좌우 · ↑ 깊게 · ↓ 살살)를 잡고, 고리가 겹치는 순간 A(보통) 또는 B(강타)!`); tapLabel('🏐 서브 치기'); padSet(strengthCfg(false, 'toss')); }
       else if (!net2) ai = { err: E.aiErr(lv(), M.r), pw: E.aiSwing(lv(), M.r, 'serve') };
     } else if (p.kind === 'recv') {
       pre = null;
@@ -2392,7 +2400,8 @@ const Fx = (function () {
       const to = picked === null || picked === undefined ? ph.atkY : E.LANE[picked];
       return { err: ai.err, pw: ai.pw, course: net2 ? ai.course : dr ? (M.r() < 0.5 ? 0 : 1) : E.aiCourse(lv(), M.r, to, ph.atkY), jumpErr: jumped, pre: picked };
     }
-    if (ph.kind === 'toss') return human(ph.team) ? { err: sent, pw: swing, aim: aim || undefined } : { err: ai.err, pw: ai.pw, aim: ai.aim };
+    if (ph.kind === 'serve') return human(ph.team) && !net2 && sv.y !== null ? { sy: sv.y } : {};
+    if (ph.kind === 'toss') return human(ph.team) ? { err: sent, pw: swing, aim: aim || undefined, zone: !net2 ? { tx: stick.x, deep: stick.y < 0 } : undefined } : { err: ai.err, pw: ai.pw, aim: ai.aim };
     if (ph.kind === 'recv') return human(ph.team) ? { err: sent, power } : ai ? { err: ai.err, power: ai.power } : {};   // 1:1 대전에서 상대가 닿지 못하는 공은 입력을 받지 않으므로 ai 가 비어 있다
     if (ph.kind === 'pass') return { choice: human(ph.team) ? picked : ai.choice };
     return {};
@@ -2746,6 +2755,7 @@ const Fx = (function () {
         const to = block.pos[i], dx = to[0] - was[0], dy = to[1] - was[1], d = Math.hypot(dx, dy), step = t < E.rtOf(M, team, i) ? 0 : 5.5 * E.spd(M, team, i) * dtp;   // 반응 시간 동안은 제자리
         at = d <= step ? to.slice() : [was[0] + dx / d * step, was[1] + dy / d * step];
       }
+      if (P && P.kind === 'serve' && !net2 && me === 0 && sv.y !== null && team === P.team && i === P.actor && human(team)) at = [at[0], sv.y];
       cur[team][i] = at;
       const moved = Math.hypot(at[0] - was[0], at[1] - was[1]), speed = dtp > 0 ? moved / dtp : 0;
       m.k += moved * 3.4;
@@ -2857,6 +2867,7 @@ const Fx = (function () {
     if (window.VBPause && ph && window.VBPause(ph, t)) { last = now; if (!window.VBNoDraw && lastSt) View.draw(lastSt); return; }   // 시험용 정지
     if (M) idle = 0; else if (++idle > 40) { last = now; return; }                  // 처음·결과 화면에서는 3D 를 계속 그리지 않는다
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; clock += dt; rotFlash = Math.max(0, rotFlash - dt);
+    if (svOn()) { const pa = ph.pos[ph.team][ph.actor]; sv.y = Math.max(0.8, Math.min(8.2, (sv.y === null ? pa[1] : sv.y) + stick.x * 3.4 * dt)); }   // 서브 자리: 패드 ← → 로 엔드라인을 따라 옮긴다
     const gdt = Fx.step(dt);                                                         // 맞는 순간 멈칫·득점 슬로모션(그리기 쪽 시간만)
     if (holding !== null) {                                                          // 누르고 있는 동안 세기 막대가 찬다
       holdT += dt; $('fill').style.width = Math.min(1, holdT / FILL) * 100 + '%';
@@ -2902,6 +2913,10 @@ const Fx = (function () {
       const h = players[tm * 6 + P.actor];
       aim = { from: [h.x, h.y], to: ys.map(y => [wx, y]), feint, diag };
       $('chip').hidden = false; $('chip').textContent = (diag ? '대각' : '직선') + ' · A 일반 / B 강력 / C 페인트';
+    } else if (P && !net2 && me === 0 && human(P.team) && (P.kind === 'serve' || P.kind === 'toss') && !card) {
+      const h = players[P.team * 6 + P.actor], k = P.kind === 'toss' ? stick : { x: 0, y: 0 }, ty = k.x ? (k.x < 0 ? 1.4 : 7.6) : 4.5;
+      aim = { from: [h.x, h.y], to: [[E.mir(P.team, k.y < 0 ? 17.0 : 14.2, 0)[0], ty]], feint: P.kind === 'serve', diag: false };
+      $('chip').hidden = true;
     } else $('chip').hidden = true;
     if (aim && me === 1) { aim.from = [E.L - aim.from[0], E.W - aim.from[1]]; aim.to = aim.to.map(q => [E.L - q[0], E.W - q[1]]); }
     lastSt = { players: shown, ball, trail: path2, lane, land, ring, ringWin: cueWin * 0.12 / 0.07, aim, rot, cheer, now: clock, spin: P && P.flight && P.flight.a > 10.4 ? P.flight.a - 9.8 : 0 };

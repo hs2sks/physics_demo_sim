@@ -491,19 +491,19 @@
     var open = parts[1] || '';
     var side = [navLink({ href: hashOf(['students']), ic: '☰', label: '전체', n: C.students.length, cur: !open })];
     C.students.forEach(function (s) {
-      side.push(navLink({ href: hashOf(['students', s.path]), ic: '🎓', label: s.year + '-' + s.semester + ' ' + s.subject + (s.unit ? ' · ' + s.unit : ''), n: s.count, cur: open === s.path }));
+      side.push(navLink({ href: hashOf(['students', s.path]), ic: '🎓', label: s.title || (s.year + '-' + s.semester + ' ' + s.subject + (s.unit ? ' · ' + s.unit : '')), n: s.count, cur: open === s.path }));
     });
     var main, frame = false;
     if (open) {
       var s0 = C.students.filter(function (x) { return x.path === open; })[0];
       frame = true;
-      main = s0 ? frameNode(BASE + 'students/' + s0.path, s0.year + '학년도 ' + s0.semester + '학기 ' + s0.subject, hashOf(['students'])) : notFound(hashOf(['students']));
+      main = s0 ? frameNode(BASE + 'students/' + s0.path, s0.title || (s0.year + '학년도 ' + s0.semester + '학기 ' + s0.subject), hashOf(['students'])) : notFound(hashOf(['students']));
     } else {
       var wrap = h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🎓 학생 작품' }),
         h('p', { class: 'lead', text: '학생들이 직접 만든 시뮬레이션이에요. 선생님이 확인한 작품만 올라와요.' })]);
       var g = h('div', { class: 'grid' });
       C.students.forEach(function (s) {
-        g.appendChild(card({ href: hashOf(['students', s.path]), icon: '🎓', thumb: s.thumb ? BASE + 'students/' + s.thumb : '', title: s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : ''), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));
+        g.appendChild(card({ href: hashOf(['students', s.path]), icon: '🎓', thumb: s.thumb ? BASE + 'students/' + s.thumb : '', title: s.title || (s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : '')), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));
       });
       wrap.appendChild(g);
       wrap.appendChild(h('h2', { class: 'st', text: '과제 제출방' }));

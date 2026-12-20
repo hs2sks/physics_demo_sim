@@ -8,7 +8,7 @@
 
   /* ---- 상점 ---- */
   const shop = $('shop');
-  TD.TKEYS.forEach(k => {
+  ['wall', ...TD.TKEYS.filter(k => k !== 'wall')].forEach(k => {
     const d = TD.TOWER[k], b = document.createElement('button');
     b.dataset.k = k; b.innerHTML = `<span class="ic">${d.icon}</span>${d.name}<br>🪙${d.cost}`;
     b.onclick = () => { build = build === k ? null : k; sel = null; ghost = null; msg = ''; refresh(); };
@@ -28,20 +28,25 @@
       if (t) { build = null; sel = t; ghost = null; }
       else if (ghost && ghost[0] === cx && ghost[1] === cy) {
         const why = g.canPlace(build, cx, cy);
-        if (why) msg = why; else { sel = g.place(build, cx, cy); ghost = null; if (g.gold < TD.TOWER[build].cost) build = null; msg = ''; }
+        if (why) msg = why; else { sel = g.place(build, cx, cy); ghost = null; if (build !== 'wall' && g.gold < TD.TOWER[build].cost) build = null; msg = ''; }
       } else { ghost = [cx, cy]; msg = g.canPlace(build, cx, cy); }
     } else { sel = t || null; }
     refresh();
+  });
+
+  cv.addEventListener('pointermove', ev => {            // PC: 마우스를 올리면 미리보기
+    if (ev.pointerType !== 'mouse' || !build || g.over) return;
+    const [cx, cy] = cellOf(ev); if (!ghost || ghost[0] !== cx || ghost[1] !== cy) { ghost = [cx, cy]; msg = g.canPlace(build, cx, cy); info(); }
   });
 
   /* ---- 정보·단추 ---- */
   function info() {
     const el = $('info'), acts = $('acts'); acts.innerHTML = '';
     if (sel && g.towers.includes(sel)) {
-      const d = TD.TOWER[sel.type], s = TD.stat(sel);
+      const d = TD.TOWER[sel.type];
       const lvName = sel.lv === 3 ? ' · ' + d[sel.branch].label.split(' (')[0] : '';
       el.innerHTML = `<b>${d.icon} ${d.name}</b> ${sel.lv}단계${lvName} <span class="c">[${d.concept}]</span><br>${d.desc}`;
-      if (sel.lv < 3) {
+      if (sel.lv < 3 && !d.block) {
         const c = TD.upCost(sel), no = g.gold < c;
         if (sel.lv === 1) acts.append(btn(`⬆ 강화 🪙${c}<br><small>${d.up2.label}</small>`, () => { g.upgrade(sel); refresh(); }, no));
         else ['a', 'b'].forEach(k => acts.append(btn(`⬆ ${d[k].label.split(' (')[0]} 🪙${c}<br><small>${d[k].label.replace(/^.*?\(/, '(')}</small>`, () => { g.upgrade(sel, k); refresh(); }, no)));
@@ -50,11 +55,11 @@
     } else if (build) {
       const d = TD.TOWER[build];
       el.innerHTML = `<b>${d.icon} ${d.name}</b> 🪙${d.cost} <span class="c">[${d.concept}]</span><br>${d.desc}<br>` +
-        (ghost ? (msg ? `<b style="color:#ff9a8a">${msg}</b>` : '같은 칸을 한 번 더 누르면 설치해요.') : `${d.place === 'path' ? '경로(갈색 길) 위' : '경로 옆'} 칸을 눌러 위치를 보세요.`);
+        (ghost ? (msg ? `<b style="color:#ff9a8a">${msg}</b>` : '같은 칸을 한 번 더 누르면 설치해요.') : '빈 칸을 눌러 위치를 보세요. 점선이 지금 적이 가는 길이에요.');
     } else {
       const w = TD.WAVES[Math.min(g.wave, TD.WAVES.length - 1)], names = [...new Set(w.map(x => TD.ENEMY[x[0]]))];
-      el.innerHTML = `<b>다음 웨이브 적</b><br>` + names.map(e => `${e.icon} <b>${e.name}</b> — ${e.note}`).join('<br>') +
-        '<br><span class="c">아래에서 포탑을 고르고, 맵에서 칸을 눌러 설치하세요.</span>';
+      el.innerHTML = `<b>길 길이 ${g.routeLen()}칸</b> <span class="c">(길수록 오래 쏠 수 있어요)</span><br><b>다음 웨이브 적</b><br>` + names.map(e => `${e.icon} <b>${e.name}</b> — ${e.note}`).join('<br>') +
+        '<br><span class="c">🧱로 벽을 쌓아 길을 꼬불꼬불 만들고, 길 옆에 포탑을 세워요.</span>';
     }
   }
   function btn(html, fn, dis) { const b = document.createElement('button'); b.className = 'btn'; b.innerHTML = html; b.disabled = !!dis; b.onclick = fn; return b; }
@@ -89,21 +94,20 @@
   /* ---- 그리기 ---- */
   function draw() {
     ctx.clearRect(0, 0, cv.width, cv.height);
-    for (let y = 0; y < TD.ROWS; y++) for (let x = 0; x < TD.COLS; x++) {
-      ctx.fillStyle = TD.isPath(x, y) ? '#a98558' : ((x + y) & 1 ? '#6f9a52' : '#76a259');
-      ctx.fillRect(x * C, y * C, C, C);
-    }
+    for (let y = 0; y < TD.ROWS; y++) for (let x = 0; x < TD.COLS; x++) { ctx.fillStyle = (x + y) & 1 ? '#6f9a52' : '#76a259'; ctx.fillRect(x * C, y * C, C, C); }
+    const rt = g.route(); ctx.strokeStyle = '#f3e6a8aa'; ctx.lineWidth = 3; ctx.setLineDash([6, 8]); ctx.beginPath();
+    rt.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.setLineDash([]);
     ctx.font = '22px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('🏕️', 15 * C + 20, 7 * C + 20);
+    ctx.fillText('🕳️', TD.SPAWN[0] * C + 20, TD.SPAWN[1] * C + 20); ctx.fillText('🏕️', TD.EXIT[0] * C + 20, TD.EXIT[1] * C + 20);
     const hi = build || sel;
-    if (ghost && build) range(ghost[0] * C + 20, ghost[1] * C + 20, TD.TOWER[build].base.range, !g.canPlace(build, ghost[0], ghost[1]));
-    if (sel && g.towers.includes(sel)) range(sel.x, sel.y, TD.stat(sel).range, false, sel.type === 'slide');
+    if (ghost && build) range(ghost[0] * C + 20, ghost[1] * C + 20, TD.TOWER[build].base.range, !!g.canPlace(build, ghost[0], ghost[1]));
+    if (sel && g.towers.includes(sel)) range(sel.x, sel.y, TD.stat(sel).range);
     for (const t of g.towers) {
       ctx.font = '26px serif'; ctx.fillText(TD.TOWER[t.type].icon, t.x, t.y + 1);
       ctx.fillStyle = '#ffd54a'; for (let i = 0; i < t.lv; i++) ctx.fillRect(t.cx * C + 4 + i * 6, t.cy * C + C - 7, 5, 5);
       if (t === sel) { ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2; ctx.strokeRect(t.cx * C + 1, t.cy * C + 1, C - 2, C - 2); }
     }
-    if (ghost && build) { ctx.globalAlpha = .6; ctx.font = '26px serif'; ctx.fillText(TD.TOWER[build].icon, ghost[0] * C + 20, ghost[1] * C + 21); ctx.globalAlpha = 1; }
+    if (ghost && build) { ctx.globalAlpha = g.canPlace(build, ghost[0], ghost[1]) ? .35 : .6; ctx.font = '26px serif'; ctx.fillText(TD.TOWER[build].icon, ghost[0] * C + 20, ghost[1] * C + 21); ctx.globalAlpha = 1; }
     for (const e of g.enemies) {
       ctx.font = '26px serif'; if (e.def.fly) { ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(e.x, e.y + 14, 11, 4, 0, 0, 7); ctx.fill(); }
       const oy = e.def.fly ? -8 : 0;
@@ -127,8 +131,8 @@
       ctx.globalAlpha = 1;
     }
   }
-  function range(x, y, r, bad, isSlide) {
-    if (isSlide) return;
+  function range(x, y, r, bad) {
+    if (!r) return;
     ctx.fillStyle = bad ? '#f444' : '#fff3'; ctx.strokeStyle = bad ? '#f66' : '#fff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
   }

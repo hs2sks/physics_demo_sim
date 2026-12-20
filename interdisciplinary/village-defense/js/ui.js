@@ -244,7 +244,7 @@
   function startWaveNow() {
     if (!g || g.running || g.over || g.wave >= TD.WAVE_N) return;
     if (g.wave > 0 && prepT > 3) { const b = Math.min(10, Math.floor(prepT * 0.4)); if (b > 0) { g.gold += b; toast(`일찍 시작! 보너스 +🪙${b}`); } }
-    if (g.startWave()) { build = null; ghost = null; setPause(false); refresh(); }
+    if (g.startWave()) { wasRunning = true; build = null; ghost = null; setPause(false); refresh(); }
   }
   let wasRunning = false;
   function refresh() {

@@ -256,7 +256,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   const WIN_AT = 11, CAP = 15, PROMOTE = 15;
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+  function rng(seed) { let a = seed >>> 0; const f = () => { a = (a + 0x6D2B79F5) >>> 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; f.get = () => a; f.set = v => { a = v >>> 0; }; return f; }   // 상태를 읽고 쓸 수 있다(대전에서 두 화면을 맞출 때)
   const gauss = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 
   /* 타이밍 오차(화면 시간 초) → 품질 0~1. null = 안 누름 */
@@ -361,6 +361,9 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     if (ph.kind === 'serve') { m.ph = servePhase(m); if (ph.rotated !== undefined) m.ph.rotated = ph.rotated; }   // 서버와 대형을 다시
     return { ok: true };
   }
+  /* 대전 동기화용 전체 상태(난수 함수와 현재 장면 빼고 전부). 받는 쪽은 restore 로 덮어쓴다 */
+  const dump = m => { const o = {}; for (const k of Object.keys(m)) if (k !== 'r' && k !== 'ph') o[k] = m[k]; return JSON.parse(JSON.stringify(o)); };
+  const restore = (m, o) => { for (const k of Object.keys(m)) if (k !== 'r' && k !== 'ph' && !(k in o)) delete m[k]; Object.assign(m, JSON.parse(JSON.stringify(o))); };
   const snap = m => ({ base: m.base, score: m.score, rot: m.rot, serving: m.serving, rally: m.rally, winner: m.winner, lib: m.lib, st: m.st, fc: m.fc, skill: m.skill, serveType: m.serveType, squad: m.squad, tactics: m.tactics, miss: m.miss });
   const recvTarget = speed => clamp(0.85 - (speed - 7) / 22, 0.15, 0.85);              // 빠른 공은 살살, 느린 공은 세게
   function powerQ(power, speed) { if (power === null || power === undefined) return 1; return clamp(1 - (Math.abs(power - recvTarget(speed)) - 0.14) / 0.36, 0, 1); }
@@ -1011,7 +1014,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     return { league, points, delta, promoted };
   }
 
-  const E = { TACTICS, randTactics, aiTimeout, rtOf, moveOf, perfectWin, TOSS, stOf, spd, fm, tire, FAT_SPD, FAT_SK, ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, SWING, SPREAD, aiErr, aiPower, aiSwing, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk, BENCH, TIMEOUTS, SUBS, TACTICS, nameOf, subError, applySub, timeout, snap };
+  const E = { TACTICS, randTactics, aiTimeout, rtOf, moveOf, perfectWin, TOSS, stOf, spd, fm, tire, FAT_SPD, FAT_SK, ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, dump, restore, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, SWING, SPREAD, aiErr, aiPower, aiSwing, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk, BENCH, TIMEOUTS, SUBS, TACTICS, nameOf, subError, applySub, timeout, snap };
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.VB = E;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1878,7 +1881,8 @@ const Fx = (function () {
   function poll() {
     const n = net2; if (!n) return;
     n.flying = 0;
-    const again = () => { if (net2 !== n) return; if (n.flying < 3) { n.flying++; one(n).finally(() => { n.flying--; }); } setTimeout(again, M && M.winner === null ? 100 : 300); };
+    if (n.role === 'guest') send({ t: 'hello', v: PROTO });
+    const again = () => { if (net2 !== n) return; const fast = n.fast && M && M.winner === null; if (n.flying < (fast ? 3 : 1)) { n.flying++; one(n).finally(() => { n.flying--; }); } setTimeout(again, fast ? 100 : 300); };   // 상대 입력을 기다리는 동안만 빠르게(서버 부담을 줄인다)
     again();
   }
   async function one(n) {
@@ -1889,16 +1893,30 @@ const Fx = (function () {
       if (r.peer) n.peer = r.peer;
       for (const x of r.msgs) { if (x.id <= n.after) continue; n.after = x.id; receive(x.msg); if (net2 !== n) return; }   // 겹친 요청이 같은 메시지를 두 번 주지 않게 번호로 거른다
       if (r.peer && r.age > 25 && !(M && M.winner !== null)) return drop('상대와 연결이 끊겼습니다.');
-      if (n.role === 'host' && r.peer && !n.started) { n.started = true; startPvp(); }
+      if (n.role === 'host' && r.peer && !n.started) {
+        if (!n.peerAt) n.peerAt = Date.now();
+        if (n.peerV === PROTO) { n.started = true; startPvp(); }
+        else if (n.peerV || Date.now() - n.peerAt > 6000) return drop('상대 화면이 옛 버전이에요. 두 사람 모두 페이지를 새로고침한 뒤 다시 해 주세요.');
+      }
     } else if (r.status === 404 || Date.now() - n.ok > 25000) return drop('대전 연결이 끊겼습니다.');
   }
   function receive(x) {
     const n = net2;
     if (x.t === 'bye') return drop('상대가 나갔습니다.');
     if (x.t === 'style') { oppStyle = { c: idx(x.c, COLORS.length, 1), p: idx(x.p, PHRASES.length, 0) }; applyStyle(); return; }
+    if (x.t === 'hello') { n.peerV = x.v; return; }
+    if (x.t === 'ph') return drop('상대 화면이 옛 버전이에요. 두 사람 모두 페이지를 새로고침한 뒤 다시 해 주세요.');
+    if (x.t === 'start') { if (n.role !== 'guest') return; if (x.v !== PROTO) return drop('상대 화면이 다른 버전이에요. 두 사람 모두 페이지를 새로고침한 뒤 다시 해 주세요.'); n.seed = x.seed >>> 0; if (!M) startPvp(); return; }
+    if (x.t === 'in') {                                                              // 상대가 낸 입력(장면 번호·장면 요약 표시와 함께)
+      if (typeof x.seq !== 'number' || x.seq < n.seq) return;
+      n.inbox[x.seq] = x;
+      if (x.seq === n.seq && M && ph) { if (x.h !== n.h) mismatch(); else takePart(x.inp); }
+      return;
+    }
+    if (x.t === 'sync') { adopt(x); return; }
+    if (x.t === 'desync') { if (n.role === 'host' && M) sendSync(); return; }
     if (n.role === 'guest') {
-      if (x.t === 'ph') { n.queue.push(x); if (!M) startPvp(); } else if (x.t === 'jump') n.jump = x;
-      else if (x.t === 'to' && M) {
+      if (x.t === 'to' && M) {
         if (x.ok === true) openPanel(); else if (x.ok === false) flash('지금은 안 돼요. 다음 서브 전에!', false); else if (x.peer) { flash('상대 작전타임', true); hint('상대 작전타임 중 (최대 30초). 잠시 기다려요.'); }
         else if (x.done) { for (const k of ['skill', 'serveType', 'squad', 'tactics', 'miss']) M[k] = x.m[k]; if (x.msg) flash(x.msg, false); hint('경기를 계속합니다.'); timeoutButton(); }
       }
@@ -1909,29 +1927,67 @@ const Fx = (function () {
       else if (x.req && M) { pause = 0; applyTimeout(1, x.req); }
       return;
     }
-    if (x.t === 'in' && x.seq === n.seq) got = x.inp || {};
-    else if (x.t === 'jump' && x.seq === n.seq && ai) { ai.jumpErr = errOf(x.jumpErr); ai.pre = preOf(x.pre); }
   }
   const preOf = v => [0, 1, 2].includes(v) ? v : null;
   const errOf = v => typeof v === 'number' && isFinite(v) ? v : null;
   /* 받은 상대 입력을 ai 자리에 넣으면 컴퓨터 상대와 같은 흐름으로 판정된다 */
   const powOf = v => errOf(v) === null ? null : Math.max(0, Math.min(1, v));
-  function takeRemote() {
-    const x = got || {};
-    if (ph.kind === 'toss') ai = { err: errOf(x.err), pw: pwOf(x.pw), aim: aimOf(x.aim) };
-    else if (ph.kind === 'recv') ai = { err: errOf(x.err), power: powOf(x.power) };
-    else if (ph.kind === 'pass') ai = { choice: x.choice };
-    else if (ph.kind === 'set') {
-      if (human(ph.team)) { ai.jumpErr = errOf(x.jumpErr); ai.pre = preOf(x.pre); }
-      else { ai.err = errOf(x.err); ai.pw = pwOf(x.pw); ai.course = [0, 1, 2].includes(x.course) ? x.course : 0; }
-    }
+  /* ---------- 동시 진행: 두 화면이 같은 시드로 같은 엔진을 돌리고, 사람이 낸 입력만 주고받는다 ---------- */
+  const cleanPart = (x, kind, att) => {                                                // 보내는 쪽과 받는 쪽이 똑같이 다듬어 같은 값으로 판정한다
+    x = x || {};
+    if (kind === 'toss') return { err: errOf(x.err), pw: pwOf(x.pw), aim: aimOf(x.aim) };
+    if (kind === 'recv') return { err: errOf(x.err), power: powOf(x.power) };
+    if (kind === 'pass') return { choice: Number.isInteger(x.choice) && x.choice >= 0 && x.choice <= 6 ? x.choice : null };
+    if (kind === 'set') return att ? { err: errOf(x.err), course: [0, 1, 2].includes(x.course) ? x.course : 0, aimDir: !!x.aimDir, pw: pwOf(x.pw) } : { jumpErr: errOf(x.jumpErr), pre: preOf(x.pre) };
+    return {};
+  };
+  const hashOf = () => [net2.seq, M.score.join('-'), M.rot.join(''), M.serving, M.rally, ph.kind, ph.team, ph.actor, ph.can ? 1 : 0, ph.tag || '', ph.winner === undefined ? '' : ph.winner, M.winner === null ? '' : M.winner].join('|');   // 소수는 넣지 않는다(기기마다 끝자리가 다를 수 있다)
+  function takePart(inp) {                                                             // 상대 입력을 받았다: 판정에 쓸 값과 화면(블로커 점프 등)에 반영
+    const k = ph.kind, att = !human(ph.team);
+    got = cleanPart(inp, k, att);
+    if (k === 'toss') ai = { err: got.err, pw: got.pw, aim: got.aim };
+    else if (k === 'recv') ai = { err: got.err, power: got.power };
+    else if (k === 'pass') ai = { choice: got.choice };
+    else if (k === 'set') { ai = ai || {}; Object.assign(ai, got); }
+  }
+  function pump(force) {                                                               // 내 입력이 정해지면 바로 보낸다(장면이 끝나길 기다리지 않는다)
+    const n = net2; if (!n || !M || !ph || n.sentSeq === n.seq) return;
+    const k = ph.kind, mineAct = human(ph.team); let raw, ready, fin;
+    if (k === 'serve') { if (!mineAct) return; raw = {}; ready = go; fin = go; }
+    else if (k === 'toss') { if (!mineAct) return; raw = { err: sent, pw: swing, aim: aim || undefined }; ready = sent !== null && holding === null; fin = t >= ph.dur; }
+    else if (k === 'recv') { if (!mineAct || !ph.can) return; raw = { err: sent, power }; ready = sent !== null && holding === null; fin = t >= ph.dur; }
+    else if (k === 'pass') { if (!mineAct) return; raw = { choice: picked }; ready = picked !== null; fin = false; }
+    else if (k === 'set') { if (mineAct) { raw = { err: sent, course, aimDir, pw: swing }; ready = sent !== null && holding === null; fin = t >= ph.dur; } else { raw = { jumpErr: jumped, pre: picked }; ready = jumped !== null; fin = t >= ph.tap; } }
+    else return;
+    if (!(ready || fin || (force && k !== 'pass'))) return;
+    n.sentSeq = n.seq; n.mineSeq = n.seq; n.mine = cleanPart(raw, k, mineAct);
+    send({ t: 'in', seq: n.seq, h: n.h, inp: n.mine });
+  }
+  function lockInput() {                                                               // 양쪽이 똑같이 만드는 판정 입력
+    const n = net2, k = ph.kind, mineAct = human(ph.team), mp = n.mineSeq === n.seq ? n.mine : null, gp = got || {};
+    if (k === 'toss' || k === 'pass') return cleanPart(mineAct ? mp : gp, k);
+    if (k === 'recv') return ph.can ? cleanPart(mineAct ? mp : gp, k) : {};
+    if (k === 'set') return Object.assign({}, cleanPart(mineAct ? mp : gp, k, true), cleanPart(mineAct ? gp : mp, k, false));
+    return {};
+  }
+  const sendSync = () => { const n = net2; if (n && M) send({ t: 'sync', seq: n.seq, h: n.h, m: E.dump(M), ph: M.ph, rs: M.r.get() }); };   // 방장의 상태를 통째로(작전타임·어긋남 복구)
+  function mismatch() {                                                                // 두 화면의 결과가 달라졌다 → 방장 화면으로 맞춘다
+    const n = net2; if (!n || Date.now() < n.fixing) return; n.fixing = Date.now() + 1500; n.desyncs = (n.desyncs || 0) + 1;
+    if (n.role === 'host') sendSync(); else { send({ t: 'desync', seq: n.seq }); flash('화면을 맞추는 중…', false); }
+  }
+  function adopt(x) {                                                                  // 참가자: 방장 상태로 덮어쓴다
+    const n = net2; if (!n || n.role !== 'guest' || !M || !x.ph || !x.m) return;
+    E.restore(M, x.m); M.r.set(x.rs);
+    if (x.seq === n.seq && x.h === n.h) return;                                      // 같은 장면이면 상태·난수만
+    M.ph = x.ph; n.seq = x.seq - 1; enter(x.ph);
   }
   function drop(why) {
     leave(false); closeTimeout(); M = null; Cheer.clear();
     showPanel(`<h2>👥 1:1 대전</h2><p>${why}</p>${tour ? '<button class="big" data-go="tour">🏆 대회 화면으로</button>' : ''}<button class="big" data-go="home">처음 화면</button>`);
   }
   function leave(tell) { oppStyle = null; pause = 0; if (net2 && tell) send({ t: 'bye' }); net2 = null; me = 0; }   // 이미 넣은 메시지는 끝까지 보낸다
-  const newNet = (role, code, key) => ({ role, code, key, after: 0, seq: 0, queue: [], lane: null, peer: null, started: false, ok: Date.now(), out: Promise.resolve() });
+  const PROTO = 2;                                                                   // 대전 통신 규칙 번호(다르면 서로 새로고침). 2 = 입력만 주고받는 동시 진행
+  const newNet = (role, code, key) => ({ role, code, key, after: 0, seq: 0, inbox: {}, sentSeq: 0, mine: null, mineSeq: -1, h: '', fast: false, waited: 0, fixing: 0, forceSync: false, peerV: 0, peerAt: 0, seed: 0, lane: null, peer: null, started: false, ok: Date.now(), out: Promise.resolve() });
   async function hostRoom() {
     showPanel('<h2>👥 1:1 대전</h2><p class="s">방을 만드는 중…</p><button data-go="home">취소</button>');
     const r = await call('POST', '/pvp/create', { nick: nickName() });
@@ -1959,8 +2015,9 @@ const Fx = (function () {
   function startPvp() {
     endDrill();
     mode = 'pvp'; open = null; me = net2.role === 'host' ? 0 : 1;
-    if (me === 0) M = E.newMatch({ level: 3, seed: parseInt(hex(4), 16) });
-    else { const q = net2.queue.shift(); M = Object.assign({ level: 3, r: Math.random, ph: q.ph }, q.m); net2.seq = q.seq; }
+    const seed = net2.role === 'host' ? parseInt(hex(4), 16) : net2.seed;
+    M = E.newMatch({ level: 3, seed }); net2.seq = 0; net2.inbox = {}; net2.sentSeq = 0; net2.mineSeq = -1;
+    if (net2.role === 'host') send({ t: 'start', v: PROTO, seed });                  // 같은 시드로 양쪽이 같은 경기를 만든다
     cur = []; men = []; Cheer.clear(); rotFlash = 0; ph = null; picked = pre = null; tut = null; card = false; $('coach').hidden = true;
     $('over').hidden = true; $('exit').textContent = '나가기'; exitArm = false;
     View.fit(); idle = 0; enter(M.ph);
@@ -2232,6 +2289,7 @@ const Fx = (function () {
     if (!r.ok) { if (team === me) flash(r.msg, false); }
     else if (M.ph !== ph) { delete M.ph.rotated; enter(M.ph); }                       // 서브 전이면 서버와 대형을 다시
     if (team !== me && M.ph === ph) hint('경기를 계속합니다.');
+    if (net2) { sendSync(); }
     if (net2) send({ t: 'to', done: true, m: snapshot(), msg: team === 1 && !r.ok ? r.msg : '' });
     timeoutButton();
   }
@@ -2321,7 +2379,7 @@ const Fx = (function () {
     if (p.kind === 'serve' && !net2 && !dr && mode !== 'tutorial' && M && M.winner === null && p === M.ph && E.aiTimeout(M, 1, Math.random)) { p = M.ph; flash('상대가 작전타임을 불러 전술을 바꿨어요', true); }   // 연속 실점한 컴퓨터는 작전타임으로 전술을 고친다
     const prev = ph;
     ph = p; sent = null; t = 0; hold = 0; ai = null; got = null; waitFor = 0; power = null; holding = null; holdT = 0; jumped = null; go = false; swing = 1;
-    if (net2 && net2.role === 'host') send({ t: 'ph', seq: ++net2.seq, ph: p, m: snapshot() });
+    if (net2) { net2.seq++; net2.h = hashOf2(p); net2.waited = 0; }
     if (p.kind === 'over') return finish();
     if (dr && p.kind !== 'dead' && dr.slow) p.rate *= 0.65;
     if (!net2 && !dr && mode !== 'tutorial' && human(p.team) && (p.kind === 'pass' || p.kind === 'set')) p.rate *= p.kind === 'pass' ? FAST_PASS : FAST_SET;   // 내 공격 장면은 덜 기다린다(토스 .45→.65, 패스 .65→.8)                          // 연습의 "느리게"
@@ -2399,8 +2457,16 @@ const Fx = (function () {
       Cheer.point(p.winner === me, p.tag);
       timeoutButton();
     }
+    if (net2) afterEnter();
   }
 
+  const hashOf2 = p => { const sv = ph; ph = p; const h = hashOf(); ph = sv; return h; };
+  function afterEnter() {                                                              // 먼저 도착해 있던 상대 입력을 반영, 끝나는 판이면 방장 상태로 맞춤
+    const n = net2;
+    for (const k of Object.keys(n.inbox)) if (+k < n.seq) delete n.inbox[k];
+    const ib = n.inbox[n.seq]; if (ib) { if (ib.h !== n.h) mismatch(); else takePart(ib.inp); }
+    if (n.role === 'host' && (n.forceSync || (ph.kind === 'dead' && M.winner !== null))) { n.forceSync = false; sendSync(); }
+  }
   function input() {
     if (ph.kind === 'set') {
       if (human(ph.team)) return { err: sent, course, aimDir, pw: swing, jumpErr: ai.jumpErr, pre: ai.pre, misread: ai.misread };
@@ -2415,7 +2481,8 @@ const Fx = (function () {
   }
   const next = () => {
     if (ph.pos && cur.length && !net2 && (ph.kind === 'recv' || ph.kind === 'pass' || ph.kind === 'toss')) for (const tm of [0, 1]) for (let i = 0; i < 6; i++) ph.pos[tm][i] = cur[tm][i].slice();   // 끝나는 자리가 도착 자리인 국면은 '화면에 보이는 실제 자리'를 엔진에 알려 준다(아직 덜 온 선수가 이미 와 있다고 보고 판정하던 문제)
-    const before = ph, after = E.resolve(M, input());
+    if (net2 && ph.kind === 'dead') M.r = E.rng(((M.seed ^ (M.score[0] * 131 + M.score[1] * 7919 + M.rally * 104729)) >>> 0) || 1);   // 점수마다 난수를 새로 맞춰 어긋남이 한 랠리를 넘지 않게
+    const before = ph, after = E.resolve(M, net2 ? lockInput() : input());
     if (dr && !dr.over && before.kind === DRILL[dr.kind][1] && (dr.kind !== 'serve' || before.team === 0)) judged(before, after);
     enter(after);
   };
@@ -2428,7 +2495,7 @@ const Fx = (function () {
     if (!M || !ph || card || !$('over').hidden) return;
     if (hard === 'f' && !(ph.kind === 'set' && human(ph.team) && ph.choice !== 6)) return;                        // C(페인트)는 스파이크에서만
     if (hard && hard !== 'f' && !(ph.kind === 'serve' || ph.kind === 'toss' || (ph.kind === 'set' && human(ph.team) && ph.choice !== 6))) return;   // B(강타)는 서브·스파이크에서만
-    if (ph.kind === 'dead') { if (hold > 0.25 && M.winner === null && !(net2 && net2.role === 'guest')) next(); return; }
+    if (ph.kind === 'dead') { if (hold > 0.25 && M.winner === null) next(); return; }
     if (ph.kind === 'serve') { if (human(ph.team) && !go) { go = true; tapLabel(''); clearPad(); } return; }
     const blocking = ph.kind === 'set' && !human(ph.team);
     const mine = blocking || ((ph.kind === 'toss' || ph.kind === 'set' || (ph.kind === 'recv' && ph.can)) && human(ph.team));
@@ -2440,7 +2507,7 @@ const Fx = (function () {
     if (swinging) { swing = strength(hard); lastHard = swing === 2; if (ph.kind === 'set') { course = courseOf(sideOf(ph.atkY)); aimDir = stick.x !== 0; } }
     flash((swinging ? (ph.kind === 'set' && swing === 0 ? '페인트' : E.SWING[swing].name) + ' · ' : '') + (q >= 0.99 ? '완벽!' : q > 0.55 ? '좋아요' : err < 0 ? '빨라요' : '늦어요'), q > 0.55);
     if (!dr || ph.kind === DRILL[dr.kind][1]) raw = off;
-    if (blocking) { jumped = err; tapLabel(''); Sfx.play('jump'); if (net2) send({ t: 'jump', seq: net2.seq, jumpErr: err, pre: picked }); return; }
+    if (blocking) { jumped = err; tapLabel(''); Sfx.play('jump'); return; }
     sent = err;
     if (ph.kind === 'recv' && !easy()) { holding = hand === undefined ? 'auto' : hand; holdT = 0; }
     else { tapLabel(''); if (ph.kind === 'recv') { power = E.recvTarget(ph.info.speed); $('taptext').textContent = '받았어요! (세기는 자동)'; } }
@@ -2829,12 +2896,22 @@ const Fx = (function () {
     if (pause) { if (clock < pause) return; pause = 0; }                             // 상대 작전타임 (30초 + 여유)
     if (dr && dr.over) { t += dt * ph.rate; hold += dt; dr.after += dt; if (dr.after > 1.6) result(); return; }
     if (dr && dr.wait > 0) { dr.wait -= dt; return; }                                // 공이 오기 전에 읽을 시간
-    const remote = !!net2 && ph.kind !== 'dead' && (ph.kind === 'set' || (!human(ph.team) && ph.kind !== 'serve' && !(ph.kind === 'recv' && !ph.can)));
-    const move = () => { if (remote) { if (!got) { waitFor += dt; if (waitFor > 3) flash('상대를 기다리는 중…', false); if (waitFor > 3) waitFor = 1.8; return false; } takeRemote(); } next(); return true; };
+    const remote = !!net2 && ph.kind !== 'dead' && (ph.kind === 'set' || (!human(ph.team) && !(ph.kind === 'recv' && !ph.can)));
+    if (net2) { pump(false); net2.fast = remote && !got && (ph.kind === 'serve' || t >= (ph.tap || ph.dur || 0) * 0.5); }
+    const move = () => {
+      if (net2) net2.waiting = !!(remote && !got);
+      if (remote && !got) {                                                          // 상대 입력이 올 때까지 기다린다(대신 정해 주지 않는다. 너무 길면 방장이 정하고 맞춘다)
+        waitFor += dt; if (waitFor > 3) flash('상대를 기다리는 중…', false); if (waitFor > 3) waitFor = 1.8;
+        net2.waited += dt; if (net2.waited < 12 || net2.role !== 'host') return false;
+        got = cleanPart({}, ph.kind, !human(ph.team)); net2.forceSync = true;
+      }
+      if (net2) pump(true);
+      next(); return true;
+    };
     if (ph.kind === 'serve') {
       hold += dt;
       const spun = ph.rotated === undefined ? 0 : 1.9;
-      if (human(ph.team) ? go && hold > spun : hold > (spun || (!dr && timeoutsLeft() > 0 ? 2.4 : 1.1))) move();   // 상대 서브 전에 작전타임을 부를 틈
+      if (human(ph.team) ? go && hold > spun : hold > (net2 ? spun : spun || (!dr && timeoutsLeft() > 0 ? 2.4 : 1.1))) move();   // 상대 서브 전에 작전타임을 부를 틈
       return;
     }
     t += dt * ph.rate * (ph.kind === 'pass' && human(ph.team) && picked !== null && !net2 && !dr ? 3 : 1);   // 토스 칸을 고르면 남은 패스를 빨리 감는다
@@ -2844,33 +2921,6 @@ const Fx = (function () {
     if (holding !== null) { t = Math.min(t, ph.tap); return; }                       // 손을 뗄 때까지 공이 팔에 머문다
     if (mine ? (sent !== null && t >= ph.tap) || t >= ph.dur : t >= ph.tap) { if (!move()) t = Math.min(t, ph.kind === 'set' && mine ? ph.dur : ph.tap); }
   }
-  /* 참가자: 내 차례면 입력을 보내고, 방장이 보낸 다음 장면이 오면 넘어간다 */
-  function guestStep(dt) {
-    const n = net2, mineSet = ph.kind === 'set', actor = human(ph.team) && !(ph.kind === 'recv' && !ph.can);
-    let done = false, inp = null;
-    if (ph.kind === 'serve') { hold += dt; done = actor ? go && hold > (ph.rotated === undefined ? 0 : 1.9) : true; if (actor) inp = {}; }
-    else {
-      t += dt * ph.rate;
-      if (ph.kind === 'dead') { hold += dt; done = hold > 1.2; }
-      else if (ph.kind === 'pass') { done = t >= ph.dur && (!actor || picked !== null); if (actor) inp = { choice: picked }; t = Math.min(t, ph.dur); }
-      else {
-        if (holding !== null) { t = Math.min(t, ph.tap); return; }
-        done = actor ? (sent !== null && t >= ph.tap) || t >= ph.dur : t >= ph.tap;
-        if (actor) inp = mineSet ? { err: sent, course, pw: swing } : ph.kind === 'recv' ? { err: sent, power } : { err: sent, pw: swing, aim: aim || undefined };
-        else if (mineSet) inp = { jumpErr: jumped, pre: picked };
-        if (!mineSet && ph.kind === 'recv' && !ph.can) inp = null;
-        t = Math.min(t, ph.dur);
-      }
-    }
-    if (inp && !done && actor && n.sentSeq !== n.seq && holding === null && (ph.kind === 'pass' ? picked !== null : ph.kind !== 'serve' && sent !== null)) { n.sentSeq = n.seq; send({ t: 'in', seq: n.seq, inp }); }   // 누르거나 고르는 즉시 보낸다(장면이 끝날 때까지 기다리지 않는다)
-    if (inp && !done && mineSet && !actor && jumped !== null && n.sentSeq !== n.seq) { n.sentSeq = n.seq; send({ t: 'in', seq: n.seq, inp }); }   // 블로커가 뛰었으면 바로 알린다(장면이 끝나길 기다리지 않는다)
-    if (mineSet && n.jump && n.jump.seq === n.seq && human(ph.team)) { ai.jumpErr = errOf(n.jump.jumpErr); ai.pre = preOf(n.jump.pre); }
-    if (!done) return;
-    if (inp && n.sentSeq !== n.seq) { n.sentSeq = n.seq; send({ t: 'in', seq: n.seq, inp }); }
-    const q = n.queue.shift();
-    if (q) { n.seq = q.seq; Object.assign(M, q.m, { ph: q.ph }); enter(q.ph); }
-  }
-
   let lastSt = null, idle = 0;
   function frame(now) {
     requestAnimationFrame(frame);
@@ -2884,7 +2934,7 @@ const Fx = (function () {
       if (holdT >= FILL) release();
     }
     if (M && ph && ph.kind !== 'over' && !card) {
-      if (net2 && net2.role === 'guest') guestStep(gdt); else hostStep(gdt);
+      hostStep(gdt);
     }
     cue(); render(gdt); Fx.draw(dt);
   }
@@ -2934,7 +2984,7 @@ const Fx = (function () {
   }
 
   ctlText(); Fx.init($('fx'), $('banner'), [$('gl'), $('cv')]); qText(); Cutin.init($('stage'));
-  window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card, dr, tp, cur, me, seq: net2 && net2.seq, qlen: net2 && net2.queue ? net2.queue.length : 0 }; }, askTimeout, tap, release, API, enter, padPick, setStick: (x, y) => { stick = { x, y }; } };   // 시험용
+  window.VBGame = { get state() { return { M, ph, t, sent, mode, holding, jumped, card, dr, tp, cur, me, seq: net2 && net2.seq, waiting: !!(net2 && net2.waiting), desyncs: net2 ? net2.desyncs || 0 : 0, h: net2 && net2.h }; }, askTimeout, tap, release, API, enter, padPick, setStick: (x, y) => { stick = { x, y }; } };   // 시험용
   closeAbandoned(); View.fit(); home(); flush();
   /* 첫 접속 인트로: 3D 경기장이 준비되면 '시작하기'. 3D 가 안 되거나 10초가 지나면 2D 로도 시작할 수 있다 */
   (function intro() {

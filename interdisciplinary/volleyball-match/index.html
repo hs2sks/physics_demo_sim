@@ -260,6 +260,8 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   /* 체력·집중은 게임용으로 키운 값(실측: 3세트 뒤 스프린트 −3%, 점프 높이 불변 — DESIGN-stamina.md). 점프 높이는 안 깎는다 */
   const FAT_SPD = 0.12, FAT_SK = 0.10, FOCUS_MISS = 0.8;
   const stOf = (m, team, i) => m.st ? m.st[team][i] : 1;
+  /* 반응 시간(초): 디그·수비 감각이 좋을수록 빠르고, 집중이 떨어지면 늦다. 게임용 값(논문 근거 없음) */
+  const rtOf = (m, team, i) => 0.26 - 0.12 * statOf(m, team, i).dig + 0.05 * (1 - (m.fc ? m.fc[team][i] : 1));
   const spd = (m, team, i) => 1 - FAT_SPD * (1 - stOf(m, team, i));                  // 달리기 속도 배율
   const fm = (m, team, i) => 1 + FOCUS_MISS * (1 - (m.fc ? m.fc[team][i] : 1));      // 실수·오판 확률 배율(집중이 떨어질수록)
   function tire(m, team, i, v) { if (m.st) m.st[team][i] = Math.round(clamp(m.st[team][i] - v, 0, 1) * 1000) / 1000; }
@@ -371,6 +373,10 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   function clampMove(from, to, T, extra) {                                           // 시간 안에 못 가면 가다가 만다
     const d = dist2(from, to), lim = run(T) + (extra === undefined ? 0.3 : extra);
+    return d <= lim ? to.slice() : [from[0] + (to[0] - from[0]) * lim / d, from[1] + (to[1] - from[1]) * lim / d];
+  }
+  function moveOf(m, team, i, from, to, T, extra) {                                     // 선수마다 반응 시간·체력이 다른 이동 제한
+    const d = dist2(from, to), lim = VMAX * spd(m, team, i) * Math.max(0, T - rtOf(m, team, i)) + (extra === undefined ? 0.3 : extra);
     return d <= lim ? to.slice() : [from[0] + (to[0] - from[0]) * lim / d, from[1] + (to[1] - from[1]) * lim / d];
   }
   const PERM3 = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
@@ -526,7 +532,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     let tap = f.T; for (let t = f.T; t > 0; t -= 0.01) if (at(f, t)[2] >= catchZ) { tap = t; break; }
     const hitPt = at(f, tap), pos = [prevPos[0].map(p => p.slice()), prevPos[1].map(p => p.slice())];
     /* 선수마다 다른 도달 거리: 반응(디그가 좋을수록 빠름)·체력으로 깎인 속도로 뛴 거리 + 디그가 좋을수록 멀리 몸을 던진다 */
-    const reachOf = i => { const dg = statOf(m, team, i).dig; return VMAX * spd(m, team, i) * Math.max(0, tap - (info.tip ? TIP_READ : 0) - (0.20 - 0.07 * dg)) + DIVE0 + DIVE1 * dg; };
+    const reachOf = i => { const dg = statOf(m, team, i).dig; return VMAX * spd(m, team, i) * Math.max(0, tap - (info.tip ? TIP_READ : 0) - rtOf(m, team, i)) + DIVE0 + DIVE1 * dg; };
     const dist = i => Math.hypot(pos[team][i][0] - hitPt[0], pos[team][i][1] - hitPt[1]);
     const nearest = (list, extra) => list.reduce((a, b) => dist(b) + extra(b) < dist(a) + extra(a) ? b : a);
     const all = [0, 1, 2, 3, 4, 5].filter(i => !(info.blockers || []).includes(i));
@@ -566,6 +572,12 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
       const next = receivePhase(m, ph.pos, d, flight(p0, [to[0], to[1], 0], 1.7), { speed: 7, diff: 0, attacks: ph.attacks + 1, touch: true, free: true, rate: RATE.free });
       next.note = over ? '너무 세게 밀어 공이 넘어갔다!' : '겨우 넘겼다!';
       return next;
+    }
+    if (eff < 0.38 && m.r() < (0.38 - eff) / 0.22 * 0.22) {                             // 흔들린 리시브는 코트 밖으로 나가기도 한다(옆선·엔드라인)
+      const p0 = at(ph.flight, ph.tap), sideOut = m.r() < 0.6, y0 = m.r() < 0.5 ? -(0.6 + m.r() * 2.2) : W + 0.6 + m.r() * 2.2;
+      const to = sideOut ? [mir(t, 1 + m.r() * 6, 0)[0], y0, 0] : [mir(t, -(1 + m.r() * 3), 0)[0], 1 + m.r() * 7, 0];
+      blame(m, t, ph.actor);
+      return end(m, ph, other(t), `리시브 아웃: 공이 팔에 잘못 맞아 ${sideOut ? '옆선' : '엔드라인'} 밖으로 나갔습니다.`, flight(p0, to, 1.0), 0, 'hitErr');
     }
     const grade = eff >= 0.6 && !(power !== null && power !== undefined && tg - power > 0.4) ? 'A' : eff >= 0.38 ? 'B' : 'C';
     const next = passPhase(m, ph, grade);
@@ -629,7 +641,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const slots = [one([0]), one([1, 4]), one([2]), one([3, 5, 6])];
     opts = slots.filter(c => c !== null);
     const o = other(t);
-    pos[o] = baseDef(m, o, pos[o]).map((to, i) => clampMove(pos[o][i], to, T));
+    pos[o] = baseDef(m, o, pos[o]).map((to, i) => moveOf(m, o, i, pos[o][i], to, T));
     /* 공격수는 도움닫기 자리로 물러난다 */
     [0, 1, 2, 3].forEach(c => { const i = hit[c]; if (i < 0) return; const back = !isFront(slotOf(m, t, i)); mine[i] = clampMove(mine[i], mir(t, ...(c === 2 && back ? [2.9, 8.0] : START[c])), T); });
     mine[setter] = [sp[0], sp[1]];
@@ -637,19 +649,26 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     return { kind: 'pass', team: t, actor: first, setter, good, grade, note, flight: f, dur: f.T, rate: RATE.pass, pos, opts, slots, hit, attacks: ph.attacks };
   }
   const SETS = [{ name: '왼쪽', lane: 0, x: 8.1, T: 1.15 }, { name: '속공', lane: 1, x: 8.3, T: 0.6 }, { name: '오른쪽', lane: 2, x: 8.1, T: 1.15 }, { name: '후위', lane: 1, x: 5.8, T: 1.0 }, { name: '시간차', lane: 1, x: 8.1, T: 0.95 }, { name: '평행', lane: 0, x: 8.2, T: 0.75 }, { name: '2단 공격', lane: 1, x: 8.55, T: 0.6 }];
+  /* 토스 높이: 세터 실력이 낮을수록·리시브가 흔들릴수록 높이·낮게 뜬다. dT = 공이 닿는 때가 늦어지는 시간, z = 닿는 높이, tight = 타이밍 허용폭 배율(낮은 토스는 빨라서 어렵다) */
+  const TOSS = { '-1': { name: '낮고 빠른 토스', dT: -0.09, z: -0.32, tight: 1.2 }, 0: { name: '', dT: 0, z: 0, tight: 1 }, 1: { name: '높은 토스', dT: 0.16, z: 0.34, tight: 0.9 } };
   function doSet(m, ph, choice) {
     const t = ph.team, c = ph.opts.includes(choice) ? choice : ph.opts[0], s = SETS[c];
     const y = t === 0 ? LANE[s.lane] : W - LANE[s.lane];                              // 공격 팀이 보는 왼쪽
     const dump = c === 6, hitter = dump ? ph.setter : ph.hit[c], back = !isFront(slotOf(m, t, hitter)), x = back ? 5.8 : s.x;
     const ss = statOf(m, t, ph.setter).set, sloppy = !dump && m.r() < 0.12 * (1 - ss) * fm(m, t, ph.setter);     // 토스 실수
     const p = [mir(t, x - (sloppy ? 0.8 : 0), 0)[0], sloppy ? clamp(y + (m.r() - 0.5) * 2, 0.6, 8.4) : y], p0 = at(ph.flight, ph.flight.T);
-    const f = flight(p0, [p[0], p[1], 2.9], s.T);
+    const pLow = 0.05 + 0.15 * (1 - ss), pHigh = 0.05 + 0.13 * (1 - ss) + (ph.grade === 'C' ? 0.25 : 0), rr = m.r();
+    let hv = dump ? 0 : rr < pLow ? -1 : rr < pLow + pHigh ? 1 : 0;
+    if (c === 1 && hv > 0) hv = 0;                                                    // 속공은 높이 띄울 수 없다
+    if (sloppy && hv === 0) hv = m.r() < 0.5 ? -1 : 1;
+    const TS = TOSS[hv], T = Math.max(0.45, s.T + TS.dT * (c === 1 ? 0.5 : 1)), zc = 2.9 + TS.z * (c === 1 ? 0.5 : 1);
+    const f = flight(p0, [p[0], p[1], zc], T);
     const pos = copy(ph.pos), dir = t === 0 ? 1 : -1;
     pos[t][hitter] = [p[0] - 0.3 * dir, p[1]];
     const fy = t === 0 ? p[1] : W - p[1], run = { take: [p[0] - 1.0 * dir, p[1]], land: [p[0] - 0.2 * dir, p[1]] };
     /* 속공 미끼: 다른 곳으로 올려도 속공수 자리의 전위는 뛰어들어 블로커를 묶는다 */
     const q1 = ph.hit[1], decoy = !dump && c !== 1 && ph.good && q1 >= 0 && q1 !== hitter && q1 !== ph.setter ? q1 : -1;
-    if (decoy >= 0) pos[t][decoy] = clampMove(pos[t][decoy], mir(t, 7.8, 4.2), s.T);
+    if (decoy >= 0) pos[t][decoy] = clampMove(pos[t][decoy], mir(t, 7.8, 4.2), T);
     /* 공격 커버: 가까이 2명, 뒤에 3명 */
     const toC = fy < 4.5 ? 1 : -1, hx = back ? 5.8 : 8.1;
     const spots = [[hx - 1.3, fy + toC * 1.1], [hx - 2.3, fy - toC * 0.2], [hx - 2.6, fy + toC * 2.5], [3.0, fy + toC * 3.6], [2.0, fy + toC * 1.6]]
@@ -659,11 +678,11 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
       if (!free.length) break;
       const d = i => Math.hypot(pos[t][i][0] - sp[0], pos[t][i][1] - sp[1]);
       const i = free.includes(ph.setter) && sp === spots[0] ? ph.setter : free.reduce((a, b) => d(b) < d(a) ? b : a);
-      pos[t][i] = clampMove(pos[t][i], sp, s.T); free = free.filter(k => k !== i);
+      pos[t][i] = clampMove(pos[t][i], sp, T); free = free.filter(k => k !== i);
     }
     const o = other(t);
-    pos[o] = defense(m, o, p[1], null, pos[o]).pos.map((to, i) => clampMove(pos[o][i], to, s.T));
-    return { kind: 'set', team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, note: sloppy ? '토스가 흔들렸다!' : '', flight: f, tap: s.T, dur: s.T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
+    pos[o] = defense(m, o, p[1], null, pos[o]).pos.map((to, i) => moveOf(m, o, i, pos[o][i], to, T));
+    return { kind: 'set', team: t, setter: ph.setter, actor: hitter, choice: c, back, decoy, run, atkY: p[1], sloppy, toss: hv, tossTight: TS.tight, zc, note: sloppy ? '토스가 흔들렸다!' : hv ? TS.name + (hv > 0 ? ' — 천천히 기다려요' : ' — 서두르세요!') : '', flight: f, tap: T, dur: T + 0.3 * RATE.set, rate: RATE.set, pos, attacks: ph.attacks, good: ph.good };
   }
 
   /* 블로커가 공격 자리까지 갔는가: 토스 종류가 빠를수록 늦는다. 미리 맞게 찍었으면 늦지 않는다 */
@@ -673,13 +692,22 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const move = lane !== 1 ? 0.5 : 0.12;
     return clamp((setT - REACT[choice] - move) / 0.3 + 0.15, 0, 0.85) * (choice === 4 ? 0.6 : 1);
   }
+  /* 타이밍 '완벽'(초록) 구간의 반폭(err 단위). tapQ 가 1이 되는 |err| ≤ 0.07 을 능력·세기·토스 높이로 나눈 값 — 화면의 초록 표시가 판정과 같도록 */
+  function perfectWin(m, ph, sw, blocking) {
+    let sk = 0.5, tight = 1;
+    if (blocking) { const d = other(ph.team), w = defense(m, d, ph.atkY, laneOf(ph.atkY), ph.pos[d]).blockers; sk = w.reduce((a, i) => a + statOf(m, d, i).block, 0) / w.length; }
+    else if (ph.kind === 'toss') { sk = statOf(m, ph.team, ph.actor).serve; tight = SWING[sw].tight; }
+    else if (ph.kind === 'set') { sk = statOf(m, ph.team, ph.actor).atk; tight = (sw === 2 ? SWING[2].tight : 1) * (ph.tossTight || 1); }
+    else if (ph.kind === 'recv') { const i = ph.info; sk = statOf(m, ph.team, ph.actor)[i.serve || i.touch ? 'recv' : 'dig']; }
+    return 0.07 / ((1.28 - 0.5 * sk) * tight);
+  }
   const LEAD = 0.25;                                                                   // 블로커는 타격보다 0.25초 먼저 뛴다
   /* in: {err, course: 0 직선 1 대각 2 페인트, pw: 세기(살살 = 페인트), jumpErr: 점프 타이밍(null=안 뜀), pre: 미리 뛸 곳|null, misread} */
   function doSpike(m, ph, inp) {
     const t = ph.team, d = other(t), hs = statOf(m, t, ph.actor).atk;
     const pw = ph.choice === 6 || inp.course === 2 ? 0 : swingOf(inp.pw), hard = pw === 2;
     const e0 = adj(inp.err, hs);
-    let q = tapQ(e0 === null ? null : e0 * (hard ? SWING[2].tight : 1));
+    let q = tapQ(e0 === null ? null : e0 * (hard ? SWING[2].tight : 1) * (ph.tossTight || 1));
     const p0 = at(ph.flight, ph.tap);
     if (ph.sloppy) q *= 0.7;
     if (q > 0 && m.r() < 0.09 * (1 - hs) * fm(m, t, ph.actor)) { q = Math.min(q, 0.3); blame(m, t, ph.actor); }
@@ -693,12 +721,12 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const blocker = blockers[0];
     tire(m, t, ph.actor, 0.012); if (ready > 0) for (const b of blockers) tire(m, d, b, 0.012);     // 점프는 체력을 쓴다
     const pos = copy(ph.pos);
-    pos[d] = D.pos.map((to, i) => clampMove(ph.pos[d][i], to, ph.tap));               // 블로커·수비는 토스를 보고 움직인 만큼
+    pos[d] = D.pos.map((to, i) => moveOf(m, d, i, ph.pos[d][i], to, ph.tap));               // 블로커·수비는 토스를 보고 움직인 만큼
     const atkPos = baseDef(m, t, ph.pos[t]).map((to, i) => clampMove(ph.pos[t][i], to, 0.6)); atkPos[ph.actor] = [ph.run.land[0], ph.run.land[1]];
     pos[t] = atkPos;                                                                 // 때린 뒤 수비 자리로 돌아가는 중
     const ph2 = Object.assign({}, ph, { pos, blocker, blockers, blockY: by, ready });
     if (q === 0) return end(m, ph2, d, inp.err === null || inp.err === undefined ? '공격 실패: 점프 타이밍을 놓쳤습니다.' : '공격 실패: 타이밍이 크게 어긋나 헛손질했습니다.', ph.flight, ph.tap, 'hitErr');
-    p0[2] = 2.55 + 0.75 * q;                                                         // 타이밍이 좋을수록 높은 곳에서 친다
+    p0[2] = Math.min(2.55 + 0.75 * q, (ph.zc || 2.9) + 0.2);                                                         // 타이밍이 좋을수록 높은 곳에서 친다
     const course = pw === 0 ? 2 : inp.course === 1 ? 1 : 0, cy = ph.atkY;
     let ty, tx, v;
     if (course === 2) {                                                              // 페인트: 수비가 비어 있는 곳을 찾는다(타이밍이 좋을수록 정확, 아니면 아무 데나)
@@ -738,8 +766,16 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     if (covered && nc.z < top + 0.16) {
       const hit = at(f, nc.t);
       if (nc.z < top - 0.12 && m.r() < 0.3) {
+        if (m.r() < (aLane === 1 ? 0.07 : 0.18)) {                                    // 블로커 손을 스친 공이 코트 밖으로: 마지막에 닿은 쪽(블로커)의 실점
+          const to = [mir(t, 6.5 + m.r() * 2, 0)[0], hit[1] < 4.5 ? -(0.7 + m.r() * 2) : W + 0.7 + m.r() * 2, 0];
+          return end(m, ph2, t, '블로킹 아웃(와이프): 블로커 손에 맞은 공이 코트 밖으로 나가 공격 팀 득점입니다.', flight(hit, to, 0.6), 0, 'wipe');
+        }
         const down = mir(t, 6.8 + m.r(), 0)[0];
         return end(m, ph2, d, `블로킹 성공! 공이 네트를 ${nc.z.toFixed(2)} m 높이로 지나는데 블로커 손은 ${top.toFixed(2)} m 까지 올라갔습니다.`, flight(hit, [down, clamp(hit[1] + (m.r() - 0.5), 0.5, 8.5), 0], 0.55), 0, 'block');
+      }
+      if (m.r() < 0.025) {                                                           // 약하게 걸린 공이 블로커 쪽 코트 밖으로
+        const to = [mir(d, 2 + m.r() * 4, 0)[0], hit[1] < 4.5 ? -(0.8 + m.r() * 2) : W + 0.8 + m.r() * 2, 0];
+        return end(m, ph2, t, '블로킹 터치 아웃: 블로커 손에 맞은 공이 코트 밖으로 나가 공격 팀 득점입니다.', flight(hit, to, 1.0), 0, 'wipe');
       }
       const bx = mir(d, 2.5 + m.r() * 4, 0)[0];
       const soft = flight(hit, [bx, 1.5 + m.r() * 6, 0], 1.25);
@@ -864,7 +900,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     return { league, points, delta, promoted };
   }
 
-  const E = { stOf, spd, fm, tire, FAT_SPD, FAT_SK, ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, SWING, SPREAD, aiErr, aiPower, aiSwing, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk, BENCH, TIMEOUTS, SUBS, TACTICS, nameOf, subError, applySub, timeout, snap };
+  const E = { rtOf, moveOf, perfectWin, TOSS, stOf, spd, fm, tire, FAT_SPD, FAT_SK, ROLE, ROLE_NAME, RECV, roles, liberoOf, baseDef, defense, VMAX, REACT0, run, clampMove, isFront, mir, G, NET, L, W, LANE, LANE_NAME, LEAGUES, SERVES, SETS, AI, WIN_AT, CAP, PROMOTE, RATE, rng, tapQ, flight, at, netCross, landTime, inCourt, newMatch, resolve, formation, slotOf, blockReady, LEAD, STATS, STAT_NAME, statOf, recvTarget, powerQ, laneOf, SWING, SPREAD, aiErr, aiPower, aiSwing, aiSet, aiCourse, aiBlock, validScore, applyResult, drill, drillOk, BENCH, TIMEOUTS, SUBS, TACTICS, nameOf, subError, applySub, timeout, snap };
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.VB = E;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1337,10 +1373,10 @@ const View = (function () {
     c.fillStyle = '#fff6c8'; c.beginPath(); c.arc(q[0], q[1], r, 0, 7); c.fill(); c.strokeStyle = '#b8860b'; c.lineWidth = 1.5; c.stroke();
     c.beginPath(); c.arc(q[0] - r * 0.6, q[1], r, -0.9, 0.9); c.stroke();
   }
-  function ring(b, remain) {                                                          // 타이밍 고리: 안쪽 원에 겹칠 때 누른다
+  function ring(b, remain, win) {                                                          // 타이밍 고리: 안쪽 원에 겹칠 때 누른다
     const q = pt(b[0], b[1], Math.max(0.11, b[2])), r0 = Math.max(11, q[2] * 0.34), r = r0 + Math.max(0, remain) * 90;
     c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(q[0], q[1], r0, 0, 7); c.stroke();
-    c.strokeStyle = Math.abs(remain) <= 0.12 ? '#3dff7a' : '#ffe14d'; c.beginPath(); c.arc(q[0], q[1], r, 0, 7); c.stroke();
+    c.strokeStyle = Math.abs(remain) <= (win || 0.12) ? '#3dff7a' : '#ffe14d'; c.beginPath(); c.arc(q[0], q[1], r, 0, 7); c.stroke();
   }
   function side(b, trail) {
     const w = Math.min(230, W * 0.46), h = Math.min(90, H * 0.19), x0 = W - w - 6, y0 = 6;
@@ -1364,7 +1400,7 @@ const View = (function () {
       items.sort((a, b) => b.d - a.d).forEach(i => i.f());
     }
     labels(st.players);
-    if (st.ring !== null && st.ring !== undefined) ring(st.ball, st.ring);
+    if (st.ring !== null && st.ring !== undefined) ring(st.ball, st.ring, st.ringWin);
     if (st.rot) { rotation(st.rot); side(st.ball, st.trail); }
   }
   return { fit, draw, project: (x, y, z) => pt(x, y, z) };
@@ -1872,7 +1908,7 @@ const Fx = (function () {
   function clearPad() { padSet(null); $('toBtn').hidden = true; }
   /* ---------- 타이밍 큐: 코트 고리와 같은 박자로 A 단추 안에서 고리가 줄어들고, 박자음 3번 + 딩, 겹치면 초록 ---------- */
   const BEATS = [0.45, 0.30, 0.15, 0];
-  let beat = 0;
+  let beat = 0, cueWin = 0.07;
   function cueReset() { beat = 0; }
   function cue() {
     const b = $('tap'); let lead = null;
@@ -1883,8 +1919,11 @@ const Fx = (function () {
     }
     const show = lead !== null && lead < 1.1;
     b.classList.toggle('cue', show);
-    const now = show && Math.abs(lead) <= 0.07 / easeOf();
-    b.classList.toggle('now', now); $('tapB').classList.toggle('now', now); $('tapB').disabled = b.disabled || !(padCfg && padCfg.mode === 'hold');
+    let wA = 0.07, wB = 0.07;                                                          // 초록(완벽) 구간: 능력·세기(강타)·토스 높이를 반영한 판정과 같은 폭
+    if (show) { const blk = ph.kind === 'set' && !human(ph.team); wA = E.perfectWin(M, ph, strength(false), blk); wB = E.perfectWin(M, ph, 2, blk); }
+    cueWin = wA / easeOf();
+    const now = show && Math.abs(lead) <= wA / easeOf(), nowB = show && Math.abs(lead) <= wB / easeOf();
+    b.classList.toggle('now', now); $('tapB').classList.toggle('now', nowB); $('tapB').disabled = b.disabled || !(padCfg && padCfg.mode === 'hold');
     if (!show) return;
     const m = Math.min(b.clientWidth, b.clientHeight), core = m * 0.42, d = core + (m * 0.98 - core) * Math.max(0, Math.min(1, lead / 1.1));
     $('ring').style.width = $('ring').style.height = d + 'px'; $('core').style.width = $('core').style.height = core + 'px';
@@ -2008,7 +2047,7 @@ const Fx = (function () {
     else if (p.kind === 'dead') {
       if (p.tag === 'block') Fx.hit('block', 0.9, x, y, s, false); else if (prev.kind === 'set' && p.tag !== 'hitErr') Fx.hit('spike', 0.8, x, y, s, hardNow);
       const big = (prev.kind === 'set' && p.tag !== 'hitErr' && p.tag !== 'net') || p.tag === 'block' || p.tag === 'ace';
-      Fx.point(p.winner === me, p.winner === me ? (p.tag === 'block' ? '블로킹!' : p.tag === 'ace' ? '에이스!' : big ? '스파이크!' : '득점!') : '', big);
+      Fx.point(p.winner === me, p.winner === me ? (p.tag === 'block' ? '블로킹!' : p.tag === 'wipe' ? '블로킹 아웃!' : p.tag === 'ace' ? '에이스!' : big ? '스파이크!' : '득점!') : '', big);
     }
   }
   /* 튜토리얼: 처음 만나는 상황에서 멈추고 설명한다 */
@@ -2404,8 +2443,8 @@ const Fx = (function () {
     if (!cur.length) cur = p.pos.map(t => t.map(a => a.slice()));
     const span = p.tap || p.dur || 1.2;
     path = [0, 1].map(team => p.pos[team].map((to, i) => {
-      const a = cur[team][i], d = Math.hypot(to[0] - a[0], to[1] - a[1]), react = 0.08 + ((team * 6 + i) * 5 % 7) * 0.03;   // 반응은 사람마다 다르다
-      const dur = Math.max(0.2, d / RUN);
+      const a = cur[team][i], d = Math.hypot(to[0] - a[0], to[1] - a[1]), react = E.rtOf(M, team, i);   // 반응 시간은 선수마다(디그 감각·집중), 엔진 판정과 같은 값
+      const dur = Math.max(0.2, d / (RUN * E.spd(M, team, i)));
       return [[0, a[0], a[1]], [react, a[0], a[1]], [react + dur, to[0], to[1]]];
     }));
     const set = (team, i, pts) => { path[team][i] = [[0, ...cur[team][i]], ...pts]; };
@@ -2453,7 +2492,7 @@ const Fx = (function () {
       const was = cur[team][i].slice();
       let at = path[team] && path[team][i] ? along(path[team][i], tt) : was;
       if (block && block.team === team) {
-        const to = block.pos[i], dx = to[0] - was[0], dy = to[1] - was[1], d = Math.hypot(dx, dy), step = 5.5 * dtp;
+        const to = block.pos[i], dx = to[0] - was[0], dy = to[1] - was[1], d = Math.hypot(dx, dy), step = t < E.rtOf(M, team, i) ? 0 : 5.5 * E.spd(M, team, i) * dtp;   // 반응 시간 동안은 제자리
         at = d <= step ? to.slice() : [was[0] + dx / d * step, was[1] + dy / d * step];
       }
       cur[team][i] = at;
@@ -2604,7 +2643,7 @@ const Fx = (function () {
       shown = shown.slice(6).concat(shown.slice(0, 6));
       ball = flip(ball); path2 = trail.map(flip); if (land) land = [E.L - land[0], E.W - land[1]]; if (lane !== null && lane !== undefined) lane = 2 - lane;
     }
-    lastSt = { players: shown, ball, trail: path2, lane, land, ring, rot, cheer, now: clock };
+    lastSt = { players: shown, ball, trail: path2, lane, land, ring, ringWin: cueWin * 0.12 / 0.07, rot, cheer, now: clock };
     if (!window.VBNoDraw) View.draw(lastSt);
   }
 

@@ -63,6 +63,16 @@
       a: { label: '연발 투창 (재사용 시간 ×0.55)', mod: { cd: 0.55 } },
       b: { label: '장창 (사거리 +40%, 피해 +30%)', mod: { range: 1.4, dmg: 1.3 } } },
   };
+  /* 장비 안내: tip=배치 최적 요소, vs=특히 효과적인 적, why=왜 이 장비가 필요한가 */
+  const INFO = {
+    wall:     { vs: [], why: '적이 걷는 길을 길게 만들어 다른 포탑이 더 오래 쏘게 해 줘요.', tip: '벽을 한 줄로 길게 세우고 끝에 틈 두 칸을 남기면 적이 틈으로 돌아가요. 다음 줄은 반대쪽에 틈을 남기면 S자 길이 돼요. 출발 칸 바로 앞과 출구 앞은 비워 두세요.' },
+    fire:     { vs: ['ice', 'boar', 'eagle'], why: '불에 약한 얼음 정령과 하늘을 나는 독수리를 맞힐 수 있어요.', tip: '길이 사거리 원 안에 길게 들어오는 곳, 특히 벽 바로 옆 길목(꺾이는 모서리 안쪽)에 놓으세요. 적이 오래 머물수록 불이 더 많이 쌓여요.' },
+    catapult: { vs: ['boar', 'wolf', 'rhino', 'bronze'], why: '무리 지어 오는 땅 위 적을 범위로 한꺼번에 때려요(공중 적은 못 맞혀요).', tip: '곧게 뻗은 길 옆이 좋아요. 적이 일정한 속도로 직선으로 걸어야 앞 지점을 잘 맞혀요. 길이 꺾이는 바로 앞은 돌이 빗나가기 쉬워요.' },
+    slide:    { vs: ['wolf', 'mammoth', 'mammothKing'], why: '아주 빠른 늑대와 너무 무거워 안 밀리는 매머드를 느리게 만들어 다른 포탑이 오래 때리게 해요.', tip: '포탑 사거리 안쪽의 길 위에 깔아요. 느려진 적이 사거리 안에서 오래 머물러요. 한 줄 직선 구간에 여러 개를 이어 깔면 더 느려져요.' },
+    log:      { vs: ['wolf', 'boar', 'ice'], why: '가벼운 적을 뒤로 밀어 다시 걷게 만들어 시간을 벌어요(무거운 적은 잘 안 밀려요).', tip: '출구에 가까운 길목, 길이 곧게 열린 곳에 놓으세요. 적 뒤에 벽이 있으면 덜 밀려요. 밀려난 적이 다시 사거리를 지나가게 되어 효과가 커져요.' },
+    spear:    { vs: ['rhino', 'bronze', 'fspirit', 'eagle'], why: '갑옷이 두꺼운 적과 불이 안 통하는 불 정령, 하늘의 독수리를 한 마리씩 뚫어요.', tip: '사거리가 길어서 길이 길게 보이는 자리가 좋아요. 갑옷 적이 들어오는 첫 구간을 노리면 오래 맞혀요. 길목마다 한두 개씩 흩어 놓으세요.' },
+  };
+  for (const k in INFO) Object.assign(TD.TOWER[k], INFO[k]);
   TD.TKEYS = ['wall', 'fire', 'catapult', 'slide', 'log', 'spear'];
 
   /* ---------- 스테이지 (시대 ①: 신석기·청동기, 1~10) ----------
@@ -136,6 +146,8 @@
   TD.STAGES = ERA1;
   TD.ERAS = [{ id: 1, name: '신석기·청동기', from: 1, to: 10 }];
   TD.stage = n => TD.STAGES[n - 1];
+  /* 이 스테이지에서 처음 나오는 적(앞 스테이지에 없던 적) */
+  TD.newEnemies = n => { const seen = new Set(); for (let i = 0; i < n - 1; i++) TD.STAGES[i].pool.forEach(p => seen.add(p[0])); const st = TD.STAGES[n - 1]; const out = st.pool.map(p => p[0]).filter(t => !seen.has(t)); if (st.boss) out.push(st.boss); return out; };
   /* 스테이지까지 열린 포탑(누적) */
   TD.towersFor = n => { const s = new Set(); for (let i = 0; i < n; i++) for (const t of TD.STAGES[i].towers) s.add(t); return TD.TKEYS.filter(k => s.has(k)); };
 

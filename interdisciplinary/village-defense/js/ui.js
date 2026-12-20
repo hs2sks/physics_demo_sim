@@ -4,6 +4,7 @@
   const C = TD.CELL, $ = id => document.getElementById(id);
   const cv = $('cv'), ctx = cv.getContext('2d');
   let g = null, stageNo = 0, diff = 'easy', speed = 1, auto = false, autoT = 0, paused = false;
+  let coachCells = null, maze = null, tipQ = null, tipWave = 0;
   let helperOn = localStorage.getItem('vd.td.helper') !== '0', hf = null, hUntil = 0, hLastAuto = 0, hSeen = {}, hLives = 0;
   let build = null, ghost = null, sel = null, selE = null, sellAsk = 0, undoUntil = 0, coachI = -1, lastSave = 0, acc = 0, last = performance.now(), msg = '', prepT = 0;
   const RUN = 'vd.td.run', A = TD.audio, PREP = { easy: 30, normal: 22, hard: 15 };
@@ -38,6 +39,14 @@
   }
 
   /* ================= 브리핑(스토리·오늘의 물리·난이도) ================= */
+  /* 새 장비 소개: 이 장비는 어떤 새 적을 없애려고 쓰는지 */
+  function newGear(st) {
+    const ne = TD.newEnemies(st.n).filter(t => !TD.ENEMY[t].boss).concat(TD.newEnemies(st.n).filter(t => TD.ENEMY[t].boss)), en = ne.map(t => `${TD.ENEMY[t].icon} ${TD.ENEMY[t].name}`).join(', ');
+    const g = st.towers.filter(k => k !== 'wall').map(k => { const d = TD.TOWER[k], vs = d.vs.slice(0, 3).map(t => `${TD.ENEMY[t].icon}${TD.ENEMY[t].name}`).join(' · ');
+      return `<div class="gear"><b>${d.icon} 새 장비: ${d.name}</b> <span class="c">[${d.concept}]</span><br>${d.why}<br><small>🎯 특히 효과적: ${vs}</small><br><small>📍 배치 요령: ${d.tip}</small></div>`; }).join('');
+    const only = st.n === 1 ? '<div class="gear"><b>🧱 돌무더기</b><br>' + TD.TOWER.wall.why + '<br><small>📍 ' + TD.TOWER.wall.tip + '</small></div>' : '';
+    return (en ? `<div class="newen"><b>🆕 이번에 처음 만나는 적</b>: ${en}</div>` : '') + only + g;
+  }
   function brief(n) {
     const st = TD.stage(n); stageNo = n;
     const leaks = [...new Set(st.pool.map(p => p[0]).concat(st.boss ? [st.boss] : []))].filter(t => TD.ENEMY[t].leak > 1).map(t => `${TD.ENEMY[t].icon}${TD.ENEMY[t].name} −${TD.ENEMY[t].leak}`).join(', ');
@@ -48,6 +57,7 @@
       return `<button class="dif${k === diff && ok ? ' sel' : ''}" data-d="${k}" ${ok ? '' : 'disabled'} style="--c:${D.color}"><b>${D.name}</b><small>${ok ? (r ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : D.ko) : '준비 중'}</small></button>`;
     }).join('');
     openModal(`<h3>${st.boss ? '👑 ' : ''}${n}. ${st.name}</h3>${dialog}
+      ${newGear(st)}
       <div class="phys"><b>📘 오늘의 물리 — ${st.concept}</b><br>${st.card}</div>
       <div class="goals">${goals.join('<br>')}</div>
       <div class="energy">🏕️ <b>마을 에너지</b>: 적이 도착하면 줄어요(일반 적 1마리 −1${leaks ? ', ' + leaks : ''}). 0이 되면 패배!<br>도착해도 되는 일반 적 수: <b>Easy ${st.lives.easy}마리 · Normal ${st.lives.normal}마리 · Hard ${st.lives.hard}마리</b></div>
@@ -80,7 +90,7 @@
     cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.aspectRatio = g.COLS + '/' + g.ROWS;
     $('hud-name').innerHTML = `${n}. ${g.stage.name} <small>${TD.DIFF[d].name}</small>`;
     $('btn-speed').textContent = '⏩ ×1'; $('stagebox').classList.remove('zoom'); $('btn-zoom').textContent = '🔍 확대';
-    hLives = g.lives; hf = null; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); show('scr-play'); coach(); refresh(); last = performance.now();
+    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); show('scr-play'); coach(); refresh(); last = performance.now();
   }
 
   function cellOf(ev) {
@@ -125,7 +135,7 @@
       acts.append(btn('닫기', () => { selE = null; refresh(); }));
     } else if (sel && g.towers.includes(sel)) {
       const d = TD.TOWER[sel.type], lvName = sel.lv === 3 ? ' · ' + d[sel.branch].label.split(' (')[0] : '';
-      el.innerHTML = `<b>${d.icon} ${d.name}</b> ${d.up2 ? sel.lv + '단계' + lvName : ''} <span class="c">[${d.concept}]</span><br>${d.desc}`;
+      el.innerHTML = `<b>${d.icon} ${d.name}</b> ${d.up2 ? sel.lv + '단계' + lvName : ''} <span class="c">[${d.concept}]</span><br>${d.desc}<br><span class="c">🎯 ${d.vs.length ? d.vs.map(t => TD.ENEMY[t].icon + TD.ENEMY[t].name).join(' · ') : '길 만들기'}</span> <span class="c">📍 ${d.tip}</span>`;
       if (d.up2 && sel.lv < 3) {
         const c = TD.upCost(sel), no = g.gold < c;
         if (sel.lv === 1) acts.append(btn(`⬆ 강화 🪙${c}<br><small>${d.up2.label}</small>`, () => { A.sfx('upgrade'); g.upgrade(sel); offerUndo('강화'); refresh(); }, no));
@@ -139,6 +149,7 @@
     } else if (build) {
       const d = TD.TOWER[build];
       el.innerHTML = `<b>${d.icon} ${d.name}</b> 🪙${d.cost} <span class="c">[${d.concept}]</span><br>${d.desc}<br>` +
+        `<span class="c">📍 ${d.tip}</span><br>` +
         (ghost ? (msg ? `<b style="color:#ff9a8a">${msg}</b>` : '같은 칸을 한 번 더 누르면 설치해요.') : '빈 칸을 눌러 위치를 보세요. 점선이 지금 적이 가는 길이에요.');
     } else {
       const nx = Math.min(g.wave + 1, TD.WAVE_N), types = [...new Set(g.waveInfo(nx).map(x => x[0]))];
@@ -175,24 +186,59 @@
   }
   function offerUndo(what) { undoUntil = performance.now() + 8000; const b = $('undo'); b.textContent = `↩ ${what} 되돌리기`; b.hidden = false; }
   $('undo').onclick = () => { if (!g || performance.now() > undoUntil) return; const m = g.undo(); $('undo').hidden = true; sel = null; ghost = null; if (m) { A.sfx('click'); toast(m); } refresh(); };
+  const wallCells = () => { const m = TD.mazeExample(stageNo, 'wide'), first = m.cells.filter(c => c[0] === m.cells[0][0]); return first.slice(0, 5); };
+  const fireCell = () => { const sp = TD.bestSpot(g, 'fire'); return sp ? [sp] : null; };
   const COACH = [
-    { t: '🕳️에서 🏕️까지 적이 걸어와요. 점선이 지금 적이 가는 길이에요. 적이 도착하면 마을 에너지(위의 🏕️)가 줄어요.', ok: true },
-    { t: '🧱 돌무더기를 고르고, 같은 칸을 두 번 눌러 벽 3개를 쌓아 보세요. 벽을 쌓으면 점선 길이 꼬불꼬불 길어져요!', until: () => g.stats.walls >= 3, pulse: 'wall' },
-    { t: '🔥 불화살을 골라 길 옆에 설치해요. 사거리(흰 원) 안을 지나는 적만 맞아요.', until: () => (g.stats.built.fire || 0) >= 1, pulse: 'fire' },
-    { t: '▶ 웨이브를 시작해 봐요! 아래 단추를 눌러요.', until: () => g.wave >= 1, pulse: 'wave' },
-    { t: '적을 직접 눌러 보세요. 약점과 도착했을 때 에너지 피해가 보여요.', until: () => !!selE || !g.running, ok: true },
-    { t: '웨이브가 끝나면 정리 시간이에요! 모은 🪙로 포탑을 누르고 강화하거나 새 포탑을 더 세워요. 실수하면 ↩ 되돌리기도 있어요.', ok: true, last: true },
+    { t: '🕳️(출발)에서 🏕️(마을)까지 짐승이 걸어와요. 점선이 지금 가는 길이에요. 적이 도착하면 마을 에너지(위쪽 🏕️ 바)가 줄고, 0이 되면 져요.', ok: true },
+    { t: '🧱 돌무더기를 고르고, 반짝이는 칸을 하나씩 두 번 눌러 쌓아 보세요(첫 줄 4칸). 이렇게 한 줄로 쌓으면 적이 빙 돌아서 길이 길어져요. 길이 길수록 포탑이 오래 쏴요!', until: () => g.stats.walls >= 4, pulse: 'wall', cells: wallCells },
+    { t: '🔥 불화살을 골라 반짝이는 칸에 설치해요. 길이 사거리 원 안에 가장 길게 들어오는 자리예요. 사거리 안을 지나는 적만 맞아요.', until: () => (g.stats.built.fire || 0) >= 1, pulse: 'fire', cells: fireCell },
+    { t: '▶ 이제 첫 웨이브를 시작해요! 아래 주황 단추를 눌러요.', until: () => g.wave >= 1, pulse: 'wave' },
+    { t: '웨이브가 진행 중이에요. 적을 직접 눌러 보세요. 약점과 도착했을 때 에너지 피해가 보여요.', until: () => !!selE || !g.running, ok: true },
+    { t: '웨이브가 끝나면 정리 시간이에요! 모은 🪙로 포탑을 눌러 강화하거나, 길을 더 꼬아 보세요. 이제 앞으로 웨이브가 지날 때마다 배속·자동 같은 기능을 하나씩 알려 드릴게요.', ok: true, last: true },
   ];
+  /* 웨이브가 지나가며 하나씩 알려 주는 기능 소개 */
+  const FEATURES = [
+    { id: 'speed', at: 1, pulse: ['btn-speed', 'btn-auto'], t: '⏩ <b>배속</b>: 누를 때마다 ×1 → ×2 → ×3. 적이 오기까지 기다릴 때 빠르게 돌려요. 🔁 <b>자동</b>: 켜면 준비 시간이 끝나면 다음 웨이브를 알아서 시작해요(꺼 두면 직접 눌러요).' },
+    { id: 'upgrade', at: 2, t: '⬆ <b>강화</b>: 설치한 포탑을 눌러 강화해요. 2단계는 바로 강해지고, 3단계는 두 갈래 중 하나를 골라요. 초록 ⬆ 표시가 뜨는 포탑이 강화할 수 있는 포탑이에요. 설치한 포탑은 팔면 70%를 돌려받아요.' },
+    { id: 'undo', at: 3, pulse: ['btn-pause'], t: '↩ <b>되돌리기</b>: 설치·강화·팔기를 하면 8초 동안 왼쪽 아래에 되돌리기 단추가 떠요. ⏸ <b>일시정지</b> 중에도 설치와 강화를 할 수 있어서, 천천히 생각하며 배치해도 돼요.' },
+    { id: 'helper', at: 4, pulse: ['btn-hint'], t: '💡 <b>도우미</b>: 막히면 💡 단추를 눌러요. 다음 웨이브에 맞는 포탑, 강화할 포탑, 설치하기 좋은 칸을 알려 드려요. 도우미가 먼저 말을 걸기도 해요(도움말에서 끌 수 있어요).' },
+    { id: 'maze', at: 5, pulse: ['btn-maze'], t: '🌀 <b>빙글빙글 미로</b>: 벽 기둥을 번갈아 위·아래를 비워 두면 적이 S자로 빙글빙글 돌아가서 길이 훨씬 길어져요. 📐 <b>미로</b> 단추를 눌러 예시를 지도 위에서 보세요.', action: () => showMaze('wide') },
+  ];
+  function nextFeature() {
+    const seen = TD.save.get().tips || {}, f = FEATURES.find(x => !seen[x.id] && g.wave >= x.at);
+    return f || null;
+  }
   function coach() {
-    const el = $('coach'); if (coachI < 0 || coachI >= COACH.length) { el.hidden = true; shop.querySelectorAll('.pulse').forEach(x => x.classList.remove('pulse')); $('btn-wave').classList.remove('pulse'); return; }
+    const el = $('coach'); coachCells = null;
+    shop.querySelectorAll('.pulse').forEach(x => x.classList.remove('pulse')); document.querySelectorAll('#scr-play .btn.pulse').forEach(x => x.classList.remove('pulse'));
+    if (tipQ) {                                                      // 기능 소개 한 장
+      el.hidden = false; el.innerHTML = `<span>${tipQ.t}</span> <button class="btn sm go" id="coach-ok">알겠어요</button> <button class="btn sm" id="coach-skip">소개 끄기</button>`;
+      (tipQ.pulse || []).forEach(id => $(id).classList.add('pulse'));
+      $('coach-ok').onclick = () => { const t = tipQ; tipQ = null; const s = TD.save.get(); (s.tips = s.tips || {})[t.id] = true; TD.save.flush(); coach(); if (t.action) t.action(); };
+      $('coach-skip').onclick = () => { const s = TD.save.get(); s.tips = {}; FEATURES.forEach(f => { s.tips[f.id] = true; }); TD.save.flush(); tipQ = null; coach(); };
+      return;
+    }
+    if (coachI < 0 || coachI >= COACH.length) { el.hidden = true; return; }
     const s = COACH[coachI]; el.hidden = false;
-    el.innerHTML = `<span>${s.t}</span> ${s.ok ? '<button class="btn sm go" id="coach-ok">확인</button>' : ''} <button class="btn sm" id="coach-skip">건너뛰기</button>`;
+    el.innerHTML = `<span>${s.t}</span> ${s.ok ? '<button class="btn sm go" id="coach-ok">확인</button>' : ''} <button class="btn sm" id="coach-skip">가이드 건너뛰기</button>`;
     shop.querySelectorAll('button').forEach(b => b.classList.toggle('pulse', b.dataset.k === s.pulse)); $('btn-wave').classList.toggle('pulse', s.pulse === 'wave');
+    if (s.cells) coachCells = s.cells();
     if ($('coach-ok')) $('coach-ok').onclick = () => coachNext();
     $('coach-skip').onclick = () => { coachI = COACH.length; TD.save.get().tutorial = true; TD.save.flush(); coach(); };
   }
   function coachNext() { coachI++; if (coachI >= COACH.length) { TD.save.get().tutorial = true; TD.save.flush(); } coach(); }
-  function coachTick() { if (coachI >= 0 && coachI < COACH.length) { const s = COACH[coachI]; if (s.until && s.until()) coachNext(); } }
+  function coachTick() {
+    if (tipQ) return;
+    if (coachI >= 0 && coachI < COACH.length) { const s = COACH[coachI]; if (s.until && s.until()) coachNext(); return; }
+    if (!g.running && !g.over && g.wave >= 1 && !paused && tipWave !== g.wave) { tipWave = g.wave; const f = nextFeature(); if (f) { tipQ = f; coach(); } }
+  }
+  /* 미로 예시 보기 */
+  function showMaze(kind) {
+    maze = TD.mazeExample(stageNo, kind); hf = null; build = sel = selE = ghost = null;
+    const el = $('info'), acts = $('acts'); acts.innerHTML = '';
+    el.innerHTML = `<b>🌀 빙글빙글 미로 예시 (${kind === 'tight' ? '촘촘한' : '넓은'} S자)</b><br>반투명 벽이 예시 위치예요. 벽 기둥마다 <b>위·아래를 번갈아 비워</b> 두면 적이 지그재그로 돌아가요. 지금 길 <b>${g.routeLen()}칸</b> → 예시대로면 <b>${maze.len}칸</b>.<br><span class="c">${kind === 'tight' ? '기둥 간격이 2칸이라 길이 가장 길지만 포탑은 벽 기둥 사이에 끼워 넣어야 해요.' : '기둥 간격이 3칸이라 두 줄 사이 빈 칸에 포탑을 놓을 수 있어요.'} 포탑도 벽이니 기둥 자리에 섞어 놓아도 돼요. 단, 길을 완전히 막으면 안 돼요!</span>`;
+    acts.append(btn(kind === 'tight' ? '넓은 S자 보기' : '촘촘한 S자 보기', () => showMaze(kind === 'tight' ? 'wide' : 'tight')), btn('닫기', () => { maze = null; refresh(); }));
+  }
   function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 3200); }
   function setPause(p) { paused = p; $('pausemask').hidden = !p; $('btn-pause').textContent = p ? '▶ 계속하기' : '⏸ 일시정지'; if (!p) last = performance.now(); }
   function startWaveNow() {
@@ -244,6 +290,7 @@
   document.querySelectorAll('.a-sfx').forEach(b => b.onclick = () => { A.init(); A.toggle('sfx'); A.sfx('click'); audioBtns(); });
   audioBtns();
   $('btn-hint').onclick = hint;
+  $('btn-maze').onclick = () => { if (maze) { maze = null; refresh(); } else showMaze('wide'); };
   $('btn-help').onclick = () => openModal(`<h3>📖 이렇게 해요</h3>
     <p>짐승들은 <b>출발 칸(🕳️)에서 도착 칸(🏕️)</b>까지 막히지 않은 가장 짧은 길로 와요. 도착하면 ❤️가 줄어요.</p>
     <p><b>🧱 돌무더기</b>와 포탑은 모두 벽이에요. 벽으로 길을 꼬불꼬불 만들면 적이 오래 걸어서 포탑이 더 오래 쏴요. 길을 완전히 막는 곳에는 지을 수 없어요. 점선이 지금 가는 길이에요.</p>
@@ -290,6 +337,10 @@
       const bw = big ? 44 : 28, by = e.y - (big ? 30 : 22);
       ctx.fillStyle = '#300'; ctx.fillRect(e.x - bw / 2, by, bw, 4); ctx.fillStyle = big ? '#ffb347' : '#5f5'; ctx.fillRect(e.x - bw / 2, by, bw * Math.max(0, e.hp / e.maxhp), 4);
     }
+    if (coachCells) { const k = (performance.now() % 900) / 900; coachCells.forEach((c, i) => { ctx.fillStyle = '#ffd54a' + (k < .5 ? '55' : '33'); ctx.fillRect(c[0] * C, c[1] * C, C, C); ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2; ctx.strokeRect(c[0] * C + 1, c[1] * C + 1, C - 2, C - 2); });
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; if (coachCells.length > 1) coachCells.forEach((c, i) => ctx.fillText(i + 1, c[0] * C + 20, c[1] * C + 20)); }
+    if (maze) { ctx.globalAlpha = .55; maze.cells.forEach(c => { ctx.fillStyle = '#c47a3a'; ctx.fillRect(c[0] * C + 3, c[1] * C + 3, C - 6, C - 6); ctx.fillStyle = '#000'; ctx.font = '20px serif'; ctx.fillText('🧱', c[0] * C + 20, c[1] * C + 21); }); ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#7ec8ff'; ctx.lineWidth = 3; ctx.setLineDash([4, 6]); ctx.beginPath(); maze.route.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.setLineDash([]); }
     if (hf && hf.cell) { const k = (performance.now() % 1000) / 1000; ctx.strokeStyle = '#7ec8ff'; ctx.lineWidth = 3; ctx.globalAlpha = 1 - k * 0.6; ctx.strokeRect(hf.cell[0] * C - k * 5, hf.cell[1] * C - k * 5, C + k * 10, C + k * 10); ctx.globalAlpha = 1; }
     if (selE && selE.alive) { ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(selE.x, selE.y, 20, 0, 7); ctx.stroke(); }
     for (const p of g.projs) {
@@ -347,4 +398,11 @@
   }
   window.__td = { get g() { return g; }, start, brief };         // 시험용
   renderSelect(); requestAnimationFrame(frame);
+  if (!TD.save.get().tutorial && !getRun()) {                       // 처음 오면 가이드와 함께 바로 시작
+    openModal(`<h3>🧙 처음 오셨군요!</h3><p>저는 도우미 <b>불쇠</b>예요. 벽으로 길을 꼬아 짐승을 막는 게임이에요.</p>
+      <p>첫 판은 제가 <b>어디에 무엇을 놓을지</b> 칸을 짚어 드리면서 같이 해요. 배속·자동 같은 기능도 웨이브가 지나가며 하나씩 알려 드릴게요.</p>
+      <div class="row"><button class="btn" id="w-skip">나중에 할게요</button><button class="btn go" id="w-go">가이드와 시작</button></div>`);
+    $('w-go').onclick = () => { closeModal(); start(1, 'easy'); };
+    $('w-skip').onclick = () => { closeModal(); };
+  }
 })();

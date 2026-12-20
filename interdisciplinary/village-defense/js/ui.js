@@ -11,6 +11,13 @@
 
   const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); window.scrollTo(0, 0); A.music(id === 'scr-select' ? 'menu' : 'battle'); };
   document.addEventListener('pointerdown', () => A.init(), { once: true });
+  // 지도를 남는 칸 안에 비율을 지켜 맞춘다(스크롤 없는 한 화면 구성)
+  function fit() {
+    if (!g) return; const b = $('stagebox'), z = b.classList.contains('zoom'); if (z) { cv.style.width = ''; cv.style.height = ''; return; }
+    const w = b.clientWidth, h = b.clientHeight; if (!w || !h) return; const r = g.COLS / g.ROWS, cw = Math.floor(Math.min(w, h * r));
+    cv.style.width = cw + 'px'; cv.style.height = Math.floor(cw / r) + 'px';
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(document.getElementById('stagebox')); window.addEventListener('resize', fit);
   const closeModal = () => { $('modal').hidden = true; };
   const openModal = html => { $('modal-card').innerHTML = html; $('modal').hidden = false; };
   const released = n => n <= TD.RELEASE.stages;
@@ -87,10 +94,10 @@
   }
   function start(n, d, resuming) {
     g = TD.create(n, d); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
-    cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.aspectRatio = g.COLS + '/' + g.ROWS;
+    cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.setProperty('--ar', g.COLS + '/' + g.ROWS);
     $('hud-name').innerHTML = `${n}. ${g.stage.name} <small>${TD.DIFF[d].name}</small>`;
-    $('btn-speed').textContent = '⏩ ×1'; $('stagebox').classList.remove('zoom'); $('btn-zoom').textContent = '🔍 확대';
-    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); show('scr-play'); coach(); refresh(); last = performance.now();
+    $('btn-speed').textContent = '⏩ ×1'; $('stagebox').classList.remove('zoom'); $('btn-zoom').textContent = '🔍';
+    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); show('scr-play'); fit(); coach(); refresh(); last = performance.now();
   }
 
   function cellOf(ev) {
@@ -185,8 +192,8 @@
     const cand = TD.advice(g).filter(a => (!hSeen[a.id] || now - hSeen[a.id] > 120000) && (!g.running || a.prio >= 80));
     if (cand.length) { hLastAuto = now; helperShow(cand[0], false); }
   }
-  function offerUndo(what) { undoUntil = performance.now() + 8000; const b = $('undo'); b.textContent = `↩ ${what} 되돌리기`; b.hidden = false; }
-  $('undo').onclick = () => { if (!g || performance.now() > undoUntil) return; const m = g.undo(); $('undo').hidden = true; sel = null; ghost = null; if (m) { A.sfx('click'); toast(m); } refresh(); };
+  function offerUndo(what) { undoUntil = performance.now() + 8000; const b = $('undo'); b.title = `${what} 되돌리기`; b.disabled = false; }
+  $('undo').onclick = () => { if (!g || performance.now() > undoUntil) return; const m = g.undo(); $('undo').disabled = true; sel = null; ghost = null; if (m) { A.sfx('click'); toast(m); } refresh(); };
   const wallCells = () => { const m = TD.mazeExample(stageNo, 'wide'), first = m.cells.filter(c => c[0] === m.cells[0][0]); return first.slice(0, 5); };
   const fireCell = () => { const sp = TD.bestSpot(g, 'fire'); return sp ? [sp] : null; };
   const COACH = [
@@ -201,7 +208,7 @@
   const FEATURES = [
     { id: 'speed', cond: (c, p) => c >= 1, pulse: ['btn-speed', 'btn-auto'], t: '⏩ <b>배속</b>: 누를 때마다 ×1 → ×2 → ×3. 적이 오기까지 기다릴 때 빠르게 돌려요. 🔁 <b>자동</b>: 켜면 준비 시간이 끝나면 다음 웨이브를 알아서 시작해요(꺼 두면 직접 눌러요).' },
     { id: 'upgrade', cond: (c, p) => p >= 2, t: '🔓 <b>강화가 열렸어요!</b> 설치한 포탑을 눌러 ⬆ 강화해요. 지금은 2단계까지예요. 초록 ⬆ 표시가 뜨는 포탑이 강화할 수 있는 포탑이에요. 어떤 포탑을 강화할지는 <b>많이 쏜 포탑</b>(도우미가 알려 줘요)이나 <b>적이 가장 많이 지나가는 길목</b>의 포탑이 좋아요. 팔면 70%를 돌려받아요.' },
-    { id: 'undo', cond: (c, p) => c >= 3, pulse: ['btn-pause'], t: '↩ <b>되돌리기</b>: 설치·강화·팔기를 하면 8초 동안 왼쪽 아래에 되돌리기 단추가 떠요. ⏸ <b>일시정지</b> 중에도 설치와 강화를 할 수 있어서, 천천히 생각하며 배치해도 돼요.' },
+    { id: 'undo', cond: (c, p) => c >= 3, pulse: ['btn-pause'], t: '↩ <b>되돌리기</b>: 설치·강화·팔기를 하면 8초 동안 ↩ 단추가 노랗게 켜져요. ⏸ <b>일시정지</b> 중에도 설치와 강화를 할 수 있어서, 천천히 생각하며 배치해도 돼요.' },
     { id: 'helper', cond: (c, p) => c >= 4, pulse: ['btn-hint'], t: '💡 <b>도우미</b>: 막히면 💡 단추를 눌러요. 다음 웨이브에 맞는 포탑, 강화할 포탑, 설치하기 좋은 칸을 알려 드려요. 도우미가 먼저 말을 걸기도 해요(도움말에서 끌 수 있어요).' },
     { id: 'maze', cond: (c, p) => c >= 5, pulse: ['btn-maze'], t: '🌀 <b>빙글빙글 미로</b>: 벽 기둥을 번갈아 위·아래를 비워 두면 적이 S자로 빙글빙글 돌아가서 길이 훨씬 길어져요. 📐 <b>미로</b> 단추를 눌러 예시를 지도 위에서 보세요.', action: () => showMaze('wide') },
     { id: 'branch', cond: (c, p) => p >= 25, t: '🔓 <b>3단계 강화(갈림길)가 열렸어요!</b> 2단계 포탑을 눌러 강화하면 <b>두 갈래 중 하나</b>를 골라요. 예: 투석기는 "확산탄(범위)"과 "정밀 투석(사거리·피해)". 다음 웨이브의 적에 맞는 쪽을 고르세요. 한 번 고르면 되돌리기 8초 안에만 취소할 수 있어요.' },
@@ -242,7 +249,7 @@
     acts.append(btn(kind === 'tight' ? '넓은 S자 보기' : '촘촘한 S자 보기', () => showMaze(kind === 'tight' ? 'wide' : 'tight')), btn('닫기', () => { maze = null; refresh(); }));
   }
   function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 3200); }
-  function setPause(p) { paused = p; $('pausemask').hidden = !p; $('btn-pause').textContent = p ? '▶ 계속하기' : '⏸ 일시정지'; if (!p) last = performance.now(); }
+  function setPause(p) { paused = p; $('pausemask').hidden = !p; $('btn-pause').textContent = p ? '▶' : '⏸'; if (!p) last = performance.now(); }
   function startWaveNow() {
     if (!g || g.running || g.over || g.wave >= TD.WAVE_N) return;
     if (g.wave > 0 && prepT > 3) { const b = Math.min(10, Math.floor(prepT * 0.4)); if (b > 0) { g.gold += b; toast(`일찍 시작! 보너스 +🪙${b}`); } }
@@ -285,7 +292,7 @@
   $('btn-speed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; $('btn-speed').textContent = '⏩ ×' + speed; };
   $('btn-pause').onclick = () => setPause(!paused);
   $('btn-resume').onclick = () => setPause(false);
-  $('btn-zoom').onclick = () => { const z = $('stagebox').classList.toggle('zoom'); $('btn-zoom').textContent = z ? '🔍 축소' : '🔍 확대'; };
+  $('btn-zoom').onclick = () => { const z = $('stagebox').classList.toggle('zoom'); $('btn-zoom').textContent = z ? '🔎' : '🔍'; fit(); };
   $('btn-quit').onclick = () => { if (g && !g.over) saveRun(); g = null; renderSelect(); show('scr-select'); };
   const audioBtns = () => { ['bgm', 'sfx'].forEach(k => document.querySelectorAll('.a-' + k).forEach(b => { b.textContent = (k === 'bgm' ? '🎵' : '🔊') + (A.set[k] ? '' : '✕'); b.classList.toggle('off', !A.set[k]); })); };
   document.querySelectorAll('.a-bgm').forEach(b => b.onclick = () => { A.init(); A.toggle('bgm'); audioBtns(); });
@@ -392,7 +399,7 @@
     wasRunning = g.running;
     if (now - lastSave > 4000 && !g.over) { lastSave = now; saveRun(); }
     if (g.over) { clearRun(); helperHide(); } else { coachTick(); if (now - (frame.h || 0) > 1000) { frame.h = now; helperTick(now); } }
-    if (!$('undo').hidden && performance.now() > undoUntil) $('undo').hidden = true;
+    if (!$('undo').disabled && performance.now() > undoUntil) $('undo').disabled = true;
     for (const k of g.ev.splice(0)) A.sfx(k);
     if (g.over) A.stopMusic(); else A.music(g.stage.boss && g.wave >= TD.WAVE_N ? 'boss' : 'battle');
     if (g.gold !== lG || g.lives !== lL || g.running !== lR || g.over !== lO) { lG = g.gold; lL = g.lives; lR = g.running; lO = g.over; refresh(); }

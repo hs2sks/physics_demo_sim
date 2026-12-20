@@ -25,7 +25,7 @@
       else if (ch === '#' || ch === 'W') stat0.add(key(x, y)); else if (ch === 'm') mud.add(key(x, y)); } });
     const exitSet = new Set(exits.map(e => key(e[0], e[1])));
     const g = { stage: st, diff: diffKey || 'normal', D, COLS, ROWS, spawns, exits, rows, mud, staticBlocked: stat0,
-      gold: Math.round(st.startGold * D.gold), maxLives: D.lives, lives: D.lives, wave: 0, running: false, over: null, kills: 0, time: 0,
+      gold: Math.round(st.startGold * D.gold), maxLives: (st.lives && st.lives[diffKey || 'normal']) || D.lives, lives: (st.lives && st.lives[diffKey || 'normal']) || D.lives, wave: 0, running: false, over: null, kills: 0, time: 0,
       towers: [], enemies: [], projs: [], fx: [], ev: [], record: false, queue: [], wt: 0, nextId: 1, spawnIdx: 0, stats: { walls: 0, built: {} }, avail: TD.towersFor(stageNo) };
 
     const E = k => { if (g.record) g.ev.push(k); };          // 소리 이벤트(화면이 읽어 감)
@@ -81,20 +81,22 @@
       if (!g.avail.includes(type)) return '아직 열리지 않았어요';
       const def = TD.TOWER[type];
       if (g.gold < def.cost) return '자원이 부족해요';
-      if (def.block) {
-        for (const e of g.enemies) if (!e.def.fly) { const [x, y] = cellOf(e.x, e.y); if (x === cx && y === cy) return '적이 서 있어요'; }
-        const f = bfs(blockedSet([cx, cy]));
-        if (spawns.some(s => f[key(s[0], s[1])] === Infinity)) return '길을 완전히 막을 수는 없어요';
-        for (const e of g.enemies) if (!e.def.fly) { const [x, y] = cellOf(e.x, e.y); if (f[key(x, y)] === Infinity) return '적이 갇혀서 설치할 수 없어요'; }
-      }
+      if (def.block) return blockMsg(cx, cy);
       return '';
     };
+    function blockMsg(cx, cy) {
+      for (const e of g.enemies) if (!e.def.fly) { const [x, y] = cellOf(e.x, e.y); if (x === cx && y === cy) return '적이 서 있어요'; }
+      const f = bfs(blockedSet([cx, cy]));
+      if (spawns.some(s => f[key(s[0], s[1])] === Infinity)) return '길을 완전히 막을 수는 없어요';
+      for (const e of g.enemies) if (!e.def.fly) { const [x, y] = cellOf(e.x, e.y); if (f[key(x, y)] === Infinity) return '적이 갇혀서 설치할 수 없어요'; }
+      return '';
+    }
     g.place = (type, cx, cy) => {
       if (g.canPlace(type, cx, cy)) return null;
       g.gold -= TD.TOWER[type].cost;
       const [x, y] = cc(cx, cy);
-      const t = { id: g.nextId++, type, cx, cy, x, y, lv: 1, branch: null, cd: 0.3, spent: TD.TOWER[type].cost };
-      g.towers.push(t); recompute();
+      const t = { id: g.nextId++, type, cx, cy, x, y, lv: 1, branch: null, cd: 0.3, spent: TD.TOWER[type].cost, shots: 0, born: g.wave };
+      g.towers.push(t); recompute(); g.last = { k: 'place', t };
       if (type === 'wall') g.stats.walls++; g.stats.built[type] = (g.stats.built[type] || 0) + 1;
       return t;
     };
@@ -102,9 +104,29 @@
     g.upgrade = (t, branch) => {
       if (g.canUpgrade(t)) return false;
       if (t.lv === 2 && branch !== 'a' && branch !== 'b') return false;
-      const c = upCost(t); g.gold -= c; t.spent += c; t.lv++; if (t.lv === 3) t.branch = branch; return true;
+      const c = upCost(t); g.last = { k: 'up', t, cost: c, fromLv: t.lv }; g.gold -= c; t.spent += c; t.lv++; if (t.lv === 3) t.branch = branch; return true;
     };
-    g.sell = t => { g.gold += Math.round(t.spent * 0.7); g.towers.splice(g.towers.indexOf(t), 1); recompute(); };
+    g.sell = t => { const refund = Math.round(t.spent * 0.7); g.gold += refund; g.towers.splice(g.towers.indexOf(t), 1); recompute(); g.last = { k: 'sell', t, refund }; };
+    g.undo = () => {                                  // 직전 행동 한 번 되돌리기(설치·강화·팔기)
+      const a = g.last; if (!a) return ''; g.last = null;
+      if (a.k === 'place') { const i = g.towers.indexOf(a.t); if (i < 0) return ''; g.towers.splice(i, 1); g.gold += a.t.spent; if (a.t.type === 'wall') g.stats.walls--; g.stats.built[a.t.type]--; recompute(); return '설치를 취소했어요'; }
+      if (a.k === 'up') { if (!g.towers.includes(a.t)) return ''; a.t.lv = a.fromLv; if (a.fromLv < 3) a.t.branch = null; a.t.spent -= a.cost; g.gold += a.cost; return '강화를 취소했어요'; }
+      if (g.gold < a.refund) return '자원이 부족해서 되돌릴 수 없어요';
+      if (g.towerAt(a.t.cx, a.t.cy)) return '';
+      if (TD.TOWER[a.t.type].block) { const m = blockMsg(a.t.cx, a.t.cy); if (m) return '되돌릴 수 없어요: ' + m; }
+      g.gold -= a.refund; g.towers.push(a.t); recompute(); return '팔기를 취소했어요';
+    };
+    /* 판 저장·복원(이어하기). 날아가는 중인 투사체·효과는 저장하지 않는다 */
+    g.serialize = () => ({ v: 1, stage: st.n, diff: g.diff, gold: g.gold, lives: g.lives, wave: g.wave, kills: g.kills, time: g.time, wt: g.wt, running: g.running, spawnIdx: g.spawnIdx, nextId: g.nextId, stats: g.stats, queue: g.queue,
+      towers: g.towers.map(t => ({ id: t.id, type: t.type, cx: t.cx, cy: t.cy, lv: t.lv, branch: t.branch, cd: t.cd, spent: t.spent, shots: t.shots, born: t.born })),
+      enemies: g.enemies.map(e => ({ id: e.id, type: e.type, hm: e.hm, hp: e.hp, maxhp: e.maxhp, burn: e.burn, burnDps: e.burnDps, x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty, hx: e.hx, hy: e.hy, rem: e.rem, fx: e.fx, fy: e.fy, sm: e.sm })) });
+    g.restore = s => {
+      Object.assign(g, { gold: s.gold, lives: s.lives, wave: s.wave, kills: s.kills, time: s.time, wt: s.wt, running: s.running, spawnIdx: s.spawnIdx, nextId: s.nextId, stats: s.stats, queue: s.queue });
+      g.towers = s.towers.map(t => Object.assign({}, t, { x: cc(t.cx, t.cy)[0], y: cc(t.cx, t.cy)[1] }));
+      recompute();
+      g.enemies = s.enemies.map(e => Object.assign({ def: TD.ENEMY[e.type], alive: true, slow: 1, hit: 0 }, e));
+      g.projs = []; g.fx = []; g.ev = []; g.last = null;
+    };
 
     g.startWave = () => {
       if (g.running || g.over || g.wave >= TD.WAVE_N) return false;
@@ -188,7 +210,7 @@
           if (!best || e.rem < best.rem) best = e;
         }
         if (!best) continue;
-        t.cd = s.cd; t.aim = Math.atan2(best.y - t.y, best.x - t.x);
+        t.cd = s.cd; t.shots = (t.shots || 0) + 1; t.aim = Math.atan2(best.y - t.y, best.x - t.x);
         if (t.type === 'catapult') {
           const d0 = Math.hypot(best.x - t.x, best.y - t.y), T = Math.max(0.35, d0 / s.vh);
           const pr = predict(best, best.def.speed * best.slow * T);

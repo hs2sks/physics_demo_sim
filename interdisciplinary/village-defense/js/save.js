@@ -6,6 +6,7 @@
   function put() { try { localStorage.setItem(K, JSON.stringify(mem.v)); } catch (e) { /* 저장 불가면 이번 접속만 유지 */ } }
   const S = TD.save = {
     get: load,
+    flush: put,
     rec(n, d) { const s = load().stages[n]; return (s && s[d]) || null; },
     bestStars(n) { const s = load().stages[n]; return s ? Math.max(0, ...Object.values(s).map(x => x.stars)) : 0; },
     cleared(n) { const s = load().stages[n]; return !!s && Object.keys(s).length > 0; },

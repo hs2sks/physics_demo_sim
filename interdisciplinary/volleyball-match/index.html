@@ -249,7 +249,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   /* 치는 세기(서브·스파이크): 0 살살 · 1 보통 · 2 강타. tight = 타이밍 오차 배율, v = 속력 배율, margin = 네트 위 여유(m),
      spin = 손목으로 덮어 더하는 아래쪽 가속도(m/s²), slip = 선수 실수 확률 배율,
      diff = 받기 어려움에 더하는 값(서브), hit = 같은 값(스파이크). 값은 게임용으로 정한 것 */
-  const SWING = [{ name: '살살', tight: 0.8, v: 0.85, margin: 0.75, spin: 0, slip: 0.4, diff: -0.06, hit: 0 }, { name: '보통', tight: 1, v: 1, margin: 0.32, spin: 0, slip: 1, diff: 0, hit: 0 }, { name: '강타', tight: 1.3, v: 1.2, margin: 0.14, spin: 3, slip: 2, diff: 0.22, hit: 0.14 }];
+  const SWING = [{ name: '살살', tight: 0.8, v: 0.85, margin: 0.75, spin: 0, slip: 0.4, diff: -0.06, hit: 0 }, { name: '보통', tight: 1, v: 1, margin: 0.32, spin: 0, slip: 1, diff: 0, hit: 0 }, { name: '강타', tight: 1.3, v: 1.2, margin: 0.14, spin: 3, slip: 2, diff: 0.26, hit: 0.14 }];
   const SPREAD = { serveX: 4, serveY: 3, hitX: 4.5, hitY: 2.6 };                     // 강타의 방향 흔들림(m)
   const swingOf = pw => pw === 0 || pw === 2 ? pw : 1;
   const RATE = { toss: 0.6, recv: 0.48, pass: 0.65, set: 0.45, atk: 0.34, free: 0.55, dead: 0.8 };   // 화면 재생 배속(사람이 누를 수 있게 느리게)
@@ -643,7 +643,8 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const t = ph.team, i = ph.info, sk = statOf(m, t, ph.actor)[i.serve || i.touch ? 'recv' : 'dig'];
     if (ph.can && ph.dist > 1.7) tire(m, t, ph.actor, 0.025);
     if (!ph.can) return end(m, ph, other(t), i.serve ? `서브 득점: 공이 ${ph.tap.toFixed(2)}초 만에 와서 ${ph.dist.toFixed(1)} m 떨어진 선수가 닿지 못했습니다.` : `공격 성공: 빈 곳! ${ph.tap.toFixed(2)}초 동안 ${ph.dist.toFixed(1)} m 를 움직일 수 없었습니다.`, ph.flight, ph.tap, i.serve ? 'ace' : 'kill');
-    const q = tapQ(adj(err, sk)), pq = powerQ(power, i.speed), tg = recvTarget(i.speed);
+    let q = tapQ(adj(err, sk)); const pq = powerQ(power, i.speed), tg = recvTarget(i.speed);
+    if (i.free && q === 0 && err !== null && m.r() < 0.6) q = 0.45;                  // 찬스볼(느리게 넘어온 공)은 타이밍이 조금 어긋나도 대개 받는다
     const slip = q > 0 && m.r() < 0.1 * (1 - sk) * fm(m, t, ph.actor);                                      // 잘 눌러도 가끔은 미끄러진다
     const eff = q * (0.6 + 0.4 * pq) - i.diff * (1.25 - 0.5 * sk) - (slip ? 0.45 : 0) - Math.max(0, ph.attacks - 8) * 0.06;
     if (slip) blame(m, t, ph.actor);
@@ -810,7 +811,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     const block = pre !== null ? pre : misread ? (ph.misLane !== null && ph.misLane !== undefined ? ph.misLane : [0, 1, 2].filter(x => x !== aLane)[Math.floor(m.r() * 2)]) : aLane, by = LANE[block];
     let ready = blockReady(ph.tap, ph.choice, block, pre) * tapQ(adj(inp.jumpErr, bs));
     if (ready > 0 && m.r() < 0.06 * (1 - bs) * bfm) ready *= 0.4;
-    const D = defense(m, d, ph.atkY, block), blockers = D.blockers;
+    const D = defense(m, d, ph.atkY, block, ph.pos[d]), blockers = D.blockers;
     const blocker = blockers[0];
     tire(m, t, ph.actor, 0.012); if (ready > 0) for (const b of blockers) tire(m, d, b, 0.012);     // 점프는 체력을 쓴다
     const pos = copy(ph.pos);
@@ -892,7 +893,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     f.T = landTime(f);
     if (!inCourt(d, at(f, f.T))) return end(m, ph2, d, '아웃: 공이 코트를 벗어났습니다.', f, 0, 'hitErr');
     const spd = Math.hypot(f.vx, f.vy);
-    const tac = m.tactics[d], ease = (tac.block === 'one' ? 0.8 : 1) * (tac.def === 'back' ? 0.75 : tac.def === 'front' ? 1.18 : 1);
+    const tac = m.tactics[d], ease = (tac.block === 'one' ? 0.8 : 1) * (tac.def === 'back' ? 0.75 : tac.def === 'front' ? 1.3 : 1);
     const nx = receivePhase(m, pos, d, f, { speed: spd, diff: course === 2 ? (tac.def === 'back' ? 0.04 : 0) : (clamp((spd - 11) / 34, 0, 0.42) + 0.05 + (hard ? SWING[2].hit : 0)) * ease, attacks: ph.attacks + 1, blockers, rate: course === 2 ? RATE.free : RATE.atk, tip: course === 2, spin: spikeSpin, hitter: ph.actor });
     if (course !== 2 && hard && q >= 0.6) nx.note = '톱스핀 강타!';
     return nx;
@@ -2354,7 +2355,7 @@ const Fx = (function () {
           hint(`${p.info.free ? '넘어온 쉬운 공' : p.info.touch ? '블로커에 맞고 뜬 공' : p.info.serve ? p.info.name : p.info.speed < 9 ? '페인트' : '스파이크'}! ${n}: ${easy() ? '겹칠 때 누르세요.' : '겹칠 때 누르고, 초록 칸에서 떼세요.'}`);
           if (easy()) tapLabel('🤲 받기'); else tapLabel('🤲 누르고 있다가 떼기', p.info.speed);
         } else hint('빈 곳으로 온 공… 닿지 않습니다.');
-      } else if (!net2) ai = { err: E.aiErr(lv(), M.r), power: E.aiPower(lv(), M.r, p.info.speed) };
+      } else if (!net2) { let e = E.aiErr(lv(), M.r); if (e === null && p.info.free && M.r() < 0.65) e = (M.r() < 0.5 ? -1 : 1) * 0.2; ai = { err: e, power: E.aiPower(lv(), M.r, p.info.speed) }; }   // 컴퓨터도 찬스볼은 대개 받는다
     } else if (p.kind === 'pass') {
       if (p.note) Cheer.say(p.note);
       if (human(p.team)) {
@@ -2407,6 +2408,7 @@ const Fx = (function () {
     return {};
   }
   const next = () => {
+    if (ph.pos && cur.length && !net2 && (ph.kind === 'recv' || ph.kind === 'pass' || ph.kind === 'toss')) for (const tm of [0, 1]) for (let i = 0; i < 6; i++) ph.pos[tm][i] = cur[tm][i].slice();   // 끝나는 자리가 도착 자리인 국면은 '화면에 보이는 실제 자리'를 엔진에 알려 준다(아직 덜 온 선수가 이미 와 있다고 보고 판정하던 문제)
     const before = ph, after = E.resolve(M, input());
     if (dr && !dr.over && before.kind === DRILL[dr.kind][1] && (dr.kind !== 'serve' || before.team === 0)) judged(before, after);
     enter(after);

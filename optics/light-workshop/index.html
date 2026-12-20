@@ -59,6 +59,8 @@
   canvas { width:100%; display:block; background:#0d1117; border:1px solid var(--line); border-radius:8px; margin-top:8px; }
   a { color:var(--acc); }
   a.home { position:fixed; left:12px; bottom:12px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:20px; padding:8px 14px; font-size:.85rem; text-decoration:none; z-index:10; }
+  #splitGuide ol { margin:4px 0 0 1.2em; }
+  #splitGuide li { margin:3px 0; }
   #splitPanel iframe { height:70vh; min-height:360px; margin-top:6px; }
   @media (min-width:1000px) {
     body.split { max-width:1500px; }
@@ -162,6 +164,7 @@
       <h2 style="margin:0">🔬 관련 시뮬레이션 <span class="sub">(직접 값을 바꿔 보세요)</span></h2>
       <a id="splitNew" target="_blank" rel="noopener" class="sub">새 탭에서 열기 ↗</a>
     </div>
+    <div class="hintbox hidden" id="splitGuide"></div>
     <iframe id="splitFrame" title="관련 시뮬레이션" loading="lazy"></iframe>
   </div>
   </div>
@@ -255,7 +258,7 @@
     $('risk').style.width = Math.min(100, R.risk / R.risk_max * 100) + '%';
     $('riskTxt').textContent = R.risk + ' / ' + R.risk_max;
     ['vLobby','vCase','vReview','vDone'].forEach(id => $(id).classList.add('hidden'));
-    if (R.phase !== 'case' && R.phase !== 'review') { simSrc = ''; simOpen = false; applySplit(); }
+    if (R.phase !== 'case' && R.phase !== 'review') { simSrc = ''; simGuide = null; simOpen = false; applySplit(); }
     const key = R.phase + ':' + R.case_idx;
     const fresh = key !== viewKey; viewKey = key;
     if (R.phase === 'lobby') {
@@ -276,7 +279,7 @@
       $('question').textContent = '👉 ' + c.question; $('textbook').textContent = c.textbook;
       buildForm(c);
       $('subMsg').textContent = '';
-      simSrc = ''; simOpen = false; applySplit(); const k0 = viewKey; caseSim(d).then(src => { if (viewKey === k0 && last.room.phase === 'case') { simSrc = src; applySplit(); } });
+      simSrc = ''; simGuide = null; simOpen = false; applySplit(); const k0 = viewKey; caseSim(d).then(pl => { if (pl && viewKey === k0 && last.room.phase === 'case') { simSrc = pl.src; simGuide = pl.guide; applySplit(); } });
     }
     const sig = c.clues.map(x => x.role + '|' + (x.cover || '')).join(',');
     if (fresh || sig !== clueSig) { clueSig = sig; buildClues(c.clues); }
@@ -365,7 +368,7 @@
       $('rvExplain').innerHTML = '<b>풀이</b><br>' + rv.explain;
       $('rvLink').innerHTML = rv.link ? '🔗 <a href="' + esc(rv.link.href) + '" target="_blank" rel="noopener">' + esc(rv.link.label) + '</a>' : '';
       startSim(rv.sim);
-      simSrc = simSrcOf(rv.sim, rv.link); simOpen = !!simSrc; $('rvLink').innerHTML = ''; applySplit();
+      simSrc = simSrcOf(rv.sim, rv.link); simGuide = null; simOpen = !!simSrc; $('rvLink').innerHTML = ''; applySplit();
     }
     $('rvMine').innerHTML = m.solved ? '<div class="win">🎉 ' + (solo ? '해결' : '우리 모둠 해결') + ' (+' + m.points + '점)</div>'
                                      : '<div class="hintbox" style="border-color:var(--bad);background:#2a1212">' + (solo ? '이번엔 풀지 못했어요. 아래 풀이를 읽고 어디서 막혔는지 짚어 봐요.' : '우리 모둠은 시간 안에 못 풀었어요. 아래 풀이를 읽고 어디서 막혔는지 이야기해 봐요.') + '</div>';
@@ -373,20 +376,23 @@
     [...$('rvTeams').children].forEach((el, i) => el.classList.toggle('ok', d.teams[i].solved)); }
   }
   // 관련 시뮬레이션 분할 뷰: 풀이 중에는 단추로 열고, 풀이(정리) 단계에서는 자동으로 연다
-  let simSrc = '', simOpen = false;
+  let simSrc = '', simGuide = null, simOpen = false;
   const simSame = u => typeof u === 'string' && u.indexOf('../') === 0;
   function simSrcOf(sim, link){ return sim && sim.type === 'iframe' && simSame(sim.src) ? sim.src : (link && simSame(link.href) ? link.href : ''); }
   function applySplit(){
     const on = !!simSrc && simOpen, fr = $('splitFrame');
     document.body.classList.toggle('split', on); $('splitPanel').classList.toggle('hidden', !on);
     if (on) { if (fr.getAttribute('src') !== simSrc) fr.setAttribute('src', simSrc); $('splitNew').href = simSrc; } else fr.removeAttribute('src');
+    const gd = $('splitGuide'); gd.classList.toggle('hidden', !(on && simGuide));
+    if (simGuide) gd.innerHTML = '👉 <b>이렇게 조작해 보세요</b><ol>' + simGuide.map(t => '<li>' + t + '</li>').join('') + '</ol>';
     $('simToggle').classList.toggle('hidden', !simSrc || last.room.phase !== 'case'); $('simToggle').textContent = simOpen ? '🔬 시뮬레이션 닫기' : '🔬 관련 시뮬레이션 열기';
   }
   $('simToggle').onclick = () => { simOpen = !simOpen; applySplit(); if (simOpen && window.innerWidth < 1000) $('splitPanel').scrollIntoView({behavior:'smooth', block:'start'}); };
   async function caseSim(d){      // 풀이 중에는 서버가 시뮬 정보를 주지 않으므로 solo.json에서 같은 모둠 변형을 찾는다(조건값만 담긴 주소)
-    if (solo) { const c = solo.cases[solo.idx]; return simSrcOf(c.sim, c.link); }
-    const data = await loadSolo(), a = data && data.acts[d.case.act], v = a && a.cases[d.case.idx];
-    const c = v && v[(d.me.team - 1) % 5]; return c ? simSrcOf(c.sim, c.link) : '';
+    let c = null;
+    if (solo) c = solo.cases[solo.idx];
+    else { const data = await loadSolo(), a = data && data.acts[d.case.act], v = a && a.cases[d.case.idx]; c = v && v[(d.me.team - 1) % 5]; }
+    return c && c.play ? c.play : null;      // {src, guide}: 정답이 맞춰지지 않은 시작 상태와 조작 안내
   }
   function renderDone(d){
     $('doneTitle').textContent = '🏁 ' + d.room.act_title + ' 종료'; $('verdict').textContent = d.summary.verdict;

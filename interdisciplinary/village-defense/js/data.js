@@ -13,17 +13,17 @@
   /* 적: threat=웨이브 예산 계산용 위험도, speed px/s, mass 상대 질량, fly 공중, armor 직접피해 배율, heat 불 피해 배율, leak 도착 시 목숨 감소 */
   TD.ENEMY = {
     boar:    { name: '멧돼지',     icon: '🐗', hp: 14,  speed: 62, mass: 1,  fly: false, armor: 1,   heat: 1,    reward: 4,  leak: 1, threat: 1,   note: '빠르고 가벼워요. 가벼울수록 충격을 받으면 멀리 밀려요.' },
-    wolf:    { name: '늑대',       icon: '🐺', hp: 9,   speed: 88, mass: 1,  fly: false, armor: 1,   heat: 1,    reward: 3,  leak: 1, threat: 0.8, note: '아주 빨라요. 무리로 몰려오니 길게 돌아가는 길로 시간을 벌어요.' },
-    eagle:   { name: '독수리',     icon: '🦅', hp: 12,  speed: 70, mass: 1,  fly: true,  armor: 1,   heat: 1,    reward: 5,  leak: 1, threat: 1.2, note: '하늘을 날아 벽을 넘어요. 땅의 함정·투석기·통나무가 안 닿아요.' },
+    wolf:    { name: '늑대',       icon: '🐺', hp: 9,   speed: 88, mass: 1,  fly: false, armor: 1,   heat: 1,    reward: 3,  leak: 1, threat: 1.1, note: '아주 빨라요. 무리로 몰려오니 길게 돌아가는 길로 시간을 벌어요.' },
+    eagle:   { name: '독수리',     icon: '🦅', hp: 12,  speed: 70, mass: 1,  fly: true,  armor: 1,   heat: 1,    reward: 5,  leak: 1, threat: 2.0, note: '하늘을 날아 벽을 넘어요. 땅의 함정·투석기·통나무가 안 닿아요.' },
     rhino:   { name: '갑옷 코뿔소', icon: '🦏', hp: 48,  speed: 32, mass: 3,  fly: false, armor: 0.5, heat: 1,    reward: 9,  leak: 2, threat: 3,   note: '두꺼운 갑옷이라 돌·화살이 반만 들어가요. 뾰족한 창(압력)이 잘 통해요.' },
     ice:     { name: '얼음 정령',  icon: '🥶', hp: 28,  speed: 42, mass: 2,  fly: false, armor: 1,   heat: 2,    reward: 7,  leak: 1, threat: 2,   note: '열에 약해요. 불 피해를 두 배로 받아요.' },
     bronze:  { name: '청동 병사',  icon: '🛡️', hp: 36,  speed: 40, mass: 2,  fly: false, armor: 0.6, heat: 0.8,  reward: 8,  leak: 1, threat: 2.5, note: '청동 갑옷을 입었어요. 창끝처럼 좁은 곳에 힘이 모이면 갑옷을 뚫어요.' },
     fspirit: { name: '불 정령',    icon: '👹', hp: 40,  speed: 46, mass: 1.5, fly: false, armor: 1,  heat: 0.12, reward: 9,  leak: 1, threat: 3,   note: '불에서 태어나 열 공격이 거의 안 먹혀요. 돌·통나무·창으로 막아요.' },
     mammoth: { name: '털매머드',   icon: '🦣', hp: 260, speed: 22, mass: 8,  fly: false, armor: 0.6, heat: 1,    reward: 40, leak: 5, threat: 8,   note: '아주 무거워요. 밀어내기는 거의 안 통해요. 느려지게 해 오래 때려요.' },
     /* 보스 */
-    mammothKing: { name: '털매머드 왕', icon: '🦣', boss: true, hp: 900, speed: 20, mass: 14, fly: false, armor: 0.55, heat: 1, reward: 150, leak: 12, threat: 30,
+    mammothKing: { name: '털매머드 왕', icon: '🦣', boss: true, hp: 650, speed: 20, mass: 14, fly: false, armor: 0.55, heat: 1, reward: 150, leak: 9, threat: 30,
       note: '【보스】 질량이 어마어마해요. 충격량이 같아도 거의 밀리지 않고, 갑옷도 두꺼워요. 느려지게 하고 창과 불로 오래 공략하세요.' },
-    fireGiant: { name: '불의 거인', icon: '🌋', boss: true, hp: 1200, speed: 24, mass: 6, fly: false, armor: 0.8, heat: 0.1, reward: 200, leak: 12, threat: 40,
+    fireGiant: { name: '불의 거인', icon: '🌋', boss: true, hp: 900, speed: 24, mass: 6, fly: false, armor: 0.8, heat: 0.1, reward: 200, leak: 9, threat: 40,
       summon: { type: 'wolf', n: 2, every: 7 },
       note: '【보스】 불에는 거의 안 다치고, 7초마다 늑대 둘을 불러내요. 돌·통나무·창으로 힘을 모으세요.' },
   };
@@ -97,13 +97,13 @@
       intro: [['불쇠', '이 진흙탕을 봐. 짐승들이 푹푹 빠져서 느려져. 바닥이 거칠수록 마찰이 커지거든.'], ['불쇠', '거친 자갈을 깔아 더 느리게 만들자. 느려진 적은 더 오래 맞아!']],
       card: '마찰력은 면이 거칠수록, 누르는 힘이 클수록 커요. 마찰이 크면 움직이는 물체가 빨리 느려져요. 진흙과 자갈 함정이 그 예예요.',
       outro: [['불쇠', '느리게 만드는 것도 큰 힘이구나. 그런데 문 너머에 늑대 울음소리가…']] },
-    { n: 4, name: '굴러라 통나무', concept: '충격량과 운동량', startGold: 250, towers: ['log'], pool: [['boar', 1], ['wolf', 1], ['rhino', 6], ['ice', 10], ['eagle', 13]],
+    { n: 4, name: '굴러라 통나무', concept: '충격량과 운동량', startGold: 250, towers: ['log'], pool: [['boar', 1], ['wolf', 4], ['rhino', 7], ['ice', 11], ['eagle', 15]],
       map: ['......#.......', '..............', 'S.............', '.......#......', '..............', '..#..........E', '..............', '.....#........', '..............'],
       goal: { t: 'walls', max: 18, txt: '돌무더기를 18개 이하로 쓰기' },
       intro: [['불쇠', '이번엔 통나무야! 굴러서 부딪치면 짐승을 뒤로 밀어낼 수 있어.'], ['불쇠', '가벼운 늑대는 멀리 날아가지만, 무거운 코뿔소는 잘 안 밀려. 질량 때문이야.']],
       card: '충격량(힘×시간)이 같으면 속도 변화는 질량에 반비례해요. 가벼운 적은 멀리 밀리고 무거운 적은 조금 밀려요. 밀어내기는 가벼운 적에게 효과적이에요.',
       outro: [['불쇠', '밀어내서 길을 벌었어! 그런데 저 산 너머에 거대한 그림자가…']] },
-    { n: 5, name: '털매머드 왕', concept: '질량과 관성', boss: 'mammothKing', startGold: 280, towers: [], pool: [['boar', 1], ['wolf', 1], ['rhino', 4], ['ice', 8], ['eagle', 12], ['mammoth', 16]],
+    { n: 5, name: '털매머드 왕', concept: '질량과 관성', boss: 'mammothKing', budget: 0.75, startGold: 280, towers: [], pool: [['boar', 1], ['wolf', 3], ['rhino', 6], ['ice', 10], ['eagle', 14]],
       map: ['................', '................', 'S...............', '......##........', '......##...mm...', '..mm............', '...mm...........', '..mm.........#..', '................', '...............E'],
       goal: { t: 'noLeak', txt: '매머드 왕 포함 한 마리도 놓치지 않기' },
       intro: [['불쇠', '땅이 울린다… 털매머드 왕이다! 20번째 파도에 올 거야.'], ['불쇠', '왕은 너무 무거워서 통나무로 밀어도 꿈쩍 안 해. 느리게 하고, 창과 불로 오래 공략하자!']],
@@ -154,11 +154,11 @@
   /* ---------- 웨이브 생성: 20웨이브 ---------- */
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   TD.WAVE_N = 20;
-  TD.RELEASE = { stages: 3, diffs: ['easy'] };           // 1차 게시 범위: 스테이지 1~3, Easy만. 파트별로 넓혀 간다
-  TD.TUNE = { budget: 1.3, reward: 0.7, hp: 1.2, grow: 0.22 };     // 난이도 곡선 조절값(밸런스 시험용)
+  TD.RELEASE = { stages: 4, diffs: ['easy'] };           // 1차 게시 범위: 스테이지 1~3, Easy만. 파트별로 넓혀 간다
+  TD.TUNE = { budget: 1.2, reward: 0.75, hp: 1.1, grow: 0.17 };     // 난이도 곡선 조절값(밸런스 시험용)
   TD.genWave = function (st, w) {          // → [[type, n, gap], ...]
     const r = rng(st.n * 1000 + w), pool = st.pool.filter(p => p[1] <= w).map(p => p[0]);
-    const E = TD.ENEMY, big = w === 20, budget = TD.TUNE.budget * (3 + 1.2 * w + 0.5 * st.n) * (big ? 1.3 : 1) * (w % 5 === 0 ? 1.1 : 1);
+    const E = TD.ENEMY, big = w === 20, budget = TD.TUNE.budget * (st.budget || 1) * (3 + 1.2 * w + 0.5 * st.n) * (big ? 1.3 : 1) * (w % 5 === 0 ? 1.1 : 1);
     const out = [];
     const add = (type, share) => { const n = Math.max(1, Math.round(budget * share / E[type].threat)); out.push([type, n, Math.max(0.5, (1.35 - 0.02 * w) * 62 / Math.max(30, E[type].speed) * 0.9 + 0.35)]); };
     if (big && st.boss) { out.push([st.boss, 1, 1]); const e = pool.filter(t => !E[t].fly).slice(-2); e.forEach(t => add(t, 0.35)); return out; }

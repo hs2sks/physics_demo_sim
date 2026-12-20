@@ -100,7 +100,16 @@
       if (type === 'wall') g.stats.walls++; g.stats.built[type] = (g.stats.built[type] || 0) + 1;
       return t;
     };
-    g.canUpgrade = t => (TD.TOWER[t.type].up2 ? (t.lv >= 3 ? '최고 단계예요' : g.gold < upCost(t) ? '자원이 부족해요' : '') : '강화할 수 없어요');
+    /* 강화는 진행에 따라 열린다: 2단계=스테이지1의 2웨이브를 끝낸 뒤, 3단계(갈림길)=스테이지2의 5웨이브를 끝낸 뒤 */
+    g.cleared = () => g.wave - (g.running ? 1 : 0);
+    g.progress = () => (st.n - 1) * TD.WAVE_N + g.cleared();
+    g.upgradeTier = () => { const p = g.progress(); return p >= 25 ? 3 : p >= 2 ? 2 : 1; };
+    g.canUpgrade = t => {
+      if (!TD.TOWER[t.type].up2) return '강화할 수 없어요';
+      if (t.lv >= 3) return '최고 단계예요';
+      if (t.lv >= g.upgradeTier()) return t.lv === 1 ? '🔒 첫 스테이지 2웨이브를 끝내면 강화가 열려요' : '🔒 스테이지 2의 5웨이브를 끝내면 3단계(갈림길)가 열려요';
+      return g.gold < upCost(t) ? '자원이 부족해요' : '';
+    };
     g.upgrade = (t, branch) => {
       if (g.canUpgrade(t)) return false;
       if (t.lv === 2 && branch !== 'a' && branch !== 'b') return false;
@@ -160,7 +169,7 @@
       if (g.running) {
         g.wt += dt;
         while (g.queue.length && g.queue[0].t <= g.wt) {
-          const q = g.queue.shift(), hm = D.hp * TD.TUNE.hp * (1 + TD.TUNE.grow * (g.wave - 1)) * (1 + 0.1 * (st.n - 1));
+          const q = g.queue.shift(), hm = D.hp * TD.TUNE.hp * (TD.ENEMY[q.type].boss ? 1 : 1 + TD.TUNE.grow * (g.wave - 1)) * (1 + 0.1 * (st.n - 1));   // 보스는 웨이브 성장 없이 기본 체력
           const sp = spawns[g.spawnIdx++ % spawns.length];
           g.enemies.push(mk(q.type, sp[0], sp[1], hm)); if (TD.ENEMY[q.type].boss) E('boss');
         }
@@ -254,7 +263,7 @@
       if (g.lives <= 0) { g.lives = 0; g.over = 'lose'; g.running = false; E('lose'); return; }
       if (g.running && !g.queue.length && !g.enemies.length) {
         g.running = false; g.gold += Math.round((10 + g.wave * 2) * D.reward * TD.TUNE.reward);
-        g.cleared = g.wave; E('clear');
+        E('clear');
         if (g.wave >= TD.WAVE_N) { g.over = 'win'; E('win'); }
       }
     };

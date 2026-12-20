@@ -137,8 +137,9 @@
       const d = TD.TOWER[sel.type], lvName = sel.lv === 3 ? ' · ' + d[sel.branch].label.split(' (')[0] : '';
       el.innerHTML = `<b>${d.icon} ${d.name}</b> ${d.up2 ? sel.lv + '단계' + lvName : ''} <span class="c">[${d.concept}]</span><br>${d.desc}<br><span class="c">🎯 ${d.vs.length ? d.vs.map(t => TD.ENEMY[t].icon + TD.ENEMY[t].name).join(' · ') : '길 만들기'}</span> <span class="c">📍 ${d.tip}</span>`;
       if (d.up2 && sel.lv < 3) {
-        const c = TD.upCost(sel), no = g.gold < c;
-        if (sel.lv === 1) acts.append(btn(`⬆ 강화 🪙${c}<br><small>${d.up2.label}</small>`, () => { A.sfx('upgrade'); g.upgrade(sel); offerUndo('강화'); refresh(); }, no));
+        const c = TD.upCost(sel), why = g.canUpgrade(sel), no = !!why;
+        if (why && why.startsWith('🔒')) acts.append(btn(why, () => {}, true));
+        else if (sel.lv === 1) acts.append(btn(`⬆ 강화 🪙${c}<br><small>${d.up2.label}</small>`, () => { A.sfx('upgrade'); g.upgrade(sel); offerUndo('강화'); refresh(); }, no));
         else ['a', 'b'].forEach(k => acts.append(btn(`⬆ ${d[k].label.split(' (')[0]} 🪙${c}<br><small>${d[k].label.replace(/^.*?\(/, '(')}</small>`, () => { A.sfx('upgrade'); g.upgrade(sel, k); offerUndo('강화'); refresh(); }, no)));
       }
       const rf = Math.round(sel.spent * 0.7);
@@ -194,18 +195,19 @@
     { t: '🔥 불화살을 골라 반짝이는 칸에 설치해요. 길이 사거리 원 안에 가장 길게 들어오는 자리예요. 사거리 안을 지나는 적만 맞아요.', until: () => (g.stats.built.fire || 0) >= 1, pulse: 'fire', cells: fireCell },
     { t: '▶ 이제 첫 웨이브를 시작해요! 아래 주황 단추를 눌러요.', until: () => g.wave >= 1, pulse: 'wave' },
     { t: '웨이브가 진행 중이에요. 적을 직접 눌러 보세요. 약점과 도착했을 때 에너지 피해가 보여요.', until: () => !!selE || !g.running, ok: true },
-    { t: '웨이브가 끝나면 정리 시간이에요! 모은 🪙로 포탑을 눌러 강화하거나, 길을 더 꼬아 보세요. 이제 앞으로 웨이브가 지날 때마다 배속·자동 같은 기능을 하나씩 알려 드릴게요.', ok: true, last: true },
+    { t: '웨이브가 끝나면 정리 시간이에요! 모은 🪙로 새 포탑을 더 세우거나 벽으로 길을 더 꼬아 보세요. 앞으로 웨이브가 지날 때마다 새 기능을 하나씩 알려 드릴게요.', ok: true, last: true },
   ];
   /* 웨이브가 지나가며 하나씩 알려 주는 기능 소개 */
   const FEATURES = [
-    { id: 'speed', at: 1, pulse: ['btn-speed', 'btn-auto'], t: '⏩ <b>배속</b>: 누를 때마다 ×1 → ×2 → ×3. 적이 오기까지 기다릴 때 빠르게 돌려요. 🔁 <b>자동</b>: 켜면 준비 시간이 끝나면 다음 웨이브를 알아서 시작해요(꺼 두면 직접 눌러요).' },
-    { id: 'upgrade', at: 2, t: '⬆ <b>강화</b>: 설치한 포탑을 눌러 강화해요. 2단계는 바로 강해지고, 3단계는 두 갈래 중 하나를 골라요. 초록 ⬆ 표시가 뜨는 포탑이 강화할 수 있는 포탑이에요. 설치한 포탑은 팔면 70%를 돌려받아요.' },
-    { id: 'undo', at: 3, pulse: ['btn-pause'], t: '↩ <b>되돌리기</b>: 설치·강화·팔기를 하면 8초 동안 왼쪽 아래에 되돌리기 단추가 떠요. ⏸ <b>일시정지</b> 중에도 설치와 강화를 할 수 있어서, 천천히 생각하며 배치해도 돼요.' },
-    { id: 'helper', at: 4, pulse: ['btn-hint'], t: '💡 <b>도우미</b>: 막히면 💡 단추를 눌러요. 다음 웨이브에 맞는 포탑, 강화할 포탑, 설치하기 좋은 칸을 알려 드려요. 도우미가 먼저 말을 걸기도 해요(도움말에서 끌 수 있어요).' },
-    { id: 'maze', at: 5, pulse: ['btn-maze'], t: '🌀 <b>빙글빙글 미로</b>: 벽 기둥을 번갈아 위·아래를 비워 두면 적이 S자로 빙글빙글 돌아가서 길이 훨씬 길어져요. 📐 <b>미로</b> 단추를 눌러 예시를 지도 위에서 보세요.', action: () => showMaze('wide') },
+    { id: 'speed', cond: (c, p) => c >= 1, pulse: ['btn-speed', 'btn-auto'], t: '⏩ <b>배속</b>: 누를 때마다 ×1 → ×2 → ×3. 적이 오기까지 기다릴 때 빠르게 돌려요. 🔁 <b>자동</b>: 켜면 준비 시간이 끝나면 다음 웨이브를 알아서 시작해요(꺼 두면 직접 눌러요).' },
+    { id: 'upgrade', cond: (c, p) => p >= 2, t: '🔓 <b>강화가 열렸어요!</b> 설치한 포탑을 눌러 ⬆ 강화해요. 지금은 2단계까지예요. 초록 ⬆ 표시가 뜨는 포탑이 강화할 수 있는 포탑이에요. 어떤 포탑을 강화할지는 <b>많이 쏜 포탑</b>(도우미가 알려 줘요)이나 <b>적이 가장 많이 지나가는 길목</b>의 포탑이 좋아요. 팔면 70%를 돌려받아요.' },
+    { id: 'undo', cond: (c, p) => c >= 3, pulse: ['btn-pause'], t: '↩ <b>되돌리기</b>: 설치·강화·팔기를 하면 8초 동안 왼쪽 아래에 되돌리기 단추가 떠요. ⏸ <b>일시정지</b> 중에도 설치와 강화를 할 수 있어서, 천천히 생각하며 배치해도 돼요.' },
+    { id: 'helper', cond: (c, p) => c >= 4, pulse: ['btn-hint'], t: '💡 <b>도우미</b>: 막히면 💡 단추를 눌러요. 다음 웨이브에 맞는 포탑, 강화할 포탑, 설치하기 좋은 칸을 알려 드려요. 도우미가 먼저 말을 걸기도 해요(도움말에서 끌 수 있어요).' },
+    { id: 'maze', cond: (c, p) => c >= 5, pulse: ['btn-maze'], t: '🌀 <b>빙글빙글 미로</b>: 벽 기둥을 번갈아 위·아래를 비워 두면 적이 S자로 빙글빙글 돌아가서 길이 훨씬 길어져요. 📐 <b>미로</b> 단추를 눌러 예시를 지도 위에서 보세요.', action: () => showMaze('wide') },
+    { id: 'branch', cond: (c, p) => p >= 25, t: '🔓 <b>3단계 강화(갈림길)가 열렸어요!</b> 2단계 포탑을 눌러 강화하면 <b>두 갈래 중 하나</b>를 골라요. 예: 투석기는 "확산탄(범위)"과 "정밀 투석(사거리·피해)". 다음 웨이브의 적에 맞는 쪽을 고르세요. 한 번 고르면 되돌리기 8초 안에만 취소할 수 있어요.' },
   ];
   function nextFeature() {
-    const seen = TD.save.get().tips || {}, f = FEATURES.find(x => !seen[x.id] && g.wave >= x.at);
+    const seen = TD.save.get().tips || {}, c = g.cleared(), p = g.progress(), f = FEATURES.find(x => !seen[x.id] && x.cond(c, p));
     return f || null;
   }
   function coach() {
@@ -294,7 +296,7 @@
   $('btn-help').onclick = () => openModal(`<h3>📖 이렇게 해요</h3>
     <p>짐승들은 <b>출발 칸(🕳️)에서 도착 칸(🏕️)</b>까지 막히지 않은 가장 짧은 길로 와요. 도착하면 ❤️가 줄어요.</p>
     <p><b>🧱 돌무더기</b>와 포탑은 모두 벽이에요. 벽으로 길을 꼬불꼬불 만들면 적이 오래 걸어서 포탑이 더 오래 쏴요. 길을 완전히 막는 곳에는 지을 수 없어요. 점선이 지금 가는 길이에요.</p>
-    <p>포탑을 고르고 칸을 누르면 사거리가 보여요. <b>같은 칸을 한 번 더</b> 누르면 설치돼요. 설치한 포탑을 누르면 강화·팔기를 해요(3단계는 두 갈래).</p>
+    <p>포탑을 고르고 칸을 누르면 사거리가 보여요. <b>같은 칸을 한 번 더</b> 누르면 설치돼요. 설치한 포탑을 누르면 강화·팔기를 해요. 강화는 게임이 진행되면 열려요(2단계는 첫 스테이지 2웨이브 뒤, 3단계 갈림길은 스테이지 2의 5웨이브 뒤).</p>
     <p>적마다 <b>무게·갑옷·열·날개</b>가 달라요. 설명을 읽고 약점에 맞는 포탑을 섞어요. 🔁 자동은 다음 웨이브를 알아서 시작해요.</p>
     <p>🧙 <b>도우미 불쇠</b>가 상황을 보고 힌트를 줘요. 💡 단추를 누르면 지금 가장 좋은 조언을 바로 들을 수 있어요.</p>
     <div class="row"><button class="btn" id="h-toggle">🧙 도우미 ${helperOn ? '끄기' : '켜기'}</button><button class="btn go" id="h-ok">알겠어요</button></div>`);

@@ -26,8 +26,9 @@
     const exitSet = new Set(exits.map(e => key(e[0], e[1])));
     const g = { stage: st, diff: diffKey || 'normal', D, COLS, ROWS, spawns, exits, rows, mud, staticBlocked: stat0,
       gold: Math.round(st.startGold * D.gold), maxLives: D.lives, lives: D.lives, wave: 0, running: false, over: null, kills: 0, time: 0,
-      towers: [], enemies: [], projs: [], fx: [], queue: [], wt: 0, nextId: 1, spawnIdx: 0, stats: { walls: 0, built: {} }, avail: TD.towersFor(stageNo) };
+      towers: [], enemies: [], projs: [], fx: [], ev: [], record: false, queue: [], wt: 0, nextId: 1, spawnIdx: 0, stats: { walls: 0, built: {} }, avail: TD.towersFor(stageNo) };
 
+    const E = k => { if (g.record) g.ev.push(k); };          // 소리 이벤트(화면이 읽어 감)
     const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     const blockedSet = extra => {
       const s = new Set(stat0); for (const t of g.towers) if (TD.TOWER[t.type].block) s.add(key(t.cx, t.cy));
@@ -110,7 +111,7 @@
       const w = TD.genWave(st, g.wave + 1); g.queue = []; let t0 = 0;
       for (const [type, n, gap] of w) { for (let i = 0; i < n; i++) g.queue.push({ t: t0 + i * gap, type }); t0 += (n - 1) * gap + 1.5; }
       g.queue.sort((a, b) => a.t - b.t);
-      g.wave++; g.running = true; g.wt = 0; return true;
+      g.wave++; g.running = true; g.wt = 0; E('wave'); return true;
     };
     g.waveInfo = n => TD.genWave(st, n);          // 다음 웨이브 미리보기
 
@@ -120,7 +121,8 @@
       else if (kind === 'pierce') { const a = e.def.armor; d *= a + (1 - a) * 0.6; }
       else if (kind === 'heat') d *= e.def.heat;
       e.hp -= d; e.hit = 0.12;
-      if (e.hp <= 0) { e.alive = false; const r = Math.max(1, Math.round(e.def.reward * D.reward * TD.TUNE.reward)); g.gold += r; g.kills++; g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '+' + r }); }
+      if (kind === 'direct' || kind === 'pierce') E('hit');
+      if (e.hp <= 0) { E('kill'); e.alive = false; const r = Math.max(1, Math.round(e.def.reward * D.reward * TD.TUNE.reward)); g.gold += r; g.kills++; g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '+' + r }); }
     }
     function mk(type, sx, sy, hm) {
       const def = TD.ENEMY[type], [x, y] = cc(sx, sy);
@@ -138,7 +140,7 @@
         while (g.queue.length && g.queue[0].t <= g.wt) {
           const q = g.queue.shift(), hm = D.hp * TD.TUNE.hp * (1 + TD.TUNE.grow * (g.wave - 1)) * (1 + 0.1 * (st.n - 1));
           const sp = spawns[g.spawnIdx++ % spawns.length];
-          g.enemies.push(mk(q.type, sp[0], sp[1], hm));
+          g.enemies.push(mk(q.type, sp[0], sp[1], hm)); if (TD.ENEMY[q.type].boss) E('boss');
         }
       }
       for (const e of g.enemies) e.slow = 1;
@@ -157,20 +159,20 @@
         if (e.hit > 0) e.hit -= dt;
         if (e.def.summon) { e.sm -= dt; if (e.sm <= 0) { e.sm = e.def.summon.every;
           for (let i = 0; i < e.def.summon.n; i++) { const c = cellOf(e.x, e.y), m = mk(e.def.summon.type, c[0], c[1], e.hm * 0.8); m.x = e.x + (i ? 10 : -10); m.y = e.y; spawnedNow.push(m); }
-          g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '소환!' }); } }
+          E('summon'); g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '소환!' }); } }
         const step = e.def.speed * e.slow * dt;
         if (e.def.fly) {
           const dx = e.fx - e.x, dy = e.fy - e.y, d = Math.hypot(dx, dy);
           if (d <= step) { e.x = e.fx; e.y = e.fy; } else { e.x += dx / d * step; e.y += dy / d * step; e.hx = dx / d; e.hy = dy / d; }
           e.rem = Math.hypot(e.fx - e.x, e.fy - e.y);
-          if (e.rem < 2) { e.alive = false; g.lives -= e.def.leak; g.fx.push({ k: 'leak', x: e.x - 20, y: e.y, t: 0 }); }
+          if (e.rem < 2) { e.alive = false; g.lives -= e.def.leak; E('leak'); g.fx.push({ k: 'leak', x: e.x - 20, y: e.y, t: 0 }); }
         } else {
           if (e.tx != null && g.blocked.has(key(e.tx, e.ty))) { e.tx = e.cx; e.ty = e.cy; }
           if (e.tx == null || (e.tx === e.cx && e.ty === e.cy && Math.hypot(cc(e.cx, e.cy)[0] - e.x, cc(e.cx, e.cy)[1] - e.y) < 0.5)) {
             const n = nextCell(e.cx, e.cy, g.field); if (n) { e.tx = n[0]; e.ty = n[1]; }
           }
           walk(e, step, g.field);
-          if (exitSet.has(key(e.cx, e.cy))) { e.alive = false; g.lives -= e.def.leak; g.fx.push({ k: 'leak', x: e.x - 20, y: e.y, t: 0 }); }
+          if (exitSet.has(key(e.cx, e.cy))) { e.alive = false; g.lives -= e.def.leak; E('leak'); g.fx.push({ k: 'leak', x: e.x - 20, y: e.y, t: 0 }); }
           else { const tx = e.tx != null ? e.tx : e.cx, ty = e.ty != null ? e.ty : e.cy, c = cc(tx, ty); e.rem = (g.field[key(tx, ty)] || 0) * CELL + Math.hypot(c[0] - e.x, c[1] - e.y); }
         }
       }
@@ -192,10 +194,10 @@
           const pr = predict(best, best.def.speed * best.slow * T);
           const T2 = Math.max(0.35, Math.hypot(pr[0] - t.x, pr[1] - t.y) / s.vh);
           const pr2 = predict(best, best.def.speed * best.slow * T2);
-          g.projs.push({ k: 'rock', x0: t.x, y0: t.y, tx: pr2[0], ty: pr2[1], t: 0, T: T2, dmg: s.dmg, splash: s.splash });
+          E('rock'); g.projs.push({ k: 'rock', x0: t.x, y0: t.y, tx: pr2[0], ty: pr2[1], t: 0, T: T2, dmg: s.dmg, splash: s.splash });
         } else if (t.type === 'log') {
           const px = best.x, py = best.y;
-          g.fx.push({ k: 'log', x0: t.x, y0: t.y, x1: px, y1: py, t: 0 });
+          E('log'); g.fx.push({ k: 'log', x0: t.x, y0: t.y, x1: px, y1: py, t: 0 });
           for (const e of g.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - px, e.y - py) <= s.rad) {
             hurt(e, s.dmg, 'direct');
             if (e.alive) {
@@ -206,9 +208,9 @@
             }
           }
         } else if (t.type === 'fire') {
-          g.projs.push({ k: 'arrow', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 320), dmg: s.dmg, burn: s.burn, burnT: s.burnT });
+          E('fire'); g.projs.push({ k: 'arrow', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 320), dmg: s.dmg, burn: s.burn, burnT: s.burnT });
         } else if (t.type === 'spear') {
-          g.projs.push({ k: 'spear', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 420), dmg: s.dmg });
+          E('spear'); g.projs.push({ k: 'spear', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 420), dmg: s.dmg });
         }
       }
       for (const p of g.projs) {
@@ -216,7 +218,7 @@
         if (p.t < p.T) continue;
         p.done = true;
         if (p.k === 'rock') {
-          g.fx.push({ k: 'boom', x: p.tx, y: p.ty, t: 0, r: p.splash });
+          E('boom'); g.fx.push({ k: 'boom', x: p.tx, y: p.ty, t: 0, r: p.splash });
           for (const e of g.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - p.tx, e.y - p.ty) <= p.splash) hurt(e, p.dmg, 'direct');
         } else if (p.e.alive) {
           hurt(p.e, p.dmg, p.k === 'spear' ? 'pierce' : 'direct');
@@ -227,10 +229,11 @@
       g.enemies = g.enemies.filter(e => e.alive);
       for (const f of g.fx) f.t += dt;
       g.fx = g.fx.filter(f => f.t < 0.7);
-      if (g.lives <= 0) { g.lives = 0; g.over = 'lose'; g.running = false; return; }
+      if (g.lives <= 0) { g.lives = 0; g.over = 'lose'; g.running = false; E('lose'); return; }
       if (g.running && !g.queue.length && !g.enemies.length) {
         g.running = false; g.gold += Math.round((10 + g.wave * 2) * D.reward * TD.TUNE.reward);
-        if (g.wave >= TD.WAVE_N) g.over = 'win';
+        g.cleared = g.wave; E('clear');
+        if (g.wave >= TD.WAVE_N) { g.over = 'win'; E('win'); }
       }
     };
 

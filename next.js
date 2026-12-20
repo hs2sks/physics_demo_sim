@@ -20,7 +20,7 @@
     { k: 'lectures', t: '수업 자료', i: '📚', h: '#/lectures' },
     { k: 'sims', t: '시뮬레이션', i: '🧪', h: '#/sims' },
     { k: 'motion', t: '모션그래픽', i: '🎬', h: '#/motion' },
-    { k: 'maru', t: '마루 연대기', i: '🗺', h: 'interdisciplinary/first-question/index.html' },   // 이야기 게임: 셸 밖 전체 화면으로 바로 연다
+    { k: 'games', t: '물리 게임', i: '🎮', h: '#/games' },   // 만든 게임과 만드는 중인 게임을 모았다(마루 연대기는 12/20부터 여기. 셸 밖 전체 화면으로 연다)
     { k: 'make', t: '실험·코딩', i: '🛠', h: '#/make' },
     { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
     { k: 'essay', t: '논술 연습방', i: '✍️', h: '#/essay' },
@@ -284,6 +284,39 @@
     ['🫥', '투명해지는 유리', '액체의 굴절률을 유리에 맞추기'],
     ['💡', '빛 가두기', '한천 광섬유의 휨과 주변 액체에 따른 빛 전달']];
 
+  /* ── 물리 게임: 만든 게임과 만드는 중인 게임을 한 곳에 ── */
+  // local = 이 사이트 안의 게임(오른쪽 내용 영역에서 실행), full = 셸 밖 전체 화면으로 연다
+  var GAMES = [
+    { id: 'volleyball', ic: '🏐', t: '6인제 배구 한판', d: '컴퓨터·친구와 겨루는 6인제 배구. 서브·리시브·토스·스파이크·블로킹에 포물선·충격량·마그누스 효과, 작전과 로테이션까지.', local: 'interdisciplinary/volleyball-match/index.html' },
+    { id: 'platformer', ic: '🪐', t: '법칙 탐험대', d: '8개 행성을 달리는 물리 러너. 행성마다 다른 중력·스프링·진자·로켓 비행으로 판을 깬다.', local: 'mechanics/physics-platformer/index.html' },
+    { id: 'defense', ic: '🛡', t: '시대를 건너는 마을 수비대', d: '포물선으로 날리는 디펜스. 시대가 바뀌며 새 무기와 적이 나온다.', local: 'interdisciplinary/village-defense/index.html' },
+    { id: 'energy-city', ic: '🏙', t: '에너지 도시 건설 (3D)', d: '발전 방식과 에너지 효율을 고르며 도시를 키운다.', local: 'interdisciplinary/energy-city/index.html' },
+    { id: 'light-workshop', ic: '💡', t: '빛 공방 · 협력 보드게임', d: '빛의 간섭·얇은 막을 다루는 사건 파일을 모둠이 함께 푼다.', local: 'optics/light-workshop/index.html' },
+    { id: 'maru', ic: '🗺', t: '마루 연대기', d: '이야기 속에서 과학을 만나는 장편 게임(0~3장). 전체 화면으로 열려요.', full: 'interdisciplinary/first-question/index.html' }
+  ];
+  var GAMES_WIP = [
+    ['🪐', '법칙 탐험대 · 월드 2~', '탄성 충돌을 다루는 바운스볼 월드, 아이템, 효과음·음악'],
+    ['🗺', '마루 연대기 · 4장 「떨림」', '갯마을 이야기와 소리·진동 실험. 3장까지 플레이 가능'],
+    ['🏐', '배구 한판 · 다듬는 중', '리시브 대형·작전·말풍선 콜 등 세부를 계속 고치고 있어요'],
+    ['🕹', '학생 오락실 갤러리', '학생이 만든 게임을 반별로 모아 좋아요·한줄평을 남기는 곳']];
+  function gameTiles(list) {
+    return h('div', { class: 'tiles' }, list.map(function (g) { return tile(g.ic, g.t, g.d, g.full || hashOf(['games', g.id]), g.full ? '전체 화면으로 열기' : '플레이'); }));
+  }
+  function gamesView(id) {
+    var cur = GAMES.filter(function (x) { return x.id === id && x.local; })[0] || null;
+    var side = [navLink({ href: hashOf(['games']), ic: '🎮', label: '전체 보기', cur: !cur })].concat(GAMES.map(function (x) {
+      return navLink({ href: x.full || hashOf(['games', x.id]), ic: x.ic, label: x.t, cur: x === cur });
+    }));
+    var main = cur ? frameNode(cur.local, cur.t, '')
+      : h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🎮 물리 게임' }), h('p', { class: 'lead', text: '놀면서 물리 법칙을 몸으로 익혀요. 아래 게임을 눌러 바로 시작하세요. 폰은 가로로 돌리면 더 잘 보여요.' }), gameTiles(GAMES),
+        h('h2', { class: 'st', text: '🛠 만들고 있는 게임 〈준비 중〉' }),
+        h('p', { class: 'lead', text: '아직 열리지 않는 것들이에요. 만들어지면 위에 올라와요.' }),
+        h('div', { class: 'tiles' }, GAMES_WIP.map(function (x) {
+          return h('div', { class: 'tile off' }, [h('div', { class: 'ic', text: x[0] }), h('b', { text: x[1] }), h('span', { text: x[2] }), h('em', null, [h('span', { class: 'pill w', text: '준비 중' })])]);
+        }))]);
+    layout({ side: side, sideTitle: '물리 게임', main: main, frame: !!cur, full: true, active: 'games', title: cur ? cur.t : '물리 게임' });
+  }
+
   /* ── 실험·코딩: 가상 실험실·코드 작성방·실험 안내를 한 메뉴에 ── */
   function makeView(id) {
     var cur = MAKE.filter(function (x) { return x.id === id; })[0] || MAKE[0];
@@ -334,6 +367,7 @@
       h('li', null, [h('div', null, [h('b', { text: '📚 수업 자료' }), h('span', { text: '교과 → 단원 → 차시 순으로 수업 슬라이드를 찾아요. 오른쪽에서 바로 열리고 “⛶ 전체 화면”으로 크게 볼 수 있어요. 복습할 때는 발문에 먼저 답해 본 뒤 넘겨 보세요.' }), h('a', { href: '#/lectures', text: ' 수업 자료 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🧪 시뮬레이션' }), h('span', { text: '교과(물리·화학·생명과학 등) → 분야(역학·전자기·광학 등) 순으로 골라요. 조건을 하나만 바꿔 결과를 예상한 뒤 확인하면 좋아요. 카메라·소리 측정 도구는 “기타”와 물리의 “분석 도구”에 있어요.' }), h('a', { href: '#/sims', text: ' 시뮬레이션 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎬 모션그래픽' }), h('span', { text: '한 개념을 짧은 영상으로 정리했어요. 수업 전에 미리 보거나 시험 전에 복습할 때 쓰세요. 아래 재생 바로 원하는 장면을 다시 볼 수 있어요.' }), h('a', { href: '#/motion', text: ' 모션그래픽 →' })])]),
+      h('li', null, [h('div', null, [h('b', { text: '🎮 물리 게임' }), h('span', { text: '배구·행성 러너·디펜스·도시 건설·보드게임·이야기 게임을 한곳에 모았어요. 놀다 보면 포물선·중력·충격량 같은 법칙이 몸에 익어요. 만들고 있는 게임도 미리 볼 수 있어요.' }), h('a', { href: '#/games', text: ' 물리 게임 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🛠 실험·코딩' }), h('span', { text: '회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 마이크로비트 실험실은 파이썬이나 블록으로 센서 실험을 해요. 모두 예제부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.' }), h('a', { href: '#/make', text: ' 실험·코딩 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎓 학생 작품' }), h('span', { text: '학생들이 만든 웹 작품을 둘러보고 직접 실행해 보세요.' }), h('a', { href: '#/students', text: ' 학생 작품 →' })])])])]);
 
@@ -625,6 +659,7 @@
     else if (k === 'sims') simsView(parts);
     else if (k === 'students') studentsView(parts);
     else if (k === 'make') makeView(parts[1]);
+    else if (k === 'games') gamesView(parts[1]);
     else if (k === 'code' || k === 'labs') makeView(k);   // 옛 주소
     else if (k === 'library') boardView(k, parts);
     else if (BOARDNAV[k]) boardView(k, parts);

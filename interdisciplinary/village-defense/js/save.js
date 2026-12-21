@@ -10,7 +10,7 @@
     rec(n, d) { const s = load().stages[n]; return (s && s[d]) || null; },
     bestStars(n) { const s = load().stages[n]; return s ? Math.max(0, ...Object.values(s).map(x => x.stars)) : 0; },
     cleared(n) { const s = load().stages[n]; return !!s && Object.keys(s).length > 0; },
-    unlocked(n) { return n === 1 || S.cleared(n - 1); },
+    unlocked(n) { return n === 1 || /[?&]open=1/.test(location.search) || S.cleared(n - 1); },
     totalStars() { let t = 0; for (const k in load().stages) for (const d in load().stages[k]) t += load().stages[k][d].stars; return t; },
     /* 승리 기록 → 보상 반환 */
     win(n, d, g) {

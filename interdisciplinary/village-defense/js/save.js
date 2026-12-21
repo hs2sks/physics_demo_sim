@@ -12,6 +12,13 @@
     rec(n, d) { const s = load().stages[n]; return (s && s[d]) || null; },
     bestStars(n) { const s = load().stages[n]; return s ? Math.max(0, ...Object.values(s).map(x => x.stars)) : 0; },
     cleared(n) { const s = load().stages[n]; return !!s && Object.keys(s).length > 0; },
+    battle() {                                   // 전투 스킬: 가진 것·장착한 것(?open=1 시험이면 모두 가진 것으로)
+      const v = load(); v.battle = v.battle || { owned: {}, equip: [] }; const B = v.battle;
+      if (/[?&]open=1/.test(location.search)) { const owned = {}; TD.BKEYS.forEach(k => { owned[k] = true; }); return { owned, equip: B.equip.length ? B.equip : TD.BKEYS.slice(0, TD.BSLOTS) }; }
+      return B;
+    },
+    skillBuy(id) { const v = load(), B = S.battle(), c = TD.BSKILL[id].cost; if (B.owned[id] || v.wallet.gem < c) return false; v.wallet.gem -= c; B.owned[id] = true; if (B.equip.length < TD.BSLOTS) B.equip.push(id); put(); return true; },
+    skillEquip(id) { const B = S.battle(); if (!B.owned[id]) return; const i = B.equip.indexOf(id); if (i >= 0) B.equip.splice(i, 1); else if (B.equip.length < TD.BSLOTS) B.equip.push(id); load().battle = B; put(); },
     growth() {                                   // 스킬·숙련을 전투 배율로
       const v = load(), k = id => v.player.sk[id] || 0, per = id => TD.SKILLS.find(x => x.id === id).per;
       return { startGold: 1 + per('b1') * k('b1'), cost: 1 - per('b2') * k('b2'), dmg: 1 + per('c1') * k('c1'), range: 1 + per('c2') * k('c2'), reward: 1 + per('w1') * k('w1'), prep: per('w2') * k('w2'), mast: Object.assign({}, v.mastery) };

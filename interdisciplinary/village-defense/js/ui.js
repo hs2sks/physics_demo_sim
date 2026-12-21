@@ -6,7 +6,7 @@
   let g = null, stageNo = 0, diff = 'easy', speed = 1, auto = false, autoT = 0, paused = false;
   let coachCells = null, maze = null, tipQ = null, tipWave = 0;
   let helperOn = localStorage.getItem('vd.td.helper') !== '0', hf = null, hUntil = 0, hLastAuto = 0, hSeen = {}, hLives = 0;
-  let build = null, ghost = null, sel = null, selE = null, sellAsk = 0, undoUntil = 0, coachI = -1, lastSave = 0, acc = 0, last = performance.now(), msg = '', prepT = 0;
+  let aim = null, build = null, ghost = null, sel = null, selE = null, sellAsk = 0, undoUntil = 0, coachI = -1, lastSave = 0, acc = 0, last = performance.now(), msg = '', prepT = 0;
   const RUN = 'vd.td.run', A = TD.audio, PREP = { easy: 30, normal: 22, hard: 15 };
 
   const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); window.scrollTo(0, 0); A.music(id === 'scr-select' ? 'menu' : 'battle'); };
@@ -84,6 +84,20 @@
 
   /* ================= 플레이 ================= */
   const shop = $('shop');
+  /* 전투 스킬 단추(장착한 것만) */
+  function buildSkills() {
+    const el = $('skills'), eq = TD.save.battle().equip.filter(k => TD.BSKILL[k]); aim = null; el.innerHTML = ''; el.hidden = !eq.length;
+    eq.forEach(k => { const d = TD.BSKILL[k], b = document.createElement('button'); b.className = 'btn sk'; b.dataset.s = k; b.title = d.name + ' — ' + d.desc;
+      b.onclick = () => { if (!g || g.over) return;
+        if (d.target) { aim = aim === k ? null : k; if (aim) toast(`${d.icon} ${d.name}: 떨어뜨릴 곳을 눌러요 (다시 누르면 취소)`); updSkills(); return; }
+        const m = g.useSkill(k); if (m) { toast(m); A.sfx('error'); } else A.sfx('upgrade'); updSkills(); };
+      el.appendChild(b); }); updSkills();
+  }
+  let skTxt = '';
+  function updSkills() {
+    if (!g) return; let key = ''; $('skills').querySelectorAll('.sk').forEach(b => { const k = b.dataset.s, d = TD.BSKILL[k], cd = Math.ceil(g.cdSkill[k] || 0), left = k === 'heal' ? d.uses - g.healUses : null;
+      const t = `${d.icon} ${cd > 0 ? cd + '초' : d.name}${left != null ? ` ×${left}` : ''}`; key += t; if (b.textContent !== t) b.textContent = t; b.disabled = cd > 0 || left === 0; b.classList.toggle('sel', aim === k); });
+  }
   function buildShop() {
     shop.innerHTML = '';
     ['wall', ...TD.TKEYS.filter(k => k !== 'wall')].filter(k => g.avail.includes(k)).forEach(k => {
@@ -99,7 +113,7 @@
     cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.setProperty('--ar', g.COLS + '/' + g.ROWS);
     $('hud-name').innerHTML = `${n}. ${g.stage.name} <small>${TD.DIFF[d].name}</small>`;
     $('btn-speed').textContent = '⏩ ×1'; $('stagebox').classList.remove('zoom'); $('btn-zoom').textContent = '🔍';
-    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); show('scr-play'); fit(); coach(); if (g.stage.startHint && !resuming) helperShow({ id: 'start' + n, text: g.stage.startHint, focus: { shop: g.avail.includes('spear') ? 'spear' : null } }, true); refresh(); last = performance.now();
+    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); buildSkills(); show('scr-play'); fit(); coach(); if (g.stage.startHint && !resuming) helperShow({ id: 'start' + n, text: g.stage.startHint, focus: { shop: g.avail.includes('spear') ? 'spear' : null } }, true); refresh(); last = performance.now();
   }
 
   function cellOf(ev) {
@@ -108,6 +122,7 @@
   }
   cv.addEventListener('pointerdown', ev => {
     if (!g || g.over) return;
+    if (aim) { const r0 = cv.getBoundingClientRect(), k = aim; const m = g.useSkill(k, (ev.clientX - r0.left) / r0.width * cv.width, (ev.clientY - r0.top) / r0.height * cv.height); if (m) { toast(m); A.sfx('error'); } else { A.sfx('upgrade'); aim = null; } updSkills(); return; }
     const [cx, cy] = cellOf(ev), t = g.towerAt(cx, cy);
     sellAsk = 0;
     if (!build && !t) {                                   // 적을 눌러 정보 보기
@@ -275,20 +290,24 @@
     TD.SKILLS.forEach(s => { const k = P.sk[s.id] || 0;
       if (s.br !== br) { br = s.br; rows += `<div class="grp">${br}</div>`; }
       rows += `<div class="grow"><div><b>${s.name}</b> <span class="pips">${'●'.repeat(k)}${'○'.repeat(TD.SKILL_MAX - k)}</span><br><small>${s.desc}</small></div><button class="btn sm" data-sk="${s.id}" ${P.sp < 1 || k >= TD.SKILL_MAX ? 'disabled' : ''}>＋</button></div>`; });
+    const B = TD.save.battle(); let bs = '';
+    TD.BKEYS.forEach(k => { const d = TD.BSKILL[k], own = !!B.owned[k], on = B.equip.includes(k);
+      bs += `<div class="grow"><div><b>${d.icon} ${d.name}</b> <small>[${d.concept}] · 쿨 ${d.cd}초</small><br><small>${d.desc}</small></div><button class="btn sm" data-bk="${k}" ${!own && v.wallet.gem < d.cost ? 'disabled' : ''}>${own ? (on ? '장착 ✔' : '장착') : '💎' + d.cost}</button></div>`; });
     let ms = '';
     TD.MASTERY.forEach(t => { const d = TD.TOWER[t], l = v.mastery[t] || 0, c = TD.masteryCost(l);
       ms += `<div class="grow"><div><b>${d.icon} ${d.name}</b> <span class="pips">${'●'.repeat(l)}${'○'.repeat(TD.MASTERY_MAX - l)}</span><br><small>숙련 ${l}단계 · 피해 +${l * 3}%</small></div><button class="btn sm" data-ms="${t}" ${l >= TD.MASTERY_MAX || v.wallet.gold < c ? 'disabled' : ''}>${l >= TD.MASTERY_MAX ? '최대' : '🪙' + c}</button></div>`; });
     openModal(`<h3>🏛 마을 성장</h3>
       <div class="xpbar"><b>레벨 ${P.lv}</b> <span class="ebar" style="width:120px"><i style="width:${pct}%"></i></span> <small>${P.xp}/${need}</small> · 스킬 포인트 <b>${P.sp}</b> · 🪙 ${v.wallet.gold}</div>
       <div class="phys">스테이지를 깰 때마다 경험치가 쌓여요. 레벨이 오르면 스킬 포인트 1개! 성장은 <b>조금 편하게</b> 해 주는 덤이에요(성장 없이도 깰 수 있게 맞춰져 있어요).</div>
-      ${rows}<div class="grp">⚒ 포탑 숙련 <small>(금화로 올려요)</small></div>${ms}
+      ${rows}<div class="grp">🎓 학자의 기술 <small>(전투 중 쓰는 스킬 · 💎로 얻고 ${TD.BSLOTS}칸에 장착 · 💎 ${v.wallet.gem})</small></div>${bs}<div class="grp">⚒ 포탑 숙련 <small>(금화로 올려요)</small></div>${ms}
       <div class="row"><button class="btn" id="g-reset">스킬 초기화(무료)</button><button class="btn go" id="g-close">닫기</button></div>`);
   }
   document.addEventListener('click', e => {
-    const t = e.target.closest && e.target.closest('[data-sk],[data-ms],#g-reset,#g-close'); if (!t) return;
+    const t = e.target.closest && e.target.closest('[data-sk],[data-ms],[data-bk],#g-reset,#g-close'); if (!t) return;
     if (t.id === 'g-close') { closeModal(); renderSelect(); return; }
     if (t.id === 'g-reset') TD.save.skillReset();
     else if (t.dataset.sk) { if (!TD.save.skillUp(t.dataset.sk)) return; A.sfx('upgrade'); }
+    else if (t.dataset.bk) { const k = t.dataset.bk; if (TD.save.battle().owned[k]) TD.save.skillEquip(k); else if (!TD.save.skillBuy(k)) return; A.sfx('upgrade'); }
     else if (t.dataset.ms) { if (!TD.save.masteryUp(t.dataset.ms)) return; A.sfx('upgrade'); }
     growModal();
   });
@@ -387,9 +406,12 @@
       if (p.k === 'rock') { const x = p.x0 + (p.tx - p.x0) * f, y = p.y0 + (p.ty - p.y0) * f - Math.sin(Math.PI * f) * 46; ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }
       else { const x = p.x0 + (p.e.x - p.x0) * f, y = p.y0 + (p.e.y - p.y0) * f; ctx.fillStyle = p.k === 'spear' ? '#e8e0c8' : '#ff8a2a'; ctx.fillRect(x - 3, y - 3, p.k === 'spear' ? 8 : 6, p.k === 'spear' ? 3 : 6); }
     }
+    if (g.freeze > 0) { ctx.globalAlpha = .16; ctx.fillStyle = '#9fd8ff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalAlpha = 1; }
+    for (const m of g.sk) { const q = 1 - m.t / .9; ctx.strokeStyle = '#ff6a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m.x, m.y, 64 * q, 0, 7); ctx.stroke(); ctx.font = '26px serif'; ctx.fillText('☄', m.x, m.y - (1 - q) * 160); }
     for (const f of g.fx) {
       const k = f.t / .7; ctx.globalAlpha = 1 - k;
-      if (f.k === 'boom') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * Math.min(1, k * 3), 0, 7); ctx.stroke(); }
+      if (f.k === 'bolt') { ctx.strokeStyle = '#fff6a0'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(f.x + 6, 0); ctx.lineTo(f.x - 5, f.y * .5); ctx.lineTo(f.x + 4, f.y * .5 + 4); ctx.lineTo(f.x, f.y); ctx.stroke(); }
+      else if (f.k === 'boom') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * Math.min(1, k * 3), 0, 7); ctx.stroke(); }
       else if (f.k === 'log') { const q = Math.min(1, f.t / .25); ctx.font = '22px serif'; ctx.fillText('🪵', f.x0 + (f.x1 - f.x0) * q, f.y0 + (f.y1 - f.y0) * q); }
       else if (f.k === 'pop') { ctx.fillStyle = '#ffe27a'; ctx.font = 'bold 14px sans-serif'; ctx.fillText(f.txt, f.x, f.y - 18 - k * 14); }
       else if (f.k === 'leak') { ctx.font = 'bold 16px sans-serif'; ctx.fillText('💔', f.x, f.y - k * 20); }
@@ -430,6 +452,7 @@
     if (now - lastSave > 4000 && !g.over) { lastSave = now; saveRun(); }
     if (g.over) { clearRun(); helperHide(); } else { coachTick(); if (now - (frame.h || 0) > 1000) { frame.h = now; helperTick(now); } }
     if (!$('undo').disabled && performance.now() > undoUntil) $('undo').disabled = true;
+    updSkills();
     for (const k of g.ev.splice(0)) A.sfx(k);
     if (g.over) A.stopMusic(); else A.music(g.stage.boss && g.wave >= TD.WAVE_N ? 'boss' : 'battle');
     if (g.gold !== lG || g.lives !== lL || g.running !== lR || g.over !== lO) { lG = g.gold; lL = g.lives; lR = g.running; lO = g.over; refresh(); }

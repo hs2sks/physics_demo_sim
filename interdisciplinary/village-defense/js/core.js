@@ -131,10 +131,11 @@
       g.gold -= a.refund; g.towers.push(a.t); recompute(); return '팔기를 취소했어요';
     };
     /* 판 저장·복원(이어하기). 날아가는 중인 투사체·효과는 저장하지 않는다 */
-    g.serialize = () => ({ v: 1, stage: st.n, diff: g.diff, gold: g.gold, lives: g.lives, wave: g.wave, kills: g.kills, time: g.time, wt: g.wt, running: g.running, spawnIdx: g.spawnIdx, nextId: g.nextId, stats: g.stats, queue: g.queue,
+    g.serialize = () => ({ v: 1, bs: { cd: g.cdSkill, fr: g.freeze, hu: g.healUses }, stage: st.n, diff: g.diff, gold: g.gold, lives: g.lives, wave: g.wave, kills: g.kills, time: g.time, wt: g.wt, running: g.running, spawnIdx: g.spawnIdx, nextId: g.nextId, stats: g.stats, queue: g.queue,
       towers: g.towers.map(t => ({ id: t.id, type: t.type, cx: t.cx, cy: t.cy, lv: t.lv, branch: t.branch, cd: t.cd, spent: t.spent, c0: t.c0, shots: t.shots, born: t.born })),
       enemies: g.enemies.map(e => ({ id: e.id, type: e.type, hm: e.hm, hp: e.hp, maxhp: e.maxhp, burn: e.burn, burnDps: e.burnDps, x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty, hx: e.hx, hy: e.hy, rem: e.rem, fx: e.fx, fy: e.fy, sm: e.sm })) });
     g.restore = s => {
+      if (s.bs) { g.cdSkill = s.bs.cd || {}; g.freeze = s.bs.fr || 0; g.healUses = s.bs.hu || 0; }
       Object.assign(g, { gold: s.gold, lives: s.lives, wave: s.wave, kills: s.kills, time: s.time, wt: s.wt, running: s.running, spawnIdx: s.spawnIdx, nextId: s.nextId, stats: s.stats, queue: s.queue });
       g.towers = s.towers.map(t => Object.assign({}, t, { x: cc(t.cx, t.cy)[0], y: cc(t.cx, t.cy)[1], gm: gmOf(t.type) }));
       recompute();
@@ -168,9 +169,33 @@
       return { id: g.nextId++, type, def, hm, hp: def.hp * hm, maxhp: def.hp * hm, alive: true, burn: 0, burnDps: 0, slow: 1, hit: 0, x, y, cx: sx, cy: sy, tx: n[0], ty: n[1], hx: 1, hy: 0, rem: 0, fx, fy, sm: def.summon ? def.summon.every : 0 };
     }
 
+    /* ===== 전투 스킬(학자의 기술): 쿨다운, 장착한 것만 화면에서 부른다 ===== */
+    g.cdSkill = {}; g.freeze = 0; g.sk = []; g.healUses = 0;
+    g.useSkill = (id, px, py) => {
+      const d = TD.BSKILL[id]; if (!d || g.over) return '';
+      if ((g.cdSkill[id] || 0) > 0) return `재사용까지 ${Math.ceil(g.cdSkill[id])}초`;
+      const alive = g.enemies.filter(e => e.alive), pc = e => e.def.boss ? 0.08 : 1;
+      if (id === 'bolt') {
+        if (!alive.length) return '적이 없어요';
+        alive.sort((a, b) => a.rem - b.rem).slice(0, 5).forEach(e => { hurt(e, e.maxhp * 0.5 * pc(e), 'bolt'); g.fx.push({ k: 'bolt', x: e.x, y: e.y, t: 0 }); }); E('boom');
+      } else if (id === 'meteor') {
+        if (px == null) return '떨어뜨릴 곳을 골라요'; g.sk.push({ t: 0.9, x: px, y: py });
+      } else if (id === 'freeze') {
+        if (!alive.length) return '적이 없어요'; g.freeze = 5; E('upgrade');
+      } else if (id === 'heal') {
+        if (g.healUses >= d.uses) return '이번 스테이지에서는 다 썼어요'; if (g.lives >= g.maxLives) return '에너지가 가득해요';
+        g.lives = Math.min(g.maxLives, g.lives + 2); g.healUses++; E('upgrade');
+      }
+      g.cdSkill[id] = d.cd; return '';
+    };
     g.step = dt => {
       if (g.over) return;
       g.time += dt;
+      for (const k in g.cdSkill) if (g.cdSkill[k] > 0) g.cdSkill[k] = Math.max(0, g.cdSkill[k] - dt);
+      if (g.freeze > 0) g.freeze -= dt;
+      for (const m of g.sk) { m.t -= dt; if (m.t <= 0) { m.done = true; E('boom'); g.fx.push({ k: 'boom', x: m.x, y: m.y, t: 0, r: 64 });
+        for (const e of g.enemies) if (e.alive && Math.hypot(e.x - m.x, e.y - m.y) <= 64) hurt(e, e.maxhp * (e.def.boss ? 0.08 : 0.4), 'bolt'); } }
+      g.sk = g.sk.filter(m => !m.done);
       if (g.running) {
         g.wt += dt;
         while (g.queue.length && g.queue[0].t <= g.wt) {
@@ -188,6 +213,7 @@
         }
       }
       for (const e of g.enemies) if (e.alive && !e.def.fly && mud.has(key(Math.floor(e.x / CELL), Math.floor(e.y / CELL)))) e.slow = Math.min(e.slow, 0.6);
+      if (g.freeze > 0) for (const e of g.enemies) e.slow = Math.min(e.slow, 0.3);
       const spawnedNow = [];
       for (const e of g.enemies) {
         if (!e.alive) continue;

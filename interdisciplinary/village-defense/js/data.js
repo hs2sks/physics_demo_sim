@@ -161,6 +161,15 @@
   /* ---------- 웨이브 생성: 20웨이브 ---------- */
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   TD.WAVE_N = 20;
+  /* 전투 중 스킬(학자의 기술) — 보석으로 해금, 3칸 장착, 쿨다운 */
+  TD.BSKILL = {
+    bolt:   { name: '번개', icon: '⚡', cd: 40, cost: 3, concept: '전기 방전', desc: '출구에 가장 가까운 적 5마리를 번개로 쳐요(체력 50%, 보스는 8%).' },
+    meteor: { name: '운석', icon: '☄', cd: 45, cost: 5, concept: '포물선 운동', target: true, desc: '누른 곳에 운석이 떨어져요. 범위 안 모든 적(공중도) 체력 40%, 보스는 8%. 떨어지는 데 0.9초 걸려요.' },
+    freeze: { name: '얼어붙은 시간', icon: '❄', cd: 55, cost: 5, concept: '시간 지연', desc: '5초 동안 모든 적의 속도가 0.3배로 느려져요.' },
+    heal:   { name: '수리', icon: '🔧', cd: 80, cost: 4, concept: '에너지 보존', uses: 2, desc: '마을 에너지를 2 회복해요(한 스테이지에 2번까지).' },
+  };
+  TD.BKEYS = ['bolt', 'meteor', 'freeze', 'heal'];
+  TD.BSLOTS = 3;
   /* ===== 성장(M2): 플레이어 레벨 → 스킬 포인트 → 스킬, 금화 → 포탑 숙련 ===== */
   TD.xpNeed = lv => 40 + 40 * lv;
   TD.SKILLS = [

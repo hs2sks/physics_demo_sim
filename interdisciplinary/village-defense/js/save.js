@@ -10,6 +10,7 @@
     rec(n, d) { const s = load().stages[n]; return (s && s[d]) || null; },
     bestStars(n) { const s = load().stages[n]; return s ? Math.max(0, ...Object.values(s).map(x => x.stars)) : 0; },
     cleared(n) { const s = load().stages[n]; return !!s && Object.keys(s).length > 0; },
+    hero(k) { return /[?&]open=1/.test(location.search) || !!((load().heroes || {})[k]); },
     unlocked(n) { return n === 1 || /[?&]open=1/.test(location.search) || S.cleared(n - 1); },
     totalStars() { let t = 0; for (const k in load().stages) for (const d in load().stages[k]) t += load().stages[k][d].stars; return t; },
     /* 승리 기록 → 보상 반환 */
@@ -21,8 +22,9 @@
       const dia = (!old && st.boss) ? (d === 'hard' ? 2 : 1) : 0;
       v.stages[n] = v.stages[n] || {};
       v.stages[n][d] = { stars: Math.max(prev, stars), best: Math.max(old ? old.best : 0, g.score()) };
+      v.heroes = v.heroes || {}; const newHero = (n === 5 && !v.heroes.archi) ? 'archi' : null; if (newHero) v.heroes.archi = true;
       v.wallet.gold += gold; v.wallet.gem += gem; v.wallet.dia += dia; put();
-      return { gold, gem, dia, stars, gainStars, first: !old };
+      return { gold, gem, dia, stars, gainStars, first: !old, newHero };
     },
   };
 })(window);

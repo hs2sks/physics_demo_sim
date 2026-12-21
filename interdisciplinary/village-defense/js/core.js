@@ -80,6 +80,7 @@
       if (spawns.some(s => s[0] === cx && s[1] === cy) || exitSet.has(key(cx, cy))) return '출발·도착 칸은 비워 둬요';
       if (!g.avail.includes(type)) return '아직 열리지 않았어요';
       const def = TD.TOWER[type];
+      if (def.hero && g.towers.some(t => t.type === type)) return '영웅은 한 명만 둘 수 있어요';
       if (g.gold < def.cost) return '자원이 부족해요';
       if (def.block) return blockMsg(cx, cy);
       return '';
@@ -240,9 +241,19 @@
           }
         } else if (t.type === 'fire') {
           E('fire'); g.projs.push({ k: 'arrow', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 320), dmg: s.dmg, burn: s.burn, burnT: s.burnT });
+        } else if (t.type === 'archi') {            // 영웅: 거울 빛줄기(지속 열 피해, 선 위 모두)
+          const near = g.enemies.filter(e => e.alive && Math.hypot(e.x - t.x, e.y - t.y) <= s.range).sort((p, q) => p.rem - q.rem);
+          E('fire'); t.beam = { left: s.dur, tg: near.slice(0, s.beams), angs: [] };
         } else if (t.type === 'spear') {
           E('spear'); g.projs.push({ k: 'spear', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 420), dmg: s.dmg });
         }
+      }
+      for (const t of g.towers) if (t.beam) {
+        const s = stat(t); t.beam.left -= dt; if (t.beam.left <= 0) { t.beam = null; continue; }
+        t.beam.tg.forEach((e, i) => { if (e.alive) t.beam.angs[i] = Math.atan2(e.y - t.y, e.x - t.x); });
+        for (const ang of t.beam.angs) { const dx = Math.cos(ang), dy = Math.sin(ang);
+          for (const e of g.enemies) { if (!e.alive) continue; const rx = e.x - t.x, ry = e.y - t.y, along = rx * dx + ry * dy;
+            if (along >= 0 && along <= s.range && Math.abs(-rx * dy + ry * dx) <= s.width) hurt(e, s.dps * dt, 'heat'); } }
       }
       for (const p of g.projs) {
         p.t += dt;

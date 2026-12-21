@@ -91,10 +91,10 @@
       b.onclick = () => { A.sfx('click'); build = build === k ? null : k; sel = null; ghost = null; msg = ''; refresh(); };
       shop.appendChild(b);
     });
-    shop.style.gridTemplateColumns = `repeat(${Math.min(5, g.avail.length)},1fr)`;
+    shop.style.gridTemplateColumns = `repeat(${Math.min(7, g.avail.length)},1fr)`;
   }
   function start(n, d, resuming) {
-    g = TD.create(n, d); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
+    g = TD.create(n, d); if (n >= 6 && TD.save.hero('archi')) g.avail.push('archi'); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
     cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.setProperty('--ar', g.COLS + '/' + g.ROWS);
     $('hud-name').innerHTML = `${n}. ${g.stage.name} <small>${TD.DIFF[d].name}</small>`;
     $('btn-speed').textContent = '⏩ ×1'; $('stagebox').classList.remove('zoom'); $('btn-zoom').textContent = '🔍';
@@ -276,7 +276,7 @@
       const next = stageNo < TD.RELEASE.stages && TD.stage(stageNo + 1);
       openModal(`<h3>🎉 마을을 지켰어요!</h3><div class="big">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</div>
         <div class="goals">① 클리어 ✔<br>${g.lives >= Math.ceil(g.maxLives * 0.6) ? '② 목숨 60% 이상 ✔' : '② 목숨 60% 이상 ✘'}<br>${g.goalMet() ? '③ ' + st.goal.txt + ' ✔' : '③ ' + st.goal.txt + ' ✘'}</div>
-        <div class="rew">보상 🪙 ${r.gold} · 💎 ${r.gem}${r.dia ? ' · 💠 ' + r.dia : ''}${r.first ? ' <small>(첫 클리어 보너스 포함)</small>' : ''}</div>${outro}
+        ${r.newHero ? '<div class="newen">🪞 <b>영웅 합류!</b> 아르키메데스가 문 너머에서 건너왔어요. 스테이지 6부터 상점에서 불러 쓸 수 있어요(맵에 1명, 🪙160).</div>' : ''}<div class="rew">보상 🪙 ${r.gold} · 💎 ${r.gem}${r.dia ? ' · 💠 ' + r.dia : ''}${r.first ? ' <small>(첫 클리어 보너스 포함)</small>' : ''}</div>${outro}
         <div class="row"><button class="btn" id="r-again">다시 하기</button><button class="btn" id="r-menu">스테이지 선택</button>${next ? '<button class="btn go" id="r-next">다음 스테이지 ▶</button>' : ''}</div>`);
       if (next) $('r-next').onclick = () => { closeModal(); delete $('modal').dataset.done; renderSelect(); show('scr-select'); brief(stageNo + 1); };
     } else {
@@ -337,6 +337,10 @@
       if (helperOn && !g.running && TD.TOWER[t.type].up2 && !g.canUpgrade(t)) { ctx.fillStyle = '#6ccf6c'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('⬆', t.cx * C + 31, t.cy * C + 9); }
       if (t === sel) { ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2; ctx.strokeRect(t.cx * C + 1, t.cy * C + 1, C - 2, C - 2); }
     }
+    for (const t of g.towers) if (t.beam) { const s = TD.stat(t); ctx.save(); ctx.lineCap = 'round';
+      for (const ang of t.beam.angs) { const x1 = t.x + Math.cos(ang) * s.range, y1 = t.y + Math.sin(ang) * s.range;
+        ctx.strokeStyle = '#fff3a0aa'; ctx.lineWidth = s.width * 1.6; ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.strokeStyle = '#ffffffee'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(x1, y1); ctx.stroke(); } ctx.restore(); }
     if (ghost && build) { ctx.globalAlpha = g.canPlace(build, ghost[0], ghost[1]) ? .35 : .6; ctx.font = '26px serif'; ctx.fillStyle = '#000'; ctx.fillText(TD.TOWER[build].icon, ghost[0] * C + 20, ghost[1] * C + 21); ctx.globalAlpha = 1; }
     for (const e of g.enemies) {
       const big = e.def.boss, fs = big ? 40 : 26, oy = e.def.fly ? -8 : 0;

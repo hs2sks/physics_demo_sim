@@ -184,8 +184,8 @@
     else helperShow({ id: 'tip', text: '💡 ' + TD.TIPS[Math.floor(Math.random() * TD.TIPS.length)] }, true);
   }
   function helperTick(now) {
-    if (!helperOn || coachI >= 0 && coachI < COACH.length) return;
     if (!$('helper').hidden && now > hUntil) helperHide();
+    if (!helperOn || TD.save.get().tutorial || coachI >= 0 && coachI < COACH.length) return;   // 처음 가이드를 마친 뒤에는 도우미가 먼저 말하지 않고, 💡을 눌렀을 때만 알려 줘요
     if (g.lives < hLives && !g.over) { hLives = g.lives; if (now - hLastAuto > 6000 && g.running) { hLastAuto = now; helperShow({ id: 'leak', text: '🏕️ 적이 도착했어요! 도착한 길목(🏕️ 근처)에 포탑이나 🛝함정을 더하면 막을 수 있어요.', focus: { cell: null } }); } }
     hLives = g.lives;
     if (!$('helper').hidden || paused || now - hLastAuto < 25000) return;
@@ -209,7 +209,7 @@
     { id: 'speed', cond: (c, p) => c >= 1, pulse: ['btn-speed', 'btn-auto'], t: '⏩ <b>배속</b>: 누를 때마다 ×1 → ×2 → ×3. 적이 오기까지 기다릴 때 빠르게 돌려요. 🔁 <b>자동</b>: 켜면 준비 시간이 끝나면 다음 웨이브를 알아서 시작해요(꺼 두면 직접 눌러요).' },
     { id: 'upgrade', cond: (c, p) => p >= 2, t: '🔓 <b>강화가 열렸어요!</b> 설치한 포탑을 눌러 ⬆ 강화해요. 지금은 2단계까지예요. 초록 ⬆ 표시가 뜨는 포탑이 강화할 수 있는 포탑이에요. 어떤 포탑을 강화할지는 <b>많이 쏜 포탑</b>(도우미가 알려 줘요)이나 <b>적이 가장 많이 지나가는 길목</b>의 포탑이 좋아요. 팔면 70%를 돌려받아요.' },
     { id: 'undo', cond: (c, p) => c >= 3, pulse: ['btn-pause'], t: '↩ <b>되돌리기</b>: 설치·강화·팔기를 하면 8초 동안 ↩ 단추가 노랗게 켜져요. ⏸ <b>일시정지</b> 중에도 설치와 강화를 할 수 있어서, 천천히 생각하며 배치해도 돼요.' },
-    { id: 'helper', cond: (c, p) => c >= 4, pulse: ['btn-hint'], t: '💡 <b>도우미</b>: 막히면 💡 단추를 눌러요. 다음 웨이브에 맞는 포탑, 강화할 포탑, 설치하기 좋은 칸을 알려 드려요. 도우미가 먼저 말을 걸기도 해요(도움말에서 끌 수 있어요).' },
+    { id: 'helper', cond: (c, p) => c >= 4, pulse: ['btn-hint'], t: '💡 <b>도우미</b>: 막히면 💡 단추를 눌러요. 다음 웨이브에 맞는 포탑, 강화할 포탑, 설치하기 좋은 칸을 알려 드려요.' },
     { id: 'maze', cond: (c, p) => c >= 5, pulse: ['btn-maze'], t: '🌀 <b>빙글빙글 미로</b>: 벽 기둥을 번갈아 위·아래를 비워 두면 적이 S자로 빙글빙글 돌아가서 길이 훨씬 길어져요. 📐 <b>미로</b> 단추를 눌러 예시를 지도 위에서 보세요.', action: () => showMaze('wide') },
     { id: 'branch', cond: (c, p) => p >= 25, t: '🔓 <b>3단계 강화(갈림길)가 열렸어요!</b> 2단계 포탑을 눌러 강화하면 <b>두 갈래 중 하나</b>를 골라요. 예: 투석기는 "확산탄(범위)"과 "정밀 투석(사거리·피해)". 다음 웨이브의 적에 맞는 쪽을 고르세요. 한 번 고르면 되돌리기 8초 안에만 취소할 수 있어요.' },
   ];

@@ -6,7 +6,7 @@
 
   TD.DIFF = {
     easy:   { name: 'Easy',   ko: '쉬움',   hp: 0.33, gold: 1.7, lives: 15, reward: 1.4, color: '#6ccf6c' },
-    normal: { name: 'Normal', ko: '보통',   hp: 1.0,  gold: 1.0, lives: 12, reward: 1.0, color: '#ffd54a' },
+    normal: { name: 'Normal', ko: '보통',   hp: 0.44, gold: 1.35, lives: 12, reward: 1.25, color: '#ffd54a' },
     hard:   { name: 'Hard',   ko: '어려움', hp: 1.4,  gold: 0.8, lives: 8,  reward: 1.6, color: '#ff7a5a' },
   };
 
@@ -14,7 +14,7 @@
   TD.ENEMY = {
     boar:    { name: '멧돼지',     icon: '🐗', hp: 14,  speed: 62, mass: 1,  fly: false, armor: 1,   heat: 1,    reward: 4,  leak: 1, threat: 1,   note: '빠르고 가벼워요. 가벼울수록 충격을 받으면 멀리 밀려요.' },
     wolf:    { name: '늑대',       icon: '🐺', hp: 9,   speed: 88, mass: 1,  fly: false, armor: 1,   heat: 1,    reward: 3,  leak: 1, threat: 1.1, note: '아주 빨라요. 무리로 몰려오니 길게 돌아가는 길로 시간을 벌어요.' },
-    eagle:   { name: '독수리',     icon: '🦅', hp: 12,  speed: 70, mass: 1,  fly: true,  armor: 1,   heat: 1,    reward: 5,  leak: 1, threat: 2.0, note: '하늘을 날아 벽을 넘어요. 땅의 함정·투석기·통나무가 안 닿아요.' },
+    eagle:   { name: '독수리',     icon: '🦅', hp: 12,  speed: 70, mass: 1,  fly: true,  armor: 1,   heat: 1,    reward: 5,  leak: 1, threat: 2.6, note: '하늘을 날아 벽을 넘어요. 땅의 함정·투석기·통나무가 안 닿아요.' },
     rhino:   { name: '갑옷 코뿔소', icon: '🦏', hp: 48,  speed: 32, mass: 3,  fly: false, armor: 0.5, heat: 1,    reward: 9,  leak: 2, threat: 3,   note: '두꺼운 갑옷이라 돌·화살이 반만 들어가요. 뾰족한 창(압력)이 잘 통해요.' },
     ice:     { name: '얼음 정령',  icon: '🥶', hp: 28,  speed: 42, mass: 2,  fly: false, armor: 1,   heat: 2,    reward: 7,  leak: 1, threat: 2,   note: '열에 약해요. 불 피해를 두 배로 받아요.' },
     bronze:  { name: '청동 병사',  icon: '🛡️', hp: 36,  speed: 40, mass: 2,  fly: false, armor: 0.6, heat: 0.8,  reward: 8,  leak: 1, threat: 2.5, note: '청동 갑옷을 입었어요. 창끝처럼 좁은 곳에 힘이 모이면 갑옷을 뚫어요.' },
@@ -127,7 +127,7 @@
       intro: [['불쇠', '구리와 주석을 섞으면 청동이 돼. 합금은 원래 금속보다 단단하지!'], ['불쇠', '그런데 저 불 정령은 뭐지? 불화살이 안 먹혀… 돌과 창으로 막아야겠어.']],
       card: '합금은 서로 다른 금속 원자가 섞여 층이 미끄러지기 어려워져 더 단단해져요. 청동 병사의 갑옷이 단단한 이유예요.',
       outro: [['불쇠', '힘들었지만 막았어. 그런데 정령들의 우두머리가 가까워졌다…']] },
-    { n: 9, name: '불의 정령', concept: '열 면역과 상성', startGold: 320, towers: [], pool: [['fspirit', 1], ['wolf', 1], ['bronze', 3], ['rhino', 6], ['ice', 9], ['eagle', 12]],
+    { n: 9, name: '불의 정령', concept: '열 면역과 상성', startGold: 320, towers: [], pool: [['fspirit', 1], ['wolf', 1], ['bronze', 3], ['rhino', 6], ['ice', 9], ['eagle', 15]],
       map: ['S.................', '..................', '...WW......WW.....', '...WW......WW.....', '..................', '.......mmm.......E', '..................', '...WW......WW.....', '...WW......WW.....', '..................', 'S.................'],
       goal: { t: 'noType', type: 'fire', txt: '불화살 없이 클리어' },
       intro: [['불쇠', '불 정령 무리야! 불에서 태어나 불은 아무 소용 없어.'], ['불쇠', '이럴 땐 열이 아니라 힘으로 막아야 해. 상대의 성질에 맞는 무기를 골라!']],
@@ -154,7 +154,7 @@
   /* ---------- 웨이브 생성: 20웨이브 ---------- */
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   TD.WAVE_N = 20;
-  TD.RELEASE = { stages: 10, diffs: ['easy'] };           // 1차 게시 범위: 스테이지 1~3, Easy만. 파트별로 넓혀 간다
+  TD.RELEASE = { stages: 10, diffs: ['easy', 'normal'] };           // 1차 게시 범위: 스테이지 1~3, Easy만. 파트별로 넓혀 간다
   TD.TUNE = { budget: 1.2, reward: 0.75, hp: 1.1, grow: 0.17 };     // 난이도 곡선 조절값(밸런스 시험용)
   TD.genWave = function (st, w) {          // → [[type, n, gap], ...]
     const r = rng(st.n * 1000 + w), pool = st.pool.filter(p => p[1] <= w).map(p => p[0]);

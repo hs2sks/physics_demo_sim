@@ -154,7 +154,7 @@
   /* ---------- 웨이브 생성: 20웨이브 ---------- */
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   TD.WAVE_N = 20;
-  TD.RELEASE = { stages: 5, diffs: ['easy'] };           // 1차 게시 범위: 스테이지 1~3, Easy만. 파트별로 넓혀 간다
+  TD.RELEASE = { stages: 10, diffs: ['easy'] };           // 1차 게시 범위: 스테이지 1~3, Easy만. 파트별로 넓혀 간다
   TD.TUNE = { budget: 1.2, reward: 0.75, hp: 1.1, grow: 0.17 };     // 난이도 곡선 조절값(밸런스 시험용)
   TD.genWave = function (st, w) {          // → [[type, n, gap], ...]
     const r = rng(st.n * 1000 + w), pool = st.pool.filter(p => p[1] <= w).map(p => p[0]);

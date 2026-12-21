@@ -9,6 +9,12 @@
   /* 길 위 칸을 사거리 안에 가장 많이 담는 빈 칸(설치 추천) */
   TD.bestSpot = function (g, type) {
     const rc = g.routes().flat(), rng = TD.TOWER[type].base.range || 0; let best = null, bs = -1;
+    /* 이 스테이지에 날아오는 적이 나오면, 출발~출구 직선도 지킬 곳으로 센다(공중을 맞히는 포탑만) */
+    if (AA.includes(type) && g.stage.pool.some(p => TD.ENEMY[p[0]].fly)) for (const s of g.spawns) {
+      const ex = g.exits.reduce((m, e) => Math.hypot(e[0] - s[0], e[1] - s[1]) < Math.hypot(m[0] - s[0], m[1] - s[1]) ? e : m);
+      const n = Math.ceil(Math.hypot(ex[0] - s[0], ex[1] - s[1]) * 2);
+      for (let i = 0; i <= n; i++) rc.push([(s[0] + (ex[0] - s[0]) * i / n) * TD.CELL + 20, (s[1] + (ex[1] - s[1]) * i / n) * TD.CELL + 20]);
+    }
     for (let y = 0; y < g.ROWS; y++) for (let x = 0; x < g.COLS; x++) {
       if (g.canPlace(type, x, y)) continue;
       const px = x * TD.CELL + 20, py = y * TD.CELL + 20; let sc = 0;

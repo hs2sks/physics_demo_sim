@@ -65,6 +65,7 @@
     }).join('');
     openModal(`<h3>${st.boss ? '👑 ' : ''}${n}. ${st.name}</h3>${dialog}
       ${newGear(st)}
+      ${st.startHint ? `<div class="newen">💡 <b>시작 힌트</b> ${st.startHint}</div>` : ''}
       <div class="phys"><b>📘 오늘의 물리 — ${st.concept}</b><br>${st.card}</div>
       <div class="goals">${goals.join('<br>')}</div>
       <div class="energy">🏕️ <b>마을 에너지</b>: 적이 도착하면 줄어요(일반 적 1마리 −1${leaks ? ', ' + leaks : ''}). 0이 되면 패배!<br>도착해도 되는 일반 적 수: <b>Easy ${st.lives.easy}마리 · Normal ${st.lives.normal}마리 · Hard ${st.lives.hard}마리</b></div>
@@ -97,7 +98,7 @@
     cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.setProperty('--ar', g.COLS + '/' + g.ROWS);
     $('hud-name').innerHTML = `${n}. ${g.stage.name} <small>${TD.DIFF[d].name}</small>`;
     $('btn-speed').textContent = '⏩ ×1'; $('stagebox').classList.remove('zoom'); $('btn-zoom').textContent = '🔍';
-    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); show('scr-play'); fit(); coach(); refresh(); last = performance.now();
+    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); show('scr-play'); fit(); coach(); if (g.stage.startHint && !resuming) helperShow({ id: 'start' + n, text: g.stage.startHint, focus: { shop: g.avail.includes('spear') ? 'spear' : null } }, true); refresh(); last = performance.now();
   }
 
   function cellOf(ev) {

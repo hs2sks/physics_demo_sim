@@ -32,6 +32,7 @@
   function renderSelect() {
     const w = TD.save.get().wallet; $('w-gold').textContent = w.gold; $('w-gem').textContent = w.gem; $('w-dia').textContent = w.dia;
     $('era-sum').textContent = `★ ${TD.save.totalStars()} / ${TD.RELEASE.stages * 3 * TD.RELEASE.diffs.length}`;
+    const P = TD.save.get().player; $('grow-sum').textContent = `Lv ${P.lv} · 스킬 포인트 ${P.sp}`; $('btn-grow').onclick = growModal;
     const run = getRun(), rb = $('resume'); rb.hidden = !run;
     if (run) { const c = run.core; rb.innerHTML = `▶ 이어하기 — <b>${c.stage}. ${TD.stage(c.stage).name}</b> (${TD.DIFF[c.diff].name}) 웨이브 ${c.wave}/${TD.WAVE_N} · 에너지 ${c.lives}`; rb.onclick = () => resume(run); }
     const grid = $('grid'); grid.innerHTML = '';
@@ -87,14 +88,14 @@
     shop.innerHTML = '';
     ['wall', ...TD.TKEYS.filter(k => k !== 'wall')].filter(k => g.avail.includes(k)).forEach(k => {
       const d = TD.TOWER[k], b = document.createElement('button');
-      b.dataset.k = k; b.innerHTML = `<span class="ic">${d.icon}</span>${d.name}<br>🪙${d.cost}`;
+      b.dataset.k = k; b.innerHTML = `<span class="ic">${d.icon}</span>${d.name}<br>🪙${g.cost(k)}`;
       b.onclick = () => { A.sfx('click'); build = build === k ? null : k; sel = null; ghost = null; msg = ''; refresh(); };
       shop.appendChild(b);
     });
     shop.style.gridTemplateColumns = `repeat(${Math.min(7, g.avail.length)},1fr)`;
   }
   function start(n, d, resuming) {
-    g = TD.create(n, d); if (n >= 6 && TD.save.hero('archi')) g.avail.push('archi'); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
+    g = TD.create(n, d, TD.save.growth()); if (n >= 6 && TD.save.hero('archi')) g.avail.push('archi'); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
     cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.setProperty('--ar', g.COLS + '/' + g.ROWS);
     $('hud-name').innerHTML = `${n}. ${g.stage.name} <small>${TD.DIFF[d].name}</small>`;
     $('btn-speed').textContent = '⏩ ×1'; $('stagebox').classList.remove('zoom'); $('btn-zoom').textContent = '🔍';
@@ -157,7 +158,7 @@
       }));
     } else if (build) {
       const d = TD.TOWER[build];
-      el.innerHTML = `<b>${d.icon} ${d.name}</b> 🪙${d.cost} <span class="c">[${d.concept}]</span><br>${d.desc}<br>` +
+      el.innerHTML = `<b>${d.icon} ${d.name}</b> 🪙${g.cost(build)} <span class="c">[${d.concept}]</span><br>${d.desc}<br>` +
         `<span class="c">📍 ${d.tip}</span><br>` +
         (ghost ? (msg ? `<b style="color:#ff9a8a">${msg}</b>` : '같은 칸을 한 번 더 누르면 설치해요.') : '빈 칸을 눌러 위치를 보세요. 점선이 지금 적이 가는 길이에요.');
     } else {
@@ -260,13 +261,37 @@
   function refresh() {
     if (!g) return;
     $('s-life').textContent = g.lives + '/' + g.maxLives; $('life-bar').style.width = Math.max(0, g.lives / g.maxLives * 100) + '%'; $('s-gold').textContent = g.gold; $('s-wave').textContent = g.wave; $('s-max').textContent = TD.WAVE_N;
-    shop.querySelectorAll('button').forEach(b => { b.classList.toggle('sel', b.dataset.k === build); b.classList.toggle('no', g.gold < TD.TOWER[b.dataset.k].cost); });
+    shop.querySelectorAll('button').forEach(b => { b.classList.toggle('sel', b.dataset.k === build); b.classList.toggle('no', g.gold < g.cost(b.dataset.k)); });
     const bw = $('btn-wave'); bw.disabled = g.running || !!g.over || g.wave >= TD.WAVE_N;
     bw.textContent = waveLabel();
     $('btn-auto').textContent = auto ? '🔁 자동 켜짐' : '🔁 자동 꺼짐';
     info(); if (g.over && !$('modal').dataset.done) result();
   }
 
+  /* ================= 마을 성장(스킬 트리·포탑 숙련) ================= */
+  function growModal() {
+    const v = TD.save.get(), P = v.player, need = TD.xpNeed(P.lv), pct = Math.round(P.xp / need * 100);
+    let br = '', rows = '';
+    TD.SKILLS.forEach(s => { const k = P.sk[s.id] || 0;
+      if (s.br !== br) { br = s.br; rows += `<div class="grp">${br}</div>`; }
+      rows += `<div class="grow"><div><b>${s.name}</b> <span class="pips">${'●'.repeat(k)}${'○'.repeat(TD.SKILL_MAX - k)}</span><br><small>${s.desc}</small></div><button class="btn sm" data-sk="${s.id}" ${P.sp < 1 || k >= TD.SKILL_MAX ? 'disabled' : ''}>＋</button></div>`; });
+    let ms = '';
+    TD.MASTERY.forEach(t => { const d = TD.TOWER[t], l = v.mastery[t] || 0, c = TD.masteryCost(l);
+      ms += `<div class="grow"><div><b>${d.icon} ${d.name}</b> <span class="pips">${'●'.repeat(l)}${'○'.repeat(TD.MASTERY_MAX - l)}</span><br><small>숙련 ${l}단계 · 피해 +${l * 3}%</small></div><button class="btn sm" data-ms="${t}" ${l >= TD.MASTERY_MAX || v.wallet.gold < c ? 'disabled' : ''}>${l >= TD.MASTERY_MAX ? '최대' : '🪙' + c}</button></div>`; });
+    openModal(`<h3>🏛 마을 성장</h3>
+      <div class="xpbar"><b>레벨 ${P.lv}</b> <span class="ebar" style="width:120px"><i style="width:${pct}%"></i></span> <small>${P.xp}/${need}</small> · 스킬 포인트 <b>${P.sp}</b> · 🪙 ${v.wallet.gold}</div>
+      <div class="phys">스테이지를 깰 때마다 경험치가 쌓여요. 레벨이 오르면 스킬 포인트 1개! 성장은 <b>조금 편하게</b> 해 주는 덤이에요(성장 없이도 깰 수 있게 맞춰져 있어요).</div>
+      ${rows}<div class="grp">⚒ 포탑 숙련 <small>(금화로 올려요)</small></div>${ms}
+      <div class="row"><button class="btn" id="g-reset">스킬 초기화(무료)</button><button class="btn go" id="g-close">닫기</button></div>`);
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-sk],[data-ms],#g-reset,#g-close'); if (!t) return;
+    if (t.id === 'g-close') { closeModal(); renderSelect(); return; }
+    if (t.id === 'g-reset') TD.save.skillReset();
+    else if (t.dataset.sk) { if (!TD.save.skillUp(t.dataset.sk)) return; A.sfx('upgrade'); }
+    else if (t.dataset.ms) { if (!TD.save.masteryUp(t.dataset.ms)) return; A.sfx('upgrade'); }
+    growModal();
+  });
   /* ================= 결과 ================= */
   function result() {
     $('modal').dataset.done = '1';
@@ -276,7 +301,7 @@
       const next = stageNo < TD.RELEASE.stages && TD.stage(stageNo + 1);
       openModal(`<h3>🎉 마을을 지켰어요!</h3><div class="big">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</div>
         <div class="goals">① 클리어 ✔<br>${g.lives >= Math.ceil(g.maxLives * 0.6) ? '② 목숨 60% 이상 ✔' : '② 목숨 60% 이상 ✘'}<br>${g.goalMet() ? '③ ' + st.goal.txt + ' ✔' : '③ ' + st.goal.txt + ' ✘'}</div>
-        ${r.newHero ? '<div class="newen">🪞 <b>영웅 합류!</b> 아르키메데스가 문 너머에서 건너왔어요. 스테이지 6부터 상점에서 불러 쓸 수 있어요(맵에 1명, 🪙160).</div>' : ''}<div class="rew">보상 🪙 ${r.gold} · 💎 ${r.gem}${r.dia ? ' · 💠 ' + r.dia : ''}${r.first ? ' <small>(첫 클리어 보너스 포함)</small>' : ''}</div>${outro}
+        <div class="rew">✨ 경험치 +${r.xp}${r.lvUp ? ` · <b>레벨 업!</b> 스킬 포인트 +${r.lvUp} (🏛 마을 성장에서 써요)` : ''}</div>${r.newHero ? '<div class="newen">🪞 <b>영웅 합류!</b> 아르키메데스가 문 너머에서 건너왔어요. 스테이지 6부터 상점에서 불러 쓸 수 있어요(맵에 1명, 🪙160).</div>' : ''}<div class="rew">보상 🪙 ${r.gold} · 💎 ${r.gem}${r.dia ? ' · 💠 ' + r.dia : ''}${r.first ? ' <small>(첫 클리어 보너스 포함)</small>' : ''}</div>${outro}
         <div class="row"><button class="btn" id="r-again">다시 하기</button><button class="btn" id="r-menu">스테이지 선택</button>${next ? '<button class="btn go" id="r-next">다음 스테이지 ▶</button>' : ''}</div>`);
       if (next) $('r-next').onclick = () => { closeModal(); delete $('modal').dataset.done; renderSelect(); show('scr-select'); brief(stageNo + 1); };
     } else {
@@ -400,7 +425,7 @@
         if (auto && prepT <= 0) startWaveNow();
       }
     }
-    if (wasRunning && !g.running && !g.over) { prepT = PREP[diff]; toast(`🌊 웨이브 ${g.wave} 클리어! 정리 시간 ${prepT}초 · 보너스 🪙`); }
+    if (wasRunning && !g.running && !g.over) { prepT = PREP[diff] + TD.save.growth().prep; toast(`🌊 웨이브 ${g.wave} 클리어! 정리 시간 ${prepT}초 · 보너스 🪙`); }
     wasRunning = g.running;
     if (now - lastSave > 4000 && !g.over) { lastSave = now; saveRun(); }
     if (g.over) { clearRun(); helperHide(); } else { coachTick(); if (now - (frame.h || 0) > 1000) { frame.h = now; helperTick(now); } }

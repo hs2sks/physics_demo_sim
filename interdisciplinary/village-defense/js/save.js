@@ -2,7 +2,9 @@
 (function (root) {
   'use strict';
   const TD = root.TD, K = 'vd.td.save2', mem = { v: null };
-  function load() { if (mem.v) return mem.v; let v = null; try { v = JSON.parse(localStorage.getItem(K)); } catch (e) {} mem.v = v && v.stages ? v : { stages: {}, wallet: { gold: 0, gem: 0, dia: 0 } }; return mem.v; }
+  function load() { if (mem.v) return mem.v; let v = null; try { v = JSON.parse(localStorage.getItem(K)); } catch (e) {} mem.v = v && v.stages ? v : { stages: {}, wallet: { gold: 0, gem: 0, dia: 0 } };
+    const P = mem.v.player = mem.v.player || { xp: 0, lv: 1, sp: 0 }; P.sk = P.sk || {}; mem.v.mastery = mem.v.mastery || {};   // 옛 저장에도 성장 칸을 채움
+    return mem.v; }
   function put() { try { localStorage.setItem(K, JSON.stringify(mem.v)); } catch (e) { /* 저장 불가면 이번 접속만 유지 */ } }
   const S = TD.save = {
     get: load,
@@ -10,6 +12,14 @@
     rec(n, d) { const s = load().stages[n]; return (s && s[d]) || null; },
     bestStars(n) { const s = load().stages[n]; return s ? Math.max(0, ...Object.values(s).map(x => x.stars)) : 0; },
     cleared(n) { const s = load().stages[n]; return !!s && Object.keys(s).length > 0; },
+    growth() {                                   // 스킬·숙련을 전투 배율로
+      const v = load(), k = id => v.player.sk[id] || 0, per = id => TD.SKILLS.find(x => x.id === id).per;
+      return { startGold: 1 + per('b1') * k('b1'), cost: 1 - per('b2') * k('b2'), dmg: 1 + per('c1') * k('c1'), range: 1 + per('c2') * k('c2'), reward: 1 + per('w1') * k('w1'), prep: per('w2') * k('w2'), mast: Object.assign({}, v.mastery) };
+    },
+    addXP(x) { const P = load().player; let up = 0; P.xp += x; while (P.xp >= TD.xpNeed(P.lv)) { P.xp -= TD.xpNeed(P.lv); P.lv++; P.sp++; up++; } put(); return up; },
+    skillUp(id) { const P = load().player; if (P.sp < 1 || (P.sk[id] || 0) >= TD.SKILL_MAX) return false; P.sk[id] = (P.sk[id] || 0) + 1; P.sp--; put(); return true; },
+    skillReset() { const P = load().player; let n = 0; for (const k in P.sk) n += P.sk[k]; P.sk = {}; P.sp += n; put(); },
+    masteryUp(t) { const v = load(), l = v.mastery[t] || 0, c = TD.masteryCost(l); if (l >= TD.MASTERY_MAX || v.wallet.gold < c) return false; v.wallet.gold -= c; v.mastery[t] = l + 1; put(); return true; },
     hero(k) { return /[?&]open=1/.test(location.search) || !!((load().heroes || {})[k]); },
     unlocked(n) { return n === 1 || /[?&]open=1/.test(location.search) || S.cleared(n - 1); },
     totalStars() { let t = 0; for (const k in load().stages) for (const d in load().stages[k]) t += load().stages[k][d].stars; return t; },
@@ -22,9 +32,10 @@
       const dia = (!old && st.boss) ? (d === 'hard' ? 2 : 1) : 0;
       v.stages[n] = v.stages[n] || {};
       v.stages[n][d] = { stars: Math.max(prev, stars), best: Math.max(old ? old.best : 0, g.score()) };
+      const xp = 30 + n * 8 + stars * 12 + (old ? 0 : 20) + ((!old && st.boss) ? 30 : 0); const lvUp = S.addXP(xp);
       v.heroes = v.heroes || {}; const newHero = (n === 5 && !v.heroes.archi) ? 'archi' : null; if (newHero) v.heroes.archi = true;
       v.wallet.gold += gold; v.wallet.gem += gem; v.wallet.dia += dia; put();
-      return { gold, gem, dia, stars, gainStars, first: !old, newHero };
+      return { gold, gem, dia, stars, gainStars, first: !old, newHero, xp, lvUp };
     },
   };
 })(window);

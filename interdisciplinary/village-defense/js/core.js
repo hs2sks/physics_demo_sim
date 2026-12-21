@@ -9,13 +9,17 @@
     const apply = u => { if (!u) return; if (u.mod) for (const k in u.mod) s[k] *= u.mod[k]; if (u.set) Object.assign(s, u.set); };
     if (t.lv >= 2) apply(def.up2);
     if (t.lv >= 3) apply(def[t.branch]);
+    if (t.gm) { for (const k of ['dmg', 'dps', 'J']) if (s[k]) s[k] *= t.gm.dmg; if (s.range) s.range *= t.gm.range; }   // 성장(스킬·숙련) 반영
     return s;
   }
-  const upCost = t => Math.round(TD.TOWER[t.type].cost * (t.lv === 1 ? 0.7 : 1.0));
+  const upCost = t => Math.round((t.c0 || TD.TOWER[t.type].cost) * (t.lv === 1 ? 0.7 : 1.0));
   TD.stat = stat; TD.upCost = upCost;
 
-  TD.create = function (stageNo, diffKey) {
+  TD.create = function (stageNo, diffKey, grow) {
     const st = TD.stage(stageNo), D = TD.DIFF[diffKey || 'normal'];
+    const GR = Object.assign({ startGold: 1, cost: 1, dmg: 1, range: 1, reward: 1, mast: {} }, grow || {});   // 영구 성장(없으면 1배)
+    const costOf = type => Math.max(1, Math.round(TD.TOWER[type].cost * GR.cost));
+    const gmOf = type => ({ dmg: GR.dmg * (1 + 0.03 * ((GR.mast || {})[type] || 0)), range: GR.range });
     const rows = st.map, COLS = rows[0].length, ROWS = rows.length;
     const cc = (cx, cy) => [cx * CELL + CELL / 2, cy * CELL + CELL / 2];
     const key = (x, y) => y * COLS + x;
@@ -25,7 +29,7 @@
       else if (ch === '#' || ch === 'W') stat0.add(key(x, y)); else if (ch === 'm') mud.add(key(x, y)); } });
     const exitSet = new Set(exits.map(e => key(e[0], e[1])));
     const g = { stage: st, diff: diffKey || 'normal', D, COLS, ROWS, spawns, exits, rows, mud, staticBlocked: stat0,
-      gold: Math.round(st.startGold * D.gold), maxLives: (st.lives && st.lives[diffKey || 'normal']) || D.lives, lives: (st.lives && st.lives[diffKey || 'normal']) || D.lives, wave: 0, running: false, over: null, kills: 0, time: 0,
+      gold: Math.round(st.startGold * D.gold * GR.startGold), grow: GR, cost: costOf, maxLives: (st.lives && st.lives[diffKey || 'normal']) || D.lives, lives: (st.lives && st.lives[diffKey || 'normal']) || D.lives, wave: 0, running: false, over: null, kills: 0, time: 0,
       towers: [], enemies: [], projs: [], fx: [], ev: [], record: false, queue: [], wt: 0, nextId: 1, spawnIdx: 0, stats: { walls: 0, built: {} }, avail: TD.towersFor(stageNo) };
 
     const E = k => { if (g.record) g.ev.push(k); };          // 소리 이벤트(화면이 읽어 감)
@@ -81,7 +85,7 @@
       if (!g.avail.includes(type)) return '아직 열리지 않았어요';
       const def = TD.TOWER[type];
       if (def.hero && g.towers.some(t => t.type === type)) return '영웅은 한 명만 둘 수 있어요';
-      if (g.gold < def.cost) return '자원이 부족해요';
+      if (g.gold < costOf(type)) return '자원이 부족해요';
       if (def.block) return blockMsg(cx, cy);
       return '';
     };
@@ -94,9 +98,9 @@
     }
     g.place = (type, cx, cy) => {
       if (g.canPlace(type, cx, cy)) return null;
-      g.gold -= TD.TOWER[type].cost;
+      const pay = costOf(type); g.gold -= pay;
       const [x, y] = cc(cx, cy);
-      const t = { id: g.nextId++, type, cx, cy, x, y, lv: 1, branch: null, cd: 0.3, spent: TD.TOWER[type].cost, shots: 0, born: g.wave };
+      const t = { id: g.nextId++, type, cx, cy, x, y, lv: 1, branch: null, cd: 0.3, spent: pay, c0: pay, gm: gmOf(type), shots: 0, born: g.wave };
       g.towers.push(t); recompute(); g.last = { k: 'place', t };
       if (type === 'wall') g.stats.walls++; g.stats.built[type] = (g.stats.built[type] || 0) + 1;
       return t;
@@ -128,11 +132,11 @@
     };
     /* 판 저장·복원(이어하기). 날아가는 중인 투사체·효과는 저장하지 않는다 */
     g.serialize = () => ({ v: 1, stage: st.n, diff: g.diff, gold: g.gold, lives: g.lives, wave: g.wave, kills: g.kills, time: g.time, wt: g.wt, running: g.running, spawnIdx: g.spawnIdx, nextId: g.nextId, stats: g.stats, queue: g.queue,
-      towers: g.towers.map(t => ({ id: t.id, type: t.type, cx: t.cx, cy: t.cy, lv: t.lv, branch: t.branch, cd: t.cd, spent: t.spent, shots: t.shots, born: t.born })),
+      towers: g.towers.map(t => ({ id: t.id, type: t.type, cx: t.cx, cy: t.cy, lv: t.lv, branch: t.branch, cd: t.cd, spent: t.spent, c0: t.c0, shots: t.shots, born: t.born })),
       enemies: g.enemies.map(e => ({ id: e.id, type: e.type, hm: e.hm, hp: e.hp, maxhp: e.maxhp, burn: e.burn, burnDps: e.burnDps, x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty, hx: e.hx, hy: e.hy, rem: e.rem, fx: e.fx, fy: e.fy, sm: e.sm })) });
     g.restore = s => {
       Object.assign(g, { gold: s.gold, lives: s.lives, wave: s.wave, kills: s.kills, time: s.time, wt: s.wt, running: s.running, spawnIdx: s.spawnIdx, nextId: s.nextId, stats: s.stats, queue: s.queue });
-      g.towers = s.towers.map(t => Object.assign({}, t, { x: cc(t.cx, t.cy)[0], y: cc(t.cx, t.cy)[1] }));
+      g.towers = s.towers.map(t => Object.assign({}, t, { x: cc(t.cx, t.cy)[0], y: cc(t.cx, t.cy)[1], gm: gmOf(t.type) }));
       recompute();
       g.enemies = s.enemies.map(e => Object.assign({ def: TD.ENEMY[e.type], alive: true, slow: 1, hit: 0 }, e));
       g.projs = []; g.fx = []; g.ev = []; g.last = null;
@@ -154,7 +158,7 @@
       else if (kind === 'heat') d *= e.def.heat;
       e.hp -= d; e.hit = 0.12;
       if (kind === 'direct' || kind === 'pierce') E('hit');
-      if (e.hp <= 0) { E('kill'); e.alive = false; const r = Math.max(1, Math.round(e.def.reward * D.reward * TD.TUNE.reward)); g.gold += r; g.kills++; g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '+' + r }); }
+      if (e.hp <= 0) { E('kill'); e.alive = false; const r = Math.max(1, Math.round(e.def.reward * D.reward * TD.TUNE.reward * GR.reward)); g.gold += r; g.kills++; g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '+' + r }); }
     }
     function mk(type, sx, sy, hm) {
       const def = TD.ENEMY[type], [x, y] = cc(sx, sy);

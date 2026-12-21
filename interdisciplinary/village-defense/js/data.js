@@ -161,6 +161,21 @@
   /* ---------- 웨이브 생성: 20웨이브 ---------- */
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   TD.WAVE_N = 20;
+  /* ===== 성장(M2): 플레이어 레벨 → 스킬 포인트 → 스킬, 금화 → 포탑 숙련 ===== */
+  TD.xpNeed = lv => 40 + 40 * lv;
+  TD.SKILLS = [
+    { id: 'b1', br: '🔨 건설', name: '넉넉한 출발', desc: '스테이지 시작 금화 +8%', per: 0.08 },
+    { id: 'b2', br: '🔨 건설', name: '싼 재료', desc: '포탑·벽 설치 비용 −3%', per: 0.03 },
+    { id: 'c1', br: '⚔ 전투', name: '날카로운 날', desc: '모든 포탑 피해 +3%', per: 0.03 },
+    { id: 'c2', br: '⚔ 전투', name: '멀리 보기', desc: '모든 포탑 사거리 +3%', per: 0.03 },
+    { id: 'w1', br: '📖 지혜', name: '약탈 솜씨', desc: '적을 잡으면 금화 +4%', per: 0.04 },
+    { id: 'w2', br: '📖 지혜', name: '느긋한 준비', desc: '웨이브 사이 정리 시간 +4초', per: 4 },
+  ];
+  TD.SKILL_MAX = 3;
+  TD.MASTERY = ['fire', 'catapult', 'log', 'spear', 'archi'];      // 숙련할 수 있는 포탑(피해 +3%/단계)
+  TD.MASTERY_MAX = 5;
+  TD.masteryCost = lv => [80, 160, 260, 380, 520][lv] || 0;
+
   TD.RELEASE = { stages: 10, diffs: ['easy', 'normal', 'hard'] };           // 1차 게시 범위: 스테이지 1~3, Easy만. 파트별로 넓혀 간다
   TD.TUNE = { budget: 1.2, reward: 0.75, hp: 1.1, grow: 0.17 };     // 난이도 곡선 조절값(밸런스 시험용)
   TD.genWave = function (st, w) {          // → [[type, n, gap], ...]

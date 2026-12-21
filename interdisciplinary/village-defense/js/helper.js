@@ -52,7 +52,7 @@
       const ups = g.towers.filter(t => T[t.type].up2 && !g.canUpgrade(t)).sort((a, b) => (b.shots || 0) - (a.shots || 0) || a.lv - b.lv);
       if (ups.length) { const t = ups[0]; add('up' + t.id + '_' + t.lv, 75, t.lv === 2 ? `⬆ ${T[t.type].icon} ${eul(T[t.type].name)} 3단계로! 두 갈래 중 하나를 고를 수 있어요.` : `⬆ ${T[t.type].icon} ${T[t.type].name}(이)가 ${t.shots || 0}번 쐈어요. 강화하면 더 강해져요.`, { cell: [t.cx, t.cy] }); }
       else {
-        const attack = g.avail.filter(k => !['wall', 'slide'].includes(k) && g.gold >= T[k].cost).sort((a, b) => (built[a] || 0) - (built[b] || 0));
+        const attack = g.avail.filter(k => !['wall', 'slide'].includes(k) && g.gold >= g.cost(k)).sort((a, b) => (built[a] || 0) - (built[b] || 0));
         if (attack.length && g.gold >= 90) { const sp = TD.bestSpot(g, attack[0]); if (sp) add('buy' + attack[0], 50, `🪙 자원이 모였어요! ${T[attack[0]].icon} ${eul(T[attack[0]].name)} 반짝이는 칸에 세워 보세요(길이 사거리에 많이 들어와요).`, { cell: sp, shop: attack[0] }); }
       }
       /* 놀고 있는 포탑 */

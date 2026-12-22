@@ -137,10 +137,11 @@
       g.gold -= a.refund; g.towers.push(a.t); recompute(); return '팔기를 취소했어요';
     };
     /* 판 저장·복원(이어하기). 날아가는 중인 투사체·효과는 저장하지 않는다 */
-    g.serialize = () => ({ v: 1, bs: { cd: g.cdSkill, fr: g.freeze, hu: g.healUses }, stage: st.n, diff: g.diff, gold: g.gold, lives: g.lives, wave: g.wave, kills: g.kills, time: g.time, wt: g.wt, running: g.running, spawnIdx: g.spawnIdx, nextId: g.nextId, stats: g.stats, queue: g.queue,
+    g.serialize = () => ({ v: 1, ad: { t: g.tally, h: g.hist, r: g.res }, bs: { cd: g.cdSkill, fr: g.freeze, hu: g.healUses }, stage: st.n, diff: g.diff, gold: g.gold, lives: g.lives, wave: g.wave, kills: g.kills, time: g.time, wt: g.wt, running: g.running, spawnIdx: g.spawnIdx, nextId: g.nextId, stats: g.stats, queue: g.queue,
       towers: g.towers.map(t => ({ id: t.id, type: t.type, cx: t.cx, cy: t.cy, lv: t.lv, branch: t.branch, cd: t.cd, spent: t.spent, c0: t.c0, shots: t.shots, born: t.born })),
       enemies: g.enemies.map(e => ({ id: e.id, type: e.type, hm: e.hm, hp: e.hp, maxhp: e.maxhp, burn: e.burn, burnDps: e.burnDps, x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty, hx: e.hx, hy: e.hy, rem: e.rem, fx: e.fx, fy: e.fy, sm: e.sm, ph: e.ph, pt: e.pt })) });
     g.restore = s => {
+      const ad = JSON.parse(JSON.stringify(s.ad || {})); g.tally = ad.t || {}; g.hist = ad.h || []; g.res = ad.r || {}; g.notice = null;
       if (s.bs) { g.cdSkill = s.bs.cd || {}; g.freeze = s.bs.fr || 0; g.healUses = s.bs.hu || 0; }
       Object.assign(g, { gold: s.gold, lives: s.lives, wave: s.wave, kills: s.kills, time: s.time, wt: s.wt, running: s.running, spawnIdx: s.spawnIdx, nextId: s.nextId, stats: s.stats, queue: s.queue });
       g.towers = s.towers.map(t => Object.assign({}, t, { x: cc(t.cx, t.cy)[0], y: cc(t.cx, t.cy)[1], gm: gmOf(t.type) }));
@@ -168,6 +169,8 @@
       if (kind === 'direct') d *= e.def.armor;
       else if (kind === 'pierce') { const a = e.def.armor; d *= a + (1 - a) * 0.6; }
       else if (kind === 'heat') d *= e.def.heat;
+      const ak = cat || kind;
+      if (!e.def.fly && TD.ADAPT.kind[ak]) { g.tally[ak] = (g.tally[ak] || 0) + Math.min(d, e.hp); d *= TD.ADAPT.levels[g.res[ak] || 0]; }
       e.hp -= d; e.hit = 0.12;
       if (kind === 'direct' || kind === 'pierce') E('hit');
       if (e.hp <= 0) { E('kill'); e.alive = false; const r = Math.max(1, Math.round(e.def.reward * D.reward * TD.TUNE.reward * GR.reward)); g.gold += r; g.kills++; g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '+' + r }); }
@@ -199,6 +202,17 @@
       }
       g.cdSkill[id] = d.cd; return '';
     };
+    g.tally = {}; g.hist = []; g.res = {}; g.notice = null;
+    function adapt() {
+      const A = TD.ADAPT; g.hist = g.hist.concat([g.tally]).slice(-3); g.tally = {}; g.notice = null;
+      const sum = {}; let total = 0; for (const h of g.hist) for (const k in h) { sum[k] = (sum[k] || 0) + h[k]; total += h[k]; }
+      const top = Object.keys(sum).sort((a, b) => sum[b] - sum[a])[0]; g.share = total ? sum[top] / total : 0; g.topKind = top;
+      if (st.n < A.stage || g.wave < A.warn) return;
+      const over = g.share > A.share;
+      if (g.wave < A.from - 1) { if (over) g.notice = { kind: top, level: 0 }; return; }
+      for (const k in A.kind) { const was = g.res[k] || 0, now = over && k === top ? Math.min(A.levels.length - 1, was + 1) : Math.max(0, was - 1);
+        g.res[k] = now; if (now > was) g.notice = { kind: k, level: now }; else if (was && !now && !g.notice) g.notice = { kind: k, level: -1 }; }
+    }
     g.step = dt => {
       if (g.over) return;
       g.time += dt;
@@ -335,6 +349,7 @@
       if (g.running && !g.queue.length && !g.enemies.length) {
         g.running = false; g.gold += Math.round((10 + g.wave * 2) * D.reward * TD.TUNE.reward);
         E('clear');
+        adapt();
         if (g.wave >= TD.WAVE_N) { g.over = 'win'; E('win'); }
       }
     };

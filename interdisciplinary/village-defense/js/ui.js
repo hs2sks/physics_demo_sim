@@ -9,7 +9,7 @@
   let heroId = null, used = {}, snap = null, extraLife = 0, aim = null, build = null, ghost = null, sel = null, selE = null, sellAsk = 0, undoUntil = 0, coachI = -1, lastSave = 0, acc = 0, last = performance.now(), msg = '', prepT = 0;
   const RUN = 'vd.td.run', A = TD.audio, PREP = { easy: 30, normal: 22, hard: 15 };
 
-  const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); window.scrollTo(0, 0); A.music(id === 'scr-select' ? 'menu' : 'battle'); };
+  const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); window.scrollTo(0, 0); A.music(id === 'scr-play' ? 'battle' : 'menu'); };
   document.addEventListener('pointerdown', () => A.init(), { once: true });
   // 지도를 남는 칸 안에 비율을 지켜 맞춘다(스크롤 없는 한 화면 구성)
   function fit() {
@@ -97,6 +97,7 @@
     }).join('');
     openModal(`<h3>${st.boss ? '👑 ' : ''}${n}. ${st.name}</h3>${dialog}
       ${newGear(st)}
+      ${n >= TD.ADAPT.stage ? '<div class="newen">🧠 <b>적은 적응해요</b> — 🔥열·🪨충격·🔱압력 중 한 가지만 쓰면, 6웨이브부터 땅 위 적이 그 공격을 거의 안 받아요. 두 가지 이상을 섞으세요.</div>' : ''}
       ${st.startHint ? `<div class="newen">💡 <b>시작 힌트</b> ${st.startHint}</div>` : ''}
       <div class="phys"><b>📘 오늘의 물리 — ${st.concept}</b><br>${st.card}</div>
       <div class="goals">${goals.join('<br>')}</div>
@@ -213,7 +214,7 @@
       acts.append(btn('닫기', () => { selE = null; refresh(); }));
     } else if (sel && g.towers.includes(sel)) {
       const d = TD.TOWER[sel.type], lvName = sel.lv === 3 ? ' · ' + d[sel.branch].label.split(' (')[0] : '';
-      el.innerHTML = `<b>${d.icon} ${d.name}</b> ${d.up2 ? sel.lv + '단계' + lvName : ''} <span class="c">[${d.concept}]</span><br>${d.desc}<br><span class="c">🎯 ${d.vs.length ? d.vs.map(t => TD.ENEMY[t].icon + TD.ENEMY[t].name).join(' · ') : sel.type === 'forge' ? '옆 포탑 강화' : '길 만들기'}</span> <span class="c">📍 ${d.tip}</span>`;
+      el.innerHTML = `<b>${d.icon} ${d.name}</b> ${d.up2 ? sel.lv + '단계' + lvName : ''} <span class="c">[${d.concept}]</span>${kindTag(sel.type)}<br>${d.desc}<br><span class="c">🎯 ${d.vs.length ? d.vs.map(t => TD.ENEMY[t].icon + TD.ENEMY[t].name).join(' · ') : sel.type === 'forge' ? '옆 포탑 강화' : '길 만들기'}</span> <span class="c">📍 ${d.tip}</span>`;
       if (d.up2 && sel.lv < 3) {
         const c = TD.upCost(sel), why = g.canUpgrade(sel), no = !!why;
         if (why && why.startsWith('🔒')) acts.append(btn(why, () => {}, true));
@@ -227,19 +228,34 @@
       }));
     } else if (build) {
       const d = TD.TOWER[build];
-      el.innerHTML = `<b>${d.icon} ${d.name}</b> 🪙${g.cost(build)} <span class="c">[${d.concept}]</span><br>${d.desc}<br>` +
+      el.innerHTML = `<b>${d.icon} ${d.name}</b> 🪙${g.cost(build)} <span class="c">[${d.concept}]</span>${kindTag(build)}<br>${d.desc}<br>` +
         `<span class="c">📍 ${d.tip}</span><br>` +
         (ghost ? (msg ? `<b style="color:#ff9a8a">${msg}</b>` : '같은 칸을 한 번 더 누르면 설치해요.') : '빈 칸을 눌러 위치를 보세요. 점선이 지금 적이 가는 길이에요.');
     } else {
       const nx = Math.min(g.wave + 1, TD.WAVE_N), types = [...new Set(g.waveInfo(nx).map(x => x[0]))];
-      el.innerHTML = `<b>길 길이 ${g.routeLen()}칸</b> <span class="c">(길수록 오래 쏠 수 있어요)</span><br><b>${g.running ? '지금' : '다음'} 웨이브 ${g.running ? g.wave : nx}</b> ${waveText(g.running ? g.wave : nx)}<br>` +
+      el.innerHTML = adaptLine() + `<b>길 길이 ${g.routeLen()}칸</b> <span class="c">(길수록 오래 쏠 수 있어요)</span><br><b>${g.running ? '지금' : '다음'} 웨이브 ${g.running ? g.wave : nx}</b> ${waveText(g.running ? g.wave : nx)}<br>` +
         (g.running ? '' : '<span class="c">🧹 정리 시간: 지금 설치·강화·팔기를 해 두세요. 일찍 시작하면 보너스 🪙가 있어요.</span><br>') + types.slice(0, 3).map(t => `${TD.ENEMY[t].icon} <b>${TD.ENEMY[t].name}</b> — ${TD.ENEMY[t].note}`).join('<br>');
     }
   }
+  /* 적응: 알림 문구와 지금 상태 */
+  function adaptNote() {
+    const n = g.notice; if (!n) return ''; const k = TD.ADAPT.kind[n.kind];
+    if (n.level === 0) return `⚠ 적이 ${k.name} 공격에 익숙해지고 있어요. 다른 종류를 섞지 않으면 6웨이브부터 ${k.gear}을(를) 써요!`;
+    if (n.level < 0) return `✅ ${k.name} 공격에 대한 적응이 풀렸어요.`;
+    return `${k.icon} 적이 ${k.gear}(으)로 적응! ${k.name} 피해가 ${Math.round(TD.ADAPT.levels[n.level] * 100)}%만 들어가요. ${k.why}. 다른 종류를 섞으세요.`;
+  }
+  const adapted = () => Object.keys(TD.ADAPT.kind).filter(k => g.res[k]);
+  function adaptLine() {
+    const on = adapted();
+    if (on.length) return on.map(k => { const d = TD.ADAPT.kind[k]; return `<b style="color:#ff9a8a">${d.icon} 적 적응: ${d.gear} — ${d.name} 피해 ${Math.round(TD.ADAPT.levels[g.res[k]] * 100)}%</b> <span class="c">(하늘 적 제외)</span><br>`; }).join('');
+    if (stageNo >= TD.ADAPT.stage && g.wave >= TD.ADAPT.warn && g.share > TD.ADAPT.share) return `<b style="color:#ff9a8a">⚠ ${TD.ADAPT.kind[g.topKind].name} 공격에 치우쳤어요. 섞지 않으면 적이 적응해요.</b><br>`;
+    return '';
+  }
+  const kindTag = t => (TD.KIND[t] ? ` <span class="c">공격: ${TD.KNAME[TD.KIND[t]]}</span>` : '');
   function waveLabel() {
     if (g.running) return `🌊 웨이브 ${g.wave} 진행 중`;
     if (g.wave >= TD.WAVE_N) return '마지막 웨이브';
-    return `▶ 웨이브 ${g.wave + 1} 시작` + (prepT > 0 ? ` ⏱${Math.ceil(prepT)}` : '');
+    return `▶ 웨이브 ${g.wave + 1} 시작` + adapted().map(k => ' ' + TD.ADAPT.kind[k].icon).join('') + (prepT > 0 ? ` ⏱${Math.ceil(prepT)}` : '');
   }
   /* ----- 도우미 불쇠 ----- */
   function helperShow(a, manual) {
@@ -319,7 +335,7 @@
     el.innerHTML = `<b>🌀 빙글빙글 미로 예시 (${kind === 'tight' ? '촘촘한' : '넓은'} S자)</b><br>반투명 벽이 예시 위치예요. 벽 기둥마다 <b>위·아래를 번갈아 비워</b> 두면 적이 지그재그로 돌아가요. 지금 길 <b>${g.routeLen()}칸</b> → 예시대로면 <b>${maze.len}칸</b>.<br><span class="c">${kind === 'tight' ? '기둥 간격이 2칸이라 길이 가장 길지만 포탑은 벽 기둥 사이에 끼워 넣어야 해요.' : '기둥 간격이 3칸이라 두 줄 사이 빈 칸에 포탑을 놓을 수 있어요.'} 포탑도 벽이니 기둥 자리에 섞어 놓아도 돼요. 단, 길을 완전히 막으면 안 돼요!</span>`;
     acts.append(btn(kind === 'tight' ? '넓은 S자 보기' : '촘촘한 S자 보기', () => showMaze(kind === 'tight' ? 'wide' : 'tight')), btn('닫기', () => { maze = null; refresh(); }));
   }
-  function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 3200); }
+  function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, Math.max(3200, t.length * 100)); }
   function setPause(p) { paused = p; $('pausemask').hidden = !p; $('btn-pause').textContent = p ? '▶' : '⏸'; if (!p) last = performance.now(); }
   function startWaveNow() {
     if (!g || g.running || g.over || g.wave >= TD.WAVE_N) return;
@@ -472,6 +488,7 @@
       if (e.def.shield) { const a = Math.atan2(e.hy, e.hx); ctx.strokeStyle = e.blk > 0 ? '#fff' : '#7ec8ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(e.x, e.y, 15, a - 0.9, a + 0.9); ctx.stroke(); }
       if (e.def.riddle) { const ic = { heat: '🔥', direct: '🪨', pierce: '🔱' }, w = e.def.weak; ctx.font = '18px serif'; ctx.fillStyle = '#000';
         ctx.fillText(ic[w[e.ph]] + (e.pt < 2 ? '→' + ic[w[(e.ph + 1) % w.length]] : ''), e.x, e.y < 60 ? e.y + 34 : e.y - 40); }
+      if (!e.def.fly) { const on = adapted(); if (on.length) { ctx.font = '11px serif'; ctx.fillStyle = '#000'; ctx.fillText(on.map(k => TD.ADAPT.kind[k].icon).join(''), e.x, e.y + 15); } }
       if (e.burn > 0) { ctx.font = '14px serif'; ctx.fillText('🔥', e.x + 10, e.y + oy - 10); }
       if (e.slow < 1) { ctx.font = '12px serif'; ctx.fillText('🐌', e.x - 11, e.y + oy - 10); }
       const bw = big ? 44 : 28, by = e.y - (big ? 30 : 22);
@@ -531,7 +548,7 @@
         if (auto && prepT <= 0) startWaveNow();
       }
     }
-    if (wasRunning && !g.running && !g.over) { prepT = PREP[diff] + TD.save.growth().prep; toast(`🌊 웨이브 ${g.wave} 클리어! 정리 시간 ${prepT}초 · 보너스 🪙`); }
+    if (wasRunning && !g.running && !g.over) { prepT = PREP[diff] + TD.save.growth().prep; toast(adaptNote() || `🌊 웨이브 ${g.wave} 클리어! 정리 시간 ${prepT}초 · 보너스 🪙`); if (g.notice) A.sfx('error'); refresh(); }
     wasRunning = g.running;
     if (now - lastSave > 4000 && !g.over) { lastSave = now; saveRun(); }
     if (g.over) { clearRun(); helperHide(); } else { coachTick(); if (now - (frame.h || 0) > 1000) { frame.h = now; helperTick(now); } }
@@ -544,7 +561,9 @@
   }
   window.__td = { get g() { return g; }, start, brief };         // 시험용
   renderSelect(); requestAnimationFrame(frame);
-  if (!TD.save.get().tutorial && !getRun()) {                       // 처음 오면 가이드와 함께 바로 시작
+  $('btn-go').onclick = () => { A.init(); show('scr-select'); firstVisit(); };
+  function firstVisit() {
+    if (TD.save.get().tutorial || getRun()) return;                  // 처음 오면 가이드와 함께 바로 시작
     openModal(`<h3>🧙 처음 오셨군요!</h3><p>저는 도우미 <b>불쇠</b>예요. 벽으로 길을 꼬아 짐승을 막는 게임이에요.</p>
       <p>첫 판은 제가 <b>어디에 무엇을 놓을지</b> 칸을 짚어 드리면서 같이 해요. 배속·자동 같은 기능도 웨이브가 지나가며 하나씩 알려 드릴게요.</p>
       <div class="row"><button class="btn" id="w-skip">나중에 할게요</button><button class="btn go" id="w-go">가이드와 시작</button></div>`);

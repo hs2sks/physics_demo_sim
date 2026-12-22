@@ -283,6 +283,14 @@
   TD.masteryCost = lv => [80, 160, 260, 380, 520][lv] || 0;
 
   TD.RELEASE = { stages: 15, diffs: ['easy', 'normal', 'hard'] };           // 게시 범위. 파트별로 넓혀 간다
+  /* 적응: 최근 3웨이브에서 땅 위 적에게 준 피해가 한 종류(열·충격·압력)에 치우치면, 다음 웨이브부터 땅 위 적이 그 종류를 덜 받는다.
+     1·2스테이지는 무기가 1~2가지라 제외. warn 웨이브를 끝내면 예고, from 웨이브부터 적용 */
+  TD.ADAPT = { stage: 3, warn: 4, from: 6, share: 0.7, levels: [1, 0.5, 0.25, 0.1, 0.05],
+    kind: { heat: { name: '열', gear: '젖은 가죽', icon: '💧', why: '물이 증발하면서 열을 빼앗아요' },
+      pierce: { name: '압력', gear: '겹방패', icon: '🛡️', why: '힘이 넓은 면적에 나뉘어 압력이 작아져요' },
+      direct: { name: '충격', gear: '짚 갑옷', icon: '🌾', why: '충돌 시간이 길어져 충격력이 작아져요' } } };
+  TD.KIND = { fire: 'heat', archi: 'heat', catapult: 'direct', lever: 'direct', log: 'direct', galileo: 'direct', spear: 'pierce', crossbow: 'pierce' };   // 화면에 보이는 공격 종류
+  TD.KNAME = { heat: '🔥열', direct: '🪨충격', pierce: '🔱압력' };
   TD.TUNE = { budget: 1.2, reward: 0.75, hp: 1.1, grow: 0.17 };     // 난이도 곡선 조절값(밸런스 시험용)
   TD.genWave = function (st, w) {          // → [[type, n, gap], ...]
     const r = rng(st.n * 1000 + w), pool = st.pool.filter(p => p[1] <= w).map(p => p[0]);

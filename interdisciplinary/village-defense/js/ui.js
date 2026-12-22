@@ -97,7 +97,7 @@
     }).join('');
     openModal(`<h3>${st.boss ? '👑 ' : ''}${n}. ${st.name}</h3>${dialog}
       ${newGear(st)}
-      ${n >= TD.ADAPT.stage ? '<div class="newen">🧠 <b>적은 적응해요</b> — 🔥열·🪨충격·🔱압력 중 한 가지만 쓰면, 6웨이브부터 땅 위 적이 그 공격을 거의 안 받아요. 두 가지 이상을 섞으세요.</div>' : ''}
+      ${n >= TD.ADAPT.stage ? '<div class="newen">🧠 <b>적은 적응해요</b> — 🔥열·🪨충격·🔱압력 중 한 가지만 쓰면, 7웨이브부터 땅 위 적이 그 공격을 점점 덜 받아요. 두 가지 이상을 섞으세요.</div>' : ''}
       ${st.startHint ? `<div class="newen">💡 <b>시작 힌트</b> ${st.startHint}</div>` : ''}
       <div class="phys"><b>📘 오늘의 물리 — ${st.concept}</b><br>${st.card}</div>
       <div class="goals">${goals.join('<br>')}</div>
@@ -240,14 +240,15 @@
   /* 적응: 알림 문구와 지금 상태 */
   function adaptNote() {
     const n = g.notice; if (!n) return ''; const k = TD.ADAPT.kind[n.kind];
-    if (n.level === 0) return `⚠ 적이 ${k.name} 공격에 익숙해지고 있어요. 다른 종류를 섞지 않으면 6웨이브부터 ${k.gear}을(를) 써요!`;
-    if (n.level < 0) return `✅ ${k.name} 공격에 대한 적응이 풀렸어요.`;
-    return `${k.icon} 적이 ${k.gear}(으)로 적응! ${k.name} 피해가 ${Math.round(TD.ADAPT.levels[n.level] * 100)}%만 들어가요. ${k.why}. 다른 종류를 섞으세요.`;
+    if (n.state === 'warn') return `⚠ ${k.name} 공격에 치우쳤어요. 다른 종류를 섞으세요!`;
+    if (n.state === 'off') return `✅ ${k.name} 적응이 풀렸어요.`;
+    return `${k.icon} 적이 ${k.asGear} 적응! ${k.name} 피해 ${pct(n.kind)}%`;
   }
-  const adapted = () => Object.keys(TD.ADAPT.kind).filter(k => g.res[k]);
+  const pct = k => Math.round(g.res[k] * 100);
+  const adapted = () => Object.keys(TD.ADAPT.kind).filter(k => g.res[k] != null && g.res[k] < 0.95);
   function adaptLine() {
     const on = adapted();
-    if (on.length) return on.map(k => { const d = TD.ADAPT.kind[k]; return `<b style="color:#ff9a8a">${d.icon} 적 적응: ${d.gear} — ${d.name} 피해 ${Math.round(TD.ADAPT.levels[g.res[k]] * 100)}%</b> <span class="c">(하늘 적 제외)</span><br>`; }).join('');
+    if (on.length) return on.map(k => { const d = TD.ADAPT.kind[k]; return `<b style="color:#ff9a8a">${d.icon} 적 적응: ${d.gear} — ${d.name} 피해 ${pct(k)}%</b> <span class="c">(${d.why}. 다른 종류를 섞으면 풀려요. 하늘 적 제외)</span><br>`; }).join('');
     if (stageNo >= TD.ADAPT.stage && g.wave >= TD.ADAPT.warn && g.share > TD.ADAPT.share) return `<b style="color:#ff9a8a">⚠ ${TD.ADAPT.kind[g.topKind].name} 공격에 치우쳤어요. 섞지 않으면 적이 적응해요.</b><br>`;
     return '';
   }
@@ -488,7 +489,7 @@
       if (e.def.shield) { const a = Math.atan2(e.hy, e.hx); ctx.strokeStyle = e.blk > 0 ? '#fff' : '#7ec8ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(e.x, e.y, 15, a - 0.9, a + 0.9); ctx.stroke(); }
       if (e.def.riddle) { const ic = { heat: '🔥', direct: '🪨', pierce: '🔱' }, w = e.def.weak; ctx.font = '18px serif'; ctx.fillStyle = '#000';
         ctx.fillText(ic[w[e.ph]] + (e.pt < 2 ? '→' + ic[w[(e.ph + 1) % w.length]] : ''), e.x, e.y < 60 ? e.y + 34 : e.y - 40); }
-      if (!e.def.fly) { const on = adapted(); if (on.length) { ctx.font = '11px serif'; ctx.fillStyle = '#000'; ctx.fillText(on.map(k => TD.ADAPT.kind[k].icon).join(''), e.x, e.y + 15); } }
+      if (!e.def.fly) { const on = adapted(); if (on.length) { ctx.font = '16px serif'; ctx.fillStyle = '#000'; ctx.fillText(on.map(k => TD.ADAPT.kind[k].icon).join(''), e.x, e.y + 16); } }
       if (e.burn > 0) { ctx.font = '14px serif'; ctx.fillText('🔥', e.x + 10, e.y + oy - 10); }
       if (e.slow < 1) { ctx.font = '12px serif'; ctx.fillText('🐌', e.x - 11, e.y + oy - 10); }
       const bw = big ? 44 : 28, by = e.y - (big ? 30 : 22);

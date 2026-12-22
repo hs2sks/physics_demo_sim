@@ -141,7 +141,7 @@
       towers: g.towers.map(t => ({ id: t.id, type: t.type, cx: t.cx, cy: t.cy, lv: t.lv, branch: t.branch, cd: t.cd, spent: t.spent, c0: t.c0, shots: t.shots, born: t.born })),
       enemies: g.enemies.map(e => ({ id: e.id, type: e.type, hm: e.hm, hp: e.hp, maxhp: e.maxhp, burn: e.burn, burnDps: e.burnDps, x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty, hx: e.hx, hy: e.hy, rem: e.rem, fx: e.fx, fy: e.fy, sm: e.sm, ph: e.ph, pt: e.pt })) });
     g.restore = s => {
-      const ad = JSON.parse(JSON.stringify(s.ad || {})); g.tally = ad.t || {}; g.hist = ad.h || []; g.res = ad.r || {}; g.alv = ad.l || 0; g.share = ad.s || 0; g.topKind = ad.k; g.notice = null;
+      const ad = JSON.parse(JSON.stringify(s.ad || {})); g.tally = ad.t || {}; g.hist = ad.h || []; g.res = ad.l == null ? {} : (ad.r || {}); g.alv = ad.l || 0; g.share = ad.s || 0; g.topKind = ad.k; g.notice = null;
       if (s.bs) { g.cdSkill = s.bs.cd || {}; g.freeze = s.bs.fr || 0; g.healUses = s.bs.hu || 0; }
       Object.assign(g, { gold: s.gold, lives: s.lives, wave: s.wave, kills: s.kills, time: s.time, wt: s.wt, running: s.running, spawnIdx: s.spawnIdx, nextId: s.nextId, stats: s.stats, queue: s.queue });
       g.towers = s.towers.map(t => Object.assign({}, t, { x: cc(t.cx, t.cy)[0], y: cc(t.cx, t.cy)[1], gm: gmOf(t.type) }));

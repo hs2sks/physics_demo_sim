@@ -3,11 +3,11 @@ export function jagyeok(kit) {
   const { THREE, scene, parts, part, add, box, cyl, ball, rod, mat, glass, V, clamp, seg, path, fall, WOOD, BRONZE, COPPER, IRON, setT } = kit;
 let g = part("파수호에서 오는 물", "위쪽 물통(파수호)에서 일정하게 물을 보냅니다. 시안에는 항아리 두 개만 모식으로 그렸습니다.", "a", [-2, 1.5, 0], [-6.6, 5.2, 0]);
 rod(g, V(-6.4, 5.05), V(-5.5, 4.6), 0.12, mat(BRONZE));
-for (const [x, y, rr] of [[-6.6, 5.45, 0.5], [-7.0, 6.45, 0.4]]) { add(g, new THREE.SphereGeometry(rr, 24, 16), mat(BRONZE), x, y); cyl(g, rr * 0.6, 0.15, mat(BRONZE), x, y + rr); box(g, rr * 2, 0.1, rr * 1.6, WOOD, x, y - rr); rod(g, V(x, 0, -0.3), V(x, y - rr, -0.3), 0.08, mat(WOOD)).userData.nopick = true; }
+for (const [x, y, rr] of [[-6.6, 5.45, 0.5], [-7.0, 6.45, 0.4]]) { add(g, new THREE.SphereGeometry(rr, 24, 16), mat(BRONZE), x, y).name = rr > 0.45 ? "jar-big" : "jar-small"; cyl(g, rr * 0.6, 0.15, mat(BRONZE), x, y + rr); box(g, rr * 2, 0.1, rr * 1.6, WOOD, x, y - rr); rod(g, V(x, 0, -0.3), V(x, y - rr, -0.3), 0.08, mat(WOOD)).userData.nopick = true; }
 const stream = cyl(g, 0.05, 1, mat(0x3b82f6), -5.45, 3); stream.userData.nopick = true;
 
 g = part("수수호", "물을 받는 통입니다. 물이 차오르면서 흐른 시간이 높이로 쌓입니다.", "a", [-1.8, -0.8, 0], [-5.8, 0.6, 0.9]);
-cyl(g, 0.8, 4.2, glass(), -5, 2.1, 0, true); cyl(g, 0.82, 0.12, mat(BRONZE), -5, 0.06);
+cyl(g, 0.8, 4.2, glass(), -5, 2.1, 0, true); cyl(g, 0.82, 0.12, mat(BRONZE), -5, 0.06).name = "susuho-base";
 const water = cyl(g, 0.76, 1, mat(0x3b82f6, { transparent: true, opacity: 0.6 }), -5, 0);
 
 g = part("부전(살대)", "물에 뜬 막대입니다. 수위와 함께 올라가 정해진 높이에서 구슬 걸쇠를 건드립니다.", "a", [-1.8, 1.2, 1.2], [-5.3, 3.9, 0.3]);
@@ -39,22 +39,22 @@ cyl(g, 0.45, 1.9, glass(), -0.45, 2.85, 0, true);
 
 g = part("기시(숟가락 모양 걸이)", "지렛대입니다. 큰 구슬이 한쪽을 누르면 반대쪽이 올라가고, 동시에 쇠줄을 당깁니다.", "a", [0, -1.6, 1], [0.2, 0.5, 0.4]);
 const lever = new THREE.Group(); lever.position.set(0.45, 1.3, 0); g.add(lever);
-box(lever, 3.05, 0.14, 0.4, WOOD, 0.575, 0); rod(lever, V(2.1, 0, 0), V(2.1, 0, -0.45), 0.04, mat(IRON)); cyl(lever, 0.42, 0.12, mat(BRONZE), -0.9, 0.08);
+box(lever, 3.05, 0.14, 0.4, WOOD, 0.575, 0); rod(lever, V(2.1, 0, 0), V(2.1, 0, -0.45), 0.04, mat(IRON)); cyl(lever, 0.42, 0.12, mat(BRONZE), -0.9, 0.08).name = "spoon";
 rod(g, V(0.45, 0), V(0.45, 1.2), 0.12, mat(WOOD));
 
 g = part("올림대", "원문의 ‘기구의 한쪽 끝’이 올라와 인형의 팔을 움직이는 부분입니다. ‘올림대’는 이 시안에서 붙인 이름입니다.", "c", [1, -0.8, 1.6], [1.9, 2.2, 0.2]);
 const push = cyl(g, 0.06, 1.95, mat(IRON), 1.55, 2.38);
 
 g = part("종 치는 인형(사진목인)", "팔이 올림대에 맞아 올라가며 종을 칩니다. 12시의 ‘시’를 소리로 알립니다.", "a", [0.6, 2.2, 1.6], [1.7, 4.4, 0.3]);
-box(g, 1, 0.14, 1, WOOD, 2.25, 2.55, -0.3); cyl(g, 0.28, 1, mat(0x8a2f2f), 2.25, 3.12, -0.3);
-add(g, new THREE.SphereGeometry(0.24, 20, 14), mat(0xf0c9a0), 2.25, 3.85, -0.3);
-const arm = new THREE.Group(); arm.position.set(2.15, 3.45, 0); g.add(arm);
-box(arm, 0.75, 0.12, 0.12, 0x8a2f2f, -0.3, 0); const mallet = box(arm, 0.14, 0.5, 0.14, WOOD, -0.66, 0.18);
+box(g, 1, 0.14, 1, WOOD, 2.25, 2.55, -0.3); cyl(g, 0.28, 1, mat(0x8a2f2f), 2.25, 3.12, -0.3).name = "striker-body";
+add(g, new THREE.SphereGeometry(0.24, 20, 14), mat(0xf0c9a0), 2.25, 3.85, -0.3).name = "striker-head"; g.name = "striker";
+const arm = new THREE.Group(); arm.name = "arm"; arm.position.set(2.15, 3.45, 0); g.add(arm);
+box(arm, 0.75, 0.12, 0.12, 0x8a2f2f, -0.3, 0); const mallet = box(arm, 0.14, 0.5, 0.14, WOOD, -0.66, 0.18); mallet.name = "mallet";
 
 g = part("종", "인형의 채에 맞아 울립니다. 밤 시각의 북과 징은 다른 갈래인데 이 시안에는 없습니다.", "a", [0, 3, 0], [1.3, 4.9, 0]);
 const bell = new THREE.Group(); bell.position.set(1.38, 4.55, 0); g.add(bell);
-add(bell, new THREE.CylinderGeometry(0.24, 0.42, 0.7, 28, 1, true), mat(BRONZE, { metalness: 0.7, side: THREE.DoubleSide }), 0, -0.45);
-cyl(bell, 0.25, 0.08, mat(BRONZE), 0, -0.1); box(g, 0.9, 0.1, 0.2, WOOD, 1.38, 4.6);
+add(bell, new THREE.CylinderGeometry(0.24, 0.42, 0.7, 28, 1, true), mat(BRONZE, { metalness: 0.7, side: THREE.DoubleSide }), 0, -0.45).name = "bell";
+cyl(bell, 0.25, 0.08, mat(BRONZE), 0, -0.1).name = "bell-cap"; box(g, 0.9, 0.1, 0.2, WOOD, 1.38, 4.6);
 
 g = part("쇠줄", "기시의 움직임을 옆 갈래로 전해 통의 작은 문짝을 위로 당깁니다. 도르래 위치는 이 시안에서 정했습니다.", "a", [0, -2, -1.4], [2.7, 1.9, -0.6]);
 const wireGeo = new THREE.BufferGeometry(); g.add(new THREE.Line(wireGeo, new THREE.LineBasicMaterial({ color: 0x222222 })));
@@ -75,21 +75,21 @@ rod(g, V(5.05, 0), V(5.05, 3.35), 0.12, mat(WOOD));
 
 g = part("팻말 인형", "횡목 남단과 함께 내려오며 몇 시인지 적힌 팻말을 보여 줍니다. 소리와 함께 눈으로도 알리는 부분입니다.", "a", [2.6, 1, 1.6], [6.7, 3.6, 0]);
 const doll = new THREE.Group(); g.add(doll);
-cyl(doll, 0.24, 0.8, mat(0x2f5d8a), 0, -0.75); add(doll, new THREE.SphereGeometry(0.2, 20, 14), mat(0xf0c9a0), 0, -0.15);
+cyl(doll, 0.24, 0.8, mat(0x2f5d8a), 0, -0.75).name = "doll-body"; add(doll, new THREE.SphereGeometry(0.2, 20, 14), mat(0xf0c9a0), 0, -0.15).name = "doll-head"; doll.name = "doll";
 const card = document.createElement("canvas"); card.width = card.height = 128;
 const cx = card.getContext("2d"); cx.fillStyle = "#fff7e0"; cx.fillRect(0, 0, 128, 128); cx.fillStyle = "#222"; cx.font = "bold 84px serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("子時", 64, 68, 116);
 add(doll, new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(card), side: THREE.DoubleSide }), 0, -0.7, 0.3);
 
 g = part("시보 장치 겉틀", "구슬과 지렛대를 담은 상자형 누각입니다. 밖에서는 인형이 종을 치고 팻말이 바뀌는 것만 보입니다. 지붕·기둥·창의 모양은 모식입니다.", "c", [0, 0, -4], [-1.5, 6.6, 1.2]);
 const shell = g, skin = [];
-const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; skin.push(o); return o; };
+const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; o.name = "panel"; skin.push(o); return o; };
 for (const [x0, x1, y0, y1] of [[-3.6, 0.8, 0, 6], [0.8, 2.9, 0, 2.6], [0.8, 2.9, 5, 6], [2.9, 5.55, 0, 6], [5.55, 6.85, 0, 1.4], [5.55, 6.85, 3.2, 6], [6.85, 7, 0, 6]]) panel(x0, x1, y0, y1, 1.15, 0xa8703f);
 panel(-3.6, 7, 0, 6, -1.15, 0x8f5d33);
 for (const x of [-3.6, 7]) panel(x - 0.04, x + 0.04, 0, 6, 0, 0x96632f, 2.3);
-for (const x of [-3.6, 0.8, 2.9, 5.55, 6.85]) panel(x - 0.09, x + 0.09, 0, 6, 1.22, 0x8a2f2f);
+for (const x of [-3.6, 0.8, 2.9, 5.55, 6.85]) panel(x - 0.09, x + 0.09, 0, 6, 1.22, 0x8a2f2f).name = "pillar6";
 for (const y of [0.12, 6]) panel(-3.7, 7.1, y - 0.1, y + 0.1, 1.23, 0x2f6b5a);
-for (const side of [1, -1]) { const o = panel(-4, 7.4, -0.06, 0.06, 0, 0x3d434c, 1.65); o.position.set(1.7, 6.5, side * 0.72); o.rotation.x = side * 0.5; }
-panel(-4, 7.4, 6.82, 6.98, 0, 0x2b3038, 0.2);
+for (const side of [1, -1]) { const o = panel(-4, 7.4, -0.06, 0.06, 0, 0x3d434c, 1.65); o.position.set(1.7, 6.5, side * 0.72); o.rotation.x = side * 0.5; o.name = "slab"; }
+panel(-4, 7.4, 6.82, 6.98, 0, 0x2b3038, 0.2).name = "slab";
 for (const p of parts) p.out = /파수호|수수호|부전|동판|작은 구슬|종 치는|^종$|팻말|겉틀/.test(p.name);
 
 // 시간표(초): 순서만 자료를 따르고 길이는 보기 좋게 정한 값

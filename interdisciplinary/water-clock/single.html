@@ -26,7 +26,7 @@ pre{overflow-x:auto;background:#1e293b;color:#e2e8f0;padding:10px;border-radius:
 @media (max-width:900px){body{height:auto;min-height:100dvh}.three{display:block}.view{height:56vh;flex:none}aside{overflow:visible;margin-top:8px}}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3e63dd;outline-offset:2px}
 </style></head><body>
-<header><a href="https://crazyray.uk/">🏠 홈</a><h1>수운의상대와 자격루 — 물로 만든 시계</h1><a href="./">🗂 여러 파일 버전</a><a href="single.html" download="water-clock-lab.html">⬇ 내려받기</a></header>
+<header><a href="https://crazyray.uk/">🏠 홈</a><h1>수운의상대와 자격루 — 물로 만든 시계</h1><a href="./">🗂 Blender 모형 버전</a><a href="single.html" download="water-clock-lab.html">⬇ 내려받기</a></header>
 <nav role="tablist">
 <button data-tab="intro">① 도입·물 흐름</button><button data-tab="measure">② 측정</button><button data-tab="suun">③ 수운의상대</button><button data-tab="jagyeok">④ 자격루</button><button data-tab="compare">⑤ 비교</button><button data-tab="make">⑥ 만들기</button>
 </nav>
@@ -147,7 +147,7 @@ function rod(g, a, b, r, m) { const d = b.clone().sub(a), o = add(g, new THREE.C
 const EV = { a: "자료에서 확인", b: "자료마다 다름", c: "모식" };
 let audio = null;
 
-function makeViewer(root, device) {
+function makeViewer(root, device, dress) {
   root.append($("#tpl").content.cloneNode(true));
   const q = (s) => root.querySelector(s), view = q(".view");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -161,6 +161,7 @@ function makeViewer(root, device) {
   let mode = "out", t = 0, playing = false, speed = 1, selected = -1;
   const dev = device({ THREE, scene, parts, part, add, box, cyl, ball, rod, mat, glass, V, clamp, seg, path, fall, WOOD, BRONZE, COPPER, IRON, setT: (x) => setT(x) });
   const { STEPS, skin, shell, end } = dev, P = new THREE.Vector3();
+  const decor = dress?.({ parts, skin, scene });          // 여러 파일 버전: Blender 모형·figure3d 인물
   q(".time").max = end;
   q(".notes").innerHTML = $(`#notes-${root.id}`).innerHTML;
   const tags = parts.map((p, i) => { const b = document.createElement("button"); b.className = "tag"; b.textContent = i + 1; b.title = p.name; b.onclick = () => pick(i); view.append(b);
@@ -187,14 +188,14 @@ function makeViewer(root, device) {
     cap();
   }
   function setT(x) {
-    const was = t; t = Math.min(end, Math.max(0, x)); dev.apply(t); q(".time").value = t; cap();
+    const was = t; t = Math.min(end, Math.max(0, x)); dev.apply(t); decor?.update(t); q(".time").value = t; cap();
     if (audio && playing) for (const s of dev.sound) if (was < s.at && t >= s.at) ding(s.f);
   }
   const ding = (f) => { const o = audio.createOscillator(), a = audio.createGain(); o.frequency.value = f; a.gain.setValueAtTime(0.25, audio.currentTime); a.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 1.2); o.connect(a).connect(audio.destination); o.start(); o.stop(audio.currentTime + 1.2); };
   const explode = (u) => parts.forEach((p) => p.group.position.copy(p.off).multiplyScalar(u));
   function home() {
     const u = +q(".explode").value, { c, halfW, halfH, grow } = dev.cam, half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const d = Math.max((halfW + grow[0] * u) / (half * camera.aspect), (halfH + grow[1] * u) / half) + 1;
+    const d = Math.max((halfW + grow[0] * u) / (half * camera.aspect), (halfH + grow[1] * u) / half) * (decor?.pad ?? 1) + 1;
     controls.target.set(...c); camera.position.set(c[0] + d * 0.16, c[1] + d * 0.2, c[2] + d * 0.97); controls.update();
   }
   const setPlay = (on) => { playing = on; q(".play").textContent = on ? "⏸ 멈춤" : "▶ 작동"; };
@@ -228,7 +229,7 @@ function makeViewer(root, device) {
   setMode("out"); setT(0);
   window.__test ??= {};
   window.__test[root.id] = {
-    ...dev.tests,
+    ...dev.tests, decor: () => decor?.report() ?? null,
     set: (x, u = 0) => { setT(x); q(".explode").value = u; explode(u); home(); camera.updateMatrixWorld(); scene.updateMatrixWorld(); place(); },
     mode: setMode, selected: () => parts[selected]?.name ?? "없음",
     at: (name) => { const p = parts.find((r) => r.name === name); scene.updateMatrixWorld(true); camera.updateMatrixWorld(); let m; p.group.traverse((o) => { if (!m && o.isMesh) m = o; }); new THREE.Box3().setFromObject(m).getCenter(P).project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (P.x + 1) / 2 * b.width, b.top + (1 - P.y) / 2 * b.height]; },
@@ -246,11 +247,11 @@ function jagyeok(kit) {
   const { THREE, scene, parts, part, add, box, cyl, ball, rod, mat, glass, V, clamp, seg, path, fall, WOOD, BRONZE, COPPER, IRON, setT } = kit;
 let g = part("파수호에서 오는 물", "위쪽 물통(파수호)에서 일정하게 물을 보냅니다. 시안에는 항아리 두 개만 모식으로 그렸습니다.", "a", [-2, 1.5, 0], [-6.6, 5.2, 0]);
 rod(g, V(-6.4, 5.05), V(-5.5, 4.6), 0.12, mat(BRONZE));
-for (const [x, y, rr] of [[-6.6, 5.45, 0.5], [-7.0, 6.45, 0.4]]) { add(g, new THREE.SphereGeometry(rr, 24, 16), mat(BRONZE), x, y); cyl(g, rr * 0.6, 0.15, mat(BRONZE), x, y + rr); box(g, rr * 2, 0.1, rr * 1.6, WOOD, x, y - rr); rod(g, V(x, 0, -0.3), V(x, y - rr, -0.3), 0.08, mat(WOOD)).userData.nopick = true; }
+for (const [x, y, rr] of [[-6.6, 5.45, 0.5], [-7.0, 6.45, 0.4]]) { add(g, new THREE.SphereGeometry(rr, 24, 16), mat(BRONZE), x, y).name = rr > 0.45 ? "jar-big" : "jar-small"; cyl(g, rr * 0.6, 0.15, mat(BRONZE), x, y + rr); box(g, rr * 2, 0.1, rr * 1.6, WOOD, x, y - rr); rod(g, V(x, 0, -0.3), V(x, y - rr, -0.3), 0.08, mat(WOOD)).userData.nopick = true; }
 const stream = cyl(g, 0.05, 1, mat(0x3b82f6), -5.45, 3); stream.userData.nopick = true;
 
 g = part("수수호", "물을 받는 통입니다. 물이 차오르면서 흐른 시간이 높이로 쌓입니다.", "a", [-1.8, -0.8, 0], [-5.8, 0.6, 0.9]);
-cyl(g, 0.8, 4.2, glass(), -5, 2.1, 0, true); cyl(g, 0.82, 0.12, mat(BRONZE), -5, 0.06);
+cyl(g, 0.8, 4.2, glass(), -5, 2.1, 0, true); cyl(g, 0.82, 0.12, mat(BRONZE), -5, 0.06).name = "susuho-base";
 const water = cyl(g, 0.76, 1, mat(0x3b82f6, { transparent: true, opacity: 0.6 }), -5, 0);
 
 g = part("부전(살대)", "물에 뜬 막대입니다. 수위와 함께 올라가 정해진 높이에서 구슬 걸쇠를 건드립니다.", "a", [-1.8, 1.2, 1.2], [-5.3, 3.9, 0.3]);
@@ -282,22 +283,22 @@ cyl(g, 0.45, 1.9, glass(), -0.45, 2.85, 0, true);
 
 g = part("기시(숟가락 모양 걸이)", "지렛대입니다. 큰 구슬이 한쪽을 누르면 반대쪽이 올라가고, 동시에 쇠줄을 당깁니다.", "a", [0, -1.6, 1], [0.2, 0.5, 0.4]);
 const lever = new THREE.Group(); lever.position.set(0.45, 1.3, 0); g.add(lever);
-box(lever, 3.05, 0.14, 0.4, WOOD, 0.575, 0); rod(lever, V(2.1, 0, 0), V(2.1, 0, -0.45), 0.04, mat(IRON)); cyl(lever, 0.42, 0.12, mat(BRONZE), -0.9, 0.08);
+box(lever, 3.05, 0.14, 0.4, WOOD, 0.575, 0); rod(lever, V(2.1, 0, 0), V(2.1, 0, -0.45), 0.04, mat(IRON)); cyl(lever, 0.42, 0.12, mat(BRONZE), -0.9, 0.08).name = "spoon";
 rod(g, V(0.45, 0), V(0.45, 1.2), 0.12, mat(WOOD));
 
 g = part("올림대", "원문의 ‘기구의 한쪽 끝’이 올라와 인형의 팔을 움직이는 부분입니다. ‘올림대’는 이 시안에서 붙인 이름입니다.", "c", [1, -0.8, 1.6], [1.9, 2.2, 0.2]);
 const push = cyl(g, 0.06, 1.95, mat(IRON), 1.55, 2.38);
 
 g = part("종 치는 인형(사진목인)", "팔이 올림대에 맞아 올라가며 종을 칩니다. 12시의 ‘시’를 소리로 알립니다.", "a", [0.6, 2.2, 1.6], [1.7, 4.4, 0.3]);
-box(g, 1, 0.14, 1, WOOD, 2.25, 2.55, -0.3); cyl(g, 0.28, 1, mat(0x8a2f2f), 2.25, 3.12, -0.3);
-add(g, new THREE.SphereGeometry(0.24, 20, 14), mat(0xf0c9a0), 2.25, 3.85, -0.3);
-const arm = new THREE.Group(); arm.position.set(2.15, 3.45, 0); g.add(arm);
-box(arm, 0.75, 0.12, 0.12, 0x8a2f2f, -0.3, 0); const mallet = box(arm, 0.14, 0.5, 0.14, WOOD, -0.66, 0.18);
+box(g, 1, 0.14, 1, WOOD, 2.25, 2.55, -0.3); cyl(g, 0.28, 1, mat(0x8a2f2f), 2.25, 3.12, -0.3).name = "striker-body";
+add(g, new THREE.SphereGeometry(0.24, 20, 14), mat(0xf0c9a0), 2.25, 3.85, -0.3).name = "striker-head"; g.name = "striker";
+const arm = new THREE.Group(); arm.name = "arm"; arm.position.set(2.15, 3.45, 0); g.add(arm);
+box(arm, 0.75, 0.12, 0.12, 0x8a2f2f, -0.3, 0); const mallet = box(arm, 0.14, 0.5, 0.14, WOOD, -0.66, 0.18); mallet.name = "mallet";
 
 g = part("종", "인형의 채에 맞아 울립니다. 밤 시각의 북과 징은 다른 갈래인데 이 시안에는 없습니다.", "a", [0, 3, 0], [1.3, 4.9, 0]);
 const bell = new THREE.Group(); bell.position.set(1.38, 4.55, 0); g.add(bell);
-add(bell, new THREE.CylinderGeometry(0.24, 0.42, 0.7, 28, 1, true), mat(BRONZE, { metalness: 0.7, side: THREE.DoubleSide }), 0, -0.45);
-cyl(bell, 0.25, 0.08, mat(BRONZE), 0, -0.1); box(g, 0.9, 0.1, 0.2, WOOD, 1.38, 4.6);
+add(bell, new THREE.CylinderGeometry(0.24, 0.42, 0.7, 28, 1, true), mat(BRONZE, { metalness: 0.7, side: THREE.DoubleSide }), 0, -0.45).name = "bell";
+cyl(bell, 0.25, 0.08, mat(BRONZE), 0, -0.1).name = "bell-cap"; box(g, 0.9, 0.1, 0.2, WOOD, 1.38, 4.6);
 
 g = part("쇠줄", "기시의 움직임을 옆 갈래로 전해 통의 작은 문짝을 위로 당깁니다. 도르래 위치는 이 시안에서 정했습니다.", "a", [0, -2, -1.4], [2.7, 1.9, -0.6]);
 const wireGeo = new THREE.BufferGeometry(); g.add(new THREE.Line(wireGeo, new THREE.LineBasicMaterial({ color: 0x222222 })));
@@ -318,21 +319,21 @@ rod(g, V(5.05, 0), V(5.05, 3.35), 0.12, mat(WOOD));
 
 g = part("팻말 인형", "횡목 남단과 함께 내려오며 몇 시인지 적힌 팻말을 보여 줍니다. 소리와 함께 눈으로도 알리는 부분입니다.", "a", [2.6, 1, 1.6], [6.7, 3.6, 0]);
 const doll = new THREE.Group(); g.add(doll);
-cyl(doll, 0.24, 0.8, mat(0x2f5d8a), 0, -0.75); add(doll, new THREE.SphereGeometry(0.2, 20, 14), mat(0xf0c9a0), 0, -0.15);
+cyl(doll, 0.24, 0.8, mat(0x2f5d8a), 0, -0.75).name = "doll-body"; add(doll, new THREE.SphereGeometry(0.2, 20, 14), mat(0xf0c9a0), 0, -0.15).name = "doll-head"; doll.name = "doll";
 const card = document.createElement("canvas"); card.width = card.height = 128;
 const cx = card.getContext("2d"); cx.fillStyle = "#fff7e0"; cx.fillRect(0, 0, 128, 128); cx.fillStyle = "#222"; cx.font = "bold 84px serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("子時", 64, 68, 116);
 add(doll, new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(card), side: THREE.DoubleSide }), 0, -0.7, 0.3);
 
 g = part("시보 장치 겉틀", "구슬과 지렛대를 담은 상자형 누각입니다. 밖에서는 인형이 종을 치고 팻말이 바뀌는 것만 보입니다. 지붕·기둥·창의 모양은 모식입니다.", "c", [0, 0, -4], [-1.5, 6.6, 1.2]);
 const shell = g, skin = [];
-const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; skin.push(o); return o; };
+const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; o.name = "panel"; skin.push(o); return o; };
 for (const [x0, x1, y0, y1] of [[-3.6, 0.8, 0, 6], [0.8, 2.9, 0, 2.6], [0.8, 2.9, 5, 6], [2.9, 5.55, 0, 6], [5.55, 6.85, 0, 1.4], [5.55, 6.85, 3.2, 6], [6.85, 7, 0, 6]]) panel(x0, x1, y0, y1, 1.15, 0xa8703f);
 panel(-3.6, 7, 0, 6, -1.15, 0x8f5d33);
 for (const x of [-3.6, 7]) panel(x - 0.04, x + 0.04, 0, 6, 0, 0x96632f, 2.3);
-for (const x of [-3.6, 0.8, 2.9, 5.55, 6.85]) panel(x - 0.09, x + 0.09, 0, 6, 1.22, 0x8a2f2f);
+for (const x of [-3.6, 0.8, 2.9, 5.55, 6.85]) panel(x - 0.09, x + 0.09, 0, 6, 1.22, 0x8a2f2f).name = "pillar6";
 for (const y of [0.12, 6]) panel(-3.7, 7.1, y - 0.1, y + 0.1, 1.23, 0x2f6b5a);
-for (const side of [1, -1]) { const o = panel(-4, 7.4, -0.06, 0.06, 0, 0x3d434c, 1.65); o.position.set(1.7, 6.5, side * 0.72); o.rotation.x = side * 0.5; }
-panel(-4, 7.4, 6.82, 6.98, 0, 0x2b3038, 0.2);
+for (const side of [1, -1]) { const o = panel(-4, 7.4, -0.06, 0.06, 0, 0x3d434c, 1.65); o.position.set(1.7, 6.5, side * 0.72); o.rotation.x = side * 0.5; o.name = "slab"; }
+panel(-4, 7.4, 6.82, 6.98, 0, 0x2b3038, 0.2).name = "slab";
 for (const p of parts) p.out = /파수호|수수호|부전|동판|작은 구슬|종 치는|^종$|팻말|겉틀/.test(p.name);
 
 // 시간표(초): 순서만 자료를 따르고 길이는 보기 좋게 정한 값
@@ -411,20 +412,21 @@ function suun(kit) {
   const span = (o, a, b) => { o.position.copy(a).add(b).multiplyScalar(0.5); o.scale.x = a.distanceTo(b) / o.geometry.parameters.width; o.rotation.z = Math.atan2(b.y - a.y, b.x - a.x); };
 
   let g = part("천지·평수호(물 공급)", "위의 큰 물통(천지)에서 일정 수위 통(평수호)으로 물을 보냅니다. 평수호의 수위가 일정하므로 물받이로 떨어지는 유량도 일정합니다.", "a", [2.6, 1, 0], [4, 7, 0.5]);
-  box(g, 1, 0.8, 0.8, BRONZE, 4.1, 6.7); box(g, 0.8, 0.7, 0.7, 0x5b6b7a, 3.2, 5.6);
+  box(g, 1, 0.8, 0.8, BRONZE, 4.1, 6.7).name = "tank-big"; box(g, 0.8, 0.7, 0.7, 0x5b6b7a, 3.2, 5.6).name = "tank-small";
   rod(g, V(3.8, 6.4), V(3.4, 5.95), 0.07, mat(BRONZE)); rod(g, V(2.9, 5.35), V(S.x + 0.08, 5.05), 0.07, mat(BRONZE));
   for (const [x, y] of [[4.1, 6.3], [3.2, 5.25]]) rod(g, V(x, 0, -0.55), V(x, y, -0.55), 0.08, mat(WOOD)).userData.nopick = true;
   const stream = cyl(g, 0.045, 1, mat(0x3b82f6), S.x + 0.08, 4.8); stream.userData.nopick = true;
 
   g = part("추륜(樞輪, 구동 바퀴)", "둘레에 물받이를 단 큰 바퀴입니다. 물받이 하나가 찰 때마다 한 칸(10°)씩만 돕니다. 자료는 지름 약 3.4 m, 물받이 36개로 적었습니다.", "a", [-1.6, -1, 1.6], [CX - 1.2, CY - 1.2, 0.4]);
   const wheel = new THREE.Group(); wheel.position.set(CX, CY, 0); g.add(wheel);
-  for (const r of [R - 0.45, 0.35]) add(wheel, new THREE.TorusGeometry(r, 0.07, 8, 72), mat(WOOD));
-  for (let i = 0; i < 12; i++) rod(wheel, V(0, 0, 0), V((R - 0.45) * Math.cos(i * 30 * D), (R - 0.45) * Math.sin(i * 30 * D)), 0.05, mat(WOOD));
+  for (const r of [R - 0.45, 0.35]) add(wheel, new THREE.TorusGeometry(r, 0.07, 8, 72), mat(WOOD)).name = "wheel-part";
+  for (let i = 0; i < 12; i++) rod(wheel, V(0, 0, 0), V((R - 0.45) * Math.cos(i * 30 * D), (R - 0.45) * Math.sin(i * 30 * D)), 0.05, mat(WOOD)).name = "wheel-part";
+  wheel.name = "wheel";
   rod(wheel, V(0, 0, -1), V(0, 0, 0.2), 0.12, mat(IRON));
 
   g = part("물받이(受水壺) 36개", "평수호의 물을 받습니다. 가득 차면 무게로 아래 저울대를 누릅니다. 물받이가 따로 기우는지는 복원안이 갈리며, 이 그림은 ‘기우는’ 안을 골랐습니다.", "b", [1.8, -2, 1.6], [CX + R + 0.3, CY - 0.5, 0.3]);
   const scoops = Array.from({ length: 36 }, (_, k) => { const s = new THREE.Group(); g.add(s);
-    box(s, 0.3, 0.06, 0.34, BRONZE, 0, -0.15); for (const x of [-0.15, 0.15]) box(s, 0.05, 0.3, 0.34, BRONZE, x, 0); box(s, 0.3, 0.3, 0.04, BRONZE, 0, 0, -0.17);
+    box(s, 0.3, 0.06, 0.34, BRONZE, 0, -0.15).name = "scoop-part"; for (const x of [-0.15, 0.15]) box(s, 0.05, 0.3, 0.34, BRONZE, x, 0).name = "scoop-part"; box(s, 0.3, 0.3, 0.04, BRONZE, 0, 0, -0.17).name = "scoop-part"; s.name = "scoop";
     const w = box(s, 0.24, 0.24, 0.3, 0x3b82f6, 0, 0); w.userData.nopick = true; s.userData.water = w; return s; });
   const pin = cyl(scoops[0], 0.05, 0.14, mat(IRON), 0, -0.2, 0.35);
 
@@ -469,31 +471,32 @@ function suun(kit) {
 
   g = part("혼상(渾象, 천구의)", "하늘의 별자리를 새긴 공입니다. 바퀴에 맞춰 돌아 지금 하늘의 모습을 보여 줍니다. 이 그림은 실제보다 훨씬 빠르게 그렸습니다.", "a", [0, 2.4, 2.6], [0.9, 8.4, 1]);
   const globe = new THREE.Group(); globe.position.set(0, 8, 0); g.add(globe);
-  add(globe, new THREE.SphereGeometry(0.9, 32, 20), mat(0x23395d));
+  g.name = "globe-part"; add(globe, new THREE.SphereGeometry(0.9, 32, 20), mat(0x23395d));
   for (let i = 0; i < 40; i++) { const y = 1 - (i + 0.5) / 20, r = Math.sqrt(1 - y * y), a = i * 2.4; add(globe, new THREE.SphereGeometry(0.035, 6, 5), mat(0xfff2a8), 0.92 * r * Math.cos(a), 0.92 * y, 0.92 * r * Math.sin(a)); }
   rod(g, V(0, 8, -0.9), V(0, 8, 0), 0.07, mat(IRON));
 
   g = part("혼의(渾儀, 관측 기구)", "꼭대기에서 고리와 관으로 천체를 관측합니다. 바퀴에 맞춰 돌아 별을 따라갑니다. 이 그림은 실제보다 훨씬 빠르게 그렸습니다.", "a", [0, 3.4, 0], [1.2, 11.6, 0.4]);
   const sphere = new THREE.Group(); sphere.position.set(-1, 10.9, 0); g.add(sphere);
-  for (const [x, y] of [[0, 0], [Math.PI / 2, 0], [1, 0.6]]) add(sphere, new THREE.TorusGeometry(0.95, 0.05, 8, 64), mat(BRONZE)).rotation.set(x, y, 0);
-  rod(sphere, V(-0.7, -0.5, 0), V(0.7, 0.5, 0), 0.07, mat(BRONZE));
-  rod(g, V(-1, 9.5, 0), V(-1, 9.95, 0), 0.2, mat(BRONZE));
+  for (const [x, y] of [[0, 0], [Math.PI / 2, 0], [1, 0.6]]) { const o = add(sphere, new THREE.TorusGeometry(0.95, 0.05, 8, 64), mat(BRONZE)); o.rotation.set(x, y, 0); o.name = "ring-part"; }
+  rod(sphere, V(-0.7, -0.5, 0), V(0.7, 0.5, 0), 0.07, mat(BRONZE)).name = "ring-part";
+  rod(g, V(-1, 9.5, 0), V(-1, 9.95, 0), 0.2, mat(BRONZE)).name = "ring-part"; sphere.name = "sphere"; g.name = "sphere-part";
 
   g = part("시보 인형 바퀴(사신)", "세로축에 층층이 달린 바퀴의 인형들이 문 앞에 차례로 나타나 종·북·징을 치거나 팻말을 보여 시각을 알립니다. 여기서는 3층만 모식으로 그렸습니다.", "a", [-1, -1, 3.4], [-3, 3.6, 1.2]);
   const jacks = [1.3, 2.7, 4.1].map((y) => { const j = new THREE.Group(); j.position.set(-3, y, 0.25); g.add(j);
     cyl(j, 0.7, 0.1, mat(WOOD), 0, 0);
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, x = 0.55 * Math.sin(a), z = 0.55 * Math.cos(a);
-      cyl(j, 0.14, 0.5, mat([0x8a2f2f, 0x2f5d8a, 0x2f6b5a][i % 3]), x, 0.32, z); add(j, new THREE.SphereGeometry(0.11, 12, 8), mat(0xf0c9a0), x, 0.7, z); }
+      cyl(j, 0.14, 0.5, mat([0x8a2f2f, 0x2f5d8a, 0x2f6b5a][i % 3]), x, 0.32, z).name = "puppet"; add(j, new THREE.SphereGeometry(0.11, 12, 8), mat(0xf0c9a0), x, 0.7, z).name = "puppet"; }
+    j.name = "jack";
     return j; });
   rod(g, V(-3, 0.3, -0.9), V(-3, 0.3, 0.25), 0.08, mat(IRON)); const axle = rod(g, V(-3, 0.3, 0.25), V(-3, 4.8, 0.25), 0.07, mat(IRON));
 
   g = part("목탑 겉틀", "높이 약 12 m의 3층 집입니다. 밖에서는 꼭대기의 혼의, 가운데층의 혼상, 아래층 문의 인형만 보이고 물바퀴는 숨어 있습니다. 모양은 모식입니다.", "c", [0, 0, -5], [3.5, 9.9, 1.5]);
   const shell = g, skin = [];
-  const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; skin.push(o); return o; };
+  const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; o.name = "panel"; skin.push(o); return o; };
   for (const [x0, x1, y0, y1] of [[-4.5, -3.9, 0, 9.4], [-3.9, -2.1, 0, 1.1], [-3.9, -2.1, 5.2, 9.4], [-2.1, -1.3, 0, 9.4], [-1.3, 1.3, 0, 6.9], [-1.3, 1.3, 9.1, 9.4], [1.3, 4.9, 0, 9.4]]) panel(x0, x1, y0, y1, 1.35, 0xa8703f);
   panel(-4.5, 4.9, 0, 9.4, -1.35, 0x8f5d33);
   for (const x of [-4.5, 4.9]) panel(x - 0.04, x + 0.04, 0, 9.4, 0, 0x96632f, 2.7);
-  for (const x of [-4.5, -2.1, -1.3, 1.3, 4.9]) panel(x - 0.09, x + 0.09, 0, 9.4, 1.42, 0x8a2f2f);
+  for (const x of [-4.5, -2.1, -1.3, 1.3, 4.9]) panel(x - 0.09, x + 0.09, 0, 9.4, 1.42, 0x8a2f2f).name = "pillar94";
   for (const y of [0.1, 5.3, 6.8, 9.4]) panel(-4.7, 5.1, y - 0.09, y + 0.09, y > 5 && y < 7 ? -1.42 : 1.44, 0x2f6b5a);
   panel(-4.9, 5.3, 9.42, 9.52, 0, 0x3d434c, 3.2);
   for (const p of parts) if (/樞輪|受水壺|撥牙|格叉|關舌|天條|天鎖|天柱/.test(p.name)) p.role += " (역할은 자료 확인, 한자 표기는 확인 전)";

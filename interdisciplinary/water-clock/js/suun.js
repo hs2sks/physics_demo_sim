@@ -9,20 +9,21 @@ export function suun(kit) {
   const span = (o, a, b) => { o.position.copy(a).add(b).multiplyScalar(0.5); o.scale.x = a.distanceTo(b) / o.geometry.parameters.width; o.rotation.z = Math.atan2(b.y - a.y, b.x - a.x); };
 
   let g = part("천지·평수호(물 공급)", "위의 큰 물통(천지)에서 일정 수위 통(평수호)으로 물을 보냅니다. 평수호의 수위가 일정하므로 물받이로 떨어지는 유량도 일정합니다.", "a", [2.6, 1, 0], [4, 7, 0.5]);
-  box(g, 1, 0.8, 0.8, BRONZE, 4.1, 6.7); box(g, 0.8, 0.7, 0.7, 0x5b6b7a, 3.2, 5.6);
+  box(g, 1, 0.8, 0.8, BRONZE, 4.1, 6.7).name = "tank-big"; box(g, 0.8, 0.7, 0.7, 0x5b6b7a, 3.2, 5.6).name = "tank-small";
   rod(g, V(3.8, 6.4), V(3.4, 5.95), 0.07, mat(BRONZE)); rod(g, V(2.9, 5.35), V(S.x + 0.08, 5.05), 0.07, mat(BRONZE));
   for (const [x, y] of [[4.1, 6.3], [3.2, 5.25]]) rod(g, V(x, 0, -0.55), V(x, y, -0.55), 0.08, mat(WOOD)).userData.nopick = true;
   const stream = cyl(g, 0.045, 1, mat(0x3b82f6), S.x + 0.08, 4.8); stream.userData.nopick = true;
 
   g = part("추륜(樞輪, 구동 바퀴)", "둘레에 물받이를 단 큰 바퀴입니다. 물받이 하나가 찰 때마다 한 칸(10°)씩만 돕니다. 자료는 지름 약 3.4 m, 물받이 36개로 적었습니다.", "a", [-1.6, -1, 1.6], [CX - 1.2, CY - 1.2, 0.4]);
   const wheel = new THREE.Group(); wheel.position.set(CX, CY, 0); g.add(wheel);
-  for (const r of [R - 0.45, 0.35]) add(wheel, new THREE.TorusGeometry(r, 0.07, 8, 72), mat(WOOD));
-  for (let i = 0; i < 12; i++) rod(wheel, V(0, 0, 0), V((R - 0.45) * Math.cos(i * 30 * D), (R - 0.45) * Math.sin(i * 30 * D)), 0.05, mat(WOOD));
+  for (const r of [R - 0.45, 0.35]) add(wheel, new THREE.TorusGeometry(r, 0.07, 8, 72), mat(WOOD)).name = "wheel-part";
+  for (let i = 0; i < 12; i++) rod(wheel, V(0, 0, 0), V((R - 0.45) * Math.cos(i * 30 * D), (R - 0.45) * Math.sin(i * 30 * D)), 0.05, mat(WOOD)).name = "wheel-part";
+  wheel.name = "wheel";
   rod(wheel, V(0, 0, -1), V(0, 0, 0.2), 0.12, mat(IRON));
 
   g = part("물받이(受水壺) 36개", "평수호의 물을 받습니다. 가득 차면 무게로 아래 저울대를 누릅니다. 물받이가 따로 기우는지는 복원안이 갈리며, 이 그림은 ‘기우는’ 안을 골랐습니다.", "b", [1.8, -2, 1.6], [CX + R + 0.3, CY - 0.5, 0.3]);
   const scoops = Array.from({ length: 36 }, (_, k) => { const s = new THREE.Group(); g.add(s);
-    box(s, 0.3, 0.06, 0.34, BRONZE, 0, -0.15); for (const x of [-0.15, 0.15]) box(s, 0.05, 0.3, 0.34, BRONZE, x, 0); box(s, 0.3, 0.3, 0.04, BRONZE, 0, 0, -0.17);
+    box(s, 0.3, 0.06, 0.34, BRONZE, 0, -0.15).name = "scoop-part"; for (const x of [-0.15, 0.15]) box(s, 0.05, 0.3, 0.34, BRONZE, x, 0).name = "scoop-part"; box(s, 0.3, 0.3, 0.04, BRONZE, 0, 0, -0.17).name = "scoop-part"; s.name = "scoop";
     const w = box(s, 0.24, 0.24, 0.3, 0x3b82f6, 0, 0); w.userData.nopick = true; s.userData.water = w; return s; });
   const pin = cyl(scoops[0], 0.05, 0.14, mat(IRON), 0, -0.2, 0.35);
 
@@ -67,31 +68,32 @@ export function suun(kit) {
 
   g = part("혼상(渾象, 천구의)", "하늘의 별자리를 새긴 공입니다. 바퀴에 맞춰 돌아 지금 하늘의 모습을 보여 줍니다. 이 그림은 실제보다 훨씬 빠르게 그렸습니다.", "a", [0, 2.4, 2.6], [0.9, 8.4, 1]);
   const globe = new THREE.Group(); globe.position.set(0, 8, 0); g.add(globe);
-  add(globe, new THREE.SphereGeometry(0.9, 32, 20), mat(0x23395d));
+  g.name = "globe-part"; add(globe, new THREE.SphereGeometry(0.9, 32, 20), mat(0x23395d));
   for (let i = 0; i < 40; i++) { const y = 1 - (i + 0.5) / 20, r = Math.sqrt(1 - y * y), a = i * 2.4; add(globe, new THREE.SphereGeometry(0.035, 6, 5), mat(0xfff2a8), 0.92 * r * Math.cos(a), 0.92 * y, 0.92 * r * Math.sin(a)); }
   rod(g, V(0, 8, -0.9), V(0, 8, 0), 0.07, mat(IRON));
 
   g = part("혼의(渾儀, 관측 기구)", "꼭대기에서 고리와 관으로 천체를 관측합니다. 바퀴에 맞춰 돌아 별을 따라갑니다. 이 그림은 실제보다 훨씬 빠르게 그렸습니다.", "a", [0, 3.4, 0], [1.2, 11.6, 0.4]);
   const sphere = new THREE.Group(); sphere.position.set(-1, 10.9, 0); g.add(sphere);
-  for (const [x, y] of [[0, 0], [Math.PI / 2, 0], [1, 0.6]]) add(sphere, new THREE.TorusGeometry(0.95, 0.05, 8, 64), mat(BRONZE)).rotation.set(x, y, 0);
-  rod(sphere, V(-0.7, -0.5, 0), V(0.7, 0.5, 0), 0.07, mat(BRONZE));
-  rod(g, V(-1, 9.5, 0), V(-1, 9.95, 0), 0.2, mat(BRONZE));
+  for (const [x, y] of [[0, 0], [Math.PI / 2, 0], [1, 0.6]]) { const o = add(sphere, new THREE.TorusGeometry(0.95, 0.05, 8, 64), mat(BRONZE)); o.rotation.set(x, y, 0); o.name = "ring-part"; }
+  rod(sphere, V(-0.7, -0.5, 0), V(0.7, 0.5, 0), 0.07, mat(BRONZE)).name = "ring-part";
+  rod(g, V(-1, 9.5, 0), V(-1, 9.95, 0), 0.2, mat(BRONZE)).name = "ring-part"; sphere.name = "sphere"; g.name = "sphere-part";
 
   g = part("시보 인형 바퀴(사신)", "세로축에 층층이 달린 바퀴의 인형들이 문 앞에 차례로 나타나 종·북·징을 치거나 팻말을 보여 시각을 알립니다. 여기서는 3층만 모식으로 그렸습니다.", "a", [-1, -1, 3.4], [-3, 3.6, 1.2]);
   const jacks = [1.3, 2.7, 4.1].map((y) => { const j = new THREE.Group(); j.position.set(-3, y, 0.25); g.add(j);
     cyl(j, 0.7, 0.1, mat(WOOD), 0, 0);
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, x = 0.55 * Math.sin(a), z = 0.55 * Math.cos(a);
-      cyl(j, 0.14, 0.5, mat([0x8a2f2f, 0x2f5d8a, 0x2f6b5a][i % 3]), x, 0.32, z); add(j, new THREE.SphereGeometry(0.11, 12, 8), mat(0xf0c9a0), x, 0.7, z); }
+      cyl(j, 0.14, 0.5, mat([0x8a2f2f, 0x2f5d8a, 0x2f6b5a][i % 3]), x, 0.32, z).name = "puppet"; add(j, new THREE.SphereGeometry(0.11, 12, 8), mat(0xf0c9a0), x, 0.7, z).name = "puppet"; }
+    j.name = "jack";
     return j; });
   rod(g, V(-3, 0.3, -0.9), V(-3, 0.3, 0.25), 0.08, mat(IRON)); const axle = rod(g, V(-3, 0.3, 0.25), V(-3, 4.8, 0.25), 0.07, mat(IRON));
 
   g = part("목탑 겉틀", "높이 약 12 m의 3층 집입니다. 밖에서는 꼭대기의 혼의, 가운데층의 혼상, 아래층 문의 인형만 보이고 물바퀴는 숨어 있습니다. 모양은 모식입니다.", "c", [0, 0, -5], [3.5, 9.9, 1.5]);
   const shell = g, skin = [];
-  const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; skin.push(o); return o; };
+  const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; o.name = "panel"; skin.push(o); return o; };
   for (const [x0, x1, y0, y1] of [[-4.5, -3.9, 0, 9.4], [-3.9, -2.1, 0, 1.1], [-3.9, -2.1, 5.2, 9.4], [-2.1, -1.3, 0, 9.4], [-1.3, 1.3, 0, 6.9], [-1.3, 1.3, 9.1, 9.4], [1.3, 4.9, 0, 9.4]]) panel(x0, x1, y0, y1, 1.35, 0xa8703f);
   panel(-4.5, 4.9, 0, 9.4, -1.35, 0x8f5d33);
   for (const x of [-4.5, 4.9]) panel(x - 0.04, x + 0.04, 0, 9.4, 0, 0x96632f, 2.7);
-  for (const x of [-4.5, -2.1, -1.3, 1.3, 4.9]) panel(x - 0.09, x + 0.09, 0, 9.4, 1.42, 0x8a2f2f);
+  for (const x of [-4.5, -2.1, -1.3, 1.3, 4.9]) panel(x - 0.09, x + 0.09, 0, 9.4, 1.42, 0x8a2f2f).name = "pillar94";
   for (const y of [0.1, 5.3, 6.8, 9.4]) panel(-4.7, 5.1, y - 0.09, y + 0.09, y > 5 && y < 7 ? -1.42 : 1.44, 0x2f6b5a);
   panel(-4.9, 5.3, 9.42, 9.52, 0, 0x3d434c, 3.2);
   for (const p of parts) if (/樞輪|受水壺|撥牙|格叉|關舌|天條|天鎖|天柱/.test(p.name)) p.role += " (역할은 자료 확인, 한자 표기는 확인 전)";

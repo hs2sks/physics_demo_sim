@@ -1,11 +1,15 @@
-import { makeViewer } from "./viewer.js?v=1";
-import { jagyeok } from "./jagyeok.js?v=1";
-import { suun } from "./suun.js?v=1";
-import { flowTab } from "./flow.js?v=1";
-import { compareTab } from "./compare.js?v=1";
+import { loadGLB } from "./glb.js?v=2";
+import { dressJagyeok } from "./dress.js?v=2";
+import { dressSuun } from "./dress.js?v=2";
+import { makeViewer } from "./viewer.js?v=2";
+import { jagyeok } from "./jagyeok.js?v=2";
+import { suun } from "./suun.js?v=2";
+import { flowTab } from "./flow.js?v=2";
+import { compareTab } from "./compare.js?v=2";
 const $ = (s) => document.querySelector(s);
+const M = await loadGLB(new URL("../models/clock-parts.glb?v=2", import.meta.url));
 const made = {};
-const make = { intro: flowTab, suun: () => makeViewer($("#suun"), suun), jagyeok: () => makeViewer($("#jagyeok"), jagyeok), compare: compareTab };
+const make = { intro: flowTab, suun: () => makeViewer($("#suun"), suun, dressSuun(M)), jagyeok: () => makeViewer($("#jagyeok"), jagyeok, dressJagyeok(M)), compare: compareTab };
 let current = null;
 function show(id) {
   current?.stop();

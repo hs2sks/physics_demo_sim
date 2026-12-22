@@ -18,7 +18,7 @@ function rod(g, a, b, r, m) { const d = b.clone().sub(a), o = add(g, new THREE.C
 const EV = { a: "자료에서 확인", b: "자료마다 다름", c: "모식" };
 let audio = null;
 
-function makeViewer(root, device) {
+function makeViewer(root, device, dress) {
   root.append($("#tpl").content.cloneNode(true));
   const q = (s) => root.querySelector(s), view = q(".view");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -32,6 +32,7 @@ function makeViewer(root, device) {
   let mode = "out", t = 0, playing = false, speed = 1, selected = -1;
   const dev = device({ THREE, scene, parts, part, add, box, cyl, ball, rod, mat, glass, V, clamp, seg, path, fall, WOOD, BRONZE, COPPER, IRON, setT: (x) => setT(x) });
   const { STEPS, skin, shell, end } = dev, P = new THREE.Vector3();
+  const decor = dress?.({ parts, skin, scene });          // 여러 파일 버전: Blender 모형·figure3d 인물
   q(".time").max = end;
   q(".notes").innerHTML = $(`#notes-${root.id}`).innerHTML;
   const tags = parts.map((p, i) => { const b = document.createElement("button"); b.className = "tag"; b.textContent = i + 1; b.title = p.name; b.onclick = () => pick(i); view.append(b);
@@ -58,14 +59,14 @@ function makeViewer(root, device) {
     cap();
   }
   function setT(x) {
-    const was = t; t = Math.min(end, Math.max(0, x)); dev.apply(t); q(".time").value = t; cap();
+    const was = t; t = Math.min(end, Math.max(0, x)); dev.apply(t); decor?.update(t); q(".time").value = t; cap();
     if (audio && playing) for (const s of dev.sound) if (was < s.at && t >= s.at) ding(s.f);
   }
   const ding = (f) => { const o = audio.createOscillator(), a = audio.createGain(); o.frequency.value = f; a.gain.setValueAtTime(0.25, audio.currentTime); a.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 1.2); o.connect(a).connect(audio.destination); o.start(); o.stop(audio.currentTime + 1.2); };
   const explode = (u) => parts.forEach((p) => p.group.position.copy(p.off).multiplyScalar(u));
   function home() {
     const u = +q(".explode").value, { c, halfW, halfH, grow } = dev.cam, half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const d = Math.max((halfW + grow[0] * u) / (half * camera.aspect), (halfH + grow[1] * u) / half) + 1;
+    const d = Math.max((halfW + grow[0] * u) / (half * camera.aspect), (halfH + grow[1] * u) / half) * (decor?.pad ?? 1) + 1;
     controls.target.set(...c); camera.position.set(c[0] + d * 0.16, c[1] + d * 0.2, c[2] + d * 0.97); controls.update();
   }
   const setPlay = (on) => { playing = on; q(".play").textContent = on ? "⏸ 멈춤" : "▶ 작동"; };
@@ -99,7 +100,7 @@ function makeViewer(root, device) {
   setMode("out"); setT(0);
   window.__test ??= {};
   window.__test[root.id] = {
-    ...dev.tests,
+    ...dev.tests, decor: () => decor?.report() ?? null,
     set: (x, u = 0) => { setT(x); q(".explode").value = u; explode(u); home(); camera.updateMatrixWorld(); scene.updateMatrixWorld(); place(); },
     mode: setMode, selected: () => parts[selected]?.name ?? "없음",
     at: (name) => { const p = parts.find((r) => r.name === name); scene.updateMatrixWorld(true); camera.updateMatrixWorld(); let m; p.group.traverse((o) => { if (!m && o.isMesh) m = o; }); new THREE.Box3().setFromObject(m).getCenter(P).project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (P.x + 1) / 2 * b.width, b.top + (1 - P.y) / 2 * b.height]; },

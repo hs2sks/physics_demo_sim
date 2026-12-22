@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const TD = root.TD || (root.TD = {});
-  const AA = ['fire', 'spear'];                        // 공중 적을 맞히는 포탑
+  const AA = ['fire', 'spear', 'archi', 'newton'];                        // 공중 적을 맞히는 포탑
   const eul = w => { const ch = w.charCodeAt(w.length - 1) - 0xAC00; return w + ((ch >= 0 && ch <= 11171 && ch % 28) ? '을' : '를'); };   // 받침에 따라 을/를
   const nextTypes = g => [...new Set((g.running ? g.waveInfo(g.wave) : g.waveInfo(Math.min(g.wave + 1, TD.WAVE_N))).map(x => x[0]))];
 

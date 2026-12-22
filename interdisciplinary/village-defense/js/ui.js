@@ -76,7 +76,7 @@
       <div class="energy">🏕️ <b>마을 에너지</b>: 적이 도착하면 줄어요(일반 적 1마리 −1${leaks ? ', ' + leaks : ''}). 0이 되면 패배!<br>도착해도 되는 일반 적 수: <b>Easy ${st.lives.easy}마리 · Normal ${st.lives.normal}마리 · Hard ${st.lives.hard}마리</b></div>
       ${heroRow(n)}<div class="difrow">${dbtn}</div>
       <div class="row"><button class="btn" id="b-cancel">닫기</button><button class="btn go" id="b-start">⚔ 시작</button></div>`);
-    $('modal-card').querySelectorAll('.dif').forEach(b => b.onclick = () => { diff = b.dataset.d; $('modal-card').querySelectorAll('.dif').forEach(x => x.classList.toggle('sel', x === b)); });
+    $('modal-card').querySelectorAll('.dif:not(.hpick)').forEach(b => b.onclick = () => { diff = b.dataset.d; $('modal-card').querySelectorAll('.dif:not(.hpick)').forEach(x => x.classList.toggle('sel', x === b)); });
     $('modal-card').querySelectorAll('.hpick').forEach(b => b.onclick = () => { TD.save.heroPick(b.dataset.h); $('modal-card').querySelectorAll('.hpick').forEach(x => x.classList.toggle('sel', x === b)); });
     $('b-cancel').onclick = closeModal; $('b-start').onclick = () => { if (getRun() && !confirm('이어하기 기록이 있어요. 새로 시작하면 그 기록이 사라져요. 시작할까요?')) return; closeModal(); start(n, diff); };
   }

@@ -744,6 +744,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   /* 토스 높이: 세터 실력이 낮을수록·리시브가 흔들릴수록 높이·낮게 뜬다. dT = 공이 닿는 때가 늦어지는 시간, z = 닿는 높이, tight = 타이밍 허용폭 배율(낮은 토스는 빨라서 어렵다) */
   const TOSS = { '-1': { name: '낮고 빠른 토스', dT: -0.09, z: -0.32, tight: 1.2 }, 0: { name: '', dT: 0, z: 0, tight: 1 }, 1: { name: '높은 토스', dT: 0.16, z: 0.34, tight: 0.9 } };
   function doSet(m, ph, choice) {
+    if (choice === -1) { const p0 = at(ph.flight, ph.flight.T); return end(m, ph, other(ph.team), '토스를 제때 고르지 못했습니다.', flight(p0, [p0[0], p0[1], 0], 0.55)); }   // 사람이 칸을 안 고름 → 공이 떨어진다
     const t = ph.team, c = ph.opts.includes(choice) ? choice : ph.opts[0], s = SETS[c];
     const y = t === 0 ? LANE[s.lane] : W - LANE[s.lane];                              // 공격 팀이 보는 왼쪽
     const dump = c === 6, hitter = dump ? ph.setter : ph.hit[c], back = !isFront(slotOf(m, t, hitter)), x = back ? 5.8 : s.x;
@@ -1940,7 +1941,7 @@ const Fx = (function () {
     x = x || {};
     if (kind === 'toss') return { err: errOf(x.err), pw: pwOf(x.pw), aim: aimOf(x.aim) };
     if (kind === 'recv') return { err: errOf(x.err), power: powOf(x.power) };
-    if (kind === 'pass') return { choice: Number.isInteger(x.choice) && x.choice >= 0 && x.choice <= 6 ? x.choice : null };
+    if (kind === 'pass') return { choice: Number.isInteger(x.choice) && x.choice >= -1 && x.choice <= 6 ? x.choice : null };
     if (kind === 'set') return att ? { err: errOf(x.err), course: [0, 1, 2].includes(x.course) ? x.course : 0, aimDir: !!x.aimDir, pw: pwOf(x.pw) } : { jumpErr: errOf(x.jumpErr), pre: preOf(x.pre) };
     return {};
   };
@@ -2031,7 +2032,7 @@ const Fx = (function () {
   let M = null, mode = 'practice', open = null, ph = null, t = 0, sent = null, hold = 0, pre = null, picked = null, course = 0, ai = null, trail = [], last = 0, exitArm = false, clock = 0, rotFlash = 0;
   let me = 0, net2 = null, got = null, waitFor = 0, pickWait = 0;                                    // me = 내 팀(대전에서 참가자는 1). net2 = 대전 연결
   const human = team => team === me;
-  const EARLY = 0.5, FILL = 0.6, PICK_WAIT = 1.5;
+  const EARLY = 0.5, FILL = 0.6, PICK_WAIT = 0.3;
   const easy = () => get('ctl', pad.matches ? 'easy' : 'hard') === 'easy' && (mode === 'practice' || mode === 'drill' || mode === 'tutorial');   // 간편: 연습·배우기에서만(리그·대전 점수는 공정하게)
   const TOUR_EASE = 0.45;                                                                   // 학급 대회: 모두 같은 값(고급 0.55보다 조금 너그럽게)
   const easeOf = () => net2 && net2.tour ? TOUR_EASE : easy() ? 0.4 : 0.55;                                                // 사람의 타이밍 오차를 줄여 판정하는 비율(간편은 더 너그럽게)                                         // FILL = 세기 막대가 다 차는 시간(초)
@@ -2426,7 +2427,7 @@ const Fx = (function () {
       if (p.note) Cheer.say(p.note);
       if (human(p.team)) {
         picked = null;
-        hint({ A: '완벽한 리시브!', B: '좋은 리시브.', C: '리시브가 흔들렸습니다. 높은 토스만 됩니다.' }[p.grade] + (p.setter !== 0 ? ' 세터가 못 올려 선택이 줄었어요.' : '') + ' 켜진 칸에서 고르세요. 안 고르면 곧 추천 칸으로 갑니다.');
+        hint({ A: '완벽한 리시브!', B: '좋은 리시브.', C: '리시브가 흔들렸습니다. 높은 토스만 됩니다.' }[p.grade] + (p.setter !== 0 ? ' 세터가 못 올려 선택이 줄었어요.' : '') + ' 켜진 칸에서 고르세요.' + (dr || mode === 'tutorial' ? ' 고를 때까지 기다립니다.' : ' 공이 세터에게 닿기 전에 고르세요. 늦으면 실점!'));
         const nm = ['왼쪽', '가운데', '오른쪽', '변화'], tl = k => { const c = p.slots[k]; return c === null ? { s: nm[k] + '\n지금 안 됨', off: true } : { s: setName(p, c), v: c }; };
         const rv = [1, 0, 2, 3].map(k => p.slots[k]).find(c => c !== null && c !== undefined);     // 추천 = 가운데 → 왼쪽 → 오른쪽 → 변화 순으로 열려 있는 칸
         padSet({ mode: 'pick', t: { l: tl(0), u: tl(1), r: tl(2), d: tl(3), c: { s: '추천', sub: rv === undefined ? '' : setName(p, rv).replace('\n', ' '), v: rv, rec: true } }, sel: () => picked, pick: v => { picked = v; }, num: ['l', 'u', 'r', 'd'] });
@@ -2919,7 +2920,7 @@ const Fx = (function () {
     if (ph.kind === 'dead') { hold += dt; if (M.winner !== null ? hold > 2.8 : hold > Math.max(1.6, ph.dur / ph.rate)) next(); return; }   // 공이 다 떨어지면 바로
     if (ph.kind === 'pass') {
       if (t >= ph.dur) {
-        if (human(ph.team) && picked === null && !dr && mode !== 'tutorial' && (pickWait += dt) > PICK_WAIT) { padPick('c'); if (picked === null) picked = ph.opts[0]; }   // 안 고르면 추천(대전에서는 내 화면에서만 정해 보낸다)
+        if (human(ph.team) && picked === null && !dr && mode !== 'tutorial' && (pickWait += dt) > PICK_WAIT) { picked = -1; flash('토스 시간 초과', false); }   // 제때 안 고르면 실패(대전에서는 내 화면에서만 정해 보낸다)
         if (!(human(ph.team) && picked === null) && move()) return; t = ph.dur;
       }
       return;

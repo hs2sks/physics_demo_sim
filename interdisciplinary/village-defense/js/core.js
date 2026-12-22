@@ -40,8 +40,8 @@
       const s = new Set(stat0); for (const t of g.towers) if (TD.TOWER[t.type].block) s.add(key(t.cx, t.cy));
       if (extra) s.add(key(extra[0], extra[1])); return s;
     };
-    function bfs(blocked) {                         // 도착 칸들에서 거꾸로 퍼지는 거리장(칸 수)
-      const f = new Array(COLS * ROWS).fill(Infinity), q = exits.slice(); q.forEach(e => { f[key(e[0], e[1])] = 0; });
+    function bfs(blocked, from = exits) {                         // 도착 칸들에서 거꾸로 퍼지는 거리장(칸 수)
+      const f = new Array(COLS * ROWS).fill(Infinity), q = from.slice(); q.forEach(e => { f[key(e[0], e[1])] = 0; });
       for (let i = 0; i < q.length; i++) {
         const [x, y] = q[i];
         for (const [dx, dy] of DIRS) {
@@ -98,6 +98,7 @@
       for (const e of g.enemies) if (!e.def.fly) { const [x, y] = cellOf(e.x, e.y); if (x === cx && y === cy) return '적이 서 있어요'; }
       const f = bfs(blockedSet([cx, cy]));
       if (spawns.some(s => f[key(s[0], s[1])] === Infinity)) return '길을 완전히 막을 수는 없어요';
+      if (exits.length > 1) for (const ex of exits) { const one = bfs(blockedSet([cx, cy]), [ex]); if (spawns.every(s => one[key(s[0], s[1])] === Infinity)) return '도착지를 막아 버릴 수는 없어요'; }
       for (const e of g.enemies) if (!e.def.fly) { const [x, y] = cellOf(e.x, e.y); if (f[key(x, y)] === Infinity) return '적이 갇혀서 설치할 수 없어요'; }
       return '';
     }
@@ -138,7 +139,7 @@
     /* 판 저장·복원(이어하기). 날아가는 중인 투사체·효과는 저장하지 않는다 */
     g.serialize = () => ({ v: 1, bs: { cd: g.cdSkill, fr: g.freeze, hu: g.healUses }, stage: st.n, diff: g.diff, gold: g.gold, lives: g.lives, wave: g.wave, kills: g.kills, time: g.time, wt: g.wt, running: g.running, spawnIdx: g.spawnIdx, nextId: g.nextId, stats: g.stats, queue: g.queue,
       towers: g.towers.map(t => ({ id: t.id, type: t.type, cx: t.cx, cy: t.cy, lv: t.lv, branch: t.branch, cd: t.cd, spent: t.spent, c0: t.c0, shots: t.shots, born: t.born })),
-      enemies: g.enemies.map(e => ({ id: e.id, type: e.type, hm: e.hm, hp: e.hp, maxhp: e.maxhp, burn: e.burn, burnDps: e.burnDps, x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty, hx: e.hx, hy: e.hy, rem: e.rem, fx: e.fx, fy: e.fy, sm: e.sm })) });
+      enemies: g.enemies.map(e => ({ id: e.id, type: e.type, hm: e.hm, hp: e.hp, maxhp: e.maxhp, burn: e.burn, burnDps: e.burnDps, x: e.x, y: e.y, cx: e.cx, cy: e.cy, tx: e.tx, ty: e.ty, hx: e.hx, hy: e.hy, rem: e.rem, fx: e.fx, fy: e.fy, sm: e.sm, ph: e.ph, pt: e.pt })) });
     g.restore = s => {
       if (s.bs) { g.cdSkill = s.bs.cd || {}; g.freeze = s.bs.fr || 0; g.healUses = s.bs.hu || 0; }
       Object.assign(g, { gold: s.gold, lives: s.lives, wave: s.wave, kills: s.kills, time: s.time, wt: s.wt, running: s.running, spawnIdx: s.spawnIdx, nextId: s.nextId, stats: s.stats, queue: s.queue });
@@ -157,8 +158,13 @@
     };
     g.waveInfo = n => TD.genWave(st, n);          // 다음 웨이브 미리보기
 
-    function hurt(e, d, kind) {
+    /* 방패: 공격이 온 곳(from)이 적의 앞쪽이면 배율, 옆·뒤면 1 */
+    const front = (e, from) => { const dx = from.x - e.x, dy = from.y - e.y, L = Math.hypot(dx, dy) || 1; return (dx * e.hx + dy * e.hy) / L > 0.5; };
+    const guard = (e, from) => (e.def.shield && from && front(e, from) ? e.def.shield : 1);
+    function hurt(e, d, kind, from, cat) {
       if (!e.alive) return;
+      const gd = guard(e, from); if (gd < 1) { d *= gd; if (!(e.blk > 0)) { e.blk = 0.8; g.fx.push({ k: 'pop', x: e.x, y: e.y, t: 0, txt: '막음' }); } }
+      if (e.def.riddle) { const c = cat || kind; if (e.def.weak.includes(c)) d *= c === e.def.weak[e.ph] ? 1.3 : 0.35; }
       if (kind === 'direct') d *= e.def.armor;
       else if (kind === 'pierce') { const a = e.def.armor; d *= a + (1 - a) * 0.6; }
       else if (kind === 'heat') d *= e.def.heat;
@@ -171,7 +177,7 @@
       const n = nextCell(sx, sy, g.field) || [sx, sy];
       let fx = x, fy = y;
       if (def.fly) { let bd = 1e9; for (const ex of exits) { const [px, py] = cc(ex[0], ex[1]), d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; fx = px; fy = py; } } }
-      return { id: g.nextId++, type, def, hm, hp: def.hp * hm, maxhp: def.hp * hm, alive: true, burn: 0, burnDps: 0, slow: 1, hit: 0, x, y, cx: sx, cy: sy, tx: n[0], ty: n[1], hx: 1, hy: 0, rem: 0, fx, fy, sm: def.summon ? def.summon.every : 0 };
+      return { id: g.nextId++, type, def, hm, hp: def.hp * hm, maxhp: def.hp * hm, alive: true, burn: 0, burnDps: 0, slow: 1, hit: 0, x, y, cx: sx, cy: sy, tx: n[0], ty: n[1], hx: 1, hy: 0, rem: 0, fx, fy, sm: def.summon ? def.summon.every : 0, ph: 0, pt: def.riddle || 0 };
     }
 
     /* ===== 전투 스킬(학자의 기술): 쿨다운, 장착한 것만 화면에서 부른다 ===== */
@@ -223,6 +229,8 @@
       const spawnedNow = [];
       for (const e of g.enemies) {
         if (!e.alive) continue;
+        if (e.blk > 0) e.blk -= dt;
+        if (e.def.riddle) { e.pt -= dt; if (e.pt <= 0) { e.pt += e.def.riddle; e.ph = (e.ph + 1) % e.def.weak.length; } }
         if (e.burn > 0) { e.burn -= dt; hurt(e, e.burnDps * dt, 'heat'); if (!e.alive) continue; }
         if (e.hit > 0) e.hit -= dt;
         if (e.def.summon) { e.sm -= dt; if (e.sm <= 0) { e.sm = e.def.summon.every;
@@ -252,12 +260,13 @@
         let best = null;
         for (const e of g.enemies) {
           if (!e.alive || Math.hypot(e.x - t.x, e.y - t.y) > s.range) continue;
-          if ((t.type === 'catapult' || t.type === 'log' || t.type === 'galileo') && e.def.fly) continue;
-          if (!best || e.rem < best.rem) best = e;
+          if ((t.type === 'catapult' || t.type === 'lever' || t.type === 'log' || t.type === 'galileo') && e.def.fly) continue;
+          if (t.type === 'crossbow') { const a = guard(e, t) < 1, b = best && guard(best, t) < 1; if (!best || (b && !a) || (a === b && e.rem < best.rem)) best = e; }
+          else if (!best || e.rem < best.rem) best = e;
         }
         if (!best) continue;
         t.cd = s.cd; t.shots = (t.shots || 0) + 1; t.aim = Math.atan2(best.y - t.y, best.x - t.x);
-        if (t.type === 'catapult') {
+        if (t.type === 'catapult' || t.type === 'lever') {
           const d0 = Math.hypot(best.x - t.x, best.y - t.y), T = Math.max(0.35, d0 / s.vh);
           const pr = predict(best, best.def.speed * best.slow * T);
           const T2 = Math.max(0.35, Math.hypot(pr[0] - t.x, pr[1] - t.y) / s.vh);
@@ -267,7 +276,7 @@
           const px = best.x, py = best.y;
           E('log'); g.fx.push({ k: 'log', x0: t.x, y0: t.y, x1: px, y1: py, t: 0 });
           for (const e of g.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - px, e.y - py) <= s.rad) {
-            hurt(e, s.dmg, 'direct');
+            hurt(e, s.dmg, 'direct', t);
             if (e.alive) {
               let back = s.J / e.def.mass;           // 충격량 J → 밀린 거리 = J/질량(벽에 닿으면 멈춤)
               while (back > 0) { const k = Math.min(4, back), nx = e.x - e.hx * k, ny = e.y - e.hy * k, [qx, qy] = cellOf(nx, ny);
@@ -290,8 +299,8 @@
           E('rock'); picked.forEach(e => { const pr = predict(e, e.def.speed * e.slow * s.fall); g.projs.push({ k: 'rock', ball: true, x0: pr[0], y0: pr[1] - 140, tx: pr[0], ty: pr[1], t: 0, T: s.fall, dmg: s.dmg, splash: s.splash }); });
         } else if (t.type === 'newton') {         // 영웅: 중력장(느리게+지속 피해, 하늘 포함)
           E('upgrade'); t.field = { left: s.dur, x: best.x, y: best.y };
-        } else if (t.type === 'spear') {
-          E('spear'); g.projs.push({ k: 'spear', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 420), dmg: s.dmg });
+        } else if (t.type === 'spear' || t.type === 'crossbow') {
+          E('spear'); g.projs.push({ k: t.type === 'spear' ? 'spear' : 'bolt', x0: t.x, y0: t.y, x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 420), dmg: s.dmg });
         }
       }
       for (const t of g.towers) if (t.field) {
@@ -303,7 +312,7 @@
         t.beam.tg.forEach((e, i) => { if (e.alive) t.beam.angs[i] = Math.atan2(e.y - t.y, e.x - t.x); });
         for (const ang of t.beam.angs) { const dx = Math.cos(ang), dy = Math.sin(ang);
           for (const e of g.enemies) { if (!e.alive) continue; const rx = e.x - t.x, ry = e.y - t.y, along = rx * dx + ry * dy;
-            if (along >= 0 && along <= s.range && Math.abs(-rx * dy + ry * dx) <= s.width) hurt(e, s.dps * dt, 'heat'); } }
+            if (along >= 0 && along <= s.range && Math.abs(-rx * dy + ry * dx) <= s.width) hurt(e, s.dps * dt, 'heat', t); } }
       }
       for (const p of g.projs) {
         p.t += dt;
@@ -311,10 +320,11 @@
         p.done = true;
         if (p.k === 'rock') {
           E('boom'); g.fx.push({ k: 'boom', x: p.tx, y: p.ty, t: 0, r: p.splash });
-          for (const e of g.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - p.tx, e.y - p.ty) <= p.splash) hurt(e, p.dmg, 'direct');
+          for (const e of g.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - p.tx, e.y - p.ty) <= p.splash) hurt(e, p.dmg, 'direct', p.ball ? null : { x: p.x0, y: p.y0 });
         } else if (p.e.alive) {
-          hurt(p.e, p.dmg, p.k === 'spear' ? 'pierce' : 'direct');
-          if (p.k === 'arrow' && p.e.alive) { p.e.burn = p.burnT; p.e.burnDps = Math.max(p.e.burnDps, p.burn); }
+          const from = { x: p.x0, y: p.y0 }, gd = guard(p.e, from);
+          hurt(p.e, p.dmg, p.k === 'arrow' ? 'direct' : 'pierce', from, p.k === 'arrow' ? 'heat' : 'pierce');
+          if (p.k === 'arrow' && p.e.alive) { p.e.burn = p.burnT; p.e.burnDps = Math.max(p.e.burnDps, p.burn * gd); }
         }
       }
       g.projs = g.projs.filter(p => !p.done);

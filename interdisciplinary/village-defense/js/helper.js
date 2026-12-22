@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const TD = root.TD || (root.TD = {});
-  const AA = ['fire', 'spear', 'archi', 'newton'];                        // 공중 적을 맞히는 포탑
+  const AA = ['fire', 'spear', 'crossbow', 'archi', 'newton'];                        // 공중 적을 맞히는 포탑
   const eul = w => { const ch = w.charCodeAt(w.length - 1) - 0xAC00; return w + ((ch >= 0 && ch <= 11171 && ch % 28) ? '을' : '를'); };   // 받침에 따라 을/를
   const nextTypes = g => [...new Set((g.running ? g.waveInfo(g.wave) : g.waveInfo(Math.min(g.wave + 1, TD.WAVE_N))).map(x => x[0]))];
 
@@ -42,7 +42,8 @@
     for (const ty of types) {
       const d = E[ty];
       if (d.fly && !AA.some(has)) add('fly' + ty, 85, `${d.icon} ${d.name}는 하늘을 날아요. 땅 함정·투석기·통나무는 안 닿아요. 🔥불화살이나 🔱투창이 필요해요!`, { shop: g.avail.includes('fire') ? 'fire' : null });
-      else if (d.heat < 0.5 && !tw.some(t => ['catapult', 'log', 'spear'].includes(t.type))) add('heat' + ty, 80, `${d.icon} ${d.name}는 열에 거의 면역이에요. 불화살 대신 🪨투석기·🪵통나무·🔱투창을 쓰세요.`, { shop: ['catapult', 'spear', 'log'].find(k => g.avail.includes(k)) || null });
+      else if (d.heat < 0.5 && !tw.some(t => ['catapult', 'log', 'spear', 'lever', 'crossbow'].includes(t.type))) add('heat' + ty, 80, `${d.icon} ${d.name}는 열에 거의 면역이에요. 불화살 대신 🪨투석기·🪵통나무·🔱투창을 쓰세요.`, { shop: ['catapult', 'spear', 'log'].find(k => g.avail.includes(k)) || null });
+      else if (d.shield) add('shield' + ty, 75, `${d.icon} ${d.name}는 앞의 방패로 막아요. 길을 꺾어 옆이나 뒤를 때리는 자리에 포탑을 두세요.${g.avail.includes('crossbow') ? ' 🏹석궁은 빈틈이 보이는 놈을 골라 쏴요.' : ''}`, {});
       else if (d.armor < 1 && g.avail.includes('spear') && !has('spear')) add('arm' + ty, 70, `${d.icon} ${d.name}는 갑옷이 두꺼워요. 뾰족한 🔱투창은 압력(힘÷면적)이 커서 갑옷을 더 잘 뚫어요.`, { shop: 'spear' });
       else if (d.heat > 1 && g.avail.includes('fire') && !has('fire')) add('ice' + ty, 70, `${d.icon} ${d.name}는 열에 약해요. 🔥불화살이 효과적이에요(불 피해 ×2).`, { shop: 'fire' });
       else if (d.speed >= 85 && (g.avail.includes('slide') || g.avail.includes('log')) && !has('slide') && !has('log')) add('fast' + ty, 60, `${d.icon} ${d.name}는 아주 빨라요. 🛝미끄럼 함정으로 느리게 하거나 🪵통나무로 밀어내요.`, { shop: g.avail.includes('slide') ? 'slide' : 'log' });

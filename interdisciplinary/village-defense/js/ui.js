@@ -25,18 +25,24 @@
   /* ================= 이어하기(판 중간 저장) ================= */
   const getRun = () => { try { const r = JSON.parse(localStorage.getItem(RUN)); return r && r.core && TD.stage(r.core.stage) ? r : null; } catch (e) { return null; } };
   const clearRun = () => { try { localStorage.removeItem(RUN); } catch (e) {} };
-  function saveRun() { if (!g || g.over || !$('scr-play').classList.contains('active')) return; try { localStorage.setItem(RUN, JSON.stringify({ core: g.serialize(), ui: { prepT, auto, coachI, used, snap, extraLife, hero: heroId } })); } catch (e) {} }
+  function saveRun() { if (!g || g.over || !$('scr-play').classList.contains('active')) return; try { localStorage.setItem(RUN, JSON.stringify({ core: g.serialize(), ui: { prepT, auto, coachI, used, snap, extraLife, hero: heroId, load: g.avail } })); } catch (e) {} }
   window.addEventListener('pagehide', saveRun);
 
   /* ================= 스테이지 선택 ================= */
+  let curEra = 0;
   function renderSelect() {
     const w = TD.save.get().wallet; $('w-gold').textContent = w.gold; $('w-gem').textContent = w.gem; $('w-dia').textContent = w.dia;
     $('era-sum').textContent = `★ ${TD.save.totalStars()} / ${TD.RELEASE.stages * 3 * TD.RELEASE.diffs.length}`;
+    const eras = TD.ERAS.filter(e => e.from <= TD.RELEASE.stages);
+    if (!curEra) curEra = eras.filter(e => TD.save.unlocked(e.from)).pop().id;
+    $('era-tabs').innerHTML = eras.map(e => `<button class="btn sm${e.id === curEra ? ' sel' : ''}" data-era="${e.id}">${e.name}</button>`).join('');
+    $('era-tabs').querySelectorAll('button').forEach(b => b.onclick = () => { curEra = +b.dataset.era; renderSelect(); });
+    const era = TD.ERAS.find(e => e.id === curEra);
     const P = TD.save.get().player; $('grow-sum').textContent = `Lv ${P.lv} · 스킬 포인트 ${P.sp}`; $('btn-grow').onclick = growModal; $('btn-shop').onclick = shopModal;
     const run = getRun(), rb = $('resume'); rb.hidden = !run;
     if (run) { const c = run.core; rb.innerHTML = `▶ 이어하기 — <b>${c.stage}. ${TD.stage(c.stage).name}</b> (${TD.DIFF[c.diff].name}) 웨이브 ${c.wave}/${TD.WAVE_N} · 에너지 ${c.lives}`; rb.onclick = () => resume(run); }
     const grid = $('grid'); grid.innerHTML = '';
-    TD.STAGES.forEach(st => {
+    TD.STAGES.filter(st => st.n >= era.from && st.n <= era.to).forEach(st => {
       const ok = released(st.n), open = ok && TD.save.unlocked(st.n), stars = TD.save.bestStars(st.n);
       const b = document.createElement('button'); b.className = 'card' + (open ? '' : ' lock') + (st.boss ? ' boss' : '');
       b.innerHTML = `<div class="no">${st.boss ? '👑 ' : ''}${st.n}</div><div class="nm">${st.name}</div><div class="cn">${st.concept}</div>` +
@@ -59,6 +65,27 @@
     const own = TD.save.heroes(), cur = TD.save.heroPicked(); if (n < 6 || own.length < 2) return '';
     return `<div class="grp">🧙 함께 갈 영웅 <small>(1명)</small></div><div class="difrow">${own.map(k => { const d = TD.TOWER[k]; return `<button class="dif hpick${k === cur ? ' sel' : ''}" data-h="${k}" style="--c:#ffd54a"><b>${d.icon}</b><small>${d.name}<br>${d.concept}</small></button>`; }).join('')}</div>`;
   }
+  /* 장비 칸 고르기: 벽·영웅 포함 8칸을 넘는 스테이지에서만 */
+  const heroFor = n => (n >= 6 ? TD.save.heroPicked() : null);
+  function loadRow(n) {
+    const hero = heroFor(n), all = TD.towersFor(n), max = TD.SLOTS - (hero ? 1 : 0); if (all.length <= max) return '';
+    const on = TD.loadout(n, !!hero, TD.save.loadFor(n)), st = TD.stage(n);
+    const fly = st.pool.some(p => TD.ENEMY[p[0]].fly) && !on.some(k => ['fire', 'spear', 'crossbow'].includes(k));
+    return `<div class="grp">🎒 장비 칸 <b>${on.length + (hero ? 1 : 0)}/${TD.SLOTS}</b> <small>(눌러서 넣고 빼요${hero ? `, ${TD.TOWER[hero].icon}영웅 1칸` : ''})</small></div>
+      <div class="loadgrid">${all.map(k => { const d = TD.TOWER[k]; return `<button class="lpick${on.includes(k) ? ' sel' : ''}" data-l="${k}" ${k === 'wall' ? 'disabled' : ''}><b>${d.icon}</b><small>${d.name}</small></button>`; }).join('')}</div>
+      <div class="row"><button class="btn sm" id="l-rec">추천 조합으로</button></div><div id="l-msg" class="newen-msg"></div>${fly ? '<div class="newen">⚠ 하늘을 나는 적이 와요. 불화살·투창·석궁 중 하나를 넣으세요.</div>' : ''}`;
+  }
+  function bindLoad(n) {
+    const box = $('loadbox'), redraw = () => { box.innerHTML = loadRow(n); bindLoad(n); };
+    box.querySelectorAll('.lpick').forEach(b => b.onclick = () => {
+      const hero = heroFor(n), k = b.dataset.l; let on = TD.loadout(n, !!hero, TD.save.loadFor(n));
+      if (on.includes(k)) on = on.filter(x => x !== k);
+      else if (on.length + (hero ? 1 : 0) >= TD.SLOTS) { $('l-msg').textContent = '칸이 가득 찼어요. 먼저 하나를 빼세요.'; A.sfx('error'); return; }
+      else on = on.concat(k);
+      TD.save.setLoad(n, on); redraw();
+    });
+    if ($('l-rec')) $('l-rec').onclick = () => { TD.save.setLoad(n, null); redraw(); };
+  }
   function brief(n) {
     const st = TD.stage(n); stageNo = n;
     const leaks = [...new Set(st.pool.map(p => p[0]).concat(st.boss ? [st.boss] : []))].filter(t => TD.ENEMY[t].leak > 1).map(t => `${TD.ENEMY[t].icon}${TD.ENEMY[t].name} −${TD.ENEMY[t].leak}`).join(', ');
@@ -74,15 +101,16 @@
       <div class="phys"><b>📘 오늘의 물리 — ${st.concept}</b><br>${st.card}</div>
       <div class="goals">${goals.join('<br>')}</div>
       <div class="energy">🏕️ <b>마을 에너지</b>: 적이 도착하면 줄어요(일반 적 1마리 −1${leaks ? ', ' + leaks : ''}). 0이 되면 패배!<br>도착해도 되는 일반 적 수: <b>Easy ${st.lives.easy}마리 · Normal ${st.lives.normal}마리 · Hard ${st.lives.hard}마리</b></div>
-      ${heroRow(n)}<div class="difrow">${dbtn}</div>
+      ${heroRow(n)}<div id="loadbox">${loadRow(n)}</div><div class="difrow">${dbtn}</div>
       <div class="row"><button class="btn" id="b-cancel">닫기</button><button class="btn go" id="b-start">⚔ 시작</button></div>`);
     $('modal-card').querySelectorAll('.dif:not(.hpick)').forEach(b => b.onclick = () => { diff = b.dataset.d; $('modal-card').querySelectorAll('.dif:not(.hpick)').forEach(x => x.classList.toggle('sel', x === b)); });
-    $('modal-card').querySelectorAll('.hpick').forEach(b => b.onclick = () => { TD.save.heroPick(b.dataset.h); $('modal-card').querySelectorAll('.hpick').forEach(x => x.classList.toggle('sel', x === b)); });
+    $('modal-card').querySelectorAll('.hpick').forEach(b => b.onclick = () => { TD.save.heroPick(b.dataset.h); $('loadbox').innerHTML = loadRow(n); bindLoad(n); $('modal-card').querySelectorAll('.hpick').forEach(x => x.classList.toggle('sel', x === b)); });
+    bindLoad(n);
     $('b-cancel').onclick = closeModal; $('b-start').onclick = () => { if (getRun() && !confirm('이어하기 기록이 있어요. 새로 시작하면 그 기록이 사라져요. 시작할까요?')) return; closeModal(); start(n, diff); };
   }
 
   function resume(run) {
-    const c = run.core; const placed = c.towers.find(t => TD.TOWER[t.type].hero); start(c.stage, c.diff, true, (placed && placed.type) || run.ui.hero || TD.save.heroPicked()); used = run.ui.used || {}; snap = run.ui.snap || null; extraLife = run.ui.extraLife || 0; g.maxLives += extraLife; g.restore(c);
+    const c = run.core; const placed = c.towers.find(t => TD.TOWER[t.type].hero); start(c.stage, c.diff, true, (placed && placed.type) || run.ui.hero || TD.save.heroPicked()); if (run.ui.load) { g.avail = run.ui.load; buildShop(); } used = run.ui.used || {}; snap = run.ui.snap || null; extraLife = run.ui.extraLife || 0; g.maxLives += extraLife; g.restore(c);
     prepT = run.ui.prepT || 0; auto = !!run.ui.auto; coachI = run.ui.coachI == null ? -1 : run.ui.coachI; wasRunning = g.running;
     coach(); setPause(true); refresh(); toast('이어하기: 일시정지 상태예요. 준비되면 계속하기를 누르세요.');
   }
@@ -133,7 +161,7 @@
   }
   function start(n, d, resuming, hero) {
     heroId = resuming ? hero : TD.save.heroPicked();
-    g = TD.create(n, d, TD.save.growth()); if (n >= 6 && heroId) g.avail.push(heroId); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
+    g = TD.create(n, d, TD.save.growth()); g.avail = TD.loadout(n, n >= 6 && !!heroId, TD.save.loadFor(n)); if (n >= 6 && heroId) g.avail.push(heroId); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
     used = {}; snap = null; extraLife = 0; let boost = null;
     if (!resuming) { boost = TD.save.useBoosts(); g.gold += boost.gold; extraLife = boost.life; g.maxLives += boost.life; g.lives += boost.life; }
     cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.setProperty('--ar', g.COLS + '/' + g.ROWS);
@@ -411,10 +439,10 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let y = 0; y < g.ROWS; y++) for (let x = 0; x < g.COLS; x++) {
       const ch = g.rows[y][x];
-      ctx.fillStyle = ch === 'W' ? '#3f7fb5' : ch === 'm' ? '#8a6a3c' : (x + y) & 1 ? '#6f9a52' : '#76a259'; ctx.fillRect(x * C, y * C, C, C);
+      ctx.fillStyle = ch === 'W' ? '#3f7fb5' : ch === 'm' ? (g.stage.sand ? '#d9bd74' : '#8a6a3c') : g.stage.sand ? ((x + y) & 1 ? '#a99a5e' : '#b2a266') : (x + y) & 1 ? '#6f9a52' : '#76a259'; ctx.fillRect(x * C, y * C, C, C);
       if (ch === '#') { ctx.fillStyle = '#7b7b78'; ctx.fillRect(x * C + 2, y * C + 2, C - 4, C - 4); ctx.font = '24px serif'; ctx.fillText('⛰️', x * C + 20, y * C + 21); }
       else if (ch === 'W') { ctx.fillStyle = '#ffffff55'; ctx.fillRect(x * C + 6, y * C + 14, 14, 3); ctx.fillRect(x * C + 18, y * C + 26, 14, 3); }
-      else if (ch === 'm') { ctx.fillStyle = '#6b4f2a'; ctx.fillRect(x * C + 8, y * C + 10, 8, 5); ctx.fillRect(x * C + 22, y * C + 24, 9, 5); }
+      else if (ch === 'm') { ctx.fillStyle = g.stage.sand ? '#b8964e' : '#6b4f2a'; ctx.fillRect(x * C + 8, y * C + 10, 8, 5); ctx.fillRect(x * C + 22, y * C + 24, 9, 5); }
     }
     ctx.strokeStyle = '#f3e6a8aa'; ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
     for (const rt of g.routes()) { ctx.beginPath(); rt.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
@@ -441,6 +469,9 @@
       const big = e.def.boss, fs = big ? 40 : 26, oy = e.def.fly ? -8 : 0;
       if (e.def.fly) { ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(e.x, e.y + 14, 11, 4, 0, 0, 7); ctx.fill(); }
       ctx.font = fs + 'px serif'; ctx.globalAlpha = e.hit > 0 ? .5 : 1; ctx.fillStyle = '#000'; ctx.fillText(e.def.icon, e.x, e.y + oy); ctx.globalAlpha = 1;
+      if (e.def.shield) { const a = Math.atan2(e.hy, e.hx); ctx.strokeStyle = e.blk > 0 ? '#fff' : '#7ec8ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(e.x, e.y, 15, a - 0.9, a + 0.9); ctx.stroke(); }
+      if (e.def.riddle) { const ic = { heat: '🔥', direct: '🪨', pierce: '🔱' }, w = e.def.weak; ctx.font = '18px serif'; ctx.fillStyle = '#000';
+        ctx.fillText(ic[w[e.ph]] + (e.pt < 2 ? '→' + ic[w[(e.ph + 1) % w.length]] : ''), e.x, e.y - 40); }
       if (e.burn > 0) { ctx.font = '14px serif'; ctx.fillText('🔥', e.x + 10, e.y + oy - 10); }
       if (e.slow < 1) { ctx.font = '12px serif'; ctx.fillText('🐌', e.x - 11, e.y + oy - 10); }
       const bw = big ? 44 : 28, by = e.y - (big ? 30 : 22);
@@ -456,7 +487,7 @@
       const f = p.t / p.T;
       if (p.k === 'rock') { const x = p.x0 + (p.tx - p.x0) * f, y = p.y0 + (p.ty - p.y0) * f - Math.sin(Math.PI * f) * 46; ctx.fillStyle = p.ball ? '#c9a24a' : '#555'; if (p.ball) { ctx.strokeStyle = '#ffd54a88'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.tx, p.ty, p.splash * f, 0, 7); ctx.stroke(); }
         ctx.beginPath(); if (p.ball) ctx.arc(p.tx, p.y0 + (p.ty - p.y0) * f * f, 8, 0, 7); else ctx.arc(x, y, 5, 0, 7); ctx.fill(); }
-      else { const x = p.x0 + (p.e.x - p.x0) * f, y = p.y0 + (p.e.y - p.y0) * f; ctx.fillStyle = p.k === 'spear' ? '#e8e0c8' : '#ff8a2a'; ctx.fillRect(x - 3, y - 3, p.k === 'spear' ? 8 : 6, p.k === 'spear' ? 3 : 6); }
+      else { const x = p.x0 + (p.e.x - p.x0) * f, y = p.y0 + (p.e.y - p.y0) * f, long = p.k !== 'arrow'; ctx.fillStyle = p.k === 'bolt' ? '#d8d8ff' : long ? '#e8e0c8' : '#ff8a2a'; ctx.fillRect(x - 3, y - 3, long ? 8 : 6, long ? 3 : 6); }
     }
     for (const t of g.towers) if (t.field) { const s = TD.stat(t); ctx.fillStyle = '#7a5cff33'; ctx.strokeStyle = '#b9a6ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(t.field.x, t.field.y, s.rad, 0, 7); ctx.fill(); ctx.stroke(); }
     if (g.freeze > 0) { ctx.globalAlpha = .16; ctx.fillStyle = '#9fd8ff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalAlpha = 1; }

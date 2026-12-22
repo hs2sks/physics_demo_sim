@@ -37,6 +37,8 @@
     skillReset() { const P = load().player; let n = 0; for (const k in P.sk) n += P.sk[k]; P.sk = {}; P.sp += n; put(); },
     masteryUp(t) { const v = load(), l = v.mastery[t] || 0, c = TD.masteryCost(l); if (l >= TD.MASTERY_MAX || v.wallet.gold < c) return false; v.wallet.gold -= c; v.mastery[t] = l + 1; put(); return true; },
     hero(k) { return /[?&]open=1/.test(location.search) || !!((load().heroes || {})[k]); },
+    loadFor(n) { return (load().loadout || {})[n] || null; },
+    setLoad(n, list) { const v = load(); v.loadout = v.loadout || {}; if (list) v.loadout[n] = list; else delete v.loadout[n]; put(); },
     heroes() { return TD.HEROES.filter(k => S.hero(k)); },
     heroPicked() { const own = S.heroes(), p = load().heroPick; return own.includes(p) ? p : own[0] || null; },
     heroPick(k) { if (!S.hero(k)) return; load().heroPick = k; put(); },

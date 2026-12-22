@@ -20,12 +20,17 @@
     bronze:  { name: '청동 병사',  icon: '🛡️', hp: 36,  speed: 40, mass: 2,  fly: false, armor: 0.6, heat: 0.8,  reward: 8,  leak: 1, threat: 2.5, note: '청동 갑옷을 입었어요. 창끝처럼 좁은 곳에 힘이 모이면 갑옷을 뚫어요.' },
     fspirit: { name: '불 정령',    icon: '👹', hp: 40,  speed: 46, mass: 1.5, fly: false, armor: 1,  heat: 0.12, reward: 9,  leak: 1, threat: 3,   note: '불에서 태어나 열 공격이 거의 안 먹혀요. 돌·통나무·창으로 막아요.' },
     mammoth: { name: '털매머드',   icon: '🦣', hp: 260, speed: 22, mass: 8,  fly: false, armor: 0.6, heat: 1,    reward: 40, leak: 5, threat: 8,   note: '아주 무거워요. 밀어내기는 거의 안 통해요. 느려지게 해 오래 때려요.' },
+    chariot: { name: '전차',       icon: '🐎', hp: 42,  speed: 76, mass: 4,  fly: false, armor: 0.8, heat: 1,    reward: 8,  leak: 2, threat: 3.2, note: '빠르면서 무거워요(운동량이 커요). 통나무로는 조금만 밀려요. 멀리서부터 때리세요.' },
+    shieldman: { name: '방패병',   icon: '💂', hp: 40,  speed: 36, mass: 2,  fly: false, armor: 1,   heat: 1,    reward: 9,  leak: 1, threat: 3,   shield: 0.25, note: '앞에 든 방패가 앞에서 오는 화살·창·돌을 대부분 막아요. 옆이나 뒤에서 때리세요.' },
     /* 보스 */
     mammothKing: { name: '털매머드 왕', icon: '🦣', boss: true, hp: 650, speed: 20, mass: 14, fly: false, armor: 0.55, heat: 1, reward: 150, leak: 9, threat: 30,
       note: '【보스】 질량이 어마어마해요. 충격량이 같아도 거의 밀리지 않고, 갑옷도 두꺼워요. 느려지게 하고 창과 불로 오래 공략하세요.' },
     fireGiant: { name: '불의 거인', icon: '🌋', boss: true, hp: 900, speed: 24, mass: 6, fly: false, armor: 0.8, heat: 0.1, reward: 200, leak: 9, threat: 40,
       summon: { type: 'wolf', n: 2, every: 7 },
       note: '【보스】 불에는 거의 안 다치고, 7초마다 늑대 둘을 불러내요. 돌·통나무·창으로 힘을 모으세요.' },
+    sphinx: { name: '스핑크스', icon: '🦁', boss: true, hp: 800, speed: 21, mass: 10, fly: false, armor: 0.9, heat: 1, reward: 220, leak: 9, threat: 40,
+      riddle: 8, weak: ['heat', 'direct', 'pierce'],
+      note: '【보스】 약점이 8초마다 바뀌어요(🔥열 → 🪨충격 → 🔱압력). 약점이 아닌 공격은 1/3만 들어가요. 바뀌기 2초 전에 다음 약점이 보여요.' },
   };
 
   /* 포탑. place='any'. block=길을 막는 벽 역할 */
@@ -68,6 +73,18 @@
       up2: { label: '큰 거울 (피해 +50%)', mod: { dps: 1.5 } },
       a: { label: '거울 두 장 (빛줄기 2개)', set: { beams: 2 } },
       b: { label: '집광 (피해 ×1.6, 지속 +40%)', mod: { dps: 1.6, dur: 1.4 } } },
+    lever: { name: '지레 포', icon: '⚖️', cost: 90, concept: '지레', block: true,
+      base: { range: 220, cd: 3, dmg: 34, splash: 28, vh: 230 },
+      desc: '긴 지렛대로 무거운 돌을 아주 멀리 던져요. 느리게 쏘지만 한 발이 세고, 범위는 좁아요. 공중 적은 못 맞혀요.',
+      up2: { label: '긴 팔 (사거리 +20%, 피해 +30%)', mod: { range: 1.2, dmg: 1.3 } },
+      a: { label: '무거운 추 (피해 +70%)', mod: { dmg: 1.7 } },
+      b: { label: '빠른 장전 (재사용 시간 ×0.6)', mod: { cd: 0.6 } } },
+    crossbow: { name: '도르래 석궁', icon: '🏹', cost: 85, concept: '도르래', block: true,
+      base: { range: 165, cd: 2, dmg: 30 },
+      desc: '도르래로 센 활시위를 당겨 쏴요. 갑옷을 잘 뚫고 공중 적도 맞혀요. 방패병은 옆·뒤가 보이는 놈을 먼저 골라요.',
+      up2: { label: '겹도르래 (피해 +50%)', mod: { dmg: 1.5 } },
+      a: { label: '연발 장치 (재사용 시간 ×0.6)', mod: { cd: 0.6 } },
+      b: { label: '강철 활 (사거리 +30%, 피해 +35%)', mod: { range: 1.3, dmg: 1.35 } } },
     forge: { name: '대장간', icon: '⚒', cost: 80, concept: '열과 합금', block: true,
       base: { boost: 1.2 },
       desc: '바로 옆 8칸(대각선 포함)의 포탑 피해 +20%. 구리에 주석을 섞은 청동은 구리보다 단단해서 더 좋은 날을 만들어요. 겹쳐도 한 번만 적용되고, 맵에 2개까지예요.' },
@@ -92,13 +109,15 @@
     slide:    { vs: ['wolf', 'mammoth', 'mammothKing'], why: '아주 빠른 늑대와 너무 무거워 안 밀리는 매머드를 느리게 만들어 다른 포탑이 오래 때리게 해요.', tip: '포탑 사거리 안쪽의 길 위에 깔아요. 느려진 적이 사거리 안에서 오래 머물러요. 한 줄 직선 구간에 여러 개를 이어 깔면 더 느려져요.' },
     log:      { vs: ['wolf', 'boar', 'ice'], why: '가벼운 적을 뒤로 밀어 다시 걷게 만들어 시간을 벌어요(무거운 적은 잘 안 밀려요).', tip: '출구에 가까운 길목, 길이 곧게 열린 곳에 놓으세요. 적 뒤에 벽이 있으면 덜 밀려요. 밀려난 적이 다시 사거리를 지나가게 되어 효과가 커져요.' },
     archi:    { vs: ['ice', 'boar', 'eagle'], why: '영웅 아르키메데스는 거울로 햇빛을 모아 한 줄로 쏘아요. 줄 위에 늘어선 적을 한꺼번에 태워요.', tip: '곧게 뻗은 긴 길 끝에서 길을 바라보게 두세요. 빛줄기가 길을 따라 길게 겹칠수록 많이 맞아요. 사거리가 길어서 출구 가까이 두면 마지막 방어선이 돼요.' },
+    lever:    { vs: ['chariot', 'rhino', 'shieldman'], why: '빠르고 무거운 전차를 멀리서부터 때릴 수 있어요.', tip: '사거리가 아주 길어요. 길이 여러 번 지나가는 곳이 보이는 자리에 두고, 곧은 길을 노리면 잘 맞아요.' },
+    crossbow: { vs: ['shieldman', 'eagle', 'bronze'], why: '앞을 방패로 막는 방패병의 옆과 뒤를 골라 쏴요.', tip: '길이 꺾이는 모퉁이 바깥이나 직선 길의 옆에 두면 적의 옆구리가 자주 보여요.' },
     forge:    { vs: [], why: '대장간은 스스로 쏘지 않고, 옆에 붙은 포탑을 더 강하게 만들어요.', tip: '포탑이 여러 개 모인 곳 한가운데에 두세요. 대각선까지 8칸이 효과를 받고, 강해진 포탑에는 ✨표시가 붙어요.' },
     galileo:  { vs: ['boar', 'wolf', 'bronze'], why: '영웅 갈릴레이는 높은 곳에서 공을 떨어뜨려, 무리 지은 땅 위 적을 한꺼번에 때려요.', tip: '길이 여러 번 지나가는 한가운데에 두면 적이 뭉친 곳을 골라 때려요. 벽으로 접은 S자 길 안쪽이 좋아요.' },
     newton:   { vs: ['eagle', 'wolf'], why: '영웅 뉴턴의 중력장은 빠른 늑대와 하늘의 독수리까지 느리게 만들어요.', tip: '다른 포탑의 사거리가 겹치는 길 위를 사거리에 넣으세요. 느려진 적이 오래 맞아요.' },
     spear:    { vs: ['rhino', 'bronze', 'fspirit', 'eagle'], why: '갑옷이 두꺼운 적과 불이 안 통하는 불 정령, 하늘의 독수리를 한 마리씩 뚫어요.', tip: '사거리가 길어서 길이 길게 보이는 자리가 좋아요. 갑옷 적이 들어오는 첫 구간을 노리면 오래 맞혀요. 길목마다 한두 개씩 흩어 놓으세요.' },
   };
   for (const k in INFO) Object.assign(TD.TOWER[k], INFO[k]);
-  TD.TKEYS = ['wall', 'fire', 'catapult', 'slide', 'log', 'spear', 'forge', 'archi', 'galileo', 'newton'];
+  TD.TKEYS = ['wall', 'fire', 'catapult', 'slide', 'log', 'spear', 'lever', 'crossbow', 'forge', 'archi', 'galileo', 'newton'];
   TD.HEROES = ['archi', 'galileo', 'newton'];
   TD.HERO_GEM = { galileo: 8, newton: 10 };      // 아르키메데스는 스테이지 5를 깨면 합류
 
@@ -165,18 +184,65 @@
       goal: { t: 'noLeak', txt: '불의 거인 포함 한 마리도 놓치지 않기' },
       intro: [['불쇠', '불의 거인이 온다! 7초마다 늑대를 불러내고 불도 안 먹혀.'], ['불쇠', '거인을 쓰러뜨리면 첫 번째 시대가 끝나. 모든 포탑을 모아 길을 꼬아 막아내자!']],
       card: '에너지는 새로 생기거나 사라지지 않고 모양만 바뀌어요(에너지 보존). 불이 열이 되고 빛이 되듯이, 운동 에너지가 열이 되면 적은 느려지고 피해를 입어요.',
-      outro: [['불쇠', '해냈다! 첫 번째 시대를 지켰어. 시공의 문이 다음 시대로 열린다…(다음 시대는 준비 중이에요)']] },
+      outro: [['불쇠', '해냈다! 첫 번째 시대를 지켰어. 시공의 문이 다음 시대로 열린다…']] },
+  ];
+  /* ---------- 시대 ②: 고대 문명 (11~) ----------
+     rec: 장비 칸이 모자랄 때 추천하는 순서(벽 제외). sand: 진흙 칸을 모래로 그린다.
+     역사 내용은 시공의 문이 여러 시대를 섞는다는 설정이며, 사용자 확인 전 */
+  const ERA2 = [
+    { n: 11, name: '피라미드 공사장', concept: '빗면과 일', sand: true, startGold: 380, towers: [], pool: [['boar', 1], ['wolf', 3], ['bronze', 6], ['rhino', 9], ['eagle', 12], ['chariot', 1]],
+      map: ['..................', '....#........#....', 'S.......mmm.......', '.......mmmmm......', '....#.............', '.................E', '....#.............', '.......mmmmm......', 'S.......mmm.......', '....#........#....', '..................'],
+      goal: { t: 'walls', max: 24, txt: '돌무더기를 24개 이하로 쓰기' },
+      intro: [['불쇠(대장장이)', '시공의 문 너머는 모래 벌판이야. 돌을 끌어 올리는 긴 비탈길이 보여!'], ['불쇠', '여러 시대가 뒤섞였는지 전차까지 달려와. 빠르고 무거우니 벽으로 길을 길게 접자.']],
+      card: '빗면을 쓰면 더 작은 힘으로 물건을 올릴 수 있지만 그만큼 긴 거리를 움직여야 해요. 마찰이 없다면 한 일(힘×거리)은 곧바로 들어 올릴 때와 같아요. 피라미드에 비탈길을 썼다는 것은 추정이에요.',
+      outro: [['불쇠', '전차를 막았어! 저기 누군가 긴 막대로 바위를 움직이고 있는데?']] },
+    { n: 12, rec: ['lever', 'spear', 'fire', 'catapult', 'slide', 'log', 'forge'], name: '지레의 힘', concept: '지레', sand: true, startGold: 400, towers: ['lever'], pool: [['boar', 1], ['rhino', 1], ['bronze', 3], ['wolf', 5], ['eagle', 9], ['ice', 12], ['chariot', 1]],
+      map: ['.......S..........', '..................', '..##.......##.....', '..##.......##.....', '..................', 'S................E', '........##........', '..................', '...##........##...', '...##........##...', '..................'],
+      goal: { t: 'noType', type: 'catapult', txt: '투석기 없이 클리어' },
+      intro: [['아르키메데스', '어서 오게. 이곳은 내가 사는 시라쿠사라네. 긴 지렛대만 있으면 무거운 것도 움직일 수 있지.'], ['불쇠', '지레로 돌을 던지는 포를 만들었어. 아주 멀리까지 날아가!']],
+      card: '지레: 힘×(받침점까지 거리)가 양쪽에서 같으면 평형이에요. 지레 포는 짧은 팔을 큰 힘으로 조금 당겨 긴 팔 끝을 멀리, 빠르게 움직여요. 힘을 덜 들이는 지레는 더 긴 거리를 움직여야 해서 어느 쪽이든 일은 같아요(마찰 무시).',
+      outro: [['아르키메데스', '훌륭하네. 그런데 방패를 든 병사들이 오고 있다는군.']] },
+    { n: 13, rec: ['lever', 'spear', 'fire', 'catapult', 'slide', 'log', 'forge'], name: '방패의 벽', concept: '힘의 방향', sand: true, startGold: 420, towers: [], pool: [['boar', 1], ['wolf', 4], ['chariot', 7], ['rhino', 10], ['shieldman', 1]],
+      map: ['..................', '....#.....#.......', 'S...#.....#.......', '....#.....#.......', '....#.....#.......', '.................E', '....#.....#.......', '....#.....#.......', 'S...#.....#.......', '....#.....#.......', '..................'],
+      startHint: '방패병은 앞에서 오는 공격을 거의 막아요(방패 표시 쪽). 길 옆이나 지나간 뒤를 때리는 자리에 포탑을 두세요. 벽으로 길을 꺾으면 옆구리가 드러나요.',
+      goal: { t: 'noLeak', txt: '한 마리도 놓치지 않기' },
+      intro: [['아르키메데스', '저 방패는 앞에서는 뚫기 어렵네. 힘은 크기만이 아니라 방향이 중요하지.'], ['불쇠', '길을 꺾어서 옆구리를 노리자!']],
+      card: '힘은 크기와 방향을 가진 양(벡터)이에요. 방패 면에 비스듬히 또는 뒤에서 작용하면 방패가 막아 주지 못해요.',
+      outro: [['아르키메데스', '옆을 잘 노렸군. 이번엔 도르래를 써 보겠나?']] },
+    { n: 14, rec: ['crossbow', 'lever', 'spear', 'fire', 'catapult', 'slide', 'log', 'forge'], name: '도르래 석궁', concept: '도르래', sand: true, startGold: 440, towers: ['crossbow'], pool: [['boar', 1], ['bronze', 1], ['wolf', 4], ['eagle', 6], ['chariot', 8], ['rhino', 10], ['ice', 13], ['shieldman', 1]],
+      map: ['.........S........', '..................', '..##....##....##..', '..##....##....##..', '..................', '.................E', '..................', '..##....##....##..', '..##....##....##..', '..................', '.........S........'],
+      goal: { t: 'walls', max: 26, txt: '돌무더기를 26개 이하로 쓰기' },
+      intro: [['아르키메데스', '도르래를 여러 개 엮으면 무거운 배도 혼자 끌 수 있다고들 하지.'], ['불쇠', '그럼 아주 센 활시위도 당길 수 있겠네! 방패병의 옆을 골라 쏘는 석궁이야.']],
+      card: '움직도르래를 쓰면 줄을 당기는 힘은 줄지만 당겨야 하는 줄의 길이는 늘어나요. 그래서 일은 같아요(마찰·도르래 무게 무시). 천천히 감아 센 활시위를 당길 수 있어요.',
+      outro: [['아르키메데스', '저 너머에 수수께끼를 내는 짐승이 있다네. 조심하게.']] },
+    { n: 15, rec: ['crossbow', 'lever', 'fire', 'spear', 'catapult', 'slide', 'log', 'forge'], name: '스핑크스', concept: '열·충격·압력', boss: 'sphinx', sand: true, startGold: 500, towers: [], pool: [['boar', 1], ['wolf', 1], ['bronze', 3], ['ice', 9], ['eagle', 11], ['shieldman', 5], ['chariot', 7]],
+      map: ['..................', '..##..........##.E', '..##..........##..', '..................', 'S.......##........', '........##........', 'S.......##........', '..................', '..##..........##..', '..##..........##.E', '..................'],
+      startHint: '스핑크스는 약점이 8초마다 바뀌어요: 🔥열(불화살) → 🪨충격(투석기·지레 포·통나무) → 🔱압력(투창·석궁). 세 가지를 모두 갖추세요. 도착지가 두 곳이에요.',
+      goal: { t: 'noLeak', txt: '스핑크스 포함 한 마리도 놓치지 않기' },
+      intro: [['아르키메데스', '저 짐승의 몸은 때마다 성질이 바뀐다네. 머리 위 표시를 보게.'], ['불쇠', '불, 충격, 압력… 세 가지를 모두 준비해야 해!']],
+      card: '같은 공격도 상대의 상태에 따라 효과가 달라요. 열은 온도 차이로 전달되는 에너지, 충격은 짧은 시간에 주는 힘, 압력은 좁은 면에 모인 힘이에요.',
+      outro: [['아르키메데스', '수수께끼를 풀었군! 이제 강 건너에서 배들이 온다네…(다음 이야기는 준비 중이에요)']] },
   ];
   /* 마을 에너지: 적이 도착하면 (적마다 정해진 값만큼) 줄어든다. 0이 되면 패배. 스테이지·난이도별로 지정 */
-  const LIVES = { 1: [15, 12, 8], 2: [15, 12, 8], 3: [15, 12, 8], 4: [15, 12, 8], 5: [18, 15, 10], 6: [15, 12, 8], 7: [15, 12, 8], 8: [15, 12, 8], 9: [15, 12, 8], 10: [20, 16, 10] };
-  ERA1.forEach(s => { const l = LIVES[s.n]; s.lives = { easy: l[0], normal: l[1], hard: l[2] }; });
-  TD.STAGES = ERA1;
-  TD.ERAS = [{ id: 1, name: '신석기·청동기', from: 1, to: 10 }];
+  const LIVES = { 1: [15, 12, 8], 2: [15, 12, 8], 3: [15, 12, 8], 4: [15, 12, 8], 5: [18, 15, 10], 6: [15, 12, 8], 7: [15, 12, 8], 8: [15, 12, 8], 9: [15, 12, 8], 10: [20, 16, 10], 11: [15, 12, 8], 12: [15, 12, 8], 13: [15, 12, 8], 14: [15, 12, 8], 15: [18, 15, 10] };
+  const ALL = ERA1.concat(ERA2);
+  ALL.forEach(s => { const l = LIVES[s.n]; s.lives = { easy: l[0], normal: l[1], hard: l[2] }; });
+  TD.STAGES = ALL;
+  TD.ERAS = [{ id: 1, name: '① 신석기·청동기', from: 1, to: 10 }, { id: 2, name: '② 고대 문명', from: 11, to: 20 }];
   TD.stage = n => TD.STAGES[n - 1];
   /* 이 스테이지에서 처음 나오는 적(앞 스테이지에 없던 적) */
   TD.newEnemies = n => { const seen = new Set(); for (let i = 0; i < n - 1; i++) TD.STAGES[i].pool.forEach(p => seen.add(p[0])); const st = TD.STAGES[n - 1]; const out = st.pool.map(p => p[0]).filter(t => !seen.has(t)); if (st.boss) out.push(st.boss); return out; };
   /* 스테이지까지 열린 포탑(누적) */
   TD.towersFor = n => { const s = new Set(); for (let i = 0; i < n; i++) for (const t of TD.STAGES[i].towers) s.add(t); return TD.TKEYS.filter(k => s.has(k)); };
+
+  /* 장비 칸: 벽·영웅 포함 8칸. 넘으면 고르고(picked), 고른 적이 없으면 추천 순서(rec) */
+  TD.SLOTS = 8;
+  TD.loadout = (n, hero, picked) => {
+    const all = TD.towersFor(n), max = TD.SLOTS - (hero ? 1 : 0); if (all.length <= max) return all;
+    const want = (picked && picked.length ? picked : TD.STAGES[n - 1].rec || []).filter(k => k !== 'wall' && all.includes(k));
+    const set = new Set(['wall', ...(picked && picked.length ? want : want.concat(all)).slice(0, max - 1)]);
+    return all.filter(k => set.has(k));
+  };
 
   /* ---------- 웨이브 생성: 20웨이브 ---------- */
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -212,7 +278,7 @@
     { id: 'w2', br: '📖 지혜', name: '느긋한 준비', desc: '웨이브 사이 정리 시간 +4초', per: 4 },
   ];
   TD.SKILL_MAX = 3;
-  TD.MASTERY = ['fire', 'catapult', 'log', 'spear', 'archi', 'galileo', 'newton'];      // 숙련할 수 있는 포탑(피해 +3%/단계)
+  TD.MASTERY = ['fire', 'catapult', 'log', 'spear', 'lever', 'crossbow', 'archi', 'galileo', 'newton'];      // 숙련할 수 있는 포탑(피해 +3%/단계)
   TD.MASTERY_MAX = 5;
   TD.masteryCost = lv => [80, 160, 260, 380, 520][lv] || 0;
 

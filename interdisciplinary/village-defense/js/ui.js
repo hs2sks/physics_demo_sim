@@ -6,7 +6,7 @@
   let g = null, stageNo = 0, diff = 'easy', speed = 1, auto = false, autoT = 0, paused = false;
   let coachCells = null, maze = null, tipQ = null, tipWave = 0;
   let helperOn = localStorage.getItem('vd.td.helper') !== '0', hf = null, hUntil = 0, hLastAuto = 0, hSeen = {}, hLives = 0;
-  let aim = null, build = null, ghost = null, sel = null, selE = null, sellAsk = 0, undoUntil = 0, coachI = -1, lastSave = 0, acc = 0, last = performance.now(), msg = '', prepT = 0;
+  let used = {}, snap = null, extraLife = 0, aim = null, build = null, ghost = null, sel = null, selE = null, sellAsk = 0, undoUntil = 0, coachI = -1, lastSave = 0, acc = 0, last = performance.now(), msg = '', prepT = 0;
   const RUN = 'vd.td.run', A = TD.audio, PREP = { easy: 30, normal: 22, hard: 15 };
 
   const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); window.scrollTo(0, 0); A.music(id === 'scr-select' ? 'menu' : 'battle'); };
@@ -25,14 +25,14 @@
   /* ================= 이어하기(판 중간 저장) ================= */
   const getRun = () => { try { const r = JSON.parse(localStorage.getItem(RUN)); return r && r.core && TD.stage(r.core.stage) ? r : null; } catch (e) { return null; } };
   const clearRun = () => { try { localStorage.removeItem(RUN); } catch (e) {} };
-  function saveRun() { if (!g || g.over || !$('scr-play').classList.contains('active')) return; try { localStorage.setItem(RUN, JSON.stringify({ core: g.serialize(), ui: { prepT, auto, coachI } })); } catch (e) {} }
+  function saveRun() { if (!g || g.over || !$('scr-play').classList.contains('active')) return; try { localStorage.setItem(RUN, JSON.stringify({ core: g.serialize(), ui: { prepT, auto, coachI, used, snap, extraLife } })); } catch (e) {} }
   window.addEventListener('pagehide', saveRun);
 
   /* ================= 스테이지 선택 ================= */
   function renderSelect() {
     const w = TD.save.get().wallet; $('w-gold').textContent = w.gold; $('w-gem').textContent = w.gem; $('w-dia').textContent = w.dia;
     $('era-sum').textContent = `★ ${TD.save.totalStars()} / ${TD.RELEASE.stages * 3 * TD.RELEASE.diffs.length}`;
-    const P = TD.save.get().player; $('grow-sum').textContent = `Lv ${P.lv} · 스킬 포인트 ${P.sp}`; $('btn-grow').onclick = growModal;
+    const P = TD.save.get().player; $('grow-sum').textContent = `Lv ${P.lv} · 스킬 포인트 ${P.sp}`; $('btn-grow').onclick = growModal; $('btn-shop').onclick = shopModal;
     const run = getRun(), rb = $('resume'); rb.hidden = !run;
     if (run) { const c = run.core; rb.innerHTML = `▶ 이어하기 — <b>${c.stage}. ${TD.stage(c.stage).name}</b> (${TD.DIFF[c.diff].name}) 웨이브 ${c.wave}/${TD.WAVE_N} · 에너지 ${c.lives}`; rb.onclick = () => resume(run); }
     const grid = $('grid'); grid.innerHTML = '';
@@ -77,7 +77,7 @@
   }
 
   function resume(run) {
-    const c = run.core; start(c.stage, c.diff, true); g.restore(c);
+    const c = run.core; start(c.stage, c.diff, true); used = run.ui.used || {}; snap = run.ui.snap || null; extraLife = run.ui.extraLife || 0; g.maxLives += extraLife; g.restore(c);
     prepT = run.ui.prepT || 0; auto = !!run.ui.auto; coachI = run.ui.coachI == null ? -1 : run.ui.coachI; wasRunning = g.running;
     coach(); setPause(true); refresh(); toast('이어하기: 일시정지 상태예요. 준비되면 계속하기를 누르세요.');
   }
@@ -86,12 +86,30 @@
   const shop = $('shop');
   /* 전투 스킬 단추(장착한 것만) */
   function buildSkills() {
-    const el = $('skills'), eq = TD.save.battle().equip.filter(k => TD.BSKILL[k]); aim = null; el.innerHTML = ''; el.hidden = !eq.length;
+    const el = $('skills'), eq = TD.save.battle().equip.filter(k => TD.BSKILL[k]); aim = null; el.innerHTML = ''; el.hidden = !eq.length && !TD.save.dia();
     eq.forEach(k => { const d = TD.BSKILL[k], b = document.createElement('button'); b.className = 'btn sk'; b.dataset.s = k; b.title = d.name + ' — ' + d.desc;
       b.onclick = () => { if (!g || g.over) return;
         if (d.target) { aim = aim === k ? null : k; if (aim) toast(`${d.icon} ${d.name}: 떨어뜨릴 곳을 눌러요 (다시 누르면 취소)`); updSkills(); return; }
         const m = g.useSkill(k); if (m) { toast(m); A.sfx('error'); } else A.sfx('upgrade'); updSkills(); };
-      el.appendChild(b); }); updSkills();
+      el.appendChild(b); });
+    if (TD.save.dia()) { const b = document.createElement('button'); b.className = 'btn dia'; b.id = 'btn-dia'; b.title = '다이아로 쓰는 특수 기능'; b.textContent = '💠'; b.onclick = diaModal; el.appendChild(b); }
+    updSkills();
+  }
+  /* ================= 다이아 특수 기능(한 판에 한 번씩) ================= */
+  function diaModal() {
+    if (!g || g.over) return; const was = paused, n = TD.save.dia(), cool = TD.save.battle().equip.some(k => g.cdSkill[k] > 0); setPause(true);
+    openModal(`<h3>💠 특수 기능</h3><p>다이아 1개씩, 한 판에 한 번씩 써요. 가진 다이아: ${n}</p>
+      <div class="row"><button class="btn" id="d-charge" ${used.recharge || !cool || !n ? 'disabled' : ''}>🔋 스킬 재장전${used.recharge ? ' (씀)' : ''}</button></div>
+      <div class="row"><button class="btn" id="d-rewind" ${used.rewind || !snap || !n ? 'disabled' : ''}>⏪ 이번 웨이브 처음으로${used.rewind ? ' (씀)' : ''}</button></div>
+      <div class="row"><button class="btn go" id="d-close">닫기</button></div>`);
+    $('d-close').onclick = () => { closeModal(); setPause(was); };
+    $('d-charge').onclick = () => { if (!TD.save.spendDia()) return; used.recharge = true; for (const k in g.cdSkill) g.cdSkill[k] = 0; A.sfx('upgrade'); closeModal(); setPause(was); updSkills(); saveRun(); };
+    $('d-rewind').onclick = () => { closeModal(); rewind(); };
+  }
+  function rewind() {
+    if (!snap || used.rewind || !TD.save.spendDia()) return;
+    g.restore(JSON.parse(snap)); g.over = null; used.rewind = true; snap = null; prepT = PREP[diff] + TD.save.growth().prep; wasRunning = false; sel = null; selE = null; build = null; ghost = null; aim = null; undoUntil = 0; $('undo').disabled = true;
+    setPause(true); $('btn-wave').textContent = waveLabel(); refresh(); updSkills(); saveRun(); A.sfx('upgrade'); toast('⏪ 웨이브 시작 전으로 돌아왔어요. 배치를 고친 뒤 계속하기를 누르세요.');
   }
   let skTxt = '';
   function updSkills() {
@@ -110,10 +128,12 @@
   }
   function start(n, d, resuming) {
     g = TD.create(n, d, TD.save.growth()); if (n >= 6 && TD.save.hero('archi')) g.avail.push('archi'); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
+    used = {}; snap = null; extraLife = 0; let boost = null;
+    if (!resuming) { boost = TD.save.useBoosts(); g.gold += boost.gold; extraLife = boost.life; g.maxLives += boost.life; g.lives += boost.life; }
     cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.setProperty('--ar', g.COLS + '/' + g.ROWS);
     $('hud-name').innerHTML = `${n}. ${g.stage.name} <small>${TD.DIFF[d].name}</small>`;
     $('btn-speed').textContent = '⏩ ×1'; $('stagebox').classList.remove('zoom'); $('btn-zoom').textContent = '🔍';
-    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); buildSkills(); show('scr-play'); fit(); coach(); if (g.stage.startHint && !resuming) helperShow({ id: 'start' + n, text: g.stage.startHint, focus: { shop: g.avail.includes('spear') ? 'spear' : null } }, true); refresh(); last = performance.now();
+    hLives = g.lives; hf = null; maze = null; tipQ = null; coachCells = null; tipWave = 0; $('helper').hidden = true; hLastAuto = performance.now(); buildShop(); buildSkills(); show('scr-play'); fit(); coach(); if (boost && boost.names.length) toast(`🛒 ${boost.names.join(' · ')} 사용!`); if (g.stage.startHint && !resuming) helperShow({ id: 'start' + n, text: g.stage.startHint, focus: { shop: g.avail.includes('spear') ? 'spear' : null } }, true); refresh(); last = performance.now();
   }
 
   function cellOf(ev) {
@@ -269,8 +289,9 @@
   function setPause(p) { paused = p; $('pausemask').hidden = !p; $('btn-pause').textContent = p ? '▶' : '⏸'; if (!p) last = performance.now(); }
   function startWaveNow() {
     if (!g || g.running || g.over || g.wave >= TD.WAVE_N) return;
+    const before = JSON.stringify(g.serialize());
     if (g.wave > 0 && prepT > 3) { const b = Math.min(10, Math.floor(prepT * 0.4)); if (b > 0) { g.gold += b; toast(`일찍 시작! 보너스 +🪙${b}`); } }
-    if (g.startWave()) { wasRunning = true; build = null; ghost = null; setPause(false); refresh(); }
+    if (g.startWave()) { snap = before; wasRunning = true; build = null; ghost = null; setPause(false); refresh(); }
   }
   let wasRunning = false;
   function refresh() {
@@ -283,6 +304,25 @@
     info(); if (g.over && !$('modal').dataset.done) result();
   }
 
+  /* ================= 상점 ================= */
+  function shopModal() {
+    const w = TD.save.get().wallet, B = TD.save.shop(), ic = { gold: '🪙', gem: '💎' }; let use = '', gear = '';
+    TD.SKEYS.forEach(k => { const d = TD.SHOP[k], own = !!B.gear[k], on = B.on.includes(k), poor = w[d.cur] < d.cost;
+      const row = `<div class="grow"><div><b>${d.icon} ${d.name}</b>${d.kind === 'use' ? ` <small>보유 ${B.stock[k] || 0}</small>` : ''}<br><small>${d.desc}</small></div>` +
+        (own ? `<button class="btn sm" data-gear="${k}">${on ? '장착 ✔' : '장착'}</button>` : `<button class="btn sm" data-buy="${k}" ${poor ? 'disabled' : ''}>${ic[d.cur]}${d.cost}</button>`) + '</div>';
+      if (d.kind === 'use') use += row; else gear += row; });
+    openModal(`<h3>🛒 상점</h3><div class="xpbar">🪙 <b>${w.gold}</b> · 💎 <b>${w.gem}</b> · 💠 <b>${w.dia}</b></div>
+      <div class="grp">🎒 소모품 <small>(다음 판을 시작할 때 종류마다 1개씩 자동 사용)</small></div>${use}
+      <div class="grp">🛠 장비 <small>(${TD.GSLOTS}칸까지 장착)</small></div>${gear}
+      <div class="phys">💠 다이아는 별 3개를 처음 받거나 보스를 처음 깨면 얻어요. 전투 중 💠 단추에서 <b>스킬 재장전</b>·<b>웨이브 되돌리기</b>에 써요.</div>
+      <div class="row"><button class="btn go" id="s-close">닫기</button></div>`);
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-buy],[data-gear],#s-close'); if (!t) return;
+    if (t.id === 's-close') { closeModal(); renderSelect(); return; }
+    if (t.dataset.buy) { if (!TD.save.buy(t.dataset.buy)) return; } else TD.save.gearToggle(t.dataset.gear);
+    A.sfx('upgrade'); shopModal();
+  });
   /* ================= 마을 성장(스킬 트리·포탑 숙련) ================= */
   function growModal() {
     const v = TD.save.get(), P = v.player, need = TD.xpNeed(P.lv), pct = Math.round(P.xp / need * 100);
@@ -325,7 +365,8 @@
       if (next) $('r-next').onclick = () => { closeModal(); delete $('modal').dataset.done; renderSelect(); show('scr-select'); brief(stageNo + 1); };
     } else {
       openModal(`<h3>💥 마을이 무너졌어요</h3><p>${g.wave}웨이브에서 막혔어요. 적 설명을 읽고 약점에 맞는 포탑을 섞어 보세요. 벽으로 길을 더 길게 꼬는 것도 좋아요.</p>
-        <div class="row"><button class="btn go" id="r-again">다시 하기</button><button class="btn" id="r-menu">스테이지 선택</button></div>`);
+        ${snap && !used.rewind && TD.save.dia() ? '<div class="row"><button class="btn go" id="r-rewind">💠 1 — 마지막 웨이브 다시 하기</button></div>' : ''}<div class="row"><button class="btn go" id="r-again">다시 하기</button><button class="btn" id="r-menu">스테이지 선택</button></div>`);
+      if ($('r-rewind')) $('r-rewind').onclick = () => { closeModal(); delete $('modal').dataset.done; rewind(); };
     }
     $('r-again').onclick = () => { closeModal(); delete $('modal').dataset.done; start(stageNo, diff); };
     $('r-menu').onclick = () => { closeModal(); delete $('modal').dataset.done; renderSelect(); show('scr-select'); };

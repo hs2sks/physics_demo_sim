@@ -9,7 +9,7 @@
     const apply = u => { if (!u) return; if (u.mod) for (const k in u.mod) s[k] *= u.mod[k]; if (u.set) Object.assign(s, u.set); };
     if (t.lv >= 2) apply(def.up2);
     if (t.lv >= 3) apply(def[t.branch]);
-    if (t.gm) { for (const k of ['dmg', 'dps', 'J']) if (s[k]) s[k] *= t.gm.dmg; if (s.range) s.range *= t.gm.range; }   // 성장(스킬·숙련) 반영
+    if (t.gm) { for (const k of ['dmg', 'dps', 'J']) if (s[k]) s[k] *= t.gm.dmg; if (s.range) s.range *= t.gm.range; if (s.J) s.J *= t.gm.J || 1; }   // 성장(스킬·숙련) 반영
     return s;
   }
   const upCost = t => Math.round((t.c0 || TD.TOWER[t.type].cost) * (t.lv === 1 ? 0.7 : 1.0));
@@ -19,7 +19,8 @@
     const st = TD.stage(stageNo), D = TD.DIFF[diffKey || 'normal'];
     const GR = Object.assign({ startGold: 1, cost: 1, dmg: 1, range: 1, reward: 1, mast: {} }, grow || {});   // 영구 성장(없으면 1배)
     const costOf = type => Math.max(1, Math.round(TD.TOWER[type].cost * GR.cost));
-    const gmOf = type => ({ dmg: GR.dmg * (1 + 0.03 * ((GR.mast || {})[type] || 0)), range: GR.range });
+    const gmOf = type => { const q = (GR.gear || {})[type] || {};   // q: 장착 장비 배율
+      return { dmg: GR.dmg * (1 + 0.03 * ((GR.mast || {})[type] || 0)) * (q.dmg || 1), range: GR.range * (q.range || 1), J: q.J || 1 }; };
     const rows = st.map, COLS = rows[0].length, ROWS = rows.length;
     const cc = (cx, cy) => [cx * CELL + CELL / 2, cy * CELL + CELL / 2];
     const key = (x, y) => y * COLS + x;
@@ -140,7 +141,7 @@
       g.towers = s.towers.map(t => Object.assign({}, t, { x: cc(t.cx, t.cy)[0], y: cc(t.cx, t.cy)[1], gm: gmOf(t.type) }));
       recompute();
       g.enemies = s.enemies.map(e => Object.assign({ def: TD.ENEMY[e.type], alive: true, slow: 1, hit: 0 }, e));
-      g.projs = []; g.fx = []; g.ev = []; g.last = null;
+      g.projs = []; g.fx = []; g.ev = []; g.sk = []; g.last = null;
     };
 
     g.startWave = () => {

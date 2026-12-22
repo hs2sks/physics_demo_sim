@@ -64,10 +64,22 @@
       b: { label: '장창 (사거리 +40%, 피해 +30%)', mod: { range: 1.4, dmg: 1.3 } } },
     archi: { name: '아르키메데스', icon: '🪞', cost: 160, concept: '빛의 반사·집광', block: true, hero: true,
       base: { range: 190, cd: 8, dur: 2.4, dps: 26, width: 16, beams: 1 },
-      desc: '【영웅】 거울로 햇빛을 모아 한 줄로 쏴요. 빛줄기가 지나는 선 위의 적이 모두 열을 받아요(열에 약한 적은 더 아파요, 불 정령엔 거의 안 통해요). 땅·하늘 모두 맞혀요. 맵에 1명만 둘 수 있어요.',
+      desc: '【영웅】 거울로 햇빛을 모아 한 줄로 쏴요(거울로 배를 태웠다는 것은 전해지는 이야기예요). 빛줄기가 지나는 선 위의 적이 모두 열을 받아요(열에 약한 적은 더 아파요, 불 정령엔 거의 안 통해요). 땅·하늘 모두 맞혀요. 맵에 1명만 둘 수 있어요.',
       up2: { label: '큰 거울 (피해 +50%)', mod: { dps: 1.5 } },
       a: { label: '거울 두 장 (빛줄기 2개)', set: { beams: 2 } },
       b: { label: '집광 (피해 ×1.6, 지속 +40%)', mod: { dps: 1.6, dur: 1.4 } } },
+    galileo: { name: '갈릴레이', icon: '🔭', cost: 170, concept: '자유 낙하', block: true, hero: true,
+      base: { range: 200, cd: 6, dmg: 32, splash: 55, fall: 0.8, balls: 1 },
+      desc: '【영웅】 높은 곳에서 무거운 공을 떨어뜨려, 땅 위 적이 가장 많이 모인 곳을 때려요. 공은 무게와 상관없이 같은 시간 만에 떨어져요(공기 저항 무시). 하늘의 적은 못 맞혀요. 피사의 사탑 낙하 실험은 전해지는 이야기예요. 맵에 영웅은 1명만.',
+      up2: { label: '큰 공 (피해 +50%)', mod: { dmg: 1.5 } },
+      a: { label: '공 두 개 (두 곳 동시)', set: { balls: 2 } },
+      b: { label: '더 높은 탑 (피해 +50%, 범위 +25%)', mod: { dmg: 1.5, splash: 1.25 } } },
+    newton: { name: '뉴턴', icon: '🍎', cost: 160, concept: '만유인력', block: true, hero: true,
+      base: { range: 170, cd: 10, dur: 3.5, slow: 0.45, dps: 6, rad: 60 },
+      desc: '【영웅】 적이 있는 곳에 중력장을 만들어 안의 적을 느리게 하고 조금씩 피해를 줘요. 중력은 모든 것에 작용해서 하늘의 적도 느려져요(보스는 조금만). 맵에 영웅은 1명만.',
+      up2: { label: '넓은 중력장 (범위 +25%, 피해 +50%)', mod: { rad: 1.25, dps: 1.5 } },
+      a: { label: '사과 비 (피해 ×2.5)', mod: { dps: 2.5 } },
+      b: { label: '강한 중력 (속력 배율 0.25)', set: { slow: 0.25 } } },
   };
   /* 장비 안내: tip=배치 최적 요소, vs=특히 효과적인 적, why=왜 이 장비가 필요한가 */
   const INFO = {
@@ -77,10 +89,14 @@
     slide:    { vs: ['wolf', 'mammoth', 'mammothKing'], why: '아주 빠른 늑대와 너무 무거워 안 밀리는 매머드를 느리게 만들어 다른 포탑이 오래 때리게 해요.', tip: '포탑 사거리 안쪽의 길 위에 깔아요. 느려진 적이 사거리 안에서 오래 머물러요. 한 줄 직선 구간에 여러 개를 이어 깔면 더 느려져요.' },
     log:      { vs: ['wolf', 'boar', 'ice'], why: '가벼운 적을 뒤로 밀어 다시 걷게 만들어 시간을 벌어요(무거운 적은 잘 안 밀려요).', tip: '출구에 가까운 길목, 길이 곧게 열린 곳에 놓으세요. 적 뒤에 벽이 있으면 덜 밀려요. 밀려난 적이 다시 사거리를 지나가게 되어 효과가 커져요.' },
     archi:    { vs: ['ice', 'boar', 'eagle'], why: '영웅 아르키메데스는 거울로 햇빛을 모아 한 줄로 쏘아요. 줄 위에 늘어선 적을 한꺼번에 태워요.', tip: '곧게 뻗은 긴 길 끝에서 길을 바라보게 두세요. 빛줄기가 길을 따라 길게 겹칠수록 많이 맞아요. 사거리가 길어서 출구 가까이 두면 마지막 방어선이 돼요.' },
+    galileo:  { vs: ['boar', 'wolf', 'bronze'], why: '영웅 갈릴레이는 높은 곳에서 공을 떨어뜨려, 무리 지은 땅 위 적을 한꺼번에 때려요.', tip: '길이 여러 번 지나가는 한가운데에 두면 적이 뭉친 곳을 골라 때려요. 벽으로 접은 S자 길 안쪽이 좋아요.' },
+    newton:   { vs: ['eagle', 'wolf'], why: '영웅 뉴턴의 중력장은 빠른 늑대와 하늘의 독수리까지 느리게 만들어요.', tip: '다른 포탑의 사거리가 겹치는 길 위를 사거리에 넣으세요. 느려진 적이 오래 맞아요.' },
     spear:    { vs: ['rhino', 'bronze', 'fspirit', 'eagle'], why: '갑옷이 두꺼운 적과 불이 안 통하는 불 정령, 하늘의 독수리를 한 마리씩 뚫어요.', tip: '사거리가 길어서 길이 길게 보이는 자리가 좋아요. 갑옷 적이 들어오는 첫 구간을 노리면 오래 맞혀요. 길목마다 한두 개씩 흩어 놓으세요.' },
   };
   for (const k in INFO) Object.assign(TD.TOWER[k], INFO[k]);
-  TD.TKEYS = ['wall', 'fire', 'catapult', 'slide', 'log', 'spear', 'archi'];
+  TD.TKEYS = ['wall', 'fire', 'catapult', 'slide', 'log', 'spear', 'archi', 'galileo', 'newton'];
+  TD.HEROES = ['archi', 'galileo', 'newton'];
+  TD.HERO_GEM = { galileo: 8, newton: 10 };      // 아르키메데스는 스테이지 5를 깨면 합류
 
   /* ---------- 스테이지 (시대 ①: 신석기·청동기, 1~10) ----------
      map: '.'풀 '#'바위(못 지음·못 지남) 'W'연못(못 지음·못 지남) 'm'진흙(느려짐) 'S'출발 'E'도착
@@ -192,7 +208,7 @@
     { id: 'w2', br: '📖 지혜', name: '느긋한 준비', desc: '웨이브 사이 정리 시간 +4초', per: 4 },
   ];
   TD.SKILL_MAX = 3;
-  TD.MASTERY = ['fire', 'catapult', 'log', 'spear', 'archi'];      // 숙련할 수 있는 포탑(피해 +3%/단계)
+  TD.MASTERY = ['fire', 'catapult', 'log', 'spear', 'archi', 'galileo', 'newton'];      // 숙련할 수 있는 포탑(피해 +3%/단계)
   TD.MASTERY_MAX = 5;
   TD.masteryCost = lv => [80, 160, 260, 380, 520][lv] || 0;
 

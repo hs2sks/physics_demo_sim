@@ -37,6 +37,10 @@
     skillReset() { const P = load().player; let n = 0; for (const k in P.sk) n += P.sk[k]; P.sk = {}; P.sp += n; put(); },
     masteryUp(t) { const v = load(), l = v.mastery[t] || 0, c = TD.masteryCost(l); if (l >= TD.MASTERY_MAX || v.wallet.gold < c) return false; v.wallet.gold -= c; v.mastery[t] = l + 1; put(); return true; },
     hero(k) { return /[?&]open=1/.test(location.search) || !!((load().heroes || {})[k]); },
+    heroes() { return TD.HEROES.filter(k => S.hero(k)); },
+    heroPicked() { const own = S.heroes(), p = load().heroPick; return own.includes(p) ? p : own[0] || null; },
+    heroPick(k) { if (!S.hero(k)) return; load().heroPick = k; put(); },
+    heroBuy(k) { const v = load(), c = TD.HERO_GEM[k]; if (!c || S.hero(k) || v.wallet.gem < c) return false; v.wallet.gem -= c; v.heroes = v.heroes || {}; v.heroes[k] = true; v.heroPick = k; put(); return true; },
     unlocked(n) { return n === 1 || /[?&]open=1/.test(location.search) || S.cleared(n - 1); },
     totalStars() { let t = 0; for (const k in load().stages) for (const d in load().stages[k]) t += load().stages[k][d].stars; return t; },
     /* 승리 기록 → 보상 반환 */

@@ -85,7 +85,7 @@
       if (spawns.some(s => s[0] === cx && s[1] === cy) || exitSet.has(key(cx, cy))) return '출발·도착 칸은 비워 둬요';
       if (!g.avail.includes(type)) return '아직 열리지 않았어요';
       const def = TD.TOWER[type];
-      if (def.hero && g.towers.some(t => t.type === type)) return '영웅은 한 명만 둘 수 있어요';
+      if (def.hero && g.towers.some(t => TD.TOWER[t.type].hero)) return '영웅은 한 명만 둘 수 있어요';
       if (g.gold < costOf(type)) return '자원이 부족해요';
       if (def.block) return blockMsg(cx, cy);
       return '';
@@ -215,6 +215,7 @@
       }
       for (const e of g.enemies) if (e.alive && !e.def.fly && mud.has(key(Math.floor(e.x / CELL), Math.floor(e.y / CELL)))) e.slow = Math.min(e.slow, 0.6);
       if (g.freeze > 0) for (const e of g.enemies) e.slow = Math.min(e.slow, 0.3);
+      for (const t of g.towers) if (t.field) { const s = stat(t); for (const e of g.enemies) if (e.alive && Math.hypot(e.x - t.field.x, e.y - t.field.y) <= s.rad) e.slow = Math.min(e.slow, e.def.boss ? Math.max(s.slow, 0.8) : s.slow); }
       const spawnedNow = [];
       for (const e of g.enemies) {
         if (!e.alive) continue;
@@ -247,7 +248,7 @@
         let best = null;
         for (const e of g.enemies) {
           if (!e.alive || Math.hypot(e.x - t.x, e.y - t.y) > s.range) continue;
-          if ((t.type === 'catapult' || t.type === 'log') && e.def.fly) continue;
+          if ((t.type === 'catapult' || t.type === 'log' || t.type === 'galileo') && e.def.fly) continue;
           if (!best || e.rem < best.rem) best = e;
         }
         if (!best) continue;
@@ -275,9 +276,23 @@
         } else if (t.type === 'archi') {            // 영웅: 거울 빛줄기(지속 열 피해, 선 위 모두)
           const near = g.enemies.filter(e => e.alive && Math.hypot(e.x - t.x, e.y - t.y) <= s.range).sort((p, q) => p.rem - q.rem);
           E('fire'); t.beam = { left: s.dur, tg: near.slice(0, s.beams), angs: [] };
+        } else if (t.type === 'galileo') {        // 영웅: 가장 뭉친 곳(들)에 공을 떨어뜨린다
+          const near = g.enemies.filter(e => e.alive && !e.def.fly && Math.hypot(e.x - t.x, e.y - t.y) <= s.range);
+          const crowd = e => near.filter(o => Math.hypot(o.x - e.x, o.y - e.y) <= s.splash).length;
+          const picked = [];
+          for (const e of near.map(e => [e, crowd(e)]).sort((p, q) => q[1] - p[1] || p[0].rem - q[0].rem).map(p => p[0])) {
+            if (picked.length >= s.balls) break; if (picked.every(o => Math.hypot(o.x - e.x, o.y - e.y) > s.splash)) picked.push(e);
+          }
+          E('rock'); picked.forEach(e => { const pr = predict(e, e.def.speed * e.slow * s.fall); g.projs.push({ k: 'rock', ball: true, x0: pr[0], y0: pr[1] - 140, tx: pr[0], ty: pr[1], t: 0, T: s.fall, dmg: s.dmg, splash: s.splash }); });
+        } else if (t.type === 'newton') {         // 영웅: 중력장(느리게+지속 피해, 하늘 포함)
+          E('upgrade'); t.field = { left: s.dur, x: best.x, y: best.y };
         } else if (t.type === 'spear') {
           E('spear'); g.projs.push({ k: 'spear', x0: t.x, y0: t.y, e: best, t: 0, T: Math.max(0.08, Math.hypot(best.x - t.x, best.y - t.y) / 420), dmg: s.dmg });
         }
+      }
+      for (const t of g.towers) if (t.field) {
+        const s = stat(t); t.field.left -= dt; if (t.field.left <= 0) { t.field = null; continue; }
+        for (const e of g.enemies) if (e.alive && Math.hypot(e.x - t.field.x, e.y - t.field.y) <= s.rad) hurt(e, s.dps * dt, 'bolt');
       }
       for (const t of g.towers) if (t.beam) {
         const s = stat(t); t.beam.left -= dt; if (t.beam.left <= 0) { t.beam = null; continue; }

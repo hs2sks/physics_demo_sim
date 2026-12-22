@@ -6,7 +6,7 @@
   let g = null, stageNo = 0, diff = 'easy', speed = 1, auto = false, autoT = 0, paused = false;
   let coachCells = null, maze = null, tipQ = null, tipWave = 0;
   let helperOn = localStorage.getItem('vd.td.helper') !== '0', hf = null, hUntil = 0, hLastAuto = 0, hSeen = {}, hLives = 0;
-  let used = {}, snap = null, extraLife = 0, aim = null, build = null, ghost = null, sel = null, selE = null, sellAsk = 0, undoUntil = 0, coachI = -1, lastSave = 0, acc = 0, last = performance.now(), msg = '', prepT = 0;
+  let heroId = null, used = {}, snap = null, extraLife = 0, aim = null, build = null, ghost = null, sel = null, selE = null, sellAsk = 0, undoUntil = 0, coachI = -1, lastSave = 0, acc = 0, last = performance.now(), msg = '', prepT = 0;
   const RUN = 'vd.td.run', A = TD.audio, PREP = { easy: 30, normal: 22, hard: 15 };
 
   const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); window.scrollTo(0, 0); A.music(id === 'scr-select' ? 'menu' : 'battle'); };
@@ -25,7 +25,7 @@
   /* ================= 이어하기(판 중간 저장) ================= */
   const getRun = () => { try { const r = JSON.parse(localStorage.getItem(RUN)); return r && r.core && TD.stage(r.core.stage) ? r : null; } catch (e) { return null; } };
   const clearRun = () => { try { localStorage.removeItem(RUN); } catch (e) {} };
-  function saveRun() { if (!g || g.over || !$('scr-play').classList.contains('active')) return; try { localStorage.setItem(RUN, JSON.stringify({ core: g.serialize(), ui: { prepT, auto, coachI, used, snap, extraLife } })); } catch (e) {} }
+  function saveRun() { if (!g || g.over || !$('scr-play').classList.contains('active')) return; try { localStorage.setItem(RUN, JSON.stringify({ core: g.serialize(), ui: { prepT, auto, coachI, used, snap, extraLife, hero: heroId } })); } catch (e) {} }
   window.addEventListener('pagehide', saveRun);
 
   /* ================= 스테이지 선택 ================= */
@@ -55,6 +55,10 @@
     const only = st.n === 1 ? '<div class="gear"><b>🧱 돌무더기</b><br>' + TD.TOWER.wall.why + '<br><small>📍 ' + TD.TOWER.wall.tip + '</small></div>' : '';
     return (en ? `<div class="newen"><b>🆕 이번에 처음 만나는 적</b>: ${en}</div>` : '') + only + g;
   }
+  function heroRow(n) {
+    const own = TD.save.heroes(), cur = TD.save.heroPicked(); if (n < 6 || own.length < 2) return '';
+    return `<div class="grp">🧙 함께 갈 영웅 <small>(1명)</small></div><div class="difrow">${own.map(k => { const d = TD.TOWER[k]; return `<button class="dif hpick${k === cur ? ' sel' : ''}" data-h="${k}" style="--c:#ffd54a"><b>${d.icon}</b><small>${d.name}<br>${d.concept}</small></button>`; }).join('')}</div>`;
+  }
   function brief(n) {
     const st = TD.stage(n); stageNo = n;
     const leaks = [...new Set(st.pool.map(p => p[0]).concat(st.boss ? [st.boss] : []))].filter(t => TD.ENEMY[t].leak > 1).map(t => `${TD.ENEMY[t].icon}${TD.ENEMY[t].name} −${TD.ENEMY[t].leak}`).join(', ');
@@ -70,14 +74,15 @@
       <div class="phys"><b>📘 오늘의 물리 — ${st.concept}</b><br>${st.card}</div>
       <div class="goals">${goals.join('<br>')}</div>
       <div class="energy">🏕️ <b>마을 에너지</b>: 적이 도착하면 줄어요(일반 적 1마리 −1${leaks ? ', ' + leaks : ''}). 0이 되면 패배!<br>도착해도 되는 일반 적 수: <b>Easy ${st.lives.easy}마리 · Normal ${st.lives.normal}마리 · Hard ${st.lives.hard}마리</b></div>
-      <div class="difrow">${dbtn}</div>
+      ${heroRow(n)}<div class="difrow">${dbtn}</div>
       <div class="row"><button class="btn" id="b-cancel">닫기</button><button class="btn go" id="b-start">⚔ 시작</button></div>`);
     $('modal-card').querySelectorAll('.dif').forEach(b => b.onclick = () => { diff = b.dataset.d; $('modal-card').querySelectorAll('.dif').forEach(x => x.classList.toggle('sel', x === b)); });
+    $('modal-card').querySelectorAll('.hpick').forEach(b => b.onclick = () => { TD.save.heroPick(b.dataset.h); $('modal-card').querySelectorAll('.hpick').forEach(x => x.classList.toggle('sel', x === b)); });
     $('b-cancel').onclick = closeModal; $('b-start').onclick = () => { if (getRun() && !confirm('이어하기 기록이 있어요. 새로 시작하면 그 기록이 사라져요. 시작할까요?')) return; closeModal(); start(n, diff); };
   }
 
   function resume(run) {
-    const c = run.core; start(c.stage, c.diff, true); used = run.ui.used || {}; snap = run.ui.snap || null; extraLife = run.ui.extraLife || 0; g.maxLives += extraLife; g.restore(c);
+    const c = run.core; const placed = c.towers.find(t => TD.TOWER[t.type].hero); start(c.stage, c.diff, true, (placed && placed.type) || run.ui.hero || TD.save.heroPicked()); used = run.ui.used || {}; snap = run.ui.snap || null; extraLife = run.ui.extraLife || 0; g.maxLives += extraLife; g.restore(c);
     prepT = run.ui.prepT || 0; auto = !!run.ui.auto; coachI = run.ui.coachI == null ? -1 : run.ui.coachI; wasRunning = g.running;
     coach(); setPause(true); refresh(); toast('이어하기: 일시정지 상태예요. 준비되면 계속하기를 누르세요.');
   }
@@ -126,8 +131,9 @@
     });
     shop.style.gridTemplateColumns = `repeat(${Math.min(7, g.avail.length)},1fr)`;
   }
-  function start(n, d, resuming) {
-    g = TD.create(n, d, TD.save.growth()); if (n >= 6 && TD.save.hero('archi')) g.avail.push('archi'); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
+  function start(n, d, resuming, hero) {
+    heroId = resuming ? hero : TD.save.heroPicked();
+    g = TD.create(n, d, TD.save.growth()); if (n >= 6 && heroId) g.avail.push(heroId); g.record = true; stageNo = n; diff = d; prepT = 45; wasRunning = false; selE = null; sellAsk = 0; undoUntil = 0; coachI = (!resuming && n === 1 && !TD.save.get().tutorial) ? 0 : -1; if (!resuming) clearRun(); build = sel = ghost = null; msg = ''; speed = 1; paused = false; setPause(false); acc = 0;
     used = {}; snap = null; extraLife = 0; let boost = null;
     if (!resuming) { boost = TD.save.useBoosts(); g.gold += boost.gold; extraLife = boost.life; g.maxLives += boost.life; g.lives += boost.life; }
     cv.width = g.COLS * C; cv.height = g.ROWS * C; cv.style.setProperty('--ar', g.COLS + '/' + g.ROWS);
@@ -330,6 +336,8 @@
     TD.SKILLS.forEach(s => { const k = P.sk[s.id] || 0;
       if (s.br !== br) { br = s.br; rows += `<div class="grp">${br}</div>`; }
       rows += `<div class="grow"><div><b>${s.name}</b> <span class="pips">${'●'.repeat(k)}${'○'.repeat(TD.SKILL_MAX - k)}</span><br><small>${s.desc}</small></div><button class="btn sm" data-sk="${s.id}" ${P.sp < 1 || k >= TD.SKILL_MAX ? 'disabled' : ''}>＋</button></div>`; });
+    let hs = ''; TD.HEROES.forEach(k => { const d = TD.TOWER[k], own = TD.save.hero(k), on = TD.save.heroPicked() === k, c = TD.HERO_GEM[k];
+      hs += `<div class="grow"><div><b>${d.icon} ${d.name}</b> <small>[${d.concept}] · 설치 🪙${d.cost}</small><br><small>${TD.TOWER[k].why.replace(/^영웅 \S+?(은|는|의) /, '')}</small></div><button class="btn sm" data-hero="${k}" ${!own && (!c || v.wallet.gem < c) ? 'disabled' : ''}>${own ? (on ? '동행 ✔' : '동행') : c ? '💎' + c : 'S5 클리어'}</button></div>`; });
     const B = TD.save.battle(); let bs = '';
     TD.BKEYS.forEach(k => { const d = TD.BSKILL[k], own = !!B.owned[k], on = B.equip.includes(k);
       bs += `<div class="grow"><div><b>${d.icon} ${d.name}</b> <small>[${d.concept}] · 쿨 ${d.cd}초</small><br><small>${d.desc}</small></div><button class="btn sm" data-bk="${k}" ${!own && v.wallet.gem < d.cost ? 'disabled' : ''}>${own ? (on ? '장착 ✔' : '장착') : '💎' + d.cost}</button></div>`; });
@@ -339,14 +347,15 @@
     openModal(`<h3>🏛 마을 성장</h3>
       <div class="xpbar"><b>레벨 ${P.lv}</b> <span class="ebar" style="width:120px"><i style="width:${pct}%"></i></span> <small>${P.xp}/${need}</small> · 스킬 포인트 <b>${P.sp}</b> · 🪙 ${v.wallet.gold}</div>
       <div class="phys">스테이지를 깰 때마다 경험치가 쌓여요. 레벨이 오르면 스킬 포인트 1개! 성장은 <b>조금 편하게</b> 해 주는 덤이에요(성장 없이도 깰 수 있게 맞춰져 있어요).</div>
-      ${rows}<div class="grp">🎓 학자의 기술 <small>(전투 중 쓰는 스킬 · 💎로 얻고 ${TD.BSLOTS}칸에 장착 · 💎 ${v.wallet.gem})</small></div>${bs}<div class="grp">⚒ 포탑 숙련 <small>(금화로 올려요)</small></div>${ms}
+      ${rows}<div class="grp">🧙 영웅 <small>(스테이지 6부터, 한 판에 1명 · 💎 ${v.wallet.gem})</small></div>${hs}<div class="grp">🎓 학자의 기술 <small>(전투 중 쓰는 스킬 · 💎로 얻고 ${TD.BSLOTS}칸에 장착 · 💎 ${v.wallet.gem})</small></div>${bs}<div class="grp">⚒ 포탑 숙련 <small>(금화로 올려요)</small></div>${ms}
       <div class="row"><button class="btn" id="g-reset">스킬 초기화(무료)</button><button class="btn go" id="g-close">닫기</button></div>`);
   }
   document.addEventListener('click', e => {
-    const t = e.target.closest && e.target.closest('[data-sk],[data-ms],[data-bk],#g-reset,#g-close'); if (!t) return;
+    const t = e.target.closest && e.target.closest('[data-sk],[data-ms],[data-bk],[data-hero],#g-reset,#g-close'); if (!t) return;
     if (t.id === 'g-close') { closeModal(); renderSelect(); return; }
     if (t.id === 'g-reset') TD.save.skillReset();
     else if (t.dataset.sk) { if (!TD.save.skillUp(t.dataset.sk)) return; A.sfx('upgrade'); }
+    else if (t.dataset.hero) { const k = t.dataset.hero; if (TD.save.hero(k)) TD.save.heroPick(k); else if (!TD.save.heroBuy(k)) return; A.sfx('upgrade'); }
     else if (t.dataset.bk) { const k = t.dataset.bk; if (TD.save.battle().owned[k]) TD.save.skillEquip(k); else if (!TD.save.skillBuy(k)) return; A.sfx('upgrade'); }
     else if (t.dataset.ms) { if (!TD.save.masteryUp(t.dataset.ms)) return; A.sfx('upgrade'); }
     growModal();
@@ -360,7 +369,7 @@
       const next = stageNo < TD.RELEASE.stages && TD.stage(stageNo + 1);
       openModal(`<h3>🎉 마을을 지켰어요!</h3><div class="big">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</div>
         <div class="goals">① 클리어 ✔<br>${g.lives >= Math.ceil(g.maxLives * 0.6) ? '② 목숨 60% 이상 ✔' : '② 목숨 60% 이상 ✘'}<br>${g.goalMet() ? '③ ' + st.goal.txt + ' ✔' : '③ ' + st.goal.txt + ' ✘'}</div>
-        <div class="rew">✨ 경험치 +${r.xp}${r.lvUp ? ` · <b>레벨 업!</b> 스킬 포인트 +${r.lvUp} (🏛 마을 성장에서 써요)` : ''}</div>${r.newHero ? '<div class="newen">🪞 <b>영웅 합류!</b> 아르키메데스가 문 너머에서 건너왔어요. 스테이지 6부터 상점에서 불러 쓸 수 있어요(맵에 1명, 🪙160).</div>' : ''}<div class="rew">보상 🪙 ${r.gold} · 💎 ${r.gem}${r.dia ? ' · 💠 ' + r.dia : ''}${r.first ? ' <small>(첫 클리어 보너스 포함)</small>' : ''}</div>${outro}
+        <div class="rew">✨ 경험치 +${r.xp}${r.lvUp ? ` · <b>레벨 업!</b> 스킬 포인트 +${r.lvUp} (🏛 마을 성장에서 써요)` : ''}</div>${r.newHero ? '<div class="newen">🪞 <b>영웅 합류!</b> 아르키메데스가 문 너머에서 건너왔어요. 스테이지 6부터 지도에 세울 수 있어요(영웅은 맵에 1명, 🪙160).</div>' : ''}<div class="rew">보상 🪙 ${r.gold} · 💎 ${r.gem}${r.dia ? ' · 💠 ' + r.dia : ''}${r.first ? ' <small>(첫 클리어 보너스 포함)</small>' : ''}</div>${outro}
         <div class="row"><button class="btn" id="r-again">다시 하기</button><button class="btn" id="r-menu">스테이지 선택</button>${next ? '<button class="btn go" id="r-next">다음 스테이지 ▶</button>' : ''}</div>`);
       if (next) $('r-next').onclick = () => { closeModal(); delete $('modal').dataset.done; renderSelect(); show('scr-select'); brief(stageNo + 1); };
     } else {
@@ -444,9 +453,11 @@
     if (selE && selE.alive) { ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(selE.x, selE.y, 20, 0, 7); ctx.stroke(); }
     for (const p of g.projs) {
       const f = p.t / p.T;
-      if (p.k === 'rock') { const x = p.x0 + (p.tx - p.x0) * f, y = p.y0 + (p.ty - p.y0) * f - Math.sin(Math.PI * f) * 46; ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }
+      if (p.k === 'rock') { const x = p.x0 + (p.tx - p.x0) * f, y = p.y0 + (p.ty - p.y0) * f - Math.sin(Math.PI * f) * 46; ctx.fillStyle = p.ball ? '#c9a24a' : '#555'; if (p.ball) { ctx.strokeStyle = '#ffd54a88'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.tx, p.ty, p.splash * f, 0, 7); ctx.stroke(); }
+        ctx.beginPath(); if (p.ball) ctx.arc(p.tx, p.y0 + (p.ty - p.y0) * f * f, 8, 0, 7); else ctx.arc(x, y, 5, 0, 7); ctx.fill(); }
       else { const x = p.x0 + (p.e.x - p.x0) * f, y = p.y0 + (p.e.y - p.y0) * f; ctx.fillStyle = p.k === 'spear' ? '#e8e0c8' : '#ff8a2a'; ctx.fillRect(x - 3, y - 3, p.k === 'spear' ? 8 : 6, p.k === 'spear' ? 3 : 6); }
     }
+    for (const t of g.towers) if (t.field) { const s = TD.stat(t); ctx.fillStyle = '#7a5cff33'; ctx.strokeStyle = '#b9a6ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(t.field.x, t.field.y, s.rad, 0, 7); ctx.fill(); ctx.stroke(); }
     if (g.freeze > 0) { ctx.globalAlpha = .16; ctx.fillStyle = '#9fd8ff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalAlpha = 1; }
     for (const m of g.sk) { const q = 1 - m.t / .9; ctx.strokeStyle = '#ff6a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m.x, m.y, 64 * q, 0, 7); ctx.stroke(); ctx.font = '26px serif'; ctx.fillText('☄', m.x, m.y - (1 - q) * 160); }
     for (const f of g.fx) {

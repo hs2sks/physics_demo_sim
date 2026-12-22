@@ -210,7 +210,7 @@
       if (g.running) {
         g.wt += dt;
         while (g.queue.length && g.queue[0].t <= g.wt) {
-          const q = g.queue.shift(), hm = D.hp * TD.TUNE.hp * (TD.ENEMY[q.type].boss ? 1 : 1 + TD.TUNE.grow * (g.wave - 1)) * (1 + 0.1 * (st.n - 1));   // 보스는 웨이브 성장 없이 기본 체력
+          const q = g.queue.shift(), hm = D.hp * TD.TUNE.hp * (TD.ENEMY[q.type].boss ? 1 : 1 + TD.TUNE.grow * (g.wave - 1)) * (1 + 0.1 * (st.n - 1)) * (TD.ENEMY[q.type].boss ? 1 : st.hpK || 1);   // 보스는 웨이브 성장 없이 기본 체력
           const sp = spawns[g.spawnIdx++ % spawns.length];
           g.enemies.push(mk(q.type, sp[0], sp[1], hm)); if (TD.ENEMY[q.type].boss) E('boss');
         }

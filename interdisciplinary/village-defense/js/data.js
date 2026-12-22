@@ -174,10 +174,10 @@
   TD.SHOP = {
     start: { name: '시작 지원', icon: '🎒', cur: 'gold', cost: 120, kind: 'use', gold: 60, desc: '다음 판을 금화 +60으로 시작해요.' },
     fence: { name: '튼튼한 울타리', icon: '🚧', cur: 'gold', cost: 150, kind: 'use', life: 3, desc: '다음 판의 마을 에너지 +3.' },
-    lens:  { name: '렌즈', icon: '🔍', cur: 'gem', cost: 4, kind: 'gear', mod: { fire: { range: 1.1 }, archi: { range: 1.1 } }, desc: '빛을 모아 겨눠요. 불화살·아르키메데스 사거리 +10%.' },
+    lens:  { name: '렌즈', icon: '🔎', cur: 'gem', cost: 4, kind: 'gear', mod: { fire: { range: 1.1 }, archi: { range: 1.1 } }, desc: '빛을 모아 겨눠요. 불화살·아르키메데스 사거리 +10%.' },
     whet:  { name: '숫돌', icon: '🔪', cur: 'gem', cost: 4, kind: 'gear', mod: { spear: { dmg: 1.1 } }, desc: '날이 좁아지면 압력이 커져요. 투창 피해 +10%.' },
     sling: { name: '가죽 투석끈', icon: '🧵', cur: 'gem', cost: 4, kind: 'gear', mod: { catapult: { range: 1.1 } }, desc: '끈이 길면 던지는 속도가 커져요. 투석기 사거리 +10%.' },
-    weight:{ name: '무게추', icon: '🪨', cur: 'gem', cost: 4, kind: 'gear', mod: { log: { J: 1.15 } }, desc: '무거울수록 운동량이 커져요. 통나무가 미는 충격량 +15%.' },
+    weight:{ name: '무게추', icon: '⚓', cur: 'gem', cost: 4, kind: 'gear', mod: { log: { J: 1.15 } }, desc: '무거울수록 운동량이 커져요. 통나무가 미는 충격량 +15%.' },
   };
   TD.SKEYS = ['start', 'fence', 'lens', 'whet', 'sling', 'weight'];
   TD.GSLOTS = 2;

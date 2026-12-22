@@ -399,7 +399,7 @@
         <div class="goals">① 클리어 ✔<br>${g.lives >= Math.ceil(g.maxLives * 0.6) ? '② 목숨 60% 이상 ✔' : '② 목숨 60% 이상 ✘'}<br>${g.goalMet() ? '③ ' + st.goal.txt + ' ✔' : '③ ' + st.goal.txt + ' ✘'}</div>
         <div class="rew">✨ 경험치 +${r.xp}${r.lvUp ? ` · <b>레벨 업!</b> 스킬 포인트 +${r.lvUp} (🏛 마을 성장에서 써요)` : ''}</div>${r.newHero ? '<div class="newen">🪞 <b>영웅 합류!</b> 아르키메데스가 문 너머에서 건너왔어요. 스테이지 6부터 지도에 세울 수 있어요(영웅은 맵에 1명, 🪙160).</div>' : ''}<div class="rew">보상 🪙 ${r.gold} · 💎 ${r.gem}${r.dia ? ' · 💠 ' + r.dia : ''}${r.first ? ' <small>(첫 클리어 보너스 포함)</small>' : ''}</div>${outro}
         <div class="row"><button class="btn" id="r-again">다시 하기</button><button class="btn" id="r-menu">스테이지 선택</button>${next ? '<button class="btn go" id="r-next">다음 스테이지 ▶</button>' : ''}</div>`);
-      if (next) $('r-next').onclick = () => { closeModal(); delete $('modal').dataset.done; renderSelect(); show('scr-select'); brief(stageNo + 1); };
+      if (next) $('r-next').onclick = () => { closeModal(); delete $('modal').dataset.done; curEra = TD.ERAS.find(e => stageNo + 1 >= e.from && stageNo + 1 <= e.to).id; renderSelect(); show('scr-select'); brief(stageNo + 1); };
     } else {
       openModal(`<h3>💥 마을이 무너졌어요</h3><p>${g.wave}웨이브에서 막혔어요. 적 설명을 읽고 약점에 맞는 포탑을 섞어 보세요. 벽으로 길을 더 길게 꼬는 것도 좋아요.</p>
         ${snap && !used.rewind && TD.save.dia() ? '<div class="row"><button class="btn go" id="r-rewind">💠 1 — 마지막 웨이브 다시 하기</button></div>' : ''}<div class="row"><button class="btn go" id="r-again">다시 하기</button><button class="btn" id="r-menu">스테이지 선택</button></div>`);
@@ -471,7 +471,7 @@
       ctx.font = fs + 'px serif'; ctx.globalAlpha = e.hit > 0 ? .5 : 1; ctx.fillStyle = '#000'; ctx.fillText(e.def.icon, e.x, e.y + oy); ctx.globalAlpha = 1;
       if (e.def.shield) { const a = Math.atan2(e.hy, e.hx); ctx.strokeStyle = e.blk > 0 ? '#fff' : '#7ec8ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(e.x, e.y, 15, a - 0.9, a + 0.9); ctx.stroke(); }
       if (e.def.riddle) { const ic = { heat: '🔥', direct: '🪨', pierce: '🔱' }, w = e.def.weak; ctx.font = '18px serif'; ctx.fillStyle = '#000';
-        ctx.fillText(ic[w[e.ph]] + (e.pt < 2 ? '→' + ic[w[(e.ph + 1) % w.length]] : ''), e.x, e.y - 40); }
+        ctx.fillText(ic[w[e.ph]] + (e.pt < 2 ? '→' + ic[w[(e.ph + 1) % w.length]] : ''), e.x, e.y < 60 ? e.y + 34 : e.y - 40); }
       if (e.burn > 0) { ctx.font = '14px serif'; ctx.fillText('🔥', e.x + 10, e.y + oy - 10); }
       if (e.slow < 1) { ctx.font = '12px serif'; ctx.fillText('🐌', e.x - 11, e.y + oy - 10); }
       const bw = big ? 44 : 28, by = e.y - (big ? 30 : 22);

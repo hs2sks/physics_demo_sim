@@ -324,7 +324,7 @@
         } else if (p.e.alive) {
           const from = { x: p.x0, y: p.y0 }, gd = guard(p.e, from);
           hurt(p.e, p.dmg, p.k === 'arrow' ? 'direct' : 'pierce', from, p.k === 'arrow' ? 'heat' : 'pierce');
-          if (p.k === 'arrow' && p.e.alive) { p.e.burn = p.burnT; p.e.burnDps = Math.max(p.e.burnDps, p.burn * gd); }
+          if (p.k === 'arrow' && p.e.alive && (gd === 1 || !(p.e.burn > 0))) { p.e.burn = p.burnT; p.e.burnDps = gd === 1 ? Math.max(p.e.burnDps, p.burn) : p.burn * gd; }
         }
       }
       g.projs = g.projs.filter(p => !p.done);

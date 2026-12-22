@@ -8,6 +8,12 @@
 
   /* 길 위 칸을 사거리 안에 가장 많이 담는 빈 칸(설치 추천) */
   TD.bestSpot = function (g, type) {
+    if (type === 'forge') {                       // 대장간: 옆에 공격 장비가 가장 많은 칸
+      let best = null, bs = 0; const near = g.towers.filter(t => TD.TOWER[t.type].base.range || t.type === 'slide');
+      for (let y = 0; y < g.ROWS; y++) for (let x = 0; x < g.COLS; x++) { if (g.canPlace(type, x, y)) continue;
+        const sc = near.filter(t => t.buff <= 1 && Math.abs(t.cx - x) <= 1 && Math.abs(t.cy - y) <= 1).length; if (sc > bs) { bs = sc; best = [x, y]; } }
+      return best;
+    }
     const rc = g.routes().flat(), rng = TD.TOWER[type].base.range || 0; let best = null, bs = -1;
     /* 이 스테이지에 날아오는 적이 나오면, 출발~출구 직선도 지킬 곳으로 센다(공중을 맞히는 포탑만) */
     if (AA.includes(type) && g.stage.pool.some(p => TD.ENEMY[p[0]].fly)) for (const s of g.spawns) {
@@ -52,7 +58,7 @@
       const ups = g.towers.filter(t => T[t.type].up2 && !g.canUpgrade(t)).sort((a, b) => (b.shots || 0) - (a.shots || 0) || a.lv - b.lv);
       if (ups.length) { const t = ups[0]; add('up' + t.id + '_' + t.lv, 75, t.lv === 2 ? `⬆ ${T[t.type].icon} ${eul(T[t.type].name)} 3단계로! 두 갈래 중 하나를 고를 수 있어요.` : `⬆ ${T[t.type].icon} ${T[t.type].name}(이)가 ${t.shots || 0}번 쐈어요. 강화하면 더 강해져요.`, { cell: [t.cx, t.cy] }); }
       else {
-        const attack = g.avail.filter(k => !['wall', 'slide'].includes(k) && g.gold >= g.cost(k)).sort((a, b) => (built[a] || 0) - (built[b] || 0));
+        const attack = g.avail.filter(k => !['wall', 'slide', 'forge'].includes(k) && g.gold >= g.cost(k)).sort((a, b) => (built[a] || 0) - (built[b] || 0));
         if (attack.length && g.gold >= 90) { const sp = TD.bestSpot(g, attack[0]); if (sp) add('buy' + attack[0], 50, `🪙 자원이 모였어요! ${T[attack[0]].icon} ${eul(T[attack[0]].name)} 반짝이는 칸에 세워 보세요(길이 사거리에 많이 들어와요).`, { cell: sp, shop: attack[0] }); }
       }
       /* 놀고 있는 포탑 */

@@ -51,7 +51,7 @@
   function newGear(st) {
     const ne = TD.newEnemies(st.n).filter(t => !TD.ENEMY[t].boss).concat(TD.newEnemies(st.n).filter(t => TD.ENEMY[t].boss)), en = ne.map(t => `${TD.ENEMY[t].icon} ${TD.ENEMY[t].name}`).join(', ');
     const g = st.towers.filter(k => k !== 'wall').map(k => { const d = TD.TOWER[k], vs = d.vs.slice(0, 3).map(t => `${TD.ENEMY[t].icon}${TD.ENEMY[t].name}`).join(' · ');
-      return `<div class="gear"><b>${d.icon} 새 장비: ${d.name}</b> <span class="c">[${d.concept}]</span><br>${d.why}<br><small>🎯 특히 효과적: ${vs}</small><br><small>📍 배치 요령: ${d.tip}</small></div>`; }).join('');
+      return `<div class="gear"><b>${d.icon} 새 장비: ${d.name}</b> <span class="c">[${d.concept}]</span><br>${d.why}${vs ? `<br><small>🎯 특히 효과적: ${vs}</small>` : ''}<br><small>📍 배치 요령: ${d.tip}</small></div>`; }).join('');
     const only = st.n === 1 ? '<div class="gear"><b>🧱 돌무더기</b><br>' + TD.TOWER.wall.why + '<br><small>📍 ' + TD.TOWER.wall.tip + '</small></div>' : '';
     return (en ? `<div class="newen"><b>🆕 이번에 처음 만나는 적</b>: ${en}</div>` : '') + only + g;
   }
@@ -129,7 +129,7 @@
       b.onclick = () => { A.sfx('click'); build = build === k ? null : k; sel = null; ghost = null; msg = ''; refresh(); };
       shop.appendChild(b);
     });
-    shop.style.gridTemplateColumns = `repeat(${Math.min(7, g.avail.length)},1fr)`;
+    shop.style.gridTemplateColumns = `repeat(${Math.min(8, g.avail.length)},1fr)`;
   }
   function start(n, d, resuming, hero) {
     heroId = resuming ? hero : TD.save.heroPicked();
@@ -185,7 +185,7 @@
       acts.append(btn('닫기', () => { selE = null; refresh(); }));
     } else if (sel && g.towers.includes(sel)) {
       const d = TD.TOWER[sel.type], lvName = sel.lv === 3 ? ' · ' + d[sel.branch].label.split(' (')[0] : '';
-      el.innerHTML = `<b>${d.icon} ${d.name}</b> ${d.up2 ? sel.lv + '단계' + lvName : ''} <span class="c">[${d.concept}]</span><br>${d.desc}<br><span class="c">🎯 ${d.vs.length ? d.vs.map(t => TD.ENEMY[t].icon + TD.ENEMY[t].name).join(' · ') : '길 만들기'}</span> <span class="c">📍 ${d.tip}</span>`;
+      el.innerHTML = `<b>${d.icon} ${d.name}</b> ${d.up2 ? sel.lv + '단계' + lvName : ''} <span class="c">[${d.concept}]</span><br>${d.desc}<br><span class="c">🎯 ${d.vs.length ? d.vs.map(t => TD.ENEMY[t].icon + TD.ENEMY[t].name).join(' · ') : sel.type === 'forge' ? '옆 포탑 강화' : '길 만들기'}</span> <span class="c">📍 ${d.tip}</span>`;
       if (d.up2 && sel.lv < 3) {
         const c = TD.upCost(sel), why = g.canUpgrade(sel), no = !!why;
         if (why && why.startsWith('🔒')) acts.append(btn(why, () => {}, true));
@@ -429,6 +429,7 @@
       ctx.font = '26px serif'; ctx.fillStyle = '#000'; ctx.fillText(TD.TOWER[t.type].icon, t.x, t.y + 1);
       if (TD.TOWER[t.type].up2) { ctx.fillStyle = '#ffd54a'; for (let i = 0; i < t.lv; i++) ctx.fillRect(t.cx * C + 4 + i * 6, t.cy * C + C - 7, 5, 5); }
       if (helperOn && !g.running && TD.TOWER[t.type].up2 && !g.canUpgrade(t)) { ctx.fillStyle = '#6ccf6c'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('⬆', t.cx * C + 31, t.cy * C + 9); }
+      if (t.buff > 1 && (TD.TOWER[t.type].base.range || t.type === 'slide')) { ctx.fillStyle = '#fff'; ctx.font = '12px serif'; ctx.fillText('✨', t.cx * C + 8, t.cy * C + 9); }
       if (t === sel) { ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2; ctx.strokeRect(t.cx * C + 1, t.cy * C + 1, C - 2, C - 2); }
     }
     for (const t of g.towers) if (t.beam) { const s = TD.stat(t); ctx.save(); ctx.lineCap = 'round';

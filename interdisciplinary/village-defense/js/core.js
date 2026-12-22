@@ -9,6 +9,7 @@
     const apply = u => { if (!u) return; if (u.mod) for (const k in u.mod) s[k] *= u.mod[k]; if (u.set) Object.assign(s, u.set); };
     if (t.lv >= 2) apply(def.up2);
     if (t.lv >= 3) apply(def[t.branch]);
+    if (t.buff > 1) for (const k of ['dmg', 'dps', 'J']) if (s[k]) s[k] *= t.buff;                        // 옆 대장간
     if (t.gm) { for (const k of ['dmg', 'dps', 'J']) if (s[k]) s[k] *= t.gm.dmg; if (s.range) s.range *= t.gm.range; if (s.J) s.J *= t.gm.J || 1; }   // 성장(스킬·숙련) 반영
     return s;
   }
@@ -51,7 +52,9 @@
       }
       return f;
     }
-    const recompute = () => { g.blocked = blockedSet(); g.field = bfs(g.blocked); };
+    const buffs = () => { const forges = g.towers.filter(t => t.type === 'forge'), m = TD.TOWER.forge.base.boost;
+      for (const t of g.towers) t.buff = t.type !== 'forge' && forges.some(f => Math.abs(f.cx - t.cx) <= 1 && Math.abs(f.cy - t.cy) <= 1) ? m : 1; };
+    const recompute = () => { buffs(); g.blocked = blockedSet(); g.field = bfs(g.blocked); };
     recompute();
     const cellOf = (x, y) => [Math.floor(x / CELL), Math.floor(y / CELL)];
     function nextCell(cx, cy, field) {
@@ -85,6 +88,7 @@
       if (spawns.some(s => s[0] === cx && s[1] === cy) || exitSet.has(key(cx, cy))) return '출발·도착 칸은 비워 둬요';
       if (!g.avail.includes(type)) return '아직 열리지 않았어요';
       const def = TD.TOWER[type];
+      if (type === 'forge' && g.towers.filter(t => t.type === 'forge').length >= 2) return '대장간은 2개까지 지을 수 있어요';
       if (def.hero && g.towers.some(t => TD.TOWER[t.type].hero)) return '영웅은 한 명만 둘 수 있어요';
       if (g.gold < costOf(type)) return '자원이 부족해요';
       if (def.block) return blockMsg(cx, cy);

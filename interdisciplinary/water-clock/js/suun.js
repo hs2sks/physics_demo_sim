@@ -19,35 +19,39 @@ export function suun(kit) {
   for (const r of [R - 0.45, 0.35]) add(wheel, new THREE.TorusGeometry(r, 0.07, 8, 72), mat(WOOD)).name = "wheel-part";
   for (let i = 0; i < 12; i++) rod(wheel, V(0, 0, 0), V((R - 0.45) * Math.cos(i * 30 * D), (R - 0.45) * Math.sin(i * 30 * D)), 0.05, mat(WOOD)).name = "wheel-part";
   wheel.name = "wheel";
+  for (let k = 0; k < 36; k++) for (const [deg, r] of [[40, R - 0.05], [52.5, R + 0.3]]) { const a = (deg + 10 * k) * D; rod(wheel, V((R - 0.45) * Math.cos(a), (R - 0.45) * Math.sin(a), -0.22), V(r * Math.cos(a), r * Math.sin(a), -0.22), 0.025, mat(WOOD)); }
   rod(wheel, V(0, 0, -1), V(0, 0, 0.2), 0.12, mat(IRON));
 
   g = part("물받이(受水壺) 36개", "평수호의 물을 받습니다. 가득 차면 무게로 아래 저울대를 누릅니다. 물받이가 따로 기우는지는 복원안이 갈리며, 이 그림은 ‘기우는’ 안을 골랐습니다.", "b", [1.8, -2, 1.6], [CX + R + 0.3, CY - 0.5, 0.3]);
   const scoops = Array.from({ length: 36 }, (_, k) => { const s = new THREE.Group(); g.add(s);
+    s.scale.setScalar(0.68);
     box(s, 0.3, 0.06, 0.34, BRONZE, 0, -0.15).name = "scoop-part"; for (const x of [-0.15, 0.15]) box(s, 0.05, 0.3, 0.34, BRONZE, x, 0).name = "scoop-part"; box(s, 0.3, 0.3, 0.04, BRONZE, 0, 0, -0.17).name = "scoop-part"; s.name = "scoop";
     const w = box(s, 0.24, 0.24, 0.3, 0x3b82f6, 0, 0); w.userData.nopick = true; s.userData.water = w; return s; });
-  const pin = cyl(scoops[0], 0.05, 0.14, mat(IRON), 0, -0.2, 0.35);
+  const pin = new THREE.Group(); g.add(pin);
+  const arm45 = new THREE.Group(); pin.add(arm45);
+  box(arm45, 0.45, 0.04, 0.04, IRON, 0.225, -0.1, 0.36); const peg = cyl(arm45, 0.05, 0.19, mat(IRON), 0.45, -0.1, 0.36); peg.rotation.x = Math.PI / 2;
 
   g = part("쇠 발톱(撥牙)", "바퀴 둘레의 쇠못입니다. 위의 걸쇠가 이 못에 걸려 바퀴를 세워 둡니다.", "c", [-2.4, 0.6, 1.6], [CX - 1.9, CY + 1.9, 0.3]);
   const pinRing = new THREE.Group(); pinRing.position.set(CX, CY, 0); g.add(pinRing);
-  const pins = Array.from({ length: 36 }, (_, k) => { const a = (52.5 + 10 * k) * D; return cyl(pinRing, 0.05, 0.3, mat(IRON), 0, 0, 0); });
-  pins.forEach((o, k) => { const a = (52.5 + 10 * k) * D; o.position.set((R + 0.3) * Math.cos(a), (R + 0.3) * Math.sin(a), 0); o.rotation.x = Math.PI / 2; });
+  const pins = Array.from({ length: 36 }, (_, k) => { const a = (52.5 + 10 * k) * D; return cyl(pinRing, 0.05, 0.4, mat(IRON), 0, 0, 0); });
+  pins.forEach((o, k) => { const a = (52.5 + 10 * k) * D; o.position.set((R + 0.3) * Math.cos(a), (R + 0.3) * Math.sin(a), -0.06); o.rotation.x = Math.PI / 2; });
 
-  g = part("격차(格叉)와 아래 저울대", "반대쪽에 추를 단 저울입니다. 물받이의 물 무게가 추를 이기는 순간 내려가, 정해진 양이 찼는지를 잽니다.", "a", [2.4, -0.4, 2], [S.x + 1.5, S.y - 0.3, 0.6]);
-  const low = new THREE.Group(); low.position.set(S.x + 0.8, S.y - 0.3, 0.45); g.add(low);
-  bar(low, WOOD, 1.6); box(low, 0.1, 0.14, 0.16, WOOD, -0.8, 0.06, -0.19); box(low, 0.3, 0.3, 0.2, IRON, 0.8, -0.1);
+  g = part("격차(格叉)와 아래 저울대", "반대쪽에 추를 단 저울입니다. 물받이의 물 무게가 추를 이기는 순간 내려가, 정해진 양이 찼는지를 잽니다.", "a", [2.4, -0.4, 2], [S.x + 1.9, S.y - 0.2, 0.6]);
+  const low = new THREE.Group(); low.position.set(S.x + 1.15, S.y - 0.18, 0.24); g.add(low);
+  bar(low, WOOD, 1.6); box(low, 0.1, 0.06, 0.1, WOOD, -0.75, 0, 0.07); box(low, 0.3, 0.3, 0.2, IRON, 0.8, -0.1);
 
-  g = part("관설(關舌, 멈춤 혀)", "물받이의 못이 이 혀를 칩니다. 바퀴를 풀어 주는 신호의 시작입니다.", "a", [2.4, -1.6, 2.4], [S.x, S.y - 0.75, 0.6]);
-  const tongue = new THREE.Group(); tongue.position.set(S.x + 0.9, S.y - 0.55, 0.45); g.add(tongue);
-  bar(tongue, COPPER, 1).position.x = -0.5;
+  g = part("관설(關舌, 멈춤 혀)", "물받이의 못이 이 혀를 칩니다. 바퀴를 풀어 주는 신호의 시작입니다.", "a", [2.4, -1.6, 2.4], [S.x + 0.4, S.y - 0.6, 0.6]);
+  const tongue = new THREE.Group(); tongue.position.set(S.x + 1.3, S.y - 0.265, 0.45); g.add(tongue);
+  bar(tongue, COPPER, 1.05).position.x = -0.525;
 
-  g = part("연결대(天條)", "멈춤 혀의 움직임을 위의 저울대(천형)로 전합니다.", "a", [3.2, 0.6, 2.4], [S.x + 0.5, 6, 0.6]);
+  g = part("연결대(天條)", "멈춤 혀의 움직임을 위의 저울대(천형)로 전합니다.", "a", [3.2, 0.6, 2.4], [S.x + 0.55, 5.4, 0.6]);
   const link = bar(g, IRON, 1, 0.05); link.position.z = 0.62;
 
-  g = part("천형(天衡, 위 저울대)", "연결대가 한쪽을 당기면 반대쪽이 올라가 걸쇠를 들어 올립니다. 추가 있어 작은 힘으로 움직입니다.", "a", [0, 2.6, 2], [CX + 1, 6.5, 0.6]);
-  const up = new THREE.Group(); up.position.set(CX + 1, 6.3, 0.45); g.add(up);
-  const rodX = S.x + 0.25, armR = rodX - (CX + 1);
-  bar(up, WOOD, 1 + armR).position.x = (armR - 1) / 2; box(up, 0.26, 0.26, 0.18, IRON, armR, 0.18);
-  rod(g, V(CX + 1, 0, -0.7), V(CX + 1, 6.3, -0.7), 0.09, mat(WOOD)).userData.nopick = true; rod(g, V(CX + 1, 6.3, -0.7), V(CX + 1, 6.3, 0.45), 0.05, mat(IRON)).userData.nopick = true;
+  g = part("천형(天衡, 위 저울대)", "연결대가 한쪽을 당기면 반대쪽이 올라가 걸쇠를 들어 올립니다. 추가 있어 작은 힘으로 움직입니다.", "a", [0, 2.6, 2], [CX + 1.5, 6.6, 0.6]);
+  const up = new THREE.Group(); up.position.set(CX + 1.5, 6.3, 0.45); g.add(up);
+  const rodX = S.x + 0.3, armL = 1.5, armR = rodX - (CX + armL);
+  bar(up, WOOD, armL + armR).position.x = (armR - armL) / 2; box(up, 0.26, 0.26, 0.18, IRON, armR, 0.18);
+  rod(g, V(CX + 1.5, 0, -0.7), V(CX + 1.5, 6.3, -0.7), 0.09, mat(WOOD)).userData.nopick = true; rod(g, V(CX + 1.5, 6.3, -0.7), V(CX + 1.5, 6.3, 0.45), 0.05, mat(IRON)).userData.nopick = true;
 
   g = part("천관(天關, 위 걸쇠)", "바퀴 꼭대기의 못을 막아 바퀴를 세웁니다. 천형이 들어 올리면 못 하나가 지나가고, 다시 내려와 다음 못을 막습니다.", "a", [-1.2, 2.6, 1.6], [CX - 0.3, 6, 0.5]);
   const latch = box(g, 0.08, 0.6, 0.2, COPPER, CX, CY + 2.75);
@@ -110,32 +114,34 @@ export function suun(kit) {
     turn = n + rot;                                              // 지금까지 돈 칸 수
     const tip = seg(u, 0.5, 0.6) * (1 - seg(u, 0.7, 0.85));      // 저울대 기울기
     const pull = seg(u, 0.6, 0.7) * (1 - seg(u, 0.85, 0.95));    // 걸쇠 들림(0~1)
-    const push = armR * 0.2 * seg(u, 0.6, 0.7) * (1 - seg(u, 0.7, 0.85));   // 못이 혀를 더 누르는 양
-    const drop = 0.8 * Math.sin(0.28) * tip + push;
+    const push = 0.9 * armR * (0.2 / armL) / 1.0 * seg(u, 0.6, 0.7) * (1 - seg(u, 0.7, 0.85));   // 못이 혀를 더 누르는 양
+    const drop = 0.07 * tip + push, theta = Math.asin(drop / 0.45);
     wheel.rotation.z = pinRing.rotation.z = -turn * 10 * D;
     scoops.forEach((s, k) => {
       // k = 0 이 처음 물 받는 물받이. 바퀴가 시계 방향으로 돌면 각이 줄고 k 는 위에서 차례로 내려온다
       const a = ((40 + 10 * k - 10 * turn + 180) % 360 + 360) % 360 - 180;
       const atFill = k === n;
-      s.position.set(CX + R * Math.cos(a * D), CY + R * Math.sin(a * D) - (atFill ? drop : 0), 0);
-      s.rotation.z = (a - 40) * D + (atFill ? -0.25 * tip : 0);
+      s.position.set(CX + R * Math.cos(a * D), CY + R * Math.sin(a * D), 0);
+      s.rotation.z = (a - 40) * D - (atFill ? theta : 0);
       const m = ((n - k) % 36 + 36) % 36;
       const level = m === 0 ? clamp(u / 0.5) : (m <= 13 ? clamp((a + 90) / 90) : 0);
       const w = s.userData.water; w.visible = level > 0.02; w.scale.y = Math.max(level, 0.02); w.position.y = -0.12 + 0.12 * level;
     });
-    scoops[n].add(pin);                                          // 못 표시는 지금 물 받는 물받이에
+    // 못 막대는 지금 물 받는 물받이에. 돌기 시작하면 접어 저울대·혀를 비켜 지나간다(겹침을 피한 모식 표현)
+    pin.position.copy(scoops[n].position); pin.rotation.z = scoops[n].rotation.z;
+    arm45.scale.x = 1 - 0.9 * seg(u, 0.7, 0.72) * (1 - seg(u, 0.97, 1));
     const full = u < 0.5;
     stream.visible = full; const top = 5.02, bottom = S.y - 0.1 + 0.2 * clamp(u / 0.5);
     stream.scale.y = top - bottom; stream.position.y = (top + bottom) / 2;
-    low.rotation.z = Math.asin(drop / 0.8);
-    const lift = 0.2 * pull, ang = Math.asin(lift);
+    low.rotation.z = Math.asin(drop / 0.75);
+    const lift = 0.2 * pull, ang = Math.asin(lift / armL);
     up.rotation.z = -ang;
     latch.position.y = CY + 2.75 + lift;
-    const L = V(CX + 1 - Math.cos(ang), 6.3 + Math.sin(ang), 0.45), Rr = V(CX + 1 + armR * Math.cos(ang), 6.3 - armR * Math.sin(ang), 0.62);
+    const L = V(CX + armL - armL * Math.cos(ang), 6.3 + armL * Math.sin(ang), 0.45), Rr = V(CX + armL + armR * Math.cos(ang), 6.3 - armR * Math.sin(ang), 0.62);
     latchLink.setFromPoints([L, V(CX, latch.position.y + 0.3, 0)]);
-    const th = Math.asin(Math.min(0.99, armR * Math.sin(ang) / 0.9));
+    const th = Math.asin(Math.min(0.99, armR * Math.sin(ang) / 1.0));
     tongue.rotation.z = th;
-    span(link, V(tongue.position.x - 0.9 * Math.cos(th), tongue.position.y - 0.9 * Math.sin(th), 0.62), Rr);
+    span(link, V(tongue.position.x - 1.0 * Math.cos(th), tongue.position.y - 1.0 * Math.sin(th), 0.62), Rr);
     pawls.forEach((p, i) => { const a = [125, 65][i], h = 2.67 + 0.18 * Math.sin(Math.PI * rot); p.position.set(CX + h * Math.cos(a * D), CY + h * Math.sin(a * D), 0); });
     beads.forEach((b, i) => { const f = ((i / beads.length + turn * 0.04) % 1) * 4, j = Math.floor(f); b.position.copy(loop[j]).lerp(loop[(j + 1) % 4], f - j); });
     globe.rotation.y = sphere.rotation.y = turn * 60 * D;
@@ -149,7 +155,7 @@ export function suun(kit) {
     sound: Array.from({ length: N }, (_, n) => ({ at: n * PERIOD + 3.4, f: 392 })),
     tests: {
       // 전 구간: 잠긴 동안 바퀴 고정, 한 칸 10°, 걸쇠-못 겹침 없음, 연결대 길이, 물은 멈춘 바퀴에만
-      check: () => { let gap = 0, inAxle = 0, moved = 0, hit = 0, len = [9e9, 0], wet = 0, prev = null, per = [];
+      check: () => { let crowd = 0, gap = 0, inAxle = 0, moved = 0, hit = 0, len = [9e9, 0], wet = 0, prev = null, per = [];
         for (let x = 0; x <= END + 1e-6; x += 0.02) { setT(x); scene.updateMatrixWorld(true);
           const u = x / PERIOD % 1, a = -wheel.rotation.z / D;
           if (prev !== null && (u < 0.69 || u > 0.87)) moved = Math.max(moved, Math.abs(a - prev));
@@ -157,12 +163,16 @@ export function suun(kit) {
           prev = u > 0.99 ? null : a;
           const lb = new THREE.Box3().setFromObject(latch);
           for (const p of pins) { const c = p.getWorldPosition(V(0, 0, 0)); if (lb.distanceToPoint(V(c.x, c.y, lb.max.z)) < 0.045) hit++; }
-          if (u >= 0.6 && u < 0.7) { const q = pin.getWorldPosition(V(0, 0, 0)), th = tongue.rotation.z;
-            gap = Math.max(gap, Math.abs((q.y - 0.07) - (tongue.position.y - (tongue.position.x - q.x) * Math.tan(th) + 0.045 / Math.cos(th)))); }
+          if (u >= 0.6 && u < 0.7) { const q = peg.getWorldPosition(V(0, 0, 0)), th = tongue.rotation.z;
+            gap = Math.max(gap, Math.abs((q.y - 0.05) - (tongue.position.y - (tongue.position.x - q.x) * Math.tan(th) + 0.045 / Math.cos(th)))); }
           const sh = new THREE.Box3().setFromObject(axle); for (const j of jacks) for (const o of j.children.slice(1)) { const c = o.getWorldPosition(V(0, 0, 0)); if (Math.hypot(c.x + 3, c.z + 0.9) < 0.23) inAxle++; }
+          for (let k = 0; k < 36; k++) { const a = scoops[k], b = scoops[(k + 1) % 36]; if (!a.userData.water.visible && !b.userData.water.visible) continue;
+            const rect = (s) => [[-0.18, -0.18], [0.18, -0.18], [0.18, 0.18], [-0.18, 0.18]].map(([i, j]) => { const c = Math.cos(s.rotation.z), sn = Math.sin(s.rotation.z), K = 0.68; return [s.position.x + K * (i * c - j * sn), s.position.y + K * (i * sn + j * c)]; });
+            const A = rect(a), B = rect(b); const apart = [A, B].some((poly) => poly.some((p0, i) => { const p1 = poly[(i + 1) % 4], nx = p1[1] - p0[1], ny = p0[0] - p1[0], pr = (P) => P.map(([x, y]) => x * nx + y * ny), pa = pr(A), pb = pr(B); return Math.max(...pa) <= Math.min(...pb) + 1e-6 || Math.max(...pb) <= Math.min(...pa) + 1e-6; }));
+            if (!apart) crowd++; }
           const l = link.scale.x; len = [Math.min(len[0], l), Math.max(len[1], l)]; }
         for (let n = 0; n <= N; n++) { setT(n * PERIOD - 0.001 > 0 ? n * PERIOD - 0.001 : 0); per.push(+(-wheel.rotation.z / D).toFixed(2)); }
-        return { "못-혀 최대 간격": +gap.toFixed(3), "인형-세로축 겹침": inAxle, "잠긴 동안 회전": +moved.toFixed(3), "칸별 각도": per.join(","), "걸쇠-못 겹침": hit, "연결대 길이 변화": +(len[1] - len[0]).toFixed(3), "도는 중 물줄기": wet }; },
+        return { "이웃 물받이 겹침": crowd, "못-혀 최대 간격": +gap.toFixed(3), "인형-세로축 겹침": inAxle, "잠긴 동안 회전": +moved.toFixed(3), "칸별 각도": per.join(","), "걸쇠-못 겹침": hit, "연결대 길이 변화": +(len[1] - len[0]).toFixed(3), "도는 중 물줄기": wet }; },
     },
   };
 }

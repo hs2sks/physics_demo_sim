@@ -37,8 +37,9 @@ export const dressJagyeok = (M) => ({ parts, skin }) => {
   shellExtras(parts, skin, M, [["roof", ROOF, 1.7, 6.06, 0], ["plinth-j", STONE, 1.7, 0, 0]]);
 
   // 종 치는 인형: 오른손이 채를 따라간다
-  const striker = byName(parts, "striker"), mallet = byName(parts, "mallet"), h = official(M, 0x8a2f2f), S = 0.8, AT = new THREE.Vector3(1.9, 2.62, 0.13);
+  const striker = byName(parts, "striker"), mallet = byName(parts, "mallet"), h = official(M, 0x8a2f2f), S = 0.8, AT = new THREE.Vector3(1.9, 2.62, 0.3);
   striker.add(h.group); let miss = 0;
+  const palm = new THREE.Object3D(); palm.name = "palm-mark"; palm.position.set(0, -0.06, 0); h.rig.joints.wristR.add(palm);
   const q = new THREE.Vector3();
   function update() {
     const off = striker.position;                       // 분해 보기에서 부품이 옮겨진 만큼
@@ -53,9 +54,15 @@ export const dressJagyeok = (M) => ({ parts, skin }) => {
   // 팻말 인형: 두 손으로 팻말을 든다
   const doll = byName(parts, "doll"), d = official(M, 0x2f5d8a);
   d.pose({ armR: { to: [0.34, 0.8, 0.26], at: "palm" }, armL: { to: [0.34, 0.8, -0.26], at: "palm" }, face: "smile" });
-  d.group.scale.setScalar(0.66); d.group.position.set(0, -1.14, 0); d.group.rotation.y = -Math.PI / 2; doll.add(d.group);
+  d.group.scale.setScalar(0.66); d.group.position.set(0, -1.4, 0); d.group.rotation.y = -Math.PI / 2; doll.add(d.group);
+  byName(parts, "card").position.y = -0.88;
+  const faceMark = new THREE.Object3D(); faceMark.name = "doll-face"; faceMark.position.set(0, 0.11, 0); d.rig.joints.head.add(faceMark);
+  put(doll, new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), mat(0x3b2f22), 0, -0.14, 0);     // 횡목에 매단 끈
   update();
-  return { pad: 1.1, update, report: () => ({ "손-채 최대 거리": +miss.toFixed(3) }) };
+  // 채 자루(z ≤ 0.06)와 몸통이 겹치지 않는지
+  const torso = () => { h.group.updateWorldMatrix(true, true); let z = 9; for (const n of ["pelvis", "spine1", "spine2", "chest"]) for (const o of h.rig.joints[n].children) { if (o.isObject3D && o.type !== "Object3D") z = Math.min(z, new THREE.Box3().setFromObject(o).min.z - off().z); } return z; };
+  const off = () => striker.position;
+  return { pad: 1.1, update, report: () => ({ "손-채 최대 거리": +miss.toFixed(3), "몸통-채 자루 틈": +(torso() - 0.06).toFixed(3) }) };
 };
 
 export const dressSuun = (M) => ({ parts, skin }) => {

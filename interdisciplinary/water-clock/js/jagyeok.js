@@ -46,15 +46,15 @@ g = part("올림대", "원문의 ‘기구의 한쪽 끝’이 올라와 인형�
 const push = cyl(g, 0.06, 1.95, mat(IRON), 1.55, 2.38);
 
 g = part("종 치는 인형(사진목인)", "팔이 올림대에 맞아 올라가며 종을 칩니다. 12시의 ‘시’를 소리로 알립니다.", "a", [0.6, 2.2, 1.6], [1.7, 4.4, 0.3]);
-box(g, 1, 0.14, 1, WOOD, 2.25, 2.55, -0.3); cyl(g, 0.28, 1, mat(0x8a2f2f), 2.25, 3.12, -0.3).name = "striker-body";
+box(g, 1, 0.14, 1.25, WOOD, 2.25, 2.55, -0.175); cyl(g, 0.28, 1, mat(0x8a2f2f), 2.25, 3.12, -0.3).name = "striker-body";
 add(g, new THREE.SphereGeometry(0.24, 20, 14), mat(0xf0c9a0), 2.25, 3.85, -0.3).name = "striker-head"; g.name = "striker";
 const arm = new THREE.Group(); arm.name = "arm"; arm.position.set(2.15, 3.45, 0); g.add(arm);
-box(arm, 0.75, 0.12, 0.12, 0x8a2f2f, -0.3, 0); const mallet = box(arm, 0.14, 0.5, 0.14, WOOD, -0.66, 0.18); mallet.name = "mallet";
+box(arm, 0.75, 0.12, 0.12, WOOD, -0.3, 0); const mallet = box(arm, 0.14, 0.5, 0.14, WOOD, -0.66, 0.18); mallet.name = "mallet";
 
-g = part("종", "인형의 채에 맞아 울립니다. 밤 시각의 북과 징은 다른 갈래인데 이 시안에는 없습니다.", "a", [0, 3, 0], [1.3, 4.9, 0]);
-const bell = new THREE.Group(); bell.position.set(1.38, 4.55, 0); g.add(bell);
+g = part("종", "인형의 채에 맞아 울립니다. 밤 시각의 북과 징은 다른 갈래인데 이 시안에는 없습니다.", "a", [0, 3, 0], [1.5, 5.45, 0]);
+const bell = new THREE.Group(); bell.position.set(1.52, 5.06, 0); g.add(bell);
 add(bell, new THREE.CylinderGeometry(0.24, 0.42, 0.7, 28, 1, true), mat(BRONZE, { metalness: 0.7, side: THREE.DoubleSide }), 0, -0.45).name = "bell";
-cyl(bell, 0.25, 0.08, mat(BRONZE), 0, -0.1).name = "bell-cap"; box(g, 0.9, 0.1, 0.2, WOOD, 1.38, 4.6);
+cyl(bell, 0.25, 0.08, mat(BRONZE), 0, -0.1).name = "bell-cap"; box(g, 0.9, 0.1, 0.2, WOOD, 1.52, 5.11);
 
 g = part("쇠줄", "기시의 움직임을 옆 갈래로 전해 통의 작은 문짝을 위로 당깁니다. 도르래 위치는 이 시안에서 정했습니다.", "a", [0, -2, -1.4], [2.7, 1.9, -0.6]);
 const wireGeo = new THREE.BufferGeometry(); g.add(new THREE.Line(wireGeo, new THREE.LineBasicMaterial({ color: 0x222222 })));
@@ -78,12 +78,12 @@ const doll = new THREE.Group(); g.add(doll);
 cyl(doll, 0.24, 0.8, mat(0x2f5d8a), 0, -0.75).name = "doll-body"; add(doll, new THREE.SphereGeometry(0.2, 20, 14), mat(0xf0c9a0), 0, -0.15).name = "doll-head"; doll.name = "doll";
 const card = document.createElement("canvas"); card.width = card.height = 128;
 const cx = card.getContext("2d"); cx.fillStyle = "#fff7e0"; cx.fillRect(0, 0, 128, 128); cx.fillStyle = "#222"; cx.font = "bold 84px serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("子時", 64, 68, 116);
-add(doll, new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(card), side: THREE.DoubleSide }), 0, -0.7, 0.3);
+add(doll, new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(card), side: THREE.DoubleSide }), 0, -0.7, 0.3).name = "card";
 
 g = part("시보 장치 겉틀", "구슬과 지렛대를 담은 상자형 누각입니다. 밖에서는 인형이 종을 치고 팻말이 바뀌는 것만 보입니다. 지붕·기둥·창의 모양은 모식입니다.", "c", [0, 0, -4], [-1.5, 6.6, 1.2]);
 const shell = g, skin = [];
 const panel = (x0, x1, y0, y1, z, c, d = 0.08) => { const o = box(g, x1 - x0, y1 - y0, d, c, (x0 + x1) / 2, (y0 + y1) / 2, z); o.material.transparent = true; o.name = "panel"; skin.push(o); return o; };
-for (const [x0, x1, y0, y1] of [[-3.6, 0.8, 0, 6], [0.8, 2.9, 0, 2.6], [0.8, 2.9, 5, 6], [2.9, 5.55, 0, 6], [5.55, 6.85, 0, 1.4], [5.55, 6.85, 3.2, 6], [6.85, 7, 0, 6]]) panel(x0, x1, y0, y1, 1.15, 0xa8703f);
+for (const [x0, x1, y0, y1] of [[-3.6, 0.8, 0, 6], [0.8, 2.9, 0, 2.6], [0.8, 2.9, 5.4, 6], [2.9, 5.55, 0, 6], [5.55, 6.85, 0, 1.4], [5.55, 6.85, 3.2, 6], [6.85, 7, 0, 6]]) panel(x0, x1, y0, y1, 1.15, 0xa8703f);
 panel(-3.6, 7, 0, 6, -1.15, 0x8f5d33);
 for (const x of [-3.6, 7]) panel(x - 0.04, x + 0.04, 0, 6, 0, 0x96632f, 2.3);
 for (const x of [-3.6, 0.8, 2.9, 5.55, 6.85]) panel(x - 0.09, x + 0.09, 0, 6, 1.22, 0x8a2f2f).name = "pillar6";
@@ -121,7 +121,7 @@ function apply(t) {
   lever.rotation.z = 0.28 * k;
   if (t >= 7.4) big.position.set(HIT.x, HIT.y - 0.26 * k, 0);
   push.position.y = 2.38 + 0.32 * k;
-  arm.rotation.z = -0.75 * seg(t, 7.5, 8.2) + 0.25 * seg(t, 8.35, 8.7);
+  arm.rotation.z = -0.75 * seg(t, 7.5, 8.2) + 0.25 * seg(t, 8.2, 8.45);
   bell.rotation.z = t > 8.2 ? 0.16 * Math.sin((t - 8.2) * 14) * Math.exp(-(t - 8.2) * 1.6) : 0;
   const M = V(3.95, 3.79), edge = V(3.45, 3.74), tray = V(3, 0.37);
   iron.position.copy(t < 8.4 ? M : t < 8.9 ? M.clone().lerp(edge, seg(t, 8.4, 8.9)) : fall(edge, tray, seg(t, 8.9, 9.7)));
@@ -152,7 +152,15 @@ function apply(t) {
       const a = wireGeo.attributes.position; let l = 0; for (let i = 1; i < a.count; i++) l += V(a.getX(i), a.getY(i), a.getZ(i)).distanceTo(V(a.getX(i - 1), a.getY(i - 1), a.getZ(i - 1))); len = [Math.min(len[0], l), Math.max(len[1], l)];
       for (let u = -1.25; u <= 1.25; u += 0.05) { const q = plank.localToWorld(V(u, 0.07, 0)); for (const o of [...plates, door]) if (new THREE.Box3().setFromObject(o).containsPoint(q)) hit.push(x.toFixed(2)); } }
     return { "작은-큰 구슬": +gap.toFixed(2), "막이-큰 구슬": +stop.toFixed(2), "문짝-쇠공": +door2.toFixed(2), "줄 길이 변화": +(len[1] - len[0]).toFixed(3), "횡목-통 겹침": hit.length }; },
-      pos: () => [small, big, iron, doll].map((o) => o.position.toArray()),
+      solid: () => { let bellDepth = 0, palm = 0, head = 9, strike = 9; const bm = bell.children[0], q = V(0, 0, 0), p = V(0, 0, 0);
+    const depth = (w) => { bm.worldToLocal(q.copy(w)); const y = q.y, r = Math.hypot(q.x, q.z); if (y < -0.35 || y > 0.35) return 0; const R = y < -0.31 ? 0.4 + (y + 0.35) * 0.5 : 0.42 - (y + 0.31) * 0.28; return r < R ? Math.min(R - r, y + 0.35) : 0; };
+    for (let x = 0; x <= 12.001; x += 0.02) { setT(x); scene.updateMatrixWorld(true);
+      for (let i = -1; i <= 1; i += 0.5) for (let j = -1; j <= 1; j += 0.5) { mallet.localToWorld(p.set(i * 0.07, j * 0.25, 0)); bellDepth = Math.max(bellDepth, depth(p));
+        if (Math.abs(x - 8.2) < 0.011 && j === 1) strike = Math.min(strike, Math.max(0, 0.35 * 0 + bm.localToWorld(V(0, -0.35, 0)).y - p.y)); }
+      const h = scene.getObjectByName("palm-mark"); if (h) palm = Math.max(palm, depth(h.getWorldPosition(p)));
+      const hd = scene.getObjectByName("doll-face"); if (hd) { hd.getWorldPosition(p); plank.worldToLocal(q.copy(p)); head = Math.min(head, Math.hypot(Math.max(0, Math.abs(q.x) - 1.25), Math.max(0, Math.abs(q.y) - 0.07), Math.max(0, Math.abs(q.z) - 0.175)) - 0.07); } }
+    return { "채-종 파묻힘": +bellDepth.toFixed(3), "손-종 파묻힘": +palm.toFixed(3), "타격 때 종까지": +strike.toFixed(3), "팻말 인형 머리-횡목 틈": head === 9 ? null : +head.toFixed(3) }; },
+  pos: () => [small, big, iron, doll].map((o) => o.position.toArray()),
     },
   };
 }

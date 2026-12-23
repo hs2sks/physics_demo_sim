@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DNA는 어떻게 두 벌이 될까?</title>
+<!--
+category: biology
+slug: dna-replication
+icon: 🧬
+title: DNA는 어떻게 두 벌이 될까?
+desc: VPython 3D로 DNA 이중 나선이 풀리고 새 가닥이 붙는 과정을 보며 반보존적 복제를 배우고, 문제 풀이와 PCR까지 이어 가는 수준별 학습 시뮬레이션.
+-->
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --accent2: #e11d48; --ok: #059669; --warn: #b45309;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px; line-height: 1.55;
+  }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .sub { color: var(--sub); font-size: .85em; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:6px 14px; border-radius:999px; font-size:0.9em; white-space:nowrap; background:#fff; }
+  .lvbox { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .lvbox .lab { font-size: .82em; color: var(--sub); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: #fff; }
+  .seg button { border: 0; background: transparent; padding: 6px 13px; font-size: .88em; cursor: pointer; color: var(--sub); white-space: nowrap; }
+  .seg button.on { background: var(--accent); color: #fff; }
+
+  .phases { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .phases .ph { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: .9em; cursor: pointer; color: var(--sub); }
+  .phases .ph.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .phases .ph.done { color: var(--ok); border-color: #b7e4d3; }
+  .dots { display: flex; gap: 5px; margin-left: 8px; flex-wrap: wrap; }
+  .dots button { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #b8c2d6; background: #fff; cursor: pointer; padding: 0; }
+  .dots button.on { background: var(--accent); border-color: var(--accent); }
+  .dots button.seen { background: #c7cdf5; border-color: #9aa3ea; }
+
+  .layout { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+  .sim-col { flex: 3 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .side-col { flex: 2 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+
+  #sceneWrap { position: relative; width: 100%; aspect-ratio: 16/10; border-radius: 10px; overflow: hidden; background: #000; }
+  #frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  #sceneMsg { position: absolute; left: 8px; right: 8px; bottom: 8px; color: #fff; background: rgba(214,69,69,.94); padding: 8px 12px; border-radius: 8px; font-size: .85em; white-space: pre-wrap; }
+  #sceneBusy { position: absolute; left: 10px; top: 8px; color: #9fb3d9; font-size: .8em; background: rgba(6,10,18,.55); padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+  .hint3d { color: var(--sub); font-size: .78em; }
+  .ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; background: #f1f4fb; border-radius: 12px; }
+  .ctrl button.b { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: .9em; }
+  .ctrl button.b:hover { border-color: var(--accent); }
+  .sl { display: flex; align-items: center; gap: 8px; font-size: .88em; }
+  .sl input[type=range] { width: 160px; max-width: 40vw; }
+  .sl output { min-width: 5.5em; font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+  .readout { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; font-size: .9em; }
+  .readout .rl { color: var(--sub); font-size: .88em; }
+  .readout b { color: var(--warn); font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid #c9d1f5; background: #eef0ff; color: #3730a3; border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: .85em; }
+  .chips button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .tabs { display: flex; gap: 6px; }
+  .tabs button { flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: .95em; }
+  .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .bubble { display: flex; gap: 10px; align-items: flex-start; }
+  .avatar { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: #e0e7ff; display: grid; place-items: center; font-size: 1.5em; }
+  .say { flex: 1; min-width: 0; background: #f5f7ff; border: 1px solid #dfe4ff; border-radius: 4px 14px 14px 14px; padding: 10px 14px; }
+  .say .who { font-size: .78em; color: var(--sub); margin-bottom: 3px; }
+  .say h2 { font-size: 1.05em; margin-bottom: 4px; }
+  .say p + p { margin-top: 6px; }
+  .say sub, .say sup { font-size: .75em; }
+  .box { border-radius: 12px; padding: 10px 14px; margin-top: 10px; font-size: .93em; }
+  .box h3 { font-size: .9em; margin-bottom: 4px; }
+  .box.eq { background: #fff8e6; border: 1px solid #f3dd9c; }
+  .box.eq .line { font-size: 1.08em; font-family: "Cambria Math", "STIX Two Math", Georgia, serif; margin: 2px 0; }
+  .box.eq .note { color: var(--sub); font-size: .88em; }
+  .box.mis { background: #fff1f2; border: 1px solid #fecdd3; }
+  .box.pred { background: #ecfdf5; border: 1px solid #a7f3d0; }
+  .box.prob { background: #f0f9ff; border: 1px solid #bae6fd; }
+  .box.life { background: #faf5ff; border: 1px solid #e9d5ff; }
+  .opts { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .opts button { text-align: left; border: 1px solid var(--border); background: #fff; border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: .95em; }
+  .opts button.pick { border-color: var(--accent); background: #eef0ff; }
+  .opts button.right { border-color: var(--ok); background: #d1fae5; }
+  .opts button.wrong { border-color: var(--accent2); background: #ffe4e6; }
+  .fb { margin-top: 8px; padding: 8px 12px; border-radius: 10px; font-size: .92em; }
+  .fb.ok { background: #d1fae5; } .fb.no { background: #ffe4e6; } .fb.hint { background: #fef3c7; } .fb.sol { background: #e0f2fe; }
+  .ansrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .ansrow input { width: 9em; padding: 7px 10px; border: 1px solid #b8c2d6; border-radius: 8px; font-size: 1em; }
+  .btn { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: .9em; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .cards { display: grid; gap: 8px; margin-top: 8px; }
+  .card { border: 1px solid #e9d5ff; background: #fff; border-radius: 12px; padding: 10px 12px; }
+  .card h4 { font-size: .98em; margin-bottom: 2px; }
+  .card .go { margin-top: 6px; }
+
+  .nav { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 12px; }
+  .nav .cnt { color: var(--sub); font-size: .85em; }
+
+  pre.code { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 10px 0; overflow: auto; max-height: 62vh; font: 13px/1.55 "D2Coding", "Consolas", "Menlo", monospace; tab-size: 4; }
+  pre.code .ln { display: block; padding: 0 12px 0 0; white-space: pre; }
+  pre.code .ln i { display: inline-block; width: 2.8em; text-align: right; margin-right: 10px; color: #64748b; font-style: normal; user-select: none; }
+  pre.code .ln.cur { background: rgba(52,211,153,.16); box-shadow: inset 3px 0 0 #34d399; }
+  pre.code .ln.sys { opacity: .55; }
+  pre.code .c { color: #86efac; }
+  textarea.code { width: 100%; min-height: 320px; max-height: 62vh; font: 13px/1.5 "D2Coding", "Consolas", "Menlo", monospace; background: #0f172a; color: #e2e8f0; border: 0; border-radius: 12px; padding: 10px 12px; tab-size: 4; resize: vertical; white-space: pre; overflow: auto; }
+  .codebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: .85em; color: var(--sub); }
+  .legend { display: inline-block; width: 10px; height: 10px; background: #34d399; border-radius: 2px; vertical-align: middle; }
+
+  @media (max-width: 720px) {
+    body { padding: 8px; font-size: 14.5px; }
+    .sl input[type=range] { width: 120px; }
+    .say { padding: 9px 11px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <div>
+    <h1>🧬 DNA는 어떻게 두 벌이 될까?</h1>
+    <div class="sub" id="subject"></div>
+  </div>
+  <span class="spacer"></span>
+  <div class="lvbox"><span class="lab">설명 수준</span><div class="seg" id="lvSeg" role="group" aria-label="설명 수준"></div></div>
+</header>
+
+<div class="phases" id="phases"></div>
+
+<div class="layout">
+  <div class="sim-col">
+    <div class="panel" style="padding:10px">
+      <div id="sceneWrap">
+        <iframe id="frame" sandbox="allow-scripts" title="3D 시뮬레이션"></iframe>
+        <div id="sceneBusy">장면 준비 중…</div>
+        <div id="sceneMsg" hidden></div>
+      </div>
+      <div class="hint3d" style="margin-top:6px">🖱 드래그: 회전 · 휠/두 손가락: 확대 · Shift+드래그: 이동</div>
+    </div>
+    <div class="ctrl" id="ctrl">
+      <button class="b" id="bPause" type="button">⏸ 일시정지</button>
+      <button class="b" id="bRestart" type="button">↻ 처음부터</button>
+      <span id="sliders" style="display:contents"></span>
+      <div class="chips" id="presets"></div>
+    </div>
+    <div class="readout" id="readout" hidden></div>
+  </div>
+
+  <div class="side-col">
+    <div class="tabs" role="tablist"><button type="button" id="tabSay" class="on">💬 설명</button><button type="button" id="tabCode">💻 코드</button></div>
+    <div class="panel" id="paneSay"></div>
+    <div class="panel" id="paneCode" hidden></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const CFG = {
+ "title": "DNA는 어떻게 두 벌이 될까?",
+ "subject": "생명과학 · DNA 복제",
+ "lib_href": "../../vendor/glowscript-3.2/",
+ "expert": {
+  "name": "유전 전문가",
+  "role": "DNA · 유전 안내",
+  "emoji": "🧬"
+ },
+ "setup": "Web VPython 3.2\nscene.background = color.black\nscene.center = vector(0, 0, 0)\nscene.range = 6.5                       # 화면에 보이는 크기",
+ "loop_cond": "True",
+ "loop_rate": 60,
+ "params": [
+  {
+   "key": "speed",
+   "label": "복제 빠르기",
+   "unit": "배",
+   "min": 0.5,
+   "max": 4,
+   "step": 0.5,
+   "value": 1.5
+  }
+ ],
+ "presets": [],
+ "steps": [
+  {
+   "id": "predict",
+   "phase": "observe",
+   "title": "DNA 하나가 둘이 되려면?",
+   "say": {
+    "basic": "세포가 둘로 나뉘기 전에 **DNA**도 두 벌이 되어야 해요. 화면의 꼬인 사다리가 DNA예요. 마우스나 손가락으로 돌려 보세요.\n\n새로 생긴 DNA 두 개에는 원래 있던 가닥이 어떻게 나뉠까요? 먼저 예상해 보세요.",
+    "standard": "세포가 분열하기 전, 간기의 S기에 DNA가 복제됩니다. 화면은 DNA 이중 나선입니다. 돌려 보며 두 가닥이 어떻게 꼬여 있는지 살펴보세요.\n\n복제로 생긴 DNA 두 분자에 원래의 두 가닥은 어떻게 분배될까요?",
+    "advanced": "1953년 왓슨과 크릭이 이중 나선 구조를 제안하자 복제 방식에 대한 세 가지 가설(보존적·반보존적·분산적)이 나왔습니다. 화면의 이중 나선을 보고 어느 방식일지 예상해 보세요."
+   },
+   "predict": {
+    "q": "복제로 생긴 DNA 두 분자에서 원래 가닥은?",
+    "options": [
+     "한 분자가 원래 가닥 2개를 모두 갖고, 다른 분자는 모두 새것",
+     "두 분자가 원래 가닥을 1개씩 갖고, 짝은 새로 만든다",
+     "원래 가닥이 잘게 잘려 두 분자에 섞인다"
+    ],
+    "answer": 1,
+    "right": {
+     "basic": "맞아요! 원래 가닥이 하나씩 나뉘어요. 다음 단계에서 어떻게 그렇게 되는지 봐요.",
+     "standard": "맞습니다. 이를 반보존적 복제라고 합니다.",
+     "advanced": "맞습니다. 반보존적 복제이며, 메셀슨과 스탈의 실험(1958)으로 확인되었습니다."
+    },
+    "wrong": {
+     "basic": "아쉬워요. 3, 4단계 장면에서 흰색(원래) 가닥이 어디로 가는지 따라가 보세요.",
+     "standard": "실제로는 다릅니다. 흰색 원래 가닥의 이동을 3·4단계에서 확인하세요.",
+     "advanced": "그 가설(보존적 또는 분산적)은 메셀슨–스탈 실험 결과와 맞지 않습니다. 4단계에서 확인하세요."
+    }
+   },
+   "code": "N = 20                                                    # 염기쌍 20개 (두 바퀴)\nseq = \"ATGCGTACCGATTAGCATGC\"                              # 왼쪽 가닥의 염기 순서\npartner = {\"A\": \"T\", \"T\": \"A\", \"G\": \"C\", \"C\": \"G\"}        # 상보적 짝: A–T, G–C\ntint = {\"A\": color.red, \"T\": color.yellow, \"G\": color.green, \"C\": vector(0.3, 0.5, 1)}\nold_color = vector(0.75, 0.8, 0.9)                        # 원래 가닥의 뼈대 색 (흰색)\n\ndef offset(i, k):                                         # i번째 염기가 나선 축에서 떨어진 위치 (k=0 또는 1)\n    a = i * 2*pi/10 + k * 2.6                             # 10쌍마다 한 바퀴 (오른쪽으로 감김)\n    return vector(0, 1.1*cos(a), 1.1*sin(a))\n\ndef center(i, y):                                         # 나선 축 위의 점\n    return vector((i - (N-1)/2) * 0.52, y, 0)\n\ndef place(st, i, k, y):                                   # 염기 하나(공+막대+뼈대)를 제자리에 놓기\n    p = center(i, y) + offset(i, k)\n    mid = center(i, y) + (offset(i, 0) + offset(i, 1)) / 2\n    st[\"ball\"][i].pos = p\n    st[\"base\"][i].pos = p\n    st[\"base\"][i].axis = mid - p\n\ndef make_strand(letters, k, c):                           # 가닥 하나 만들기\n    st = {\"ball\": [], \"base\": [], \"line\": curve(color=c, radius=0.07)}\n    for i in range(N):\n        st[\"ball\"].append(sphere(radius=0.19, color=c))\n        st[\"base\"].append(cylinder(radius=0.1, color=tint[letters[i]]))\n        place(st, i, k, 0)\n    return st\n\nother = \"\"\nfor i in range(N):\n    other = other + partner[seq[i]]                       # 짝 가닥의 순서는 저절로 정해진다\nstrand1 = make_strand(seq, 0, old_color)\nstrand2 = make_strand(other, 1, old_color)\nfor i in range(N):                                        # 염기를 잇는 뼈대 선\n    strand1[\"line\"].append(strand1[\"ball\"][i].pos)\n    strand2[\"line\"].append(strand2[\"ball\"][i].pos)",
+   "formula": []
+  },
+  {
+   "id": "pair",
+   "phase": "concept",
+   "title": "염기는 정해진 짝끼리",
+   "say": {
+    "basic": "사다리의 가로대는 **염기**예요. 색이 네 가지죠? A(아데닌, 빨강), T(타이민, 노랑), G(구아닌, 초록), C(사이토신, 파랑)예요. **A는 T와**, **G는 C와**만 짝이 돼요.\n\n그래서 한쪽 가닥만 알아도 반대쪽을 알 수 있어요.",
+    "standard": "DNA의 기본 단위는 **뉴클레오타이드**(인산·당·염기)입니다. 흰 공과 연결부는 당–인산 뼈대, 색 막대는 염기입니다. 염기는 A(아데닌, 빨강)·T(타이민, 노랑)·G(구아닌, 초록)·C(사이토신, 파랑) 네 종류이며, **A–T, G–C**로만 상보적으로 결합합니다.",
+    "advanced": "두 가닥은 상보적 염기 사이의 수소 결합으로 연결됩니다(A–T 2개, G–C 3개). 한 가닥의 염기 서열이 다른 가닥의 서열을 결정하므로, 각 가닥은 새 가닥을 만드는 **주형**이 될 수 있습니다. 두 가닥은 서로 반대 방향(역평행)입니다."
+   },
+   "formula": [
+    {
+     "eq_html": "A = T,  G = C",
+     "text": "이중 나선 DNA에서 A의 수는 T의 수와, G의 수는 C의 수와 같다"
+    }
+   ],
+   "misconception": {
+    "basic": "'아무 염기나 붙을 수 있다'고 생각하기 쉬워요. A–T, G–C만 짝이 돼요.",
+    "standard": "'A=G'라고 생각하기 쉽지만, 같은 것은 A와 T, G와 C입니다. A와 G의 비는 DNA마다 다릅니다.",
+    "advanced": "A=T, G=C는 이중 가닥 전체에 대한 관계입니다. 한 가닥만 보면 성립할 필요가 없습니다."
+   },
+   "code": "keys = [\"A\", \"T\", \"G\", \"C\"]\nfor n in range(4):                                        # 염기 색 설명표\n    label(pos=vector(-4.5 + 3*n, 4.6, 0), text=keys[n], color=tint[keys[n]], box=False, opacity=0, height=14)"
+  },
+  {
+   "id": "unwind",
+   "phase": "concept",
+   "title": "지퍼처럼 풀기",
+   "say": {
+    "basic": "분홍 고리가 지나가면 두 가닥이 지퍼처럼 벌어져요. 이 일을 하는 것이 **헬리케이스**라는 효소예요.",
+    "standard": "**헬리케이스**가 염기 사이의 수소 결합을 끊어 두 가닥을 풉니다. 풀린 각 가닥의 염기가 드러나 주형이 됩니다. 아래 슬라이더로 빠르기를 바꿔 보세요.",
+    "advanced": "헬리케이스가 수소 결합을 끊으며 **복제 분기점**을 이동시킵니다. 당–인산 뼈대의 공유 결합은 끊어지지 않습니다. 실제 세포에서는 풀린 가닥을 안정시키는 단백질과, 앞쪽의 꼬임을 풀어 주는 효소(토포아이소머레이스)도 작용합니다."
+   },
+   "sliders": [
+    "speed"
+   ],
+   "code": "fork = -2                                                 # 풀린 곳의 끝 (복제 분기점)\nD = 2.3                                                   # 두 가닥이 벌어지는 거리\nhelicase = ring(axis=vector(1, 0, 0), radius=1.45, thickness=0.22, color=color.magenta)\ntag = label(text=\"헬리케이스\", color=color.magenta, box=False, opacity=0, height=13, yoffset=48, line=False)\n\ndrawn = []                                                # 마지막으로 그린 벌어진 정도\nfor i in range(N):\n    drawn.append(0)\n\ndef opened(i):                                            # i번째 자리가 벌어진 정도 (0~1)\n    return max(0, min(1, (fork - i) / 4))",
+   "loop": "fork = fork + 0.03 * speed                                # 분기점이 오른쪽으로 이동\nif fork > N + 6 + 9 * speed:                              # 다 끝나면 약 5초 보여 주고 처음부터\n    fork = -2\nfor i in range(N):\n    s = opened(i)\n    if s != drawn[i]:                                     # 움직인 염기만 다시 그린다\n        drawn[i] = s\n        place(strand1, i, 0, D * s)                       # 원래 가닥 하나는 위로\n        place(strand2, i, 1, -D * s)                      # 다른 하나는 아래로\n        strand1[\"line\"].modify(i, pos=strand1[\"ball\"][i].pos)\n        strand2[\"line\"].modify(i, pos=strand2[\"ball\"][i].pos)\nx = max(0, min(N - 1, fork))\nhelicase.pos = center(x, 0)\ntag.pos = center(x, 0)\nhelicase.visible = fork < N\ntag.visible = fork < N",
+   "formula": []
+  },
+  {
+   "id": "build",
+   "phase": "concept",
+   "title": "새 가닥 붙이기: 반보존적 복제",
+   "say": {
+    "basic": "벌어진 가닥에 새 조각(뉴클레오타이드)이 날아와 짝을 맞춰요. **주황색**이 새 가닥이에요.\n\n끝나면 DNA가 2개! 둘 다 흰색 1가닥과 주황 1가닥이에요.",
+    "standard": "**DNA 중합 효소**가 주형 가닥에 상보적인 뉴클레오타이드를 차례로 연결합니다. 완성된 두 DNA는 원래 가닥 하나와 새 가닥 하나로 이루어집니다. 이것이 **반보존적 복제**입니다.",
+    "advanced": "DNA 중합 효소는 프라이머의 3′ 끝에 뉴클레오타이드를 붙이므로 새 가닥은 **5′→3′ 방향**으로만 자랍니다. 두 주형이 역평행이어서 한쪽은 연속으로(선도 가닥), 다른 쪽은 오카자키 절편으로 끊어서(지연 가닥) 만들고 DNA 연결 효소가 잇습니다.\n\n**모형의 한계:** 화면에서는 두 새 가닥이 같은 방식으로 자라며, 효소는 헬리케이스만 그렸습니다."
+   },
+   "misconception": {
+    "basic": "'원래 DNA는 그대로 있고 똑같은 것이 옆에 새로 생긴다'가 아니에요. 원래 가닥이 하나씩 나뉘어요.",
+    "standard": "'복제하면 원본과 사본이 따로 있다'는 오개념입니다. 두 분자 모두 절반은 원래 가닥입니다.",
+    "advanced": "DNA 중합 효소는 새 가닥을 처음부터 스스로 시작하지 못합니다. RNA 프라이머가 필요합니다."
+   },
+   "sliders": [
+    "speed"
+   ],
+   "code": "new_color = vector(1, 0.55, 0.1)                          # 새로 만든 가닥의 뼈대 색 (주황)\nnew1 = make_strand(other, 1, new_color)                   # 위쪽 원래 가닥(seq)의 새 짝\nnew2 = make_strand(seq, 0, new_color)                     # 아래쪽 원래 가닥의 새 짝\n\ngrown = []                                                # 새 염기가 붙은 정도 (0~1)\nfor i in range(N):\n    grown.append(-1)\njoined = 0                                                # 새 뼈대 선에 이어진 염기 수\n\ndef add_new(st, i, k, y, g):                              # 새 뉴클레오타이드가 날아와 붙기\n    st[\"ball\"][i].visible = g > 0\n    st[\"base\"][i].visible = g > 0\n    place(st, i, k, y - (1 - g) * (1.6 if y > 0 else -1.6))    # 두 분자 사이에서 날아온다\n\nnote = label(pos=vector(0, -5.6, 0), color=color.white, box=False, opacity=0, height=15)",
+   "loop": "if fork < 0 and joined > 0:                               # 처음으로 돌아가면 새 선을 지운다\n    new1[\"line\"].clear()\n    new2[\"line\"].clear()\n    joined = 0\nfor i in range(N):\n    g = max(0, min(1, (fork - i - 3) / 3))                # 0: 아직 없음, 1: 결합 완료\n    if g != grown[i]:\n        grown[i] = g\n        add_new(new1, i, 1, D * opened(i), g)\n        add_new(new2, i, 0, -D * opened(i), g)\n    if g == 1 and i == joined:                            # 결합한 차례대로 뼈대를 잇는다\n        new1[\"line\"].append(new1[\"ball\"][i].pos)\n        new2[\"line\"].append(new2[\"ball\"][i].pos)\n        joined = joined + 1\nif fork >= N + 6:\n    note.text = \"DNA 2개: 각각 흰색 1 + 주황 1\"\nelse:\n    note.text = \"흰색: 원래 가닥   주황: 새 가닥\"",
+   "formula": []
+  },
+  {
+   "id": "solve",
+   "phase": "problem",
+   "title": "세 번 복제하면?",
+   "say": {
+    "basic": "DNA 1개가 3번 복제되면 몇 개가 될까요? 그중 처음의 흰색 가닥을 가진 것은 몇 개일까요?",
+    "standard": "반보존적 복제를 반복할 때 원래 가닥이 어디에 남는지 따라가 봅시다.",
+    "advanced": "메셀슨–스탈 실험처럼 원래 DNA를 표지하고 세대를 거치며 표지된 분자의 비율을 구해 봅시다."
+   },
+   "problem": {
+    "q": {
+     "basic": "DNA 1개를 3번 복제했어요. 생긴 DNA 중에서 처음의 가닥을 가진 것은 몇 %일까요?",
+     "standard": "DNA 1분자를 3회 복제했을 때, 전체 DNA 분자 중 처음 DNA의 가닥을 포함하는 분자의 비율(%)은?",
+     "advanced": "¹⁵N으로 표지한 DNA 1분자를 ¹⁴N 배지에서 3세대 복제시켰다. 전체 DNA 중 중간 무게(¹⁵N–¹⁴N) DNA의 비율(%)은?"
+    },
+    "unit": "%",
+    "answer": 25,
+    "tol": 0.02,
+    "hints": [
+     "한 번 복제할 때마다 DNA 수는 2배예요.",
+     "처음의 가닥은 2개뿐이고, 아무리 복제해도 늘지 않아요."
+    ],
+    "solution": "3번 복제하면 DNA는 2³ = 8분자입니다. 처음 가닥은 2개이고 서로 다른 분자에 하나씩 들어가므로 2분자입니다. 2 ÷ 8 × 100 = 25 %",
+    "check_code": "count = int(max(0, min(8, round({ans} / 100 * 8))))          # 내 답이 뜻하는 분자 수\norder = [0, 7, 1, 2, 3, 4, 5, 6]                              # 흰 가닥이 있는 0번·7번부터 표시\nfor n in range(8):                                            # 3번 복제하면 생기는 DNA 8개\n    x = -4.9 + 1.4*n\n    mine = old_color if (n == 0 or n == 7) else vector(1, 0.55, 0.1)\n    box(pos=vector(x, -4.0, 0), size=vector(1, 0.14, 0.14), color=mine)\n    box(pos=vector(x, -4.3, 0), size=vector(1, 0.14, 0.14), color=vector(1, 0.55, 0.1))\n    if order.index(n) < count:\n        label(pos=vector(x, -4.75, 0), text=\"▲\", color=color.cyan, box=False, opacity=0, height=11)",
+    "check_note": "아래의 작은 막대 8쌍이 3번 복제한 DNA입니다. 흰 가닥이 있는 것은 양 끝의 2개입니다. ▲가 내 답만큼 붙습니다. 흰 가닥이 있는 막대에만 딱 맞게 붙으면 정답입니다."
+   },
+   "formula": []
+  },
+  {
+   "id": "life",
+   "phase": "life",
+   "title": "복제를 알면 보이는 것",
+   "say": {
+    "basic": "DNA 복제를 알면 병원과 과학 수사에서 쓰는 기술도 이해할 수 있어요.",
+    "standard": "DNA 복제의 원리는 진단과 치료에 널리 쓰입니다.",
+    "advanced": "복제 원리를 시험관에서 재현하거나 선택적으로 막는 기술을 살펴봅시다."
+   },
+   "cards": [
+    {
+     "icon": "🧪",
+     "title": "PCR (유전자 증폭)",
+     "text": {
+      "basic": "아주 적은 DNA를 계속 복제해 많이 늘려요. 감염병 검사에도 써요.",
+      "standard": "온도를 바꿔 가며 DNA 풀기·프라이머 결합·합성을 반복합니다. n회 뒤 이론상 2ⁿ배가 됩니다.",
+      "advanced": "헬리케이스 대신 약 95 ℃의 열로 가닥을 분리하고, 열에 견디는 DNA 중합 효소를 씁니다. 30회면 이론상 2^{30} ≈ 10억 배입니다."
+     }
+    },
+    {
+     "icon": "🔎",
+     "title": "과학 수사와 친자 확인",
+     "text": "머리카락 뿌리나 침에 남은 적은 DNA를 늘려 비교합니다."
+    },
+    {
+     "icon": "💊",
+     "title": "항암제·항바이러스제",
+     "text": {
+      "basic": "나쁜 세포나 바이러스가 DNA를 못 늘리게 막는 약이 있어요.",
+      "standard": "일부 항암제와 항바이러스제는 핵산의 복제를 방해합니다.",
+      "advanced": "뉴클레오타이드와 비슷한 물질이 끼어들면 가닥 신장이 멈춥니다. 빠르게 분열하는 정상 세포도 영향을 받아 부작용이 생깁니다."
+     }
+    }
+   ],
+   "formula": []
+  }
+ ]
+};
+const PHASES = [["observe", "👀 관찰"], ["concept", "💡 개념"], ["problem", "✏️ 문제"], ["life", "🌏 실생활"]];
+const LEVELS = [["basic", "🌱 기초"], ["standard", "📘 표준"], ["advanced", "🚀 심화"]];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sub = s => String(s).replace(/([_^])\{([^{}]*)\}/g, (m, k, t) => k === "_" ? "<sub>" + t + "</sub>" : "<sup>" + t + "</sup>");
+
+let level = "standard";
+try { const v = localStorage.getItem("vl-level"); if (LEVELS.some(l => l[0] === v)) level = v; } catch (e) {}
+let cur = 0, tab = "say", overlay = false, userSrc = null, paused = false;
+const seen = new Set([0]), P = {}, answered = {}, pickIdx = {}, hintN = {}, solShown = {}, lastAns = {};
+const lv = x => (x && typeof x === "object") ? (x[level] ?? x.standard ?? x.basic ?? "") : (x ?? "");
+const step = () => CFG.steps[cur];
+const preset = id => (CFG.presets || []).find(p => p.id === id);
+
+function resetParams(st) {
+  for (const p of CFG.params) P[p.key] = p.value;
+  const pr = st.preset && preset(st.preset);
+  if (pr) Object.assign(P, pr.values);
+}
+
+/* ---------- 프로그램 조립 (줄마다 어느 단계 코드인지 표시) ---------- */
+function fmtNum(v) { return Number.isFinite(v) ? String(v) : "0"; }
+function buildLines(upto) {
+  const L = [];
+  const add = (src, kind) => String(src).replace(/\n+$/, "").split("\n").forEach(t => L.push({ t, kind }));
+  add(CFG.setup, "sys");
+  if (CFG.params.length) {
+    add("# --- 매개변수: 아래 숫자를 바꿔 다시 실행해 보세요 ---", "sys");
+    add(CFG.params.map(p => p.key + " = " + fmtNum(P[p.key]) + (p.unit ? "   # " + p.label + " (" + p.unit + ")" : "   # " + p.label)).join("\n"), "sys");
+  }
+  const st = CFG.steps[upto], ov = overlay && st.problem ? st.problem : null;
+  const ans = s => String(s).replace(/\{ans\}/g, lastAns[upto] !== undefined ? String(lastAns[upto]) : "0");   // 학생이 입력한 답을 코드에 넣는다
+  for (let i = 0; i <= upto; i++) if (CFG.steps[i].code) add(CFG.steps[i].code, i === upto ? "cur" : "old");
+  if (ov && ov.check_code) add(ans(ov.check_code), "cur");
+  // 매 프레임 실행되는 줄은 while 루프 안에 단계 순서대로 쌓는다 (루프 뼈대는 템플릿이 만든다)
+  const loops = [];
+  for (let i = 0; i <= upto; i++) if (CFG.steps[i].loop) loops.push([CFG.steps[i].loop, i === upto ? "cur" : "old"]);
+  if (ov && ov.check_loop) loops.push([ans(ov.check_loop), "cur"]);
+  if (loops.length) {
+    add("# --- 매 순간 반복: 시간이 조금씩 흐르며 위치를 새로 계산합니다 ---", "sys");
+    add("while " + CFG.loop_cond + ":", "sys");
+    add("    rate(" + CFG.loop_rate + ")", "sys");
+    for (const [src, kind] of loops) add(src.replace(/\n+$/, "").split("\n").map(x => x.length ? "    " + x : x).join("\n"), kind);
+  }
+  return L;
+}
+const programText = L => L.map(l => l.t).join("\n");
+
+/* ---------- 장면 실행 (매번 새 iframe: 컴파일러가 한 페이지에서 한 번만 안전) ---------- */
+let token = 0, lastSrc = null, lastStatus = "idle", lastError = "", frameWidth = 0;
+function libUrl(f) { return new URL(CFG.lib_href + f, location.href).href; }
+function frameDoc(n) {
+  const S = (f) => '<scr' + 'ipt src="' + libUrl(f) + '"></scr' + 'ipt>';
+  const boot = `
+    function post(o){ o.token=${n}; parent.postMessage(o,'*'); }
+    window.addEventListener('error',function(e){ post({type:'error',msg:String(e.message||e)}); });
+    window.addEventListener('unhandledrejection',function(e){ post({type:'error',msg:String((e.reason&&e.reason.message)||e.reason)}); });
+    window.addEventListener('message',function(e){
+      var m=e.data; if(!m) return;
+      if(m.type==='pause'){ window.__paused=!!m.v; return; }
+      if(m.type!=='run') return;
+      try{
+        window.__paused=!!m.paused;
+        var r0=window.rate;
+        window.rate=async function(n){ while(window.__paused) await new Promise(function(r){setTimeout(r,60);}); return r0(n); };
+        window.__context={glowscript_container:$('#gs')};
+        var js=glowscript_compile(m.src,{lang:'vpython',version:'3.2'});
+        js=js.replace(/var scene = canvas\\(\\);/,'var scene = canvas({width:'+m.w+',height:'+m.h+'});');
+        post({type:'compiled'});
+        (0,eval)(js+'\\n;window.__main=__main__;');
+        window.__main().then(function(){ post({type:'done'}); },function(err){ post({type:'error',msg:String((err&&err.message)||err)}); });
+      }catch(err){ post({type:'error',msg:String((err&&err.message)||err)}); }
+    });
+    post({type:'ready'});`;
+  return '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="' + libUrl("jquery-ui.custom.css") + '">' +
+    '<style>html,body{margin:0;background:#000;overflow:hidden}.glowscript{margin:0!important}</style></head><body><div id="gs"></div>' +
+    S("jquery.min.js") + S("jquery-ui.custom.min.js") + S("glow.3.2.min.js") + S("RScompiler.3.2.min.js") +
+    '<scr' + 'ipt>' + boot + '</scr' + 'ipt></body></html><!--run ' + n + '-->';
+}
+let pendingRun = null;
+function runScene(src, startPaused) {
+  token++;
+  const my = token, f = $("frame");
+  lastSrc = src; lastStatus = "loading"; lastError = "";
+  $("sceneMsg").hidden = true; $("sceneBusy").hidden = false; $("sceneBusy").textContent = "장면 준비 중…";
+  paused = !!startPaused; syncPause();
+  pendingRun = { src, paused: !!startPaused, token: my };
+  frameWidth = $("sceneWrap").clientWidth;
+  f.srcdoc = frameDoc(my);
+}
+window.addEventListener("message", e => {
+  const m = e.data, f = $("frame");
+  if (!m || e.source !== f.contentWindow || m.token !== token) return;
+  if (m.type === "ready" && pendingRun && pendingRun.token === token) {
+    const w = $("sceneWrap");
+    f.contentWindow.postMessage({ type: "run", src: pendingRun.src, paused: pendingRun.paused, w: Math.max(200, w.clientWidth), h: Math.max(150, w.clientHeight) }, "*");
+    pendingRun = null;
+  } else if (m.type === "compiled") {
+    lastStatus = "running"; $("sceneBusy").hidden = true;
+  } else if (m.type === "done") {
+    if (lastStatus !== "error") lastStatus = "done"; $("sceneBusy").hidden = true;
+  } else if (m.type === "error") {
+    lastStatus = "error"; lastError = m.msg || "알 수 없는 오류"; $("sceneBusy").hidden = true;
+    const box = $("sceneMsg"); box.hidden = false; box.textContent = "코드 오류: " + lastError;
+  }
+});
+function syncPause() { $("bPause").textContent = paused ? "▶ 계속" : "⏸ 일시정지"; }
+$("bPause").onclick = () => { paused = !paused; syncPause(); const w = $("frame").contentWindow; if (w) w.postMessage({ type: "pause", v: paused }, "*"); };
+$("bRestart").onclick = () => rerun(false);
+let rerunTimer = 0;
+function rerun(startPaused, delay) {
+  clearTimeout(rerunTimer);
+  rerunTimer = setTimeout(() => {
+    const src = userSrc !== null ? userSrc : programText(buildLines(cur));
+    runScene(src, startPaused);
+  }, delay || 0);
+}
+
+/* ---------- 화면 그리기 ---------- */
+function renderPhases() {
+  const st = step(), box = $("phases");
+  box.innerHTML = "";
+  PHASES.forEach(([id, label]) => {
+    const idxs = CFG.steps.map((s, i) => s.phase === id ? i : -1).filter(i => i >= 0);
+    if (!idxs.length) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "ph" + (st.phase === id ? " on" : (idxs.every(i => seen.has(i)) ? " done" : ""));
+    b.textContent = label; b.onclick = () => go(idxs[0]);
+    box.appendChild(b);
+  });
+  const dots = document.createElement("div"); dots.className = "dots";
+  CFG.steps.forEach((s, i) => {
+    const d = document.createElement("button"); d.type = "button";
+    d.className = i === cur ? "on" : (seen.has(i) ? "seen" : ""); d.title = (i + 1) + ". " + s.title; d.setAttribute("aria-label", d.title);
+    d.onclick = () => go(i); dots.appendChild(d);
+  });
+  box.appendChild(dots);
+}
+function renderLevel() {
+  const seg = $("lvSeg"); seg.innerHTML = "";
+  LEVELS.forEach(([id, label]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = id === level ? "on" : "";
+    b.onclick = () => { level = id; try { localStorage.setItem("vl-level", id); } catch (e) {} renderLevel(); renderSay(); renderCode(); };
+    seg.appendChild(b);
+  });
+}
+function renderControls() {
+  const st = step(), sl = $("sliders"), pr = $("presets");
+  sl.innerHTML = ""; pr.innerHTML = "";
+  const editing = userSrc !== null;
+  (st.sliders || []).forEach(k => {
+    const p = CFG.params.find(q => q.key === k); if (!p || editing) return;
+    const w = document.createElement("label"); w.className = "sl";
+    const out = document.createElement("output"); const unit = p.unit ? " " + p.unit : "";
+    const inp = document.createElement("input"); inp.type = "range"; inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = P[k];
+    const show = () => { out.textContent = (+P[k]).toPrecision(4).replace(/\.?0+$/, "").replace(/e\+?(-?)0*(\d+)/, "×10^$1$2") + unit; };
+    show();
+    inp.oninput = () => { P[k] = +inp.value; show(); setPresetOn(); overlayOff(); renderReadout(); rerun(false, 250); renderCode(); };
+    w.append(document.createTextNode(p.label + " "), inp, out); sl.appendChild(w);
+  });
+  (st.presets || []).forEach(id => {
+    const p = preset(id); if (!p || editing) return;
+    const b = document.createElement("button"); b.type = "button"; b.textContent = p.label; b.dataset.id = id;
+    b.onclick = () => { for (const q of CFG.params) P[q.key] = q.value; Object.assign(P, p.values); overlayOff(); renderControls(); renderCode(); rerun(false); };
+    pr.appendChild(b);
+  });
+  setPresetOn(); renderReadout();
+}
+/* 실시간 수치: step.readout[{label, expr, unit, digits}] — expr는 P(슬라이더 값)와 Math 함수를 쓰는 JS 식. 문자열을 돌려주면 그대로 보인다 */
+function renderReadout() {
+  const box = $("readout"), list = step().readout || [];
+  box.hidden = !list.length || userSrc !== null;
+  box.innerHTML = list.map(r => {
+    let v; try { v = new Function("P", "with(Math){return (" + r.expr + ");}")(P); } catch (e) { v = NaN; }
+    const txt = typeof v === "string" ? v : (Number.isFinite(v) ? v.toFixed(r.digits ?? 2) + (r.unit ? " " + r.unit : "") : "?");
+    return '<span class="ro"><span class="rl">' + esc(r.label) + "</span> <b>" + sub(esc(txt)) + "</b></span>";
+  }).join("");
+}
+function setPresetOn() {
+  document.querySelectorAll("#presets button").forEach(b => {
+    const p = preset(b.dataset.id); if (!p) return;
+    const base = {}; for (const q of CFG.params) base[q.key] = q.value; Object.assign(base, p.values);
+    b.classList.toggle("on", CFG.params.every(q => Math.abs(P[q.key] - base[q.key]) < 1e-12));
+  });
+}
+function overlayOff() { overlay = false; }
+
+function renderSay() {
+  const st = step(), pane = $("paneSay"), who = CFG.expert || {};
+  let h = '<div class="bubble"><div class="avatar" aria-hidden="true">' + esc(who.emoji || "🧑‍🏫") + '</div><div class="say">' +
+    '<div class="who">' + esc(who.name || "선생님") + (who.role ? " · " + esc(who.role) : "") + " · " + LEVELS.find(l => l[0] === level)[1] + "</div>" +
+    "<h2>" + esc(st.title) + "</h2>" + paras(lv(st.say)) + "</div></div>";
+  if (st.predict) h += predictHtml(st);
+  if (st.formula && st.formula.length) {
+    h += '<div class="box eq"><h3>📐 핵심 식</h3>' + st.formula.map(f => (f.eq_html ? '<div class="line">' + f.eq_html + "</div>" : "") + (f.text ? '<div class="note">' + sub(esc(lv(f.text))) + "</div>" : "")).join("") + "</div>";
+  }
+  if (st.misconception) h += '<div class="box mis"><h3>⚠️ 이런 오해 조심!</h3>' + paras(lv(st.misconception)) + "</div>";
+  if (st.problem) h += problemHtml(st);
+  if (st.cards && st.cards.length) {
+    h += '<div class="box life"><h3>🌏 우리 생활 속에서</h3><div class="cards">' + st.cards.map((c, i) =>
+      '<div class="card"><h4>' + esc(c.icon || "") + " " + esc(c.title) + "</h4>" + paras(lv(c.text)) +
+      (c.preset ? '<button type="button" class="btn go" data-card="' + i + '">🔭 장면으로 보기</button>' : "") + "</div>").join("") + "</div></div>";
+  }
+  h += '<div class="nav"><button type="button" class="btn" id="bPrev"' + (cur === 0 ? " disabled" : "") + '>◀ 이전</button><span class="cnt">' + (cur + 1) + " / " + CFG.steps.length +
+    '</span><button type="button" class="btn pri" id="bNext"' + (cur === CFG.steps.length - 1 ? " disabled" : "") + ">다음 ▶</button></div>";
+  pane.innerHTML = h;
+  $("bPrev").onclick = () => go(cur - 1); $("bNext").onclick = () => go(cur + 1);
+  wirePredict(st); wireProblem(st);
+  pane.querySelectorAll("[data-card]").forEach(b => b.onclick = () => {
+    const p = preset(st.cards[+b.dataset.card].preset); if (!p) return;
+    for (const q of CFG.params) P[q.key] = q.value; Object.assign(P, p.values); overlayOff(); renderControls(); renderCode(); rerun(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+}
+function paras(t) { return String(t).split(/\n\n+/).map(x => "<p>" + sub(x) + "</p>").join(""); }
+
+function predictHtml(st) {
+  const pd = st.predict, a = answered[cur];
+  let h = '<div class="box pred"><h3>🤔 먼저 예측해 보세요</h3><div>' + sub(esc(lv(pd.q))) + '</div><div class="opts">';
+  pd.options.forEach((o, i) => {
+    let c = "";
+    if (a !== undefined) c = i === pd.answer ? "right" : (i === pickIdx[cur] ? "wrong" : "");
+    h += '<button type="button" data-opt="' + i + '" class="' + c + '"' + (a !== undefined ? " disabled" : "") + ">" + sub(esc(lv(o))) + "</button>";
+  });
+  h += "</div>";
+  if (a !== undefined) h += '<div class="fb ' + (a ? "ok" : "no") + '">' + sub(esc(lv(a ? pd.right : pd.wrong))) + "</div>";
+  else h += '<div style="margin-top:6px"><button type="button" class="btn" id="bSkipPred">예측 없이 시작 ▶</button></div>';
+  return h + "</div>";
+}
+function wirePredict(st) {
+  if (!st.predict) return;
+  document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => {
+    const i = +b.dataset.opt; pickIdx[cur] = i; answered[cur] = (i === st.predict.answer);
+    renderSay(); resume();
+  });
+  const s = $("bSkipPred"); if (s) s.onclick = () => { answered[cur] = null; pickIdx[cur] = -1; renderSay(); resume(); };
+}
+function resume() { paused = false; syncPause(); const w = $("frame").contentWindow; if (w) w.postMessage({ type: "pause", v: false }, "*"); }
+
+function problemHtml(st) {
+  const pb = st.problem, a = answered[cur], hn = hintN[cur] || 0;
+  let h = '<div class="box prob"><h3>✏️ 문제</h3><div>' + paras(lv(pb.q)) + "</div>" +
+    '<div class="ansrow"><input id="ans" inputmode="decimal" autocomplete="off" placeholder="답"> <span>' + sub(esc(pb.unit || "")) + '</span><button type="button" class="btn pri" id="bAns">확인</button>' +
+    '<button type="button" class="btn" id="bHint"' + (hn >= pb.hints.length ? " disabled" : "") + ">💡 힌트 " + hn + "/" + pb.hints.length + "</button>" +
+    (pb.check_code ? '<button type="button" class="btn" id="bCheck">🔬 내 답으로 시뮬 확인</button>' : "") +
+    '<button type="button" class="btn" id="bSol">📖 풀이</button></div><div id="probFb">';
+  for (let i = 0; i < hn; i++) h += '<div class="fb hint">💡 ' + sub(esc(lv(pb.hints[i]))) + "</div>";
+  if (a === true) h += '<div class="fb ok">✅ 정답이에요! ' + sub(esc(lv(pb.right_note || ""))) + "</div>";
+  if (a === false) h += '<div class="fb no">❌ 다시 계산해 봐요. 단위와 자릿수를 확인하고 힌트를 써 보세요.</div>';
+  if (overlay && pb.check_note) h += '<div class="fb sol">🔬 ' + sub(esc(lv(pb.check_note))) + "</div>";
+  if (solShown[cur]) h += '<div class="fb sol"><b>풀이</b>' + paras(lv(pb.solution)) + "</div>";
+  return h + "</div></div>";
+}
+function parseNum(s) { s = String(s).trim().replace(/,/g, ".").replace(/[×x]\s*10\^?/i, "e").replace(/\s+/g, ""); const v = Number(s); return Number.isFinite(v) && s !== "" ? v : NaN; }
+function wireProblem(st) {
+  if (!st.problem) return; const pb = st.problem;
+  const check = () => {
+    const v = parseNum($("ans").value);
+    if (Number.isNaN(v)) { $("probFb").insertAdjacentHTML("afterbegin", '<div class="fb no">숫자로 입력해 주세요. 예: 7.9 또는 5.97e24</div>'); return; }
+    const tol = pb.tol ?? 0.03, ok = pb.answer === 0 ? Math.abs(v) <= tol : Math.abs(v - pb.answer) <= Math.abs(pb.answer) * tol;
+    answered[cur] = ok; const keep = $("ans").value; renderSay(); $("ans").value = keep;
+  };
+  $("bAns").onclick = check; $("ans").onkeydown = e => { if (e.key === "Enter") check(); };
+  $("bHint").onclick = () => { hintN[cur] = Math.min(pb.hints.length, (hintN[cur] || 0) + 1); const k = $("ans").value; renderSay(); $("ans").value = k; };
+  $("bSol").onclick = () => { solShown[cur] = !solShown[cur]; const k = $("ans").value; renderSay(); $("ans").value = k; };
+  const c = $("bCheck"); if (c) c.onclick = () => {
+    const v = parseNum($("ans").value);
+    if (Number.isNaN(v)) { $("probFb").insertAdjacentHTML("afterbegin", '<div class="fb no">먼저 위 칸에 내 답을 숫자로 입력해 보세요. 시뮬이 내 답으로 실행됩니다.</div>'); return; }
+    lastAns[cur] = v; overlay = true;
+    const k = $("ans").value; renderSay(); $("ans").value = k; renderCode(); rerun(false);
+  };
+}
+
+function renderCode() {
+  const pane = $("paneCode");
+  if (userSrc !== null) {
+    pane.innerHTML = '<div class="codebar"><b>✏️ 고쳐 쓰는 중</b> 숫자나 식을 바꾸고 실행해 보세요.</div>' +
+      '<textarea class="code" id="ta" spellcheck="false" aria-label="VPython 코드"></textarea>' +
+      '<div class="codebar" style="margin-top:8px"><button type="button" class="btn pri" id="bRun">▶ 이 코드로 실행</button><button type="button" class="btn" id="bRevert">↩ 원래 코드로</button></div>';
+    $("ta").value = userSrc; $("ta").oninput = () => { userSrc = $("ta").value; };
+    $("ta").onkeydown = e => { if (e.key === "Tab") { e.preventDefault(); const t = e.target, s = t.selectionStart; t.value = t.value.slice(0, s) + "    " + t.value.slice(t.selectionEnd); t.selectionStart = t.selectionEnd = s + 4; userSrc = t.value; } };
+    $("bRun").onclick = () => rerun(false);
+    $("bRevert").onclick = () => { userSrc = null; renderCode(); renderControls(); rerun(false); };
+    return;
+  }
+  const L = buildLines(cur);
+  let h = '<div class="codebar"><span><span class="legend"></span> 초록 줄 = 이번 단계에서 추가된 코드</span>' +
+    '<button type="button" class="btn" id="bEdit" style="margin-left:auto">✏️ 코드 고쳐서 실행</button></div><pre class="code" aria-label="VPython 코드">';
+  L.forEach((l, i) => {
+    const m = l.t.match(/^(.*?)(#.*)$/);
+    const body = m ? esc(m[1]) + '<span class="c">' + esc(m[2]) + "</span>" : esc(l.t);
+    h += '<span class="ln ' + l.kind + '"><i>' + (i + 1) + "</i>" + body + "</span>";
+  });
+  pane.innerHTML = h + "</pre>";
+  $("bEdit").onclick = () => { userSrc = programText(L); renderCode(); renderControls(); };
+}
+
+function setTab(t) { tab = t; $("paneSay").hidden = t !== "say"; $("paneCode").hidden = t !== "code"; $("tabSay").className = t === "say" ? "on" : ""; $("tabCode").className = t === "code" ? "on" : ""; }
+$("tabSay").onclick = () => setTab("say"); $("tabCode").onclick = () => setTab("code");
+
+function go(i) {
+  if (i < 0 || i >= CFG.steps.length) return;
+  const before = programNow();
+  cur = i; seen.add(i); userSrc = null; overlay = false;
+  resetParams(step());
+  renderPhases(); renderControls(); renderSay(); renderCode();
+  const after = programNow();
+  if (after !== before || lastSrc === null) rerun(!!(step().predict && answered[cur] === undefined));
+}
+function programNow() { return programText(buildLines(cur)); }
+
+document.addEventListener("keydown", e => {
+  if (/INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ""))) return;
+  if (e.key === "ArrowRight") go(cur + 1); else if (e.key === "ArrowLeft") go(cur - 1);
+});
+let rzT = 0;
+window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { const w = $("sceneWrap").clientWidth; if (Math.abs(w - frameWidth) > 40) rerun(false); }, 500); });
+
+$("subject").textContent = CFG.subject || "";
+for (const p of CFG.params) P[p.key] = p.value;
+renderLevel();
+resetParams(step());
+renderPhases(); renderControls(); renderSay(); renderCode(); setTab("say");
+rerun(!!step().predict, 50);
+
+/* 점검용 훅 (lessoncheck.mjs) */
+window.__lesson = {
+  count: CFG.steps.length, go,
+  // 장면을 다시 실행하지 않고 글·조작부만 그린다(점검 속도용)
+  view: i => { cur = i; seen.add(i); userSrc = null; overlay = false; resetParams(step()); renderPhases(); renderControls(); renderSay(); renderCode(); },
+  setLevel: id => { level = id; renderLevel(); renderSay(); renderCode(); },
+  status: () => ({ s: lastStatus, err: lastError, cur, level }),
+  steps: () => CFG.steps.map(s => ({ id: s.id, code: !!s.code, check: !!(s.problem && s.problem.check_code), answer: s.problem ? s.problem.answer : null })),
+  // 문제 단계에서 '내 답으로 시뮬 확인'을 작성자의 정답으로 눌러 본다
+  tryCheck: () => { const a = $("ans"), b = $("bCheck"); if (!a || !b) return false; a.value = String(step().problem.answer); b.click(); return true; },
+};
+</script>
+</body>
+</html>

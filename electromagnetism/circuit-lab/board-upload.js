@@ -115,7 +115,7 @@
         body = await res.json();
       } catch (e) { throw new Error('컴파일 서버에 연결하지 못했어요. 잠시 뒤 다시 해 보세요.'); }
       if (body.ok) return body.hex;
-      if (!body.busy || n >= 20) throw new Error(body.error || '컴파일하지 못했어요.');
+      if (!body.busy || n >= 40) throw new Error(body.error || '컴파일하지 못했어요.');
       note('차례를 기다리는 중… (다른 사람 코드를 컴파일하고 있어요)');
       await sleep(1500 + Math.random() * 1500);
     }

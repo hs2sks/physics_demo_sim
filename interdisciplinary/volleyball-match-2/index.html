@@ -776,7 +776,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
   function doDump(m, ph, err) {
     const t = ph.team, p0 = at(ph.flight, ph.dumpTap), dir = t === 0 ? 1 : -1;
     const pos = copy(ph.pos); pos[t][ph.setter] = [p0[0] - 0.2 * dir, p0[1]];
-    const v = Object.assign({}, ph, { kind: 'set', pos, actor: ph.setter, choice: 6, tap: ph.dumpTap, moveT: 0.25, atkY: p0[1], zc: 2.9, back: false, sloppy: false, tossTight: 1, misLane: null, run: { take: [p0[0], p0[1]], land: [p0[0], p0[1]] } });
+    const v = Object.assign({}, ph, { kind: 'set', pos, actor: ph.setter, choice: 6, tap: ph.dumpTap, moveT: 0.25, atkY: p0[1], zc: 2.55, back: false, sloppy: false, tossTight: 1, misLane: null, run: { take: [p0[0], p0[1]], land: [p0[0], p0[1]] } });
     return doSpike(m, v, { err, course: 2, jumpErr: null, pre: null });
   }
   function doSet(m, ph, choice) {
@@ -2293,7 +2293,7 @@ const Fx = (function () {
     const power = down ? 0 : 1 + (moved ? Math.max(0, Math.min(1, Math.max(byLen, byFlick))) : 0);
     return { dist, moved, down, power };
   }
-  let pwHit = null, pwWas = '', dumpErr = null, pickAt = null;                                                       // 방금 친 세기(장면이 넘어가도 잠깐 보여 준다)
+  let pwHit = null, pwWas = '', dumpErr = null, pickAt = null, dumped = null, poseLog = null;                                                       // 방금 친 세기(장면이 넘어가도 잠깐 보여 준다)
   function gauge() {
     const k = ph && M && !card && $('over').hidden ? ph.kind : '', mine = k && human(ph.team), atk = k === 'set' && mine, serve = k === 'toss' && mine;
     if (pwHit && performance.now() > pwHit.until) pwHit = null;
@@ -2598,6 +2598,7 @@ const Fx = (function () {
       Cheer.point(p.winner === me, p.tag);
       timeoutButton();
     }
+    if (prev && prev.kind === 'pass' && p.kind !== 'set') { const c = human(prev.team) ? picked : ai && ai.choice; if (c === 6 && prev.opts.includes(6)) dumped = { team: prev.team, i: prev.setter, until: clock + 0.18 }; }
     if (pwHit && !pwHit.speed && p.kind === 'recv' && !p.info.touch) { pwHit.speed = p.info.speed; pwHit.until = performance.now() + 1100; }   // 친 공의 빠르기
     if (net2) afterEnter();
   }
@@ -2979,7 +2980,8 @@ const Fx = (function () {
         hitter = true; jump = arc(P.tap, P.kind === 'toss' ? 0.65 : 0.85);
         if (jump > 0 || t > P.tap) pose = t < P.tap - 0.07 ? 'cock' : t < P.tap + 0.1 ? 'swing' : 'follow';
       }
-      if (P && P.kind === 'pass' && P.team === team && P.setter === i && dumping()) { hitter = true; jump = arc(P.dumpTap, 0.75); if (jump > 0) pose = t < P.dumpTap - 0.07 ? 'cock' : 'swing'; }
+      if (P && P.kind === 'pass' && P.team === team && P.setter === i && P.opts.includes(6) && (dumping() || human(team) || net2)) { jump = arc(P.dumpTap, 0.75); if (dumping()) { hitter = true; if (jump > 0) pose = t < P.dumpTap - 0.07 ? 'cock' : 'swing'; } else if (jump > 0.1) pose = 'set'; }   // 긋기 전에도 뛰어 둔다(점프 토스)
+      if (dumped && dumped.team === team && dumped.i === i && clock < dumped.until) pose = 'swing';             // 바로 공격: 넘긴 직후의 팔 동작
       if (P && P.kind === 'set' && P.decoy === i && P.team === team) { jump = arc(0.42, 0.6); if (jump > 0) pose = 'cock'; }
       const blocker = block && block.team === team && block.blockers.includes(i);
       if (blocker && block.jt !== null) { jump = arc(block.jt + 0.28, 0.75); if (jump > 0) pose = 'block'; }
@@ -3056,6 +3058,7 @@ const Fx = (function () {
     }
     t += dt * ph.rate * (ph.kind === 'pass' && !dr && !dumping() && (human(ph.team) ? picked !== null : !!(net2 && got)) ? 3 : 1);   // 토스 칸이 정해지면 남은 패스를 빨리 감는다(대전 포함)
     if (ph.kind === 'dead') { hold += dt; if (M.winner !== null ? hold > 2.8 : hold > Math.max(1.6, ph.dur / ph.rate)) next(); return; }   // 공이 다 떨어지면 바로
+    if (sw && sw.kind === 'pick' && !sw.done && performance.now() - sw.t0 < 250 && ph.kind === 'pass' && ph.opts.includes(6) && picked === null && sw.at >= ph.dumpTap - EARLY * ph.rate) t = Math.min(t, Math.max(ph.dumpTap, sw.at));   // 긋는 동안 공이 더 떨어지지 않는다
     if (ph.kind === 'pass') {
       const end = dumping() ? ph.dumpTap : ph.dur;                                   // 바로 공격은 공이 내려오는 그 높이에서 친다
       if (t >= end) {

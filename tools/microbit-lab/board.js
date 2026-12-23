@@ -16,6 +16,7 @@
 
   const { createUSBConnection, MicropythonFsHex, microbitBoardId } = window.MBUSB;
   const usb = createUSBConnection({ deviceSelectionMode: 'UseAnyAllowed' });
+  usb.initialize();                             // 선을 뽑는 것 등을 감지하게 한다
   let busy = false, live = false;              // live: 실제 보드의 출력을 화면에 보이는 중
   let firmware = null;
   const loadFirmware = () => firmware || (firmware = Promise.all(FW.map(async ([file, v]) => {

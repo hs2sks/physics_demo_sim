@@ -140,7 +140,7 @@
     #bu-state.bad{color:#b3261e;font-weight:700}#bu-state.ok{color:#1e8f4e;font-weight:700}
     #bu-in{flex:1;min-width:120px;font:13px ui-monospace,Consolas,monospace;padding:5px 8px;border:1px solid #cfd8e3;border-radius:6px}</style>
     <div class="row"><b>🔌 실제 보드 (UNO)</b><button id="bu-pick">보드 연결</button><button id="bu-go" class="primary">⬆ 실제 보드에 올리기</button><span id="bu-state" role="status"></span></div>
-    <div>USB로 UNO를 꽂아요. 처음 한 번만 [보드 연결]에서 장치를 고르면 다음부터는 자동으로 잡혀요. 배선은 위에서 만든 회로와 같게 해야 해요.</div>
+    <div>USB로 UNO를 꽂아요. 처음에는 [보드 연결]에서 장치를 골라요. 한 번 고른 보드는 다음부터 자동으로 잡혀요(일부 호환 보드는 다시 꽂을 때마다 골라야 할 수 있어요). 배선은 위에서 만든 회로와 같게 해야 해요.</div>
     <pre id="bu-err" hidden></pre>
     <div id="bu-mon" hidden><b>📡 실제 보드의 시리얼 출력</b><pre id="bu-out" data-no-i18n></pre>
       <div class="row"><input id="bu-in" maxlength="80" autocomplete="off" aria-label="실제 보드로 보낼 글" placeholder="보드로 보낼 글 — Enter"><button id="bu-stop">출력 그만 보기</button></div></div>`;

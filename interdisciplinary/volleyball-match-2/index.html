@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b1522">
 <title>스파이크 식스 2 (Spike Six 2)</title>
-<meta name="description" content="서브·리시브·토스·스파이크·블로킹을 직접 하는 6인제 배구 게임. 5개 리그 승급과 랭킹.">
+<meta name="description" content="빠른 전개의 6인제 배구 게임. 5개 리그 승급과 랭킹, 1:1 대전, 학급 대회.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
@@ -1858,7 +1858,6 @@ const Fx = (function () {
 'use strict';
 (function () {
   const E = window.VB, $ = id => document.getElementById(id);
-  const LOCAL = true;                                                                  // 2탄: 랭킹 서버에 기록을 보내지 않는다
   const API = (new URLSearchParams(location.search).get('api') || 'https://board.crazyray.uk/api/vb').replace(/\/$/, '');
 
   /* ---------- 저장 ---------- */
@@ -1894,9 +1893,13 @@ const Fx = (function () {
   let flushing = null;
   const flush = () => flushing || (flushing = doFlush().finally(() => { flushing = null; }));
   async function doFlush() {
-    if (LOCAL) { put('queue', []); return { ok: true }; }                        // 2탄은 기록을 이 기기에만 둔다(1탄 랭킹과 섞지 않는다)
     const pf = get('profile', null); if (!pf) return { ok: false, error: 'noprofile' };
     let r = await call('POST', '/register', { token: pf.token, nick: pf.nick, cls: pf.cls });
+    const v1 = oldProfile();
+    if (r.status === 409 && sameName(v1, pf.nick, pf.cls) && v1.token !== pf.token) {   // 1탄에서 쓰던 내 닉네임: 그 기록을 이어 받는다
+      pf.token = v1.token; put('profile', pf); r = await call('POST', '/register', { token: pf.token, nick: pf.nick, cls: pf.cls });
+    }
+    put('clash', r.status === 409);
     if (!r.ok) return r;
     let server = r.state;
     while (get('queue', []).length) {
@@ -1913,7 +1916,9 @@ const Fx = (function () {
   /* ---------- 1:1 대전 ----------
      방을 만든 쪽(host)이 엔진을 돌려 장면을 보내고, 참가한 쪽(guest)은 자기 차례의 입력만 보낸다. 서버는 전달만 한다. */
   const nickName = () => (get('profile', null) || {}).nick || oldNick() || '선수';
-  const oldNick = () => { try { return JSON.parse(localStorage.getItem('vb.profile')).nick; } catch (e) { return null; } };   // 1탄에서 정한 닉네임(읽기만)
+  const oldProfile = () => { try { return JSON.parse(localStorage.getItem('vb.profile')); } catch (e) { return null; } };   // 1탄에서 정한 닉네임(읽기만)
+  const oldNick = () => (oldProfile() || {}).nick || null;
+  const sameName = (p, nick, cls) => !!p && !!p.token && String(p.nick).toLowerCase() === nick.toLowerCase() && String(p.cls || '').toLowerCase() === cls.toLowerCase();
   const snapshot = () => E.snap(M);
   function send(msg) {                                                               // 순서를 지켜 한 개씩 보낸다
     const n = net2; if (!n) return;
@@ -2167,7 +2172,7 @@ const Fx = (function () {
     closeTimeout(); pause = 0; endDrill(); me = 0; net2 = null; tut = kind === 'tutorial' ? new Set() : null; card = false; $('coach').hidden = true;
     streak = [0, 0]; mpKey = ''; lastScorer = null; celeb = null; $('stage').classList.remove('mp'); Cutin.hide();
     if (kind === 'tutorial') level = 1;
-    if (kind === 'league') { closeAbandoned(); level = state().league; open = { mid: hex(12), league: level }; put('open', open); const pf = get('profile', null); if (pf && !LOCAL) flush().then(r => r.ok && open && call('POST', '/start', { token: pf.token, mid: open.mid })); }
+    if (kind === 'league') { closeAbandoned(); level = state().league; open = { mid: hex(12), league: level }; put('open', open); const pf = get('profile', null); if (pf) flush().then(r => r.ok && open && call('POST', '/start', { token: pf.token, mid: open.mid })); }
     else open = null;
     mode = kind;
     M = E.newMatch({ level, seed: parseInt(hex(4), 16) });
@@ -2686,12 +2691,13 @@ const Fx = (function () {
     showPanel(`<h1>🏐 스파이크 식스 2</h1>
       <div class="card"><div class="lg">${E.LEAGUES.map((n, i) => `<span class="${i + 1 === s.league ? 'on' : i + 1 < s.league ? 'done' : ''}">${n}</span>`).join('')}</div>
         <p><b>${E.LEAGUES[s.league - 1]} 리그</b> · ${s.points}점${s.league < 5 ? ` (승급 ${E.PROMOTE}점)` : ' (최상위)'} · ${s.wins}승 ${s.losses}패</p>
-        <button class="big" data-go="league">리그전 시작</button><p class="s">2탄의 리그 기록은 이 기기에만 저장됩니다.</p>
+        <button class="big" data-go="league">리그전 시작</button>
         <p class="s">승리 +3(5점 차 이상 +4), 패배 −2. 중간에 나가면 패배로 처리됩니다. 11점 선취(듀스는 15점까지).</p></div>
       <button class="green" data-go="learn">🔰 처음이라면: 배우기 · 연습</button>
-      <button class="big" data-go="pvp">👥 1:1 대전</button>
+      ${tour ? `<button class="green" data-go="tour">🏆 대회 계속하기 (${esc(tour.name)})</button>` : ''}
+      <button class="big" data-go="pvp">👥 1:1 대전</button><button class="big" data-go="tourform">🏆 학급 대회</button>
       <div class="card"><b>연습 경기</b> <span class="s">점수에 안 들어감</span><div class="row">${E.LEAGUES.map((n, i) => `<button data-go="p${i + 1}">${i + 1}. ${n}</button>`).join('')}</div></div>
-      <div class="row"><button data-go="style">🎨 꾸미기</button><button data-go="how">❓ 방법</button></div>`);
+      <div class="row"><button data-go="style">🎨 꾸미기</button><button data-go="rank">📊 랭킹</button><button data-go="how">❓ 방법</button><button data-go="name">${pf ? '✏ ' + esc(pf.nick) : '✏ 닉네임 정하기'}</button></div>${pf && get('clash', false) ? '<p class="s">이 반에 같은 닉네임이 있어 기록이 랭킹에 올라가지 않아요. ✏ 단추로 바꿔 주세요.</p>' : ''}`);
   }
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   function how() {
@@ -2709,7 +2715,7 @@ const Fx = (function () {
       <button class="green" data-go="learn">🔰 배우기 · 연습</button><button data-go="home">돌아가기</button>`);
   }
   function nameForm(msg) {
-    const pf = get('profile', null) || {};
+    const pf = get('profile', null) || oldProfile() || {};
     showPanel(`<h2>닉네임</h2><p class="s">실명·학번은 쓰지 마세요. 랭킹에 보입니다.</p>
       <label>닉네임(2~10자)<input id="nick" maxlength="10" value="${esc(pf.nick || '')}"></label>
       <label>반 코드(선택)<input id="cls" maxlength="12" value="${esc(pf.cls || '')}" placeholder="예: 물리A"></label>
@@ -2720,9 +2726,9 @@ const Fx = (function () {
     if (!/^[0-9A-Za-z가-힣_\- ]{2,10}$/.test(nick) || /\d{4,}/.test(nick)) { $('msg').textContent = '닉네임은 2~10자의 한글·영문·숫자이고, 숫자를 4자리 이상 쓸 수 없어요.'; return; }
     if (cls && !/^[0-9A-Za-z가-힣_\- ]{1,12}$/.test(cls)) { $('msg').textContent = '반 코드는 한글·영문·숫자 12자까지예요.'; return; }
     const old = get('profile', null);
-    put('profile', { nick, cls, token: old ? old.token : hex(20) });
+    put('profile', { nick, cls, token: sameName(oldProfile(), nick, cls) ? oldProfile().token : old ? old.token : hex(20) });
     const r = await flush();
-    if (r.status === 409) { put('profile', old); nameForm(esc(r.msg || '이미 쓰는 닉네임이에요.')); return; }
+    if (r.status === 409) { put('profile', old); put('clash', false); nameForm(esc(r.msg || '이미 쓰는 닉네임이에요.')); return; }
     home();
   }
   async function rank(mineOnly) {

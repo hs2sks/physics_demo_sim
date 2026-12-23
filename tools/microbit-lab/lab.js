@@ -382,6 +382,9 @@ input.onButtonPressed(Button.B, function () {
     else if (d.kind === 'internal_error') status('시뮬레이터에 문제가 생겼어요. 새로고침해 주세요.', true);
   });
 
+  window.addEventListener('mb-upload', () => { toSim({ kind: 'stop' }); serialBreak(); status(''); });   // board.js: 실제 보드에 올리기
+  window.addEventListener('mb-serial', e => onSerial(e.detail));
+
   /* ── 시리얼·그래프 ── */
   let line = '', log = '', head = null, pts = [];
   const NUM = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;

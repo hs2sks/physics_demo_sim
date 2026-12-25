@@ -82,7 +82,7 @@ def lab_and_gallery():
         assert it["href"] in by_href, it["href"]
         lab.append(dict(id="lab-" + it["model"], t=it["t"], d=it["d"], u="../../" + it["href"], k="t", model=it["model"], area=it["area"]))
     used = {it["href"] for it in spec}
-    order = ["mechanics", "electromagnetism", "optics", "modern-physics", "thermodynamics", "semiconductor", "interdisciplinary", "chemistry", "biology", "earth-science", "math"]
+    order = ["mechanics", "electromagnetism", "optics", "modern-physics", "thermodynamics", "semiconductor", "interdisciplinary", "conservation", "chemistry", "biology", "earth-science", "math"]
     rest = [x for x in cat if x["href"] not in used and not x.get("wip") and x["field"] in order]   # 분석 도구(tools)는 시뮬레이션이 아니라 뺀다
     rest.sort(key=lambda x: order.index(x["field"]))
     gal = []

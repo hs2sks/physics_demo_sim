@@ -234,13 +234,17 @@ const WS_CONFIG = {
    "tab": "lab",
    "name": "불상 속 단면 되살리기",
    "animated": true,
-   "desc": "한 방향 사진으로는 속이 겹쳐 보입니다. 촬영 방향을 1 → 6 → 30 → 180 으로 늘려 보고, 보정을 켜서 무엇이 들어 있는지 알아내 보세요.",
+   "desc": "한 방향 사진으로는 속이 겹쳐 보입니다. 촬영 방향을 골라 1 → 6 → 30 → 180 으로 늘려 보고, 보정을 켜서 무엇이 들어 있는지 알아내 보세요.",
    "choices": [
     {
      "key": "n",
      "label": "촬영 방향",
-     "value": "1",
+     "value": "0",
      "options": [
+      {
+       "value": "0",
+       "label": "찍기 전"
+      },
       {
        "value": "1",
        "label": "1"
@@ -382,11 +386,13 @@ function objects(y) {
 const inside = (o, x, z) => ((x - o.x) / o.a) ** 2 + ((z - o.z) / o.b) ** 2 <= 1;
 const muAt = (L, x, z) => L.reduce((s, o) => inside(o, x, z) ? s + o.mu : s, 0);
 function nameAt(L, x, z) { for (let i = L.length - 1; i >= 0; i--) if (inside(L[i], x, z)) return L[i].id; return 'air'; }
+const SUB = 4;
 function project(L, th) {                       // 방향 th 에서 검출기 K칸이 받는 Σμ·길이 (타원의 현 길이로 정확히)
   const c = Math.cos(th), s = Math.sin(th), p = new Float64Array(K);
   for (const o of L) {
     const A2 = (o.a * c) ** 2 + (o.b * s) ** 2, s0 = o.x * c + o.z * s;
-    for (let k = 0; k < K; k++) { const u = -FOV / 2 + k * DX - s0; if (u * u < A2) p[k] += o.mu * 2 * o.a * o.b * Math.sqrt(A2 - u * u) / A2; }
+    for (let k = 0; k < K; k++) for (let m = 0; m < SUB; m++) {   // 검출기 한 칸은 폭 DX 전체로 받는다
+      const u = -FOV / 2 + (k + (m + 0.5) / SUB - 0.5) * DX - s0; if (u * u < A2) p[k] += o.mu * 2 * o.a * o.b * Math.sqrt(A2 - u * u) / A2 / SUB; }
   }
   return p;
 }
@@ -438,7 +444,7 @@ function draw(api) {
   S.narrow = v.narrow;
   const key = P.level + '|' + n;
   if (key !== S.key) { S.key = key; S.scan = newScan(lv.y, n); S.t = 0; S.pick = null; }
-  const sc = S.scan;
+  const sc = S.scan, na = Math.max(1, n);
   ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, api.width, api.height);
   ctx.save(); ctx.translate(v.ox, v.oy); ctx.scale(v.k, v.k);
   // A: 불상 겉모습 또는 (1방향일 때) 정면 X선 사진
@@ -450,7 +456,7 @@ function draw(api) {
   ctx.strokeStyle = COL.mark; ctx.lineWidth = 2; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.moveTo(ax, ly); ctx.lineTo(ax + aw, ly); ctx.stroke(); ctx.setLineDash([]);
   txt(ctx, lv.name + ' 높이', ax + 4, ly - 6, COL.mark, 13);
   // B: 위에서 본 촬영 장치 — 불상은 그대로, X선원과 검출기가 돈다
-  const [bx, by, bw] = v.B, s = bw / 108, mx = bx + bw / 2, mz = by + bw / 2, th = Math.max(0, sc.done - 1) * Math.PI / n;
+  const [bx, by, bw] = v.B, s = bw / 108, mx = bx + bw / 2, mz = by + bw / 2, th = Math.max(0, sc.done - 1) * Math.PI / na;
   txt(ctx, '위에서 본 모습: 불상은 그대로, 장치가 돎', bx, by - 16, COL.text, 15);
   ctx.save(); ctx.translate(mx, mz); ctx.scale(s, s);
   const a = halfAt(lv.y); ctx.fillStyle = '#8a6a2a'; ctx.beginPath(); ctx.ellipse(0, 0, a, a * depth(lv.y), 0, 0, 2 * Math.PI); ctx.fill();
@@ -464,7 +470,7 @@ function draw(api) {
     p.forEach((q, k) => { const x = -36 + k * DX, y = -42 - Math.min(1, q / mx0) * 11; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
   }
   ctx.restore();
-  txt(ctx, `촬영 ${sc.done} / ${n} 방향`, mx, by + bw + 22, COL.ray, 17, 'center');
+  txt(ctx, n ? `촬영 ${sc.done} / ${n} 방향` : '찍기 전: 촬영 방향을 고르세요', mx, by + bw + 22, COL.ray, 17, 'center');
   txt(ctx, '보랏빛 선: 검출기가 받은 그림자(클수록 많이 흡수)', mx, by + bw + 44, COL.dim, 12, 'center');
   // C: 되살린 단면
   const [cx, cy, cw] = v.C;
@@ -475,6 +481,7 @@ function draw(api) {
   o.putImageData(d, 0, 0); ctx.drawImage(off, cx, cy, cw, cw);
   ctx.strokeStyle = '#4a5a8a'; ctx.lineWidth = 1; ctx.strokeRect(cx, cy, cw, cw);
   const ready = n === 180 && filt && sc.done === n;
+  if (n === 1) txt(ctx, '밝을수록 많이 흡수 (밝기는 보기 좋게 조정)', ax + aw / 2, ay + ah + 20, COL.dim, 12, 'center');
   let info = ready ? '단면을 누르면 무엇인지 알려 줍니다' : '180방향 + 보정에서 누르면 판별합니다';
   if (S.pick) {
     const [x, z] = S.pick, px = cx + (x + FOV / 2) / FOV * cw, pz = cy + (z + FOV / 2) / FOV * cw;
@@ -484,7 +491,7 @@ function draw(api) {
   txt(ctx, info, cx + cw / 2, cy + cw + 24, S.pick && ready ? COL.mark : COL.dim, 15, 'center');
   txt(ctx, filt ? '밝을수록 X선을 많이 흡수 (금속은 흰색에서 잘림)' : '보정 전: 겹쳐 더하기만 해서 뿌옇다', cx + cw / 2, cy + cw + 46, COL.dim, 12, 'center');
   ctx.restore();
-  api.setReadout([['높이', lv.name], ['촬영한 방향', `${sc.done} / ${n}`], ['보정', filt ? '켬' : '끔']]);
+  api.setReadout([['높이', lv.name], ['촬영한 방향', n ? `${sc.done} / ${n}` : '찍기 전'], ['보정', filt ? '켬' : '끔']]);
 }
 function toSlice(api, e) {
   const r = api.canvas.getBoundingClientRect(), v = view(api), [cx, cy, cw] = v.C;
@@ -499,7 +506,7 @@ const SIM = {
     api.canvas.addEventListener('click', e => { const p = toSlice(api, e); if (p) { S.pick = p; draw(api); } });
   },
   enter(api) { S.key = ''; api.setPlaying(true); },
-  reset(api) { api.setChoice('n', '1'); api.setChoice('level', 'chest'); api.setChoice('filt', 'off'); S.key = ''; api.setPlaying(true); api.refresh(); },
+  reset(api) { api.setChoice('n', '0'); api.setChoice('level', 'chest'); api.setChoice('filt', 'off'); S.key = ''; api.setPlaying(true); api.refresh(); },
   update(api) { draw(api); },
   frame(api, dt) {
     const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (playing === false || !S.scan) return;
@@ -516,7 +523,7 @@ const SIM = {
     // 검출기 간격 0.4 cm 로 0.7 cm 두께의 청동 벽을 표본 추출하므로 넓이 합과는 3% 까지 어긋난다
     T.push(['그림자의 합은 방향과 무관하고(0.5%) Σ(넓이×μ)와 3% 안', sums.every(v => Math.abs(v / area - 1) < 0.03 && Math.abs(v / sums[0] - 1) < 0.005), sums.map(v => v.toFixed(2)).join(', ') + ' / ' + area.toFixed(2)]);
     const p0 = project(L, 0);
-    const num = k => { let s = 0; const x = -FOV / 2 + k * DX; for (let z = -36; z < 36; z += 0.005) s += muAt(L, x, z + 0.0025) * 0.005; return s; };
+    const num = k => { let s = 0; for (let m = 0; m < SUB; m++) { const x = -FOV / 2 + (k + (m + 0.5) / SUB - 0.5) * DX; for (let z = -36; z < 36; z += 0.005) s += muAt(L, x, z + 0.0025) * 0.005 / SUB; } return s; };
     T.push(['타원 공식의 그림자 = 길을 잘게 잘라 더한 값', [30, 70, 91, 110, 150].every(k => Math.abs(num(k) - p0[k]) < 0.02), '']);
     const run = (objs, n) => { const s = { L: objs, n, done: 0, bp: new Float64Array(N * N), fbp: new Float64Array(N * N) }; while (s.done < n) shoot(s); return s; };
     const one = run([E(0, 90, 10, -6, 3, 3, 0.2, 'silk')], 180), at = (x, z) => Math.floor((z + 36) / DX) * N + Math.floor((x + 36) / DX);
@@ -530,9 +537,26 @@ const SIM = {
     const c0 = corr(scans[2], false), c1 = corr(scans[2], true);
     T.push(['보정하면 원래 단면과 더 닮음(상관계수)', c1 > c0 + 0.05, `${c0.toFixed(2)} → ${c1.toFixed(2)}`]);
     T.push(['속 물건이 모두 겉 윤곽 안에 있음', PARTS.every(p => [p.y0, p.y1, (p.y0 + p.y1) / 2].every(y => { const a = halfAt(y); return Math.abs(p.x) + p.a < a && Math.abs(p.z) + p.b < a * depth(y); })), '']);
+    // 되살린 영상(180방향+보정)에서 재료별 평균·흔들림. 물건 가장자리 0.6 cm 는 뺀다. [이웃 재료와의 μ 차]의 절반보다 흔들림이 작아야 한다
+    const gap = { hole: MU.silk, silk: MU.silk, wood: MU.paper - MU.wood, paper: MU.paper - MU.wood };
+    for (const lv of Object.values(LEVEL)) {
+      const st = stats(run(objects(lv.y), 180)), ids = ['hole', 'silk', 'wood', 'paper'];
+      T.push([`${lv.name}: 빈 곳 < 직물 < 나무 < 종이 순서`, ids.every((id, i) => !i || st[id].mean > st[ids[i - 1]].mean), ids.map(id => st[id].mean.toFixed(3)).join(' < ')]);
+      T.push([`${lv.name}: 흔들림이 재료 차이의 절반보다 작음`, ids.every(id => st[id].sd < gap[id] / 2), ids.map(id => st[id].sd.toFixed(3)).join(' ')]);
+    }
     return T;
   },
 };
+function stats(sc) {
+  const acc = {}, ring = [0, 1, 2, 3, 4, 5, 6, 7].map(t => [0.6 * Math.cos(t * Math.PI / 4), 0.6 * Math.sin(t * Math.PI / 4)]);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = -FOV / 2 + (i + 0.5) * DX, z = -FOV / 2 + (j + 0.5) * DX, id = nameAt(sc.L, x, z);
+    if (id === 'air' || !ring.every(([u, w]) => nameAt(sc.L, x + u, z + w) === id)) continue;
+    const a = acc[id] || (acc[id] = { n: 0, s: 0, q: 0 }), v = value(sc, true, j * N + i); a.n++; a.s += v; a.q += v * v;
+  }
+  for (const a of Object.values(acc)) { a.mean = a.s / a.n; a.sd = Math.sqrt(Math.max(0, a.q / a.n - a.mean ** 2)); }
+  return acc;
+}
 
 </script>
 <script>

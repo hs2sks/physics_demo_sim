@@ -36,6 +36,7 @@
     { id: 'microbit', ic: '📟', t: '마이크로비트 실험실', local: MICROBIT },
     { id: 'phyphox', ic: '📲', t: 'phyphox 실험실', local: PHYPHOX },
     { id: 'tracker', ic: '🎥', t: 'Tracker 영상 분석', local: TRACKER },
+    { id: 'grating', ic: '🌈', t: '회절격자 각도 스캔', local: 'labs/grating-scan/index.html' },
     { id: 'code', ic: '💻', t: '코드 작성방', board: '/code' },
     { id: 'labs', ic: '🔬', t: '실험 · 동아리' }
   ];
@@ -252,6 +253,7 @@
   function labTiles() {
     function lab(ic, t, d, slug) { return tile(ic, t, d, BOARD + '/lab/' + slug, '열기'); }
     return h('div', { class: 'tiles' }, [
+      tile('🌈', '회절격자 실험 · 각도 스캔 장치 만들기', '격자 실험 A~D, 설계도·배선도, 아두이노·마이크로비트 코드, 센서 4종 비교와 국내 구매처, 측정값 분석', 'labs/grating-scan/index.html', '열기'),
       tile('🧬', '머리카락 회절 · 레이저로 굵기 재기', '진행 가이드와 보고서를 한 화면에서 · 영상 따라 하기 → 우리 반 머리카락 데이터로 가설 세우기 · 폰·Tracker·phyphox·아두이노로 확장', 'labs/hair-diffraction/index.html', '열기'),
       lab('☀️', '태양전지 효율 측정', '멀티미터·아두이노로 I–V 곡선과 효율 측정 · 광원·날씨 기록 안내', 'solar-cell'),
       lab('💡', 'LED로 알아보는 광자 에너지', 'LED 문턱 전압과 색(파장)으로 플랑크 상수 추정 · 정의에 따른 오차 비교 · 확장: LED를 빛 센서로 쓰는 광발전', 'led-planck')]);

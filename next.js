@@ -351,7 +351,6 @@
           h('div', null, [h('b', { text: String(st.lectures) }), h('span', { text: '수업 자료' })]),
           h('div', null, [h('b', { text: String(st.sims) }), h('span', { text: '시뮬레이션' })]),
           h('div', null, [h('b', { text: String(st.motion) }), h('span', { text: '모션그래픽' })])])]),
-      prismFilm(),
       h('div', { class: 'join' }, [h('h3', { text: '📱 수업 중 투표에 참여하기' }),
         h('p', { text: '선생님이 화면에 보여 준 4자리 코드를 넣으세요. 폰 브라우저에서 바로 열려요.' }), form])]);
     paintRays(canvas);
@@ -384,17 +383,6 @@
       h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [guide, steps, teach]),
       h('h2', { class: 'st' }), tips])], 'home', '');
     if (focusJoin) setTimeout(function () { input.focus(); }, 50);
-  }
-
-  /* 홈: 프리즘 분산 영상(광선은 N-SF10 굴절률 계산값). 움직임 줄이기 설정이면 직접 재생 */
-  function prismFilm() {
-    var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var v = h('video', { src: 'home/prism-20261225b.mp4', poster: 'home/prism-20261225b.jpg', preload: 'auto', 'aria-label': '흰빛이 꼭짓점이 아래인 프리즘을 지나 위는 보라, 아래는 빨강으로 나뉘는 3차원 실험실 영상' });
-    v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = !still; v.controls = still;
-    var lab = C.sims.filter(function (x) { return x.href.indexOf('optics/prism-lab/') === 0; })[0];
-    return h('figure', { class: 'prismfilm' }, [v, h('figcaption', null, [
-      h('span', { text: '빛의 분산 — 파장이 짧은 보라가 빨강보다 더 많이 꺾여요.' }),
-      lab ? h('a', { href: openHash(lab), text: '직접 실험하기 →' }) : null])]);
   }
 
   /* 히어로 배경: 굴절하는 빛살(움직임 줄이기 설정이면 한 번만 그린다) */

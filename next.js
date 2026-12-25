@@ -351,10 +351,10 @@
           h('div', null, [h('b', { text: String(st.lectures) }), h('span', { text: '수업 자료' })]),
           h('div', null, [h('b', { text: String(st.sims) }), h('span', { text: '시뮬레이션' })]),
           h('div', null, [h('b', { text: String(st.motion) }), h('span', { text: '모션그래픽' })])])]),
+      prismFilm(),
       h('div', { class: 'join' }, [h('h3', { text: '📱 수업 중 투표에 참여하기' }),
         h('p', { text: '선생님이 화면에 보여 준 4자리 코드를 넣으세요. 폰 브라우저에서 바로 열려요.' }), form])]);
     paintRays(canvas);
-    var prism = prismFilm();
 
     var steps = h('div', { class: 'panel' }, [h('h3', { text: '🎒 학생은 이렇게' }), h('ol', { class: 'steps' }, [
       h('li', null, [h('div', null, [h('b', { text: '오늘 수업 찾기' }), h('span', { text: '수업 자료에서 교과 → 단원 → 차시 순으로 찾아 열어요. 왼쪽 메뉴는 그대로 있고 오른쪽에서 실행돼요.' })])]),
@@ -380,7 +380,7 @@
       h('li', { text: '모든 자료는 설치 없이 브라우저에서 열려요. 폰·태블릿도 괜찮아요.' }),
       h('li', { text: '오른쪽 위 🌓 로 밝은 화면과 어두운 화면을 바꿀 수 있어요.' })])]);
 
-    setView([h('div', { class: 'wrap' }, [hero, prism,
+    setView([h('div', { class: 'wrap' }, [hero,
       h('h2', { class: 'st', text: '이 사이트, 이렇게 쓰세요' }), h('div', { class: 'how' }, [guide, steps, teach]),
       h('h2', { class: 'st' }), tips])], 'home', '');
     if (focusJoin) setTimeout(function () { input.focus(); }, 50);

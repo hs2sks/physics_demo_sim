@@ -389,7 +389,7 @@
   /* 홈: 프리즘 분산 영상(광선은 N-SF10 굴절률 계산값). 움직임 줄이기 설정이면 직접 재생 */
   function prismFilm() {
     var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var v = h('video', { src: 'home/prism-20261225.mp4', poster: 'home/prism-20261225.jpg', preload: 'auto', 'aria-label': '흰빛이 꼭짓점이 아래인 프리즘을 지나 위는 보라, 아래는 빨강으로 나뉘는 3차원 실험실 영상' });
+    var v = h('video', { src: 'home/prism-20261225b.mp4', poster: 'home/prism-20261225b.jpg', preload: 'auto', 'aria-label': '흰빛이 꼭짓점이 아래인 프리즘을 지나 위는 보라, 아래는 빨강으로 나뉘는 3차원 실험실 영상' });
     v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = !still; v.controls = still;
     var lab = C.sims.filter(function (x) { return x.href.indexOf('optics/prism-lab/') === 0; })[0];
     return h('figure', { class: 'prismfilm' }, [v, h('figcaption', null, [

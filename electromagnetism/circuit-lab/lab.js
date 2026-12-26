@@ -1015,9 +1015,45 @@
       g.appendChild(T(p.name + (pw ? '' : ' (전원 없음)'), 0, -62, 13, '#333', 'middle', 700));
       return g;
     }
+    /* 브레드보드에 꽂힌 부품은 실제 크기로 그린다 (20 px = 2.54 mm): 1/4 W 저항 6.3×2.4 mm, LED·LDR 지름 5 mm, 택트 버튼 6 mm */
+    function mini(p, r) {
+      const g = h('g'), label = (t, y, fill, weight) => g.appendChild(T(t, 0, y, 11, fill || '#333', 'middle', weight || 700));
+      [[-70, -20], [20, 70]].forEach(([x1, x2]) => g.appendChild(h('line', { x1, y1: 0, x2, y2: 0, stroke: '#9aa5b3', 'stroke-width': 3, 'stroke-linecap': 'round' })));
+      if (p.type === 'res') {
+        const bands = bandColors(p.nom), hot = r && r.P > R_RATED_W;
+        g.appendChild(h('rect', { x: -25, y: -9, width: 50, height: 18, rx: 8, fill: hot ? '#ffb3a0' : '#ecd5a6', stroke: hot ? '#d64545' : '#a58650', 'stroke-width': 1.5 }));
+        [[-16, bands[0]], [-8, bands[1]], [0, bands[2]], [13, '#d4a82a']].forEach(([x, c]) => g.appendChild(h('rect', { x, y: -9, width: 4, height: 18, fill: c, stroke: c === '#fff' ? '#bbb' : 'none' })));
+        label(p.name + (S.hideVal ? '' : ' · ' + fmtOhm(p.nom)), -13, '#6b4e17');
+        if (hot) g.appendChild(T('🔥', 0, 5, 14, '#000', 'middle'));
+      } else if (p.type === 'led' || p.type === 'diode') {
+        const isL = p.type === 'led', D = isL ? LEDS[p.col || 0] : null, br = isL && !p.blown ? Math.min(1, (r ? (r.Iavg !== undefined ? r.Iavg : r.I) : 0) / 0.02) : 0;
+        if (br > 0.03) g.appendChild(h('circle', { r: 22 + 14 * br, fill: D.c, 'fill-opacity': 0.12 + 0.35 * br }));
+        if (isL) g.appendChild(h('circle', { r: 19, fill: br > 0.03 ? D.c : '#e6ebf1', 'fill-opacity': br > 0.03 ? 0.35 + 0.65 * br : 1, stroke: '#6b7a8c', 'stroke-width': 2 }));
+        else g.appendChild(h('rect', { x: -18, y: -8, width: 36, height: 16, rx: 3, fill: '#2b2b2b' }));
+        g.appendChild(h('polygon', { points: '-8,-8 -8,8 7,0', fill: isL ? '#444' : '#ddd' })); g.appendChild(h('line', { x1: 9, y1: -9, x2: 9, y2: 9, stroke: isL ? '#222' : '#e8e8e8', 'stroke-width': 2.5 }));
+        label(p.name + (isL ? ' · ' + D.n : ''), -23);
+        g.appendChild(T('A', -33, 14, 10, '#7d8898', 'middle', 700)); g.appendChild(T('K', 33, 14, 10, '#7d8898', 'middle', 700));
+        if (p.blown) label('💥 타 버림', 33, '#9a1f1f');
+      } else if (p.type === 'ldr') {
+        g.appendChild(h('circle', { r: 19, fill: '#e8d9a8', stroke: '#8a7a4a', 'stroke-width': 2 }));
+        g.appendChild(h('path', { d: 'M-11 -6 L-6 5 L0 -6 L6 5 L11 -6', fill: 'none', stroke: '#8a5a2a', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+        label(p.name + ' · ' + Math.round((p.lux == null ? 0.6 : p.lux) * 100) + '% 밝기', -23); label(fmtR(ldrR(p)), 32, '#8a5a2a');
+      } else if (p.type === 'ntc') {
+        g.appendChild(h('ellipse', { rx: 14, ry: 17, fill: '#2a5db0', stroke: '#16365a', 'stroke-width': 2 }));
+        g.appendChild(T('NTC', 0, 4, 9, '#fff', 'middle', 700));
+        label(p.name + ' · ' + (p.temp == null ? 25 : p.temp) + ' °C', -22); label(fmtR(ntcR(p)), 31, '#2a5db0');
+      } else {
+        g.appendChild(h('rect', { x: -23, y: -23, width: 46, height: 46, rx: 5, fill: '#2f3644', stroke: '#1b2029', 'stroke-width': 2 }));
+        g.appendChild(h('g', { 'data-act': 'btn', style: 'cursor:pointer' }, h('circle', { r: p.down ? 11 : 13, fill: p.down ? '#a52a2a' : '#e04545', stroke: '#6b1c1c', 'stroke-width': 2 })));
+        label(p.name + (p.down ? ' · 눌림' : ''), -28);
+      }
+      if (S.theory && r && r.I !== undefined) label(`${r.V.toFixed(2)} V · ${(r.I * 1000).toFixed(1)} mA`, p.type === 'ldr' || p.type === 'ntc' ? 44 : 32, '#1d4a85');
+      return g;
+    }
+    const MINI = new Set(['res', 'led', 'diode', 'ldr', 'ntc', 'btn']);
     const DRAW = { bread: drawBread, node: drawNode, dht: drawDht, lcd: drawLcd, uno: drawUno, btn: drawBtn, ldr: drawLdr, ntc: drawNtc, buzz: drawBuzz, servo: drawServo, sonar: drawSonar, res: drawResistor, cap: drawCap, coil: drawCoil, xfmr: drawXfmr, sw: drawSwitch, bat: drawBattery, solar: drawSolar, bulb: drawBulb, pot: drawPot, diode: drawDiode, led: drawDiode, sw2: drawSw2, acv: drawAcv };
     const BB = { xfmr: [-78, -66, 156, 134], res: [-78, -34, 156, 68], cap: [-78, -40, 156, 90], coil: [-78, -42, 156, 90], sw: [-84, -30, 168, 70], bat: [-90, -72, 180, 150], solar: [-90, -72, 180, 165], acv: [-90, -72, 180, 160], bulb: [-78, -48, 156, 108], pot: [-78, -66, 156, 130], diode: [-78, -44, 156, 100], led: [-78, -44, 156, 100], sw2: [-84, -40, 168, 120], mtr: [-92, -86, 184, 214], node: [-18, -18, 36, 36], bread: [-326, -196, 652, 392], btn: [-78, -48, 156, 108], ldr: [-78, -60, 156, 124], ntc: [-78, -44, 156, 104], buzz: [-78, -52, 156, 108], servo: [-80, -72, 156, 132], sonar: [-80, -78, 160, 160], dht: [-80, -74, 132, 134], lcd: [-130, -72, 260, 156] };
-    const bbOf = p => p.type === 'uno' ? boardOf(p).bb : BB[p.type.startsWith('amm') || p.type.startsWith('vm') ? 'mtr' : p.type];
+    const bbOf = p => p.type === 'uno' ? boardOf(p).bb : p._mini ? [-40, -26, 80, 52] : BB[p.type.startsWith('amm') || p.type.startsWith('vm') ? 'mtr' : p.type];
     function dialGeom(frac) { const a = (-50 + 100 * frac) * Math.PI / 180; return { x: 56 * Math.sin(a), y: 30 - 56 * Math.cos(a) }; }
     function drawMeter(p, r) {
       const g = h('g'), A = isA(p), col = A ? '#1b8fb8' : '#7a4fd1', range = rangeOf(p), analog = isAnalog(p);
@@ -1400,7 +1436,8 @@
       const bl = breadLinks(S.parts, S.wires, termsOf);
       S.parts.forEach(p => {
         const r = R && R.res[p.id];
-        const body = (DRAW[p.type] || drawMeter)(p, r);
+        p._mini = MINI.has(p.type) && Object.keys(termsOf(p)).some(t => bl.legs[p.id + '.' + t]) || undefined;
+        const body = p._mini ? mini(p, r) : (DRAW[p.type] || drawMeter)(p, r);
         if (p.rot) body.querySelectorAll('text:not([data-keep])').forEach(t => {
           t.setAttribute('transform', `rotate(${-p.rot} ${t.getAttribute('x')} ${t.getAttribute('y')})`);
           if (p.rot % 180 && +t.getAttribute('x') === 0) { const gx = rotv(0, +t.getAttribute('y'), p.rot)[0]; if (Math.abs(gx) >= 20) t.setAttribute('text-anchor', gx < 0 ? 'end' : 'start'); }   // 세운 부품의 이름은 옆으로 비켜 쓴다
@@ -1987,7 +2024,7 @@
       try { loadCircuit(decCircuit(code)); } catch (e) { alert('회로를 읽지 못했어요. 링크가 잘렸는지 확인하세요.'); }
     });
     /* 회로 저장·공유: 부품과 도선을 압축해 링크 뒤(#free=…)에 담는다 */
-    const encCircuit = () => btoa(unescape(encodeURIComponent(JSON.stringify({ v: 3, p: S.parts.map(p => Object.assign({}, p, { pins: undefined, _a: undefined, snd: undefined, down: undefined })), w: S.wires, k: S.sketch })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const encCircuit = () => btoa(unescape(encodeURIComponent(JSON.stringify({ v: 3, p: S.parts.map(p => Object.assign({}, p, { pins: undefined, _a: undefined, _mini: undefined, snd: undefined, down: undefined })), w: S.wires, k: S.sketch })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const decCircuit = c => JSON.parse(decodeURIComponent(escape(atob(c.replace(/-/g, '+').replace(/_/g, '/')))));
     const CNTKEY = { xfmr: 'X', res: 'R', cap: 'C', coil: 'L', bat: 'B', acv: 'N', bulb: 'G', pot: 'P', diode: 'D', led: 'E', solar: 'S', ammA: 'A', ammD: 'A', vmA: 'V', vmD: 'V' };
     function loadCircuit(o) {

@@ -104,6 +104,7 @@
   const solIph = p => SOL_ISC * (p.light == null ? 1 : p.light);
   const legs = (...list) => Object.fromEntries(list.map(([n, x]) => [n, { x, y: 0, d: [0, 1] }]));
   const TERMS_FIT = { pot: legs(['a', -40], ['w', 0], ['b', 40]), cap: legs(['a', -20], ['b', 20]), vcap: legs(['a', -20], ['b', 20]),
+    ldr: legs(['a', -20], ['b', 20]), ntc: legs(['a', -20], ['b', 20]),
     sonar: legs(['+', -30], ['tr', -10], ['ec', 10], ['-', 30]), dht: legs(['+', -20], ['dt', 0], ['-', 20]) };
   const CV_MIN = 5, CV_MAX = 60, cvPF = p => CV_MIN + (CV_MAX - CV_MIN) * Math.min(1, Math.max(0, p.pos == null ? 0.5 : p.pos));      // 가변 콘덴서 용량(pF)
   const capF = p => p.type === 'vcap' ? cvPF(p) * 1e-12 : p.c * 1e-6;
@@ -380,7 +381,7 @@
     const ARDPAGE = '../arduino-lab/index.html';
     const hasArd = list => Array.isArray(list) && list.some(p => p && ARDTYPES.has(p.type));
     let movedArd = false;
-    const S = { parts: [], wires: [], nid: 1, sel: null, pending: null, theory: false, schem: false, dyn: {}, macc: {}, win: 0, beLeft: 3, t: 0, run: true, speed: 1, hist: [], hideVal: false, rows: [], cnt: { R: 0, A: 0, V: 0, B: 0 }, sketch: '', snd: false, board: 'uno', ortho: AM };
+    const S = { parts: [], wires: [], nid: 1, sel: null, pending: null, theory: false, schem: false, dyn: {}, macc: {}, win: 0, beLeft: 3, t: 0, run: true, speed: 1, hist: [], hideVal: false, rows: [], cnt: { R: 0, A: 0, V: 0, B: 0 }, sketch: '', snd: false, board: 'uno', ortho: true };
     const WCOL = { red: '#d64545', black: '#26303c', blue: '#1f6fd6', green: '#1e8f4e', orange: '#e08a00' };
     const BANDS = ['#111', '#7a4a1c', '#d64545', '#f08a1c', '#f2d21b', '#2e9b45', '#2f6fd6', '#8a4fc7', '#888', '#fff'];
     const AR = ['30 mA', '300 mA', '3 A'], VR = ['3 V', '15 V'];
@@ -394,7 +395,7 @@
       const y0 = u.y, flat = (u.rot || 0) % 180 === 0;
       parts.forEach(p => { p.y = Math.min(BH - 60, p === u ? p.y + 140 : flat && p.y > y0 + 40 ? p.y + 280 : p.y); });
     }
-    function save() { try { localStorage.setItem(KEY, JSON.stringify({ layout: LAYOUT, parts: S.parts, wires: S.wires, nid: S.nid, rows: S.rows, cnt: S.cnt, hideVal: S.hideVal, sketch: S.sketch, board: S.board, ortho: S.ortho })); } catch (e) { } }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify({ layout: LAYOUT, parts: S.parts, wires: S.wires, nid: S.nid, rows: S.rows, cnt: S.cnt, hideVal: S.hideVal, sketch: S.sketch, board: S.board, ortho: S.ortho, ov: 1 })); } catch (e) { } }
     function load() {   // 예전에는 한 보드에 함께 저장했다: 아두이노가 든 작업은 아두이노 실험실 자리로 옮긴다
       try {
         let raw = localStorage.getItem(KEY);
@@ -403,7 +404,7 @@
           if (!localStorage.getItem('arduinoLab-v1')) localStorage.setItem('arduinoLab-v1', old);
           localStorage.removeItem('circuitLab-v1'); movedArd = true; raw = AM ? localStorage.getItem(KEY) : null;
         }
-        const j = JSON.parse(raw || 'null'); if (j && Array.isArray(j.parts)) { Object.assign(S, { parts: j.parts, wires: j.wires || [], nid: j.nid || 1, rows: j.rows || [], cnt: j.cnt || S.cnt, hideVal: !!j.hideVal, sketch: j.sketch || '', board: BOARDS[j.board] ? j.board : 'uno', ortho: j.ortho === undefined ? AM : !!j.ortho }); if (j.layout !== LAYOUT) relayout(S.parts); S.parts.forEach(p => { delete p.down; if (p.type === 'uno') p.pins = {}; }); }
+        const j = JSON.parse(raw || 'null'); if (j && Array.isArray(j.parts)) { Object.assign(S, { parts: j.parts, wires: j.wires || [], nid: j.nid || 1, rows: j.rows || [], cnt: j.cnt || S.cnt, hideVal: !!j.hideVal, sketch: j.sketch || '', board: BOARDS[j.board] ? j.board : 'uno', ortho: j.ortho === undefined || (!AM && !j.ov) ? true : !!j.ortho }); /* ov: 회로 실험실도 직각 배선을 기본으로 바꾼 뒤 저장한 것 */ if (j.layout !== LAYOUT) relayout(S.parts); S.parts.forEach(p => { delete p.down; if (p.type === 'uno') p.pins = {}; }); }
       } catch (e) { } }
 
     /* ---------- 화면 틀 ---------- */
@@ -1098,6 +1099,24 @@
           g.appendChild(h('ellipse', { cy: -18, rx: 24, ry: 15, fill: '#e59a3a', stroke: '#9a5a12', 'stroke-width': 2 }));
           txt(g, fmtC(p.c), 0, -14, 11, '#3a2205'); return g;
         },
+        ldr(p, r) {
+          const g = h('g'), lux = p.lux == null ? 0.6 : p.lux;
+          leads(g, [-20, 20], -26);
+          g.appendChild(h('circle', { cy: -36, r: 20, fill: '#e8d9a8', stroke: '#8a7a4a', 'stroke-width': 2 }));
+          g.appendChild(h('path', { d: 'M-12 -42 L-6 -30 L0 -42 L6 -30 L12 -42', fill: 'none', stroke: '#8a5a2a', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+          txt(g, p.name + ' · ' + Math.round(lux * 100) + '% 밝기', 0, -62, 12); txt(g, fmtR(ldrR(p)), 0, -76, 11, '#8a5a2a');
+          if (S.theory && r) txt(g, `${r.V.toFixed(2)} V`, 0, -90, 11, '#1d4a85');
+          return g;
+        },
+        ntc(p, r) {
+          const g = h('g');
+          leads(g, [-20, 20], -26);
+          g.appendChild(h('ellipse', { cy: -36, rx: 18, ry: 20, fill: '#2a5db0', stroke: '#16365a', 'stroke-width': 2 }));
+          txt(g, 'NTC', 0, -32, 10, '#fff');
+          txt(g, p.name + ' · ' + (p.temp == null ? 25 : p.temp) + ' °C', 0, -62, 12); txt(g, fmtR(ntcR(p)), 0, -76, 11, '#2a5db0');
+          if (S.theory && r) txt(g, `${r.V.toFixed(2)} V`, 0, -90, 11, '#1d4a85');
+          return g;
+        },
         sonar(p, r) {
           const g = h('g'), pw = !r || r.V > 4;
           leads(g, [-30, -10, 10, 30], -14);
@@ -1119,7 +1138,7 @@
         }
       };
     })();
-    const FITBB = { pot: [-66, -164, 132, 168], vcap: [-30, -80, 60, 84], cap: [-28, -36, 56, 40], sonar: [-180, -172, 360, 176], dht: [-62, -218, 124, 222] };
+    const FITBB = { ldr: [-44, -94, 88, 98], ntc: [-44, -94, 88, 98], pot: [-66, -164, 132, 168], vcap: [-30, -80, 60, 84], cap: [-28, -36, 56, 40], sonar: [-180, -172, 360, 176], dht: [-62, -218, 124, 222] };
     const MINI = new Set(['res', 'led', 'diode', 'ldr', 'ntc', 'btn', 'cap']);
     const DRAW = { bread: drawBread, node: drawNode, dht: drawDht, lcd: drawLcd, uno: drawUno, btn: drawBtn, ldr: drawLdr, ntc: drawNtc, buzz: drawBuzz, servo: drawServo, sonar: drawSonar, res: drawResistor, cap: drawCap, coil: drawCoil, xfmr: drawXfmr, sw: drawSwitch, bat: drawBattery, solar: drawSolar, bulb: drawBulb, pot: drawPot, diode: drawDiode, led: drawDiode, sw2: drawSw2, acv: drawAcv };
     const BB = { xfmr: [-78, -66, 156, 134], res: [-78, -34, 156, 68], cap: [-78, -40, 156, 90], coil: [-78, -42, 156, 90], sw: [-84, -30, 168, 70], bat: [-90, -72, 180, 150], solar: [-90, -72, 180, 165], acv: [-90, -72, 180, 160], bulb: [-78, -48, 156, 108], pot: [-78, -66, 156, 130], diode: [-78, -44, 156, 100], led: [-78, -44, 156, 100], sw2: [-84, -40, 168, 120], mtr: [-92, -86, 184, 214], node: [-18, -18, 36, 36], bread: [-326, -196, 652, 392], btn: [-78, -48, 156, 108], ldr: [-78, -60, 156, 124], ntc: [-78, -44, 156, 104], buzz: [-78, -52, 156, 108], servo: [-80, -72, 156, 132], sonar: [-80, -78, 160, 160], dht: [-80, -74, 132, 134], lcd: [-130, -72, 260, 156] };
@@ -3014,7 +3033,9 @@ void loop() {
     ['ard-fade', 'ard-serial'].forEach(k => onBread(k, L9b.parts, L9b.wires));
     ['ard-button', 'ard-reaction'].forEach(k => onBread(k, [...L8b.parts, at('b', 'btn', 17, 'g')], [...L8b.wires, ['u.D12', 'bd.j17'], ['bd.j24', 'bd.bn24']]));
     /* 분압 회로: 5 V → 센서 → A0 → 10 kΩ → GND */
-    const div = (kind, props) => ({ parts: [at('q', kind, 16, 'g', props), RS('rr', 23, 'h', 10000)], wires: [V5, ['bd.bp16', 'bd.j16'], ['bd.j23', 'u.A0'], ['bd.j30', 'bd.bn30'], ['bd.bn28', 'u.GN']] });
+    /* 판에 바로 꽂는 배치: 다리는 f 행(y 260), 첫 다리의 열 c, 몸체 가운데까지 half */
+    const fit = (key, type, c, half, props) => [key, type, 270 + 20 * (c - 1) + half, 260, props || {}];
+    const div = (kind, props) => ({ parts: [fit('q', kind, 18, 20, props), RS('rr', 20, 'h', 10000)], wires: [V5, ['bd.g18', 'bd.bp18'], ['bd.j20', 'u.A0'], ['bd.j27', 'bd.bn27'], ['bd.bn28', 'u.GN']] });
     const LDR = div('ldr', { lux: 0.7 }), NTC = div('ntc', { temp: 25 });
     onBread('ard-ldr', [...L9b.parts, ...LDR.parts], [...L9b.wires, ...LDR.wires]);
     onBread('ard-ntc', [...L8b.parts, ...NTC.parts], [...L8b.wires, ...NTC.wires]);
@@ -3022,41 +3043,36 @@ void loop() {
     /* LED 여러 개: 열마다 LED 를 홈에 걸쳐 세우고(b → g), 그 아래 220 Ω 을 GND 레일까지(f → −) 세운다 */
     const cols = list => ({
       parts: [].concat(...list.map(([, c, col], i) => [['d' + i, 'led', 270 + 20 * (c - 1), 210, { col, rot: 90 }], ['r' + i, 'res', 270 + 20 * (c - 1), 330, { nom: 220, tol: 0, rot: 90 }]])),
-      wires: list.map(([pin, c]) => ['u.' + pin, 'bd.d' + c])
+      wires: list.map(([pin, c], i) => ['u.' + pin, 'bd.' + ['e', 'c', 'a', 'c', 'e'][i] + c])
     });
     const traffic = cols([['D10', 5, 0], ['D9', 15, 1], ['D8', 25, 2]]);
     onBread('ard-traffic', traffic.parts, [...traffic.wires, GND]);
-    const bars = cols([['D8', 3, 2], ['D9', 9, 2], ['D10', 15, 1], ['D11', 21, 1], ['D12', 27, 0]]);
-    const POT = (nom, pos) => ['pt', 'pot', 1040, 250, { nom, pos }];
-    const potWires = [V5, ['u.GN', 'bd.bn5'], ['pt.a', 'bd.bp29'], ['pt.b', 'bd.bn29']];
-    const potRev = [V5, ['u.GN', 'bd.bn5'], ['pt.a', 'bd.bn29'], ['pt.b', 'bd.bp29']];      // 옴의 법칙·LED 실험: 손잡이 방향 그대로
-    onBread('ard-bar', [...bars.parts, POT(10000, 0.4)], [...bars.wires, ['bd.bn1', 'u.GN2'], V5, ['pt.a', 'bd.bp29'], ['pt.b', 'bd.bn29'], ['pt.w', 'u.A0']]);
+    const bars = cols([['D8', 2, 2], ['D9', 6, 2], ['D10', 10, 1], ['D11', 14, 1], ['D12', 18, 0]]);
+    const pot = (c, nom, pos) => fit('pt', 'pot', c, 40, { nom, pos });
+    onBread('ard-bar', [...bars.parts, pot(23, 10000, 0.4)], [...bars.wires, ['bd.bn1', 'u.GN2'], V5, ['bd.g23', 'bd.bp23'], ['bd.j25', 'u.A0'], ['bd.g27', 'bd.bn27']]);
     /* 모듈(서보·초음파·LCD 등)은 판 오른쪽에 두고 전원은 레일에서 가져온다 */
     const power = [V5, ['u.GN', 'bd.bn5']];
-    const sonar = (dist, y) => ['so', 'sonar', 1050, y || 360, { dist }];
-    const sonarWires = [['so.+', 'bd.bp28'], ['so.-', 'bd.bn28'], ['u.D7', 'so.tr'], ['u.D6', 'so.ec']];
-    const park = cols([['D10', 3, 2], ['D9', 9, 0]]);
-    onBread('ard-park', [...park.parts, at('bz', 'buzz', 15, 'h'), sonar(80)], [...park.wires, ['u.D8', 'bd.j15'], ['bd.j22', 'bd.bn22'], ...power, ...sonarWires]);
-    onBread('ard-sonar', [at('bz', 'buzz', 1, 'h'), ['so', 'sonar', 270 + 20 * 12 + 30, 260, { dist: 60 }]],
-      [['u.D8', 'bd.j1'], ['bd.j8', 'bd.bn8'], ...power, ['bd.g13', 'bd.bp13'], ['bd.j14', 'u.D7'], ['bd.j15', 'u.D6'], ['bd.g16', 'bd.bn16']]);
-    onBread('phy-sound', [sonar(100)], [...power, ...sonarWires]);
-    const servo = y => ['sv', 'servo', 1040, y, {}], servoWires = [['u.D9', 'sv.sg'], ['sv.+', 'bd.bp30'], ['sv.-', 'bd.bn30']];
-    onBread('ard-gate', [sonar(80), servo(150)], [...power, ...sonarWires, ...servoWires]);
-    onBread('ard-servo', [['pt', 'pot', 1040, 130, { nom: 10000, pos: 0.5 }], servo(330)], [...potWires, ['pt.w', 'u.A0'], ...servoWires]);
-    /* 판에 바로 꽂는 배치: 다리는 f 행(y 260), 첫 다리의 열 c */
-    const fit = (key, type, c, half, props) => [key, type, 270 + 20 * (c - 1) + half, 260, props || {}];
-    onBread('ard-pot', [fit('pt', 'pot', 12, 40, { nom: 10000, pos: 0.5 })], [...power, ['bd.g12', 'bd.bp12'], ['bd.j14', 'u.A0'], ['bd.g16', 'bd.bn16']]);
+    const sonar = (c, dist) => fit('so', 'sonar', c, 30, { dist });
+    const sonarWires = c => [['bd.g' + c, 'bd.bp' + c], ['bd.j' + (c + 1), 'u.D7'], ['bd.j' + (c + 2), 'u.D6'], ['bd.g' + (c + 3), 'bd.bn' + (c + 3)]];
+    const park = cols([['D10', 2, 2], ['D9', 6, 0]]);
+    onBread('ard-park', [...park.parts, at('bz', 'buzz', 7, 'h'), sonar(20, 80)], [...park.wires, ['u.D8', 'bd.j7'], ['bd.j14', 'bd.bn14'], ...power, ...sonarWires(20)]);
+    onBread('ard-sonar', [at('bz', 'buzz', 1, 'h'), sonar(13, 60)], [['u.D8', 'bd.j1'], ['bd.j8', 'bd.bn8'], ...power, ...sonarWires(13)]);
+    onBread('phy-sound', [sonar(13, 100)], [...power, ...sonarWires(13)]);
+    const servo = y => ['sv', 'servo', 1040, y, {}], servoWires = [['u.D9', 'sv.sg'], ['sv.+', 'bd.bp30'], ['sv.-', 'bd.bn26']];
+    onBread('ard-gate', [sonar(13, 80), servo(150)], [...power, ...sonarWires(13), ...servoWires]);
+    onBread('ard-servo', [pot(8, 10000, 0.5), servo(250)], [...power, ['bd.g8', 'bd.bp8'], ['bd.j10', 'u.A0'], ['bd.g12', 'bd.bn12'], ...servoWires]);
+    onBread('ard-pot', [pot(12, 10000, 0.5)], [...power, ['bd.g12', 'bd.bp12'], ['bd.j14', 'u.A0'], ['bd.g16', 'bd.bn16']]);
     onBread('ard-vcap', [fit('vc', 'vcap', 12, 20, { pos: 0.5 }), ['cr', 'cap', 270 + 20 * 13 + 20, 300, { c: 22e-6, fit: 1 }]],
       [['u.GN', 'bd.bn5'], ['bd.g12', 'bd.bn12'], ['bd.j14', 'u.A0'], ['bd.j16', 'u.D7']]);
-    onBread('ard-dht', [['dh', 'dht', 270 + 20 * 12, 260, {}], ['lc', 'lcd', 1040, 320, {}]],
+    onBread('ard-dht', [fit('dh', 'dht', 12, 20), ['lc', 'lcd', 1040, 320, {}]],
       [...power, ['bd.g12', 'bd.bp12'], ['bd.j13', 'u.D4'], ['bd.g14', 'bd.bn14'], ['lc.+', 'bd.bp30'], ['lc.-', 'bd.bn30'], ['u.A4', 'lc.sda'], ['u.A5', 'lc.scl']]);
-    onBread('phy-ohm', [RS('rx', 9, 'g', 470), RS('rs', 16, 'h', 100), POT(1000, 0.5)].map(q => q[0] === 'rx' ? [q[0], q[1], q[2], q[3], { nom: 470, tol: 0.03 }] : q),
-      [...potRev, ['pt.w', 'bd.j9'], ['bd.i9', 'u.A0'], ['bd.j16', 'u.A1'], ['bd.i23', 'bd.bn23']]);
+    /* 가변저항 실험: ① → GND, ③ → 5 V (손잡이 방향 그대로), 저항·LED 는 가운데 다리 줄에서 이어 간다 */
+    const potLow = [V5, ['u.GN', 'bd.bn5'], ['bd.g3', 'bd.bn3'], ['bd.g7', 'bd.bp7']];
+    onBread('phy-ohm', [pot(3, 1000, 0.5), at('rx', 'res', 5, 'h', { nom: 470, tol: 0.03 }), RS('rs', 12, 'g', 100)], [...potLow, ['bd.j5', 'u.A0'], ['bd.i12', 'u.A1'], ['bd.j19', 'bd.bn19']]);
+    onBread('phy-led', [pot(3, 1000, 0.3), RS('r', 5, 'h', 220), at('d', 'led', 12, 'g', { col: 0 })], [...potLow, ['bd.j5', 'u.A1'], ['bd.i12', 'u.A0'], ['bd.j19', 'bd.bn19']]);
+    onBread('phy-solar', [['s', 'solar', 120, 270, {}], pot(8, 470, 0.4), RS('rs', 10, 'h', 47)],
+      [['s.-', 'bd.bn2'], ['s.+', 'bd.i8'], ['bd.j8', 'u.A0'], ['bd.j10', 'u.A1'], ['bd.j17', 'bd.bn17'], ['bd.bn5', 'u.GN']]);
     onBread('phy-rc', [RS('r', 5, 'g', 10000), at('c', 'cap', 12, 'h', { c: 100 })], [['u.A2', 'bd.j5'], ['bd.j12', 'u.A0'], ['bd.j19', 'bd.bn19'], ['bd.bn5', 'u.GN']]);
-    onBread('phy-led', [RS('r', 5, 'g', 220), at('d', 'led', 12, 'h', { col: 0 }), POT(1000, 0.3)],
-      [...potRev, ['pt.w', 'bd.i5'], ['bd.j5', 'u.A1'], ['bd.f12', 'u.A0'], ['bd.j19', 'bd.bn19']]);
-    onBread('phy-solar', [['s', 'solar', 120, 270, {}], RS('rs', 12, 'g', 47), ['pt', 'pot', 1040, 250, { nom: 470, pos: 0.4 }]],
-      [['s.-', 'bd.bn2'], ['s.+', 'bd.h5'], ['bd.i5', 'pt.a'], ['bd.j5', 'u.A0'], ['pt.w', 'bd.j12'], ['bd.i12', 'u.A1'], ['bd.j19', 'bd.bn19'], ['bd.bn5', 'u.GN']]);
     const GROUPS = AM ? ARD_GROUPS : CIRCUIT_GROUPS;
     ARD_GROUPS.concat(CIRCUIT_GROUPS).forEach(g => g[1].forEach(([k, , tip]) => { if (EX[k]) EX[k].tip = tip; }));
     { const sel = $('fl-axsel'), head = new Option(AM ? '🧪 아두이노 예제…' : '🧪 예제 회로…', ''); sel.appendChild(head);

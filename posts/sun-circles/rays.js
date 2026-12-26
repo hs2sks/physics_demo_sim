@@ -50,7 +50,7 @@
     f.globalAlpha = 1; f.globalCompositeOperation = 'source-over';
   }
 
-  function zScreen() { return ZP + 90 + (L - 1) / 39 * 340; }
+  function zScreen() { return ZP + 90 + (L - 1) / 24 * 320; }
   function pr(z, x, y) { return [z + x * k * 0.55, CY - y * k + x * k * 0.35]; }
   function path(pts) { pts.forEach(function (p, i) { g[i ? 'lineTo' : 'moveTo'](p[0], p[1]); }); g.closePath(); }
   function square(z, h) { return [pr(z, -h, h), pr(z, h, h), pr(z, h, -h), pr(z, -h, -h)]; }
@@ -61,7 +61,13 @@
       if (fn(x, y)) path([pr(z, (x - d / 2) * r, (y + d / 2) * r), pr(z, (x + d / 2) * r, (y + d / 2) * r), pr(z, (x + d / 2) * r, (y - d / 2) * r), pr(z, (x - d / 2) * r, (y - d / 2) * r)]);
     }
   }
-  function label(t, z, y) { g.fillStyle = '#cfd6e4'; g.font = '15px sans-serif'; g.textAlign = 'center'; g.fillText(t, z, y); }
+  function label(t, z, y) { g.fillStyle = '#cfd6e4'; g.font = Math.round(Math.min(28, Math.max(15, 13 * cv.width / (cv.clientWidth || cv.width)))) + 'px sans-serif'; g.textAlign = 'center'; g.fillText(t, z, y); }
+  function face(id, fn) { // 광원·구멍을 정면에서 본 작은 그림
+    var c = $(id), x = c.getContext('2d'), w = c.width, n = 130, i, j;
+    x.fillStyle = id === 'rsv' ? '#121826' : '#606c86'; x.fillRect(0, 0, w, w);
+    x.fillStyle = id === 'rsv' ? '#ffd45a' : '#000';
+    for (i = 0; i < n; i++) for (j = 0; j < n; j++) if (fn((i + 0.5) / n * 2.4 - 1.2, 1.2 - (j + 0.5) / n * 2.4)) x.fillRect(i * w / n, j * w / n, w / n + 0.5, w / n + 0.5);
+  }
   function scene() {
     var zs = zScreen();
     g.fillStyle = '#121826'; g.fillRect(0, 0, cv.width, cv.height);
@@ -115,8 +121,9 @@
     S = 3; a = +$('ra').value / 10; L = +$('rL').value;
     var holeW = 2 * a * (1 + L / D), srcW = 2 * S * L / D;
     H = 1.15 * (a * (1 + L / D) + S * L / D);
-    k = 170 / (a * 5 + S * 4);
+    k = 160 / (a * 5 + S * 4);
     total = 0; parts = [];
+    face('rsv', SRC[src]); face('rhv', HOLE[hole]);
     for (var i = 0; i < 70; i++) parts.push(ray());
     f.fillStyle = '#000'; f.fillRect(0, 0, W, W);
     if (!running) deposit(MAX);
@@ -129,7 +136,7 @@
     else t = '전부 켰어요. 구멍의 점마다 광원 모양이, 광원의 점마다 구멍 모양이 겹쳐요. ' + (ratio < 0.5 ? '지금은 스크린이 가까워 <b>구멍 모양</b>이 보여요.' : ratio > 2.2 ? '지금은 스크린이 멀어 <b>광원 모양</b>(뒤집힘)이 보여요.' : '지금은 두 모양이 <b>섞여</b> 보여요.') + (color ? ' 가장자리 색을 보면 ' + (ax ? '위아래' : '좌우') + '가 바뀐 것을 알 수 있어요.' : '');
     $('rout').innerHTML = t;
     $('rLv').textContent = L; $('rav').textContent = a.toFixed(1);
-    window.__rays = { holeW: holeW, srcW: srcW, H: H, fill: function () { deposit(MAX); scene(); } };
+    window.__rays = { holeW: holeW, srcW: srcW, H: H, corners: square(zScreen(), H), fill: function () { deposit(MAX); scene(); } };
   }
 
   document.querySelectorAll('[data-step]').forEach(function (b) {

@@ -31,6 +31,8 @@ window.CRI && CRI.add({
 "수업 자료": "Lessons",
 "시뮬레이션": "Simulations",
 "모션그래픽": "Motion",
+"읽을거리": "Readings",
+"전체 글": "All posts",
 "메타버스 체험관": "Metaverse Gallery",
 "🏛 메타버스 체험관": "🏛 Metaverse Gallery",
 "메타버스 체험관 →": "Metaverse Gallery →",

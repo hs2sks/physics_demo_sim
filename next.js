@@ -22,6 +22,7 @@
     { k: 'motion', t: '모션그래픽', i: '🎬', h: '#/motion' },
     { k: 'games', t: '물리 게임', i: '🎮', h: '#/games' },   // 만든 게임과 만드는 중인 게임을 모았다(마루 연대기는 12/20부터 여기. 셸 밖 전체 화면으로 연다)
     { k: 'make', t: '실험·코딩', i: '🛠', h: '#/make' },
+    { k: 'posts', t: '읽을거리', i: '📰', h: '#/posts' },
     { k: 'assign', t: '과제 제출방', i: '📝', h: '#/assign', sep: 1 },
     { k: 'essay', t: '논술 연습방', i: '✍️', h: '#/essay' },
     { k: 'students', t: '메타버스 체험관', i: '🏛', h: '#/students/museum%2Findex.html' },   // 메뉴를 누르면 '물리 시뮬레이션 3D 전시관'이 바로 열린다. 학생 작품 갤러리 목록은 왼쪽 '전체'
@@ -321,6 +322,13 @@
           return h('div', { class: 'tile off' }, [h('div', { class: 'ic', text: x[0] }), h('b', { text: x[1] }), h('span', { text: x[2] }), h('em', null, [h('span', { class: 'pill w', text: '준비 중' })])]);
         }))]);
     layout({ side: side, sideTitle: '물리 게임', main: main, frame: !!cur, full: true, active: 'games', title: cur ? cur.t : '물리 게임' });
+  }
+
+  /* ── 읽을거리(게시글): 목록은 posts/posts.json, 글은 posts/<slug>/index.html ── */
+  function postsView(slug) {
+    var cur = /^[a-z0-9-]+$/.test(slug || '') ? slug : '';
+    var side = [navLink({ href: hashOf(['posts']), ic: '📰', label: '전체 글', cur: !cur })];
+    layout({ side: side, sideTitle: '읽을거리', main: frameNode(cur ? 'posts/' + cur + '/index.html' : 'posts/index.html', '읽을거리', ''), frame: true, active: 'posts', title: '읽을거리' });
   }
 
   /* ── 실험·코딩: 가상 실험실·코드 작성방·실험 안내를 한 메뉴에 ── */
@@ -675,6 +683,7 @@
     else if (k === 'students') studentsView(parts);
     else if (k === 'make') makeView(parts[1]);
     else if (k === 'games') gamesView(parts[1]);
+    else if (k === 'posts') postsView(parts[1]);
     else if (k === 'code' || k === 'labs') makeView(k);   // 옛 주소
     else if (k === 'library') boardView(k, parts);
     else if (BOARDNAV[k]) boardView(k, parts);

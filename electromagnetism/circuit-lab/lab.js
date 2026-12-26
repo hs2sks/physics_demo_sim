@@ -538,12 +538,16 @@
       }
       return { x: 120 + Math.random() * 600, y: 120 + Math.random() * 300 };
     }
-    function plug(p) {      // 다리가 구멍 가까이에 있으면 구멍에 맞춘다
-      for (const b of S.parts.filter(q => q.type === 'bread')) for (const t of Object.keys(termsOf(p))) {
-        const q = termsOf(p)[t], o = rotv(q.x, q.y, p.rot), x = p.x + o[0], y = p.y + o[1];
-        const c = Math.round((x - b.x + 290) / 20) + 1; if (c < 1 || c > BREAD_COLS) continue;
-        const ry = Object.values(BREAD_Y).map(v => b.y + v).find(v => Math.abs(y - v) <= 11);
-        if (ry !== undefined && Math.abs(x - b.x - breadX(c)) <= 11) { p.x += b.x + breadX(c) - x; p.y += ry - y; return true; }
+    function plug(p) {      // 다리가 구멍 가까이에 있으면 구멍에 맞춘다. 다른 다리·선이 꽂힌 구멍에는 붙이지 않는다
+      const rest = S.parts.filter(q => q !== p), used = new Set(Object.values(breadLinks(rest, S.wires, termsOf).legs));
+      S.wires.forEach(w => { used.add(w.a); used.add(w.b); });
+      const at = () => Object.keys(termsOf(p)).map(t => { const q = termsOf(p)[t], o = rotv(q.x, q.y, p.rot); return { x: p.x + o[0], y: p.y + o[1] }; });
+      for (const b of S.parts.filter(q => q.type === 'bread')) for (const l of at()) {
+        const c = Math.round((l.x - b.x + 290) / 20) + 1, ry = Object.values(BREAD_Y).map(v => b.y + v).find(v => Math.abs(l.y - v) <= 11);
+        if (c < 1 || c > BREAD_COLS || ry === undefined || Math.abs(l.x - b.x - breadX(c)) > 11) continue;
+        const dx = b.x + breadX(c) - l.x, dy = ry - l.y; p.x += dx; p.y += dy;
+        if (at().some(m => { const h = legHole(b, m.x, m.y); return h && used.has(b.id + '.' + h); })) { p.x -= dx; p.y -= dy; say2($('fl-tip'), '⛔ 이미 꽂힌 구멍', '그 구멍에는 다른 다리나 선이 있어요. 옆의 빈 구멍에 꽂아 주세요.'); $('fl-tip').hidden = false; return false; }
+        return true;
       }
       return false;
     }
@@ -1452,7 +1456,7 @@
           grp.insertBefore(h('rect', { x: bb[0], y: bb[1], width: bb[2], height: bb[3], rx: 12, fill: 'rgba(31,111,214,.06)', stroke: '#1f6fd6', 'stroke-dasharray': '6 5', 'stroke-width': 2 }), grp.firstChild);
         }
         grp.addEventListener('pointerdown', e => p.type === 'bread' ? breadDown(e, p) : partDown(e, p));
-        (p.type === 'bread' ? gB : gP).appendChild(grp);
+        (p.type === 'bread' || p.type === 'uno' ? gB : gP).appendChild(grp);      // 도선은 판·보드 위, 부품 아래
         if (p.type !== 'node' && p.type !== 'bread') Object.keys(termsOf(p)).forEach(t => {
           const q = tpos(p.id + '.' + t), d = { d: q.d }, key = p.id + '.' + t, pend = S.pending === key;
           const plugged = bl.legs[key], plus = t === '+', minus = t === '-', dense = p.type === 'uno' || p.type === 'servo' || p.type === 'sonar', col = plus ? '#d64545' : (minus ? '#26303c' : (t === 'V5' ? '#d64545' : (/^GN/.test(t) ? '#26303c' : (p.type === 'uno' ? '#d9b44a' : '#8a96a6'))));
@@ -2912,11 +2916,11 @@ void loop() {
     const LDR = div('ldr', { lux: 0.7 }), NTC = div('ntc', { temp: 25 });
     onBread('ard-ldr', [...L9b.parts, ...LDR.parts], [...L9b.wires, ...LDR.wires]);
     onBread('ard-ntc', [...L8b.parts, ...NTC.parts], [...L8b.wires, ...NTC.wires]);
-    onBread('ard-melody', [at('b', 'btn', 1, 'g'), at('bz', 'buzz', 16, 'h')], [['u.D12', 'bd.j1'], ['bd.j8', 'bd.bn8'], ['u.D8', 'bd.j16'], ['bd.j23', 'bd.bn23'], GND]);
+    onBread('ard-melody', [at('b', 'btn', 1, 'g'), at('bz', 'buzz', 16, 'h')], [['u.D12', 'bd.j1'], ['bd.j8', 'bd.bn8'], ['u.D8', 'bd.i16'], ['bd.j23', 'bd.bn23'], GND]);
     /* LED 여러 개: 열마다 LED 를 홈에 걸쳐 세우고(b → g), 그 아래 220 Ω 을 GND 레일까지(f → −) 세운다 */
     const cols = list => ({
       parts: [].concat(...list.map(([, c, col], i) => [['d' + i, 'led', 270 + 20 * (c - 1), 210, { col, rot: 90 }], ['r' + i, 'res', 270 + 20 * (c - 1), 330, { nom: 220, tol: 0, rot: 90 }]])),
-      wires: list.map(([pin, c]) => ['u.' + pin, 'bd.a' + c])
+      wires: list.map(([pin, c]) => ['u.' + pin, 'bd.d' + c])
     });
     const traffic = cols([['D10', 5, 0], ['D9', 15, 1], ['D8', 25, 2]]);
     onBread('ard-traffic', traffic.parts, [...traffic.wires, GND]);
@@ -2939,10 +2943,10 @@ void loop() {
     onBread('ard-dht', [['dh', 'dht', 1010, 130, {}], ['lc', 'lcd', 1040, 320, {}]],
       [...power, ['dh.+', 'bd.bp28'], ['dh.-', 'bd.bn28'], ['u.D4', 'dh.dt'], ['lc.+', 'bd.bp30'], ['lc.-', 'bd.bn30'], ['u.A4', 'lc.sda'], ['u.A5', 'lc.scl']]);
     onBread('phy-ohm', [RS('rx', 9, 'g', 470), RS('rs', 16, 'h', 100), POT(1000, 0.5)].map(q => q[0] === 'rx' ? [q[0], q[1], q[2], q[3], { nom: 470, tol: 0.03 }] : q),
-      [...potRev, ['pt.w', 'bd.j9'], ['bd.i9', 'u.A0'], ['bd.j16', 'u.A1'], ['bd.j23', 'bd.bn23']]);
+      [...potRev, ['pt.w', 'bd.j9'], ['bd.i9', 'u.A0'], ['bd.j16', 'u.A1'], ['bd.i23', 'bd.bn23']]);
     onBread('phy-rc', [RS('r', 5, 'g', 10000), at('c', 'cap', 12, 'h', { c: 100 })], [['u.A2', 'bd.j5'], ['bd.j12', 'u.A0'], ['bd.j19', 'bd.bn19'], ['bd.bn5', 'u.GN']]);
     onBread('phy-led', [RS('r', 5, 'g', 220), at('d', 'led', 12, 'h', { col: 0 }), POT(1000, 0.3)],
-      [...potRev, ['pt.w', 'bd.j5'], ['bd.i5', 'u.A1'], ['bd.j12', 'u.A0'], ['bd.j19', 'bd.bn19']]);
+      [...potRev, ['pt.w', 'bd.i5'], ['bd.j5', 'u.A1'], ['bd.f12', 'u.A0'], ['bd.j19', 'bd.bn19']]);
     onBread('phy-solar', [['s', 'solar', 120, 270, {}], RS('rs', 12, 'g', 47), ['pt', 'pot', 1040, 250, { nom: 470, pos: 0.4 }]],
       [['s.-', 'bd.bn2'], ['s.+', 'bd.h5'], ['bd.i5', 'pt.a'], ['bd.j5', 'u.A0'], ['pt.w', 'bd.j12'], ['bd.i12', 'u.A1'], ['bd.j19', 'bd.bn19'], ['bd.bn5', 'u.GN']]);
     const GROUPS = AM ? ARD_GROUPS : CIRCUIT_GROUPS;

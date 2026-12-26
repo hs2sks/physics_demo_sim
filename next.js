@@ -4,7 +4,7 @@
   'use strict';
   var BASE = (document.querySelector('meta[name=base]') || {}).content || './';
   var BOARD = 'https://board.crazyray.uk';
-  var SUBJ = ['물리학', '역학과 에너지', '전자 과학', '과학사', '실험 활동지'];
+  var SUBJ = ['물리학', '역학과 에너지', '전자 과학', '과학책(고전)', '실험 활동지'];
   var ROMAN = 'ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ';
   var C = null;
   var view = document.getElementById('view');
@@ -72,7 +72,7 @@
     var subs = {};
     items.forEach(function (it, idx) {
       var s = subs[it.subject] || (subs[it.subject] = { name: it.subject, units: {} });
-      var u = s.units[it.unit] || (s.units[it.unit] = { name: it.unit, items: [], first: idx });
+      var u = s.units[it.unit] || (s.units[it.unit] = { name: it.unit, series: it.series || '', items: [], first: idx });
       u.items.push(it);
     });
     return Object.keys(subs).map(function (k) { return subs[k]; })
@@ -410,7 +410,7 @@
   }
 
   /* ── 수업 자료 / 모션그래픽: 좌측 트리 + (단원별 차시 목록 | 실행 중인 자료) ── */
-  var SUBJ_IC = { '물리학': '⚛️', '역학과 에너지': '⚙️', '전자 과학': '🔌', '과학사': '📜', '전자기와 양자': '🧲', '실험 활동지': '🧪' };
+  var SUBJ_IC = { '물리학': '⚛️', '역학과 에너지': '⚙️', '전자 과학': '🔌', '과학책(고전)': '📜', '전자기와 양자': '🧲', '실험 활동지': '🧪' };
   function romanIc(u) { var m = /^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])/.exec(u || ''); return m ? m[1] : '·'; }
   function lecturesView(parts, kind) {
     var items = kind === 'motion' ? C.motion : C.lectures, trees = tree(items);
@@ -421,8 +421,15 @@
     trees.forEach(function (s) {
       var d = h('details', { open: sSub === s.name }, [h('summary', { title: s.name }, [h('span', { class: 'ic', text: SUBJ_IC[s.name] || '📘' }), h('span', { class: 'lb', text: s.name }), h('span', { class: 'n', text: String(s.count) })])]);
       d.appendChild(navLink({ href: hashOf([base, s.name]), ic: '≡', label: '이 교과 전체', cls: 'u', cur: sSub === s.name && !sUnit && !open }));
+      var series = {};   // series(예: 갈릴레오 저서)가 있는 단원은 그 이름의 접이 묶음 안에 둔다
       s.units.forEach(function (u) {
-        d.appendChild(navLink({ href: hashOf([base, s.name, u.name]), ic: romanIc(u.name), roman: true, label: u.name, n: u.items.length, cls: 'u', cur: sSub === s.name && sUnit === u.name && !open }));
+        var box = d, cls = 'u';
+        if (u.series) {
+          cls = 'u s';
+          if (!series[u.series]) d.appendChild(series[u.series] = h('details', { class: 'course', open: true }, [h('summary', { title: u.series }, [h('span', { class: 'lb', text: u.series })])]));
+          box = series[u.series];
+        }
+        box.appendChild(navLink({ href: hashOf([base, s.name, u.name]), ic: romanIc(u.name), roman: true, label: u.name, n: u.items.length, cls: cls, cur: sSub === s.name && sUnit === u.name && !open }));
       });
       side.push(d);
     });
@@ -448,9 +455,11 @@
           var st = h('h2', { class: 'st', text: s.name }, [h('small', { text: s.count + '개' })]);
           wrap.appendChild(to = h('details', { class: 'subj' }, [h('summary', null, [st])]));
         }
+        var last = '';
         s.units.forEach(function (u) {
           if (sUnit && sUnit !== u.name) return;
           shown++;
+          if (u.series && u.series !== last) to.appendChild(h('h3', { class: 'series', text: last = u.series }));
           var box = h('section', { class: 'unit' });
           box.appendChild(h('h2', null, [u.name, h('small', { text: u.items.length + (kind === 'motion' ? '편' : '차시') })]));
           var list = h('div', { class: 'lessons' });

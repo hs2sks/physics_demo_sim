@@ -192,6 +192,8 @@
   $('bu-pick').addEventListener('click', pick);
   $('bu-go').addEventListener('click', async () => {
     if (busy) return;
+    const used = window.CircuitLab && window.CircuitLab.state.parts.find(p => p.type === 'uno');
+    if (used && used.board) { state('실제 보드 올리기는 UNO R3(호환)만 돼요. 위의 보드 목록에서 UNO R3를 고른 뒤 올려 주세요.', 'bad'); return; }
     if (!port && !(await pick())) return;
     busy = true; $('bu-go').disabled = $('bu-pick').disabled = true; $('bu-err').hidden = true;
     const sketch = src.value;

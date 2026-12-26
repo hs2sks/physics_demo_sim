@@ -147,17 +147,21 @@
   const CONSTS = { HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 13, A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19, PI: Math.PI, HALF_PI: Math.PI / 2, TWO_PI: Math.PI * 2, DEC: 10, HEX: 16, OCT: 8, BIN: 2, DHT11: 11, DHT22: 22, DHT21: 21, NAN: NaN, true: true, false: false, NULL: 0, LSBFIRST: 0, MSBFIRST: 1 };
   const COST = { digital: 4, analog: 112, other: 2 };
 
-  function compile(src) {
+  /* board: { a0: 아날로그 A0의 핀 번호, na: 아날로그 핀 수 }. 안 주면 UNO */
+  function compile(src, board) {
+    const b = board || { a0: 14, na: 6 }, consts = Object.assign({}, CONSTS);
+    for (let i = 0; i < 16; i++) delete consts['A' + i];
+    for (let i = 0; i < b.na; i++) consts['A' + i] = b.a0 + i;
     let tr;
     try { tr = translate(src); } catch (e) { return { ok: false, error: e.message }; }
     if (!/\bsetup\s*\(/.test(tr.code) && !/\bloop\s*\(/.test(tr.code)) return { ok: false, error: 'setup() 또는 loop() 함수가 없어요. 스케치는 void setup() { … } 와 void loop() { … } 로 이루어져요.' };
     if (!tr.fns.includes('loop')) return { ok: false, error: 'void loop() { … } 함수가 없어요.' };
     let factory;
-    const names = API_NAMES.concat(Object.keys(CONSTS)).filter(n => n !== 'true' && n !== 'false');
+    const names = API_NAMES.concat(Object.keys(consts)).filter(n => n !== 'true' && n !== 'false');
     try {
       factory = new Function('__api', '"use strict"; const {' + names.join(',') + '} = __api; return (function(){\n' + tr.code + '\n;return { setup: typeof setup === "function" ? setup : null, loop: loop }; })();');
     } catch (e) { return { ok: false, error: '코드를 읽지 못했어요 — ' + syntaxHint(e.message) }; }
-    return { ok: true, js: tr.code, create: io => new Runner(factory, io) };
+    return { ok: true, js: tr.code, create: io => new Runner(factory, io, consts, b.a0) };
   }
 
   function syntaxHint(m) {
@@ -180,7 +184,7 @@
     return m;
   }
 
-  function Runner(factory, io) {
+  function Runner(factory, io, consts, a0) {
     const self = this;
     this.io = io; this.clock = 0; this.error = null; this.dead = false; this.out = [];
     let seed = 12345;
@@ -229,11 +233,11 @@
     DHT.prototype.readHumidity = function () { cost(5000); const r = io.dht ? io.dht(this.pin) : null; return r ? r.h : NaN; };
     DHT.prototype.computeHeatIndex = function (t, h, f) { const T = f ? t : t * 1.8 + 32; let hi = -42.379 + 2.04901523 * T + 10.14333127 * h - 0.22475541 * T * h - 0.00683783 * T * T - 0.05481717 * h * h + 0.00122874 * T * T * h + 0.00085282 * T * h * h - 0.00000199 * T * T * h * h; return f ? hi : (hi - 32) / 1.8; };
     const Wire = { begin() { }, setClock() { } };
-    const api = Object.assign({}, CONSTS, { Wire, LiquidCrystal_I2C, DHT, __ch: chText,
+    const api = Object.assign({}, consts, { Wire, LiquidCrystal_I2C, DHT, __ch: chText,
       pinMode(p, m) { cost(COST.other); io.pinMode(p | 0, m | 0); },
       digitalWrite(p, v) { cost(COST.digital); io.digitalWrite(p | 0, v ? 1 : 0); },
       digitalRead(p) { cost(COST.digital); return io.digitalRead(p | 0) ? 1 : 0; },
-      analogRead(p) { cost(COST.analog); p |= 0; if (p >= 14) p -= 14; return Math.max(0, Math.min(1023, Math.round(io.analogRead(p)))); },
+      analogRead(p) { cost(COST.analog); p |= 0; if (p >= a0) p -= a0; return Math.max(0, Math.min(1023, Math.round(io.analogRead(p)))); },
       analogWrite(p, v) { cost(COST.digital); io.analogWrite(p | 0, Math.max(0, Math.min(255, Math.round(+v || 0)))); },
       analogReference() { },
       millis() { return Math.floor(self.clock / 1000); }, micros() { return Math.floor(self.clock); },

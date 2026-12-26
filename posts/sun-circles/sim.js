@@ -41,6 +41,7 @@
     giyeok: function (x, y) { return (x >= -0.4 && x <= 0.4 && y >= -0.45 && y <= -0.27) || (x >= 0.22 && x <= 0.4 && y >= -0.45 && y <= 0.45); },
     tube: function (x, y) { return Math.abs(x) <= 0.5 && Math.abs(y) <= 0.04; }
   };
+  window.SHAPES = { holes: HOLES, sources: SOURCES }; // rays.js 와 같이 쓴다
   var isSun = function (s) { return s === 'sun' || s === 'crescent' || s === 'cloud'; };
 
   var SCENES = [

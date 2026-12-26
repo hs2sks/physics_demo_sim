@@ -3,7 +3,7 @@
   function read(text) {
     const d = [];
     text.split(/\r?\n/).forEach(line => {
-      const p = line.trim().split(/[,\t]/);
+      const p = line.replace(/^.*->/, "").trim().split(/[,\t]/);   // 아두이노 타임스탬프 제거
       if (p.length === 2 && p[0].trim() !== "" && p[1].trim() !== "" && isFinite(+p[0]) && isFinite(+p[1])) d.push([+p[0], +p[1]]);
     });
     return d;

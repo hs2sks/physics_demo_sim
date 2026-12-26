@@ -8,7 +8,7 @@ def read(path):
     data = []
     for line in open(path, encoding="utf-8", errors="ignore"):
         try:
-            a, v = line.strip().split(",")
+            a, v = line.split("->")[-1].strip().split(",")   # 아두이노 타임스탬프 제거
             data.append((float(a), float(v)))
         except ValueError:
             pass   # 머리글·주석 줄

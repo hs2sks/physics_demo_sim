@@ -1105,9 +1105,11 @@
         if (p.type !== 'uno' && p.type !== 'node') { const bb = bbOf(p); bodies.push(rectOf(p, bb[0] + 14, bb[1] + 14, bb[0] + bb[2] - 14, bb[1] + bb[3] - 14)); }
         Object.keys(termsOf(p)).forEach(t => { const k = p.id + '.' + t; terms.push({ k, q: tpos(k) }); });
       });
+      const breads = S.parts.filter(p => p.type === 'bread');
+      if (breads.length) takenHoles().forEach(k => { const q = tpos(k); if (q && q.p.type === 'bread') terms.push({ k, q }); });      // 쓰인 구멍 위로는 지나지 않는다
       S.wires.forEach((w, i) => { if (netId[w.a] === undefined) netKeys(w.a).forEach(k => { netId[k] = i; }); });
       const stub = q => {
-        if (!q.d[0] && !q.d[1]) return { x: q.x, y: q.y };
+        if (!q.d[0] && !q.d[1]) return q.p.type === 'bread' ? { x: q.x + 10, y: q.y } : { x: q.x, y: q.y };
         let L = 24;
         if (br && q.p === u && q.d[0]) L = Math.max(L, (q.d[0] > 0 ? br[2] - q.x : q.x - br[0]) + 8);   // 옆줄 핀은 보드 밖까지 곧게
         return { x: q.x + q.d[0] * L, y: q.y + q.d[1] * L };
@@ -1124,6 +1126,7 @@
           const m = (A[k] + B[k]) / 2, set = [A[k], B[k]];
           [0, 12, -12, 26, -26, 40, -40].forEach(o => set.push(m + o));
           [16, -16, 34, -34, 56, -56].forEach(o => set.push(A[k] + o, B[k] + o));
+          breads.forEach(b => { if (k === 'x') [-10, 10, 30].forEach(o => set.push(Math.round((A.x - b.x + 290) / 20) * 20 + b.x - 290 + o, Math.round((B.x - b.x + 290) / 20) * 20 + b.x - 290 + o)); else [-10, 10].forEach(o => set.push(A.y + o, B.y + o)); });
           if (br) [10, 24, 38, 52].forEach(o => set.push(br[lo] - o, br[hi] + o));
           return [...new Set(set)].filter(v => v > 6 && v < (k === 'x' ? BW : BH) - 6);
         };
@@ -1140,6 +1143,10 @@
             if (br) c += 40 * inLen(p, q, br);
             for (const r of bodies) c += 4 * inLen(p, q, r);
             for (const t of terms) if (netId[t.k] !== net && t.k !== w.a && t.k !== w.b) { const r = [t.q.x - 11, t.q.y - 11, t.q.x + 11, t.q.y + 11]; if (inLen(p, q, r) > 0) c += 700; }
+            for (const b of breads) {      // 판 위에서는 구멍 줄을 따라 달리지 않는다
+              const on = h_ ? Object.values(BREAD_Y).some(v => Math.abs(p.y - b.y - v) < 6) : Math.abs(((p.x - b.x + 290) % 20 + 20) % 20 - 10) > 4;
+              if (on) c += 3 * inLen(p, q, [b.x - 296, b.y - 176, b.x + 296, b.y + 176]);
+            }
             for (const g of others) {
               if (g.net === net) continue;
               const gh = g.p.y === g.q.y;
@@ -1932,7 +1939,7 @@
     /* 막대 단추와 기록 */
     function delSel() { if (!S.sel) return; if (S.sel.k === 'part') removePart(S.sel.id); else { S.wires = S.wires.filter(w => w.id !== S.sel.id); S.sel = null; update(); } }
     $('fl-del').addEventListener('click', delSel);
-    function rotSel() { const p = S.sel && S.sel.k === 'part' && partById(S.sel.id); if (!p || S.schem) return; p.rot = ((p.rot || 0) + 90) % 360; update(); }
+    function rotSel() { const p = S.sel && S.sel.k === 'part' && partById(S.sel.id); if (!p || S.schem || p.type === 'bread') return; p.rot = ((p.rot || 0) + 90) % 360; update(); }
     $('fl-rot').addEventListener('click', rotSel);
     $('fl-schem').addEventListener('click', () => {
       if (!S.schem && S.parts.some(p => NEWTYPES.has(p.type))) { msgs = diagMsgs(); msgs.push(['info', '아두이노·센서·태양전지·변압기가 들어간 회로는 교과서 모양 회로도로 자동 정리하지 않아요. 보드에서 도선을 확인하세요.']); $('fl-msgs').innerHTML = msgs.map(m => `<div class="fl-msg ${m[0]}">${m[1]}</div>`).join(''); return; }
@@ -2848,11 +2855,11 @@ void loop() {
     ];
     /* 브레드보드 배선. 판 가운데 (560, 230), 열 c 의 x = 270 + 20(c−1), 행 c=160 · e=200 · h=300 · j=340 */
     const BREAD = ['bd', 'bread', 560, 230], BUNO = ['u', 'uno', 560, 730];
-    const out = (pin) => ({ parts: [['r', 'res', 420, 160, { nom: 220, tol: 0 }], ['d', 'led', 560, 200, { col: 0 }]], wires: [['u.' + pin, 'bd.a5'], ['bd.a19', 'bd.tn19'], ['bd.tn3', 'u.GN2']] });
+    const out = (pin) => ({ parts: [['r', 'res', 340, 280, { nom: 220, tol: 0 }], ['d', 'led', 480, 300, { col: 0 }]], wires: [['u.' + pin, 'bd.j1'], ['bd.j15', 'bd.bn15'], ['bd.bn3', 'u.GN2']] });
     const L8b = out('D8'), L9b = out('D9');
     Object.assign(EX['ard-blink'], { parts: [BREAD, BUNO, ...L8b.parts], wires: L8b.wires });
-    Object.assign(EX['ard-ldr'], { parts: [BREAD, BUNO, ...L9b.parts, ['q', 'ldr', 360, 300, { lux: 0.7 }], ['rr', 'res', 500, 320, { nom: 10000, tol: 0 }]],
-      wires: [...L9b.wires, ['u.V5', 'bd.bp2'], ['bd.bp3', 'bd.g2'], ['bd.j9', 'u.A0'], ['bd.j16', 'bd.bn16'], ['bd.bn18', 'u.GN']] });
+    Object.assign(EX['ard-ldr'], { parts: [BREAD, BUNO, ...L9b.parts, ['q', 'ldr', 640, 280, { lux: 0.7 }], ['rr', 'res', 780, 300, { nom: 10000, tol: 0 }]],
+      wires: [...L9b.wires, ['u.V5', 'bd.bp2'], ['bd.bp16', 'bd.j16'], ['bd.j23', 'u.A0'], ['bd.j30', 'bd.bn30'], ['bd.bn28', 'u.GN']] });
     const GROUPS = AM ? ARD_GROUPS : CIRCUIT_GROUPS;
     ARD_GROUPS.concat(CIRCUIT_GROUPS).forEach(g => g[1].forEach(([k, , tip]) => { if (EX[k]) EX[k].tip = tip; }));
     { const sel = $('fl-axsel'), head = new Option(AM ? '🧪 아두이노 예제…' : '🧪 예제 회로…', ''); sel.appendChild(head);

@@ -252,13 +252,13 @@
     { t: '③ 리셋', items: [PT('res', 'i8', 'bp8', '10kΩ')], d: '1번(RESET)을 10 kΩ으로 + 레일에 이어요. 평소에는 5 V로 붙잡아 두고, 0 V가 되면 프로그램이 처음부터 다시 시작해요. 원하면 1번과 GND 사이에 버튼을 달아 리셋 버튼을 만들 수 있어요.' },
     { t: '④ 시계(클럭)', items: [PT('xtal', 'g16', 'g17', '16MHz'), PT('cer', 'i16', 'bn18', '22pF'), PT('cer', 'j17', 'bn21', '22pF')], d: '9번·10번 사이에 16 MHz 수정 진동자를 꽂고, 양쪽 다리에서 GND로 18~22 pF 세라믹 콘덴서를 하나씩 이어요. 선은 짧을수록 좋아요.' },
     { t: '⑤ 13번 LED', items: [PT('res', 'a17', 'a23', '220Ω'), PT('led', 'b23', 'b24', 'LED'), W('a24', 'tn24', BLK)], d: '19번 핀이 아두이노의 D13이에요. 220 Ω 저항 → LED 긴 다리(+) → 짧은 다리(−) → GND 순서로 이어요. Blink 예제로 확인할 자리예요.' },
-    { t: '⑥ 부트로더 굽기', items: [TAG('h8', 'UNO D10', YEL), TAG('a19', 'UNO D11', GRN), TAG('a18', 'UNO D12', BLU), TAG('c17', 'UNO D13', YEL), TAG('bp2', 'UNO 5V', RED), TAG('bn3', 'UNO GND', BLK)], d: '새 칩에는 부트로더가 없어서 처음 한 번 구워야 해요. (1) UNO만 컴퓨터에 연결해 예제 ArduinoISP를 업로드하고 (2) 그림처럼 이은 뒤 (3) 도구 → 보드에서 Arduino Uno, 프로그래머에서 Arduino as ISP를 고르고 (4) 부트로더 굽기를 눌러요. 끝나면 D10~D13 선을 빼요. 부트로더가 이미 든 칩은 이 단계를 건너뛰어요.' },
-    { t: '⑦ 스케치 올리기', only: true, items: [TAG('h8', 'UNO RESET', YEL), TAG('h9', 'UNO RX 0', GRN), TAG('h10', 'UNO TX 1', BLU), TAG('bp2', 'UNO 5V', RED), TAG('bn3', 'UNO GND', BLK)], d: 'UNO 보드의 ATmega 칩을 조심히 뽑고(방향을 기억해 두세요), 남은 USB 변환 칩을 빌려 써요. UNO의 RX(0) → 칩 2번, TX(1) → 칩 3번, RESET → 1번, 5V·GND를 잇고 평소처럼 업로드해요. USB-시리얼 어댑터를 쓰면 TXD → 2번, RXD → 3번, DTR → 0.1 µF → 1번으로 이어요.' },
+    { t: '⑥ 부트로더 굽기', items: [TAG('h8', 'UNO D10', YEL), TAG('a19', 'UNO D11', GRN), TAG('a18', 'UNO D12', BLU), TAG('c17', 'UNO D13', YEL), TAG('bp2', 'UNO 5V', RED), TAG('bn3', 'UNO GND', BLK)], d: '새 칩에는 부트로더가 없어서 처음 한 번 구워야 해요. (1) UNO만 컴퓨터에 연결해 예제 ArduinoISP를 업로드하고 (2) 그림처럼 이은 뒤 UNO의 RESET(+ 긴 다리)과 GND 사이에 10 µF 전해 콘덴서를 꽂고(업로드한 다음에 꽂아야 해요) (3) 도구 → 보드에서 Arduino Uno, 프로그래머에서 Arduino as ISP를 고르고 (4) 부트로더 굽기를 눌러요. 끝나면 D10~D13 선을 빼요. 부트로더가 이미 든 칩은 이 단계를 건너뛰어요.' },
+    { t: '⑦ 스케치 올리기', only: true, items: [TAG('h8', 'UNO RESET', YEL), TAG('h9', 'UNO RX 0', GRN), TAG('h10', 'UNO TX 1', BLU), TAG('bp2', 'UNO 5V', RED), TAG('bn3', 'UNO GND', BLK)], d: '⑥의 10 µF 콘덴서를 빼고, UNO 보드의 ATmega 칩을 조심히 뽑아요(방향을 기억해 두세요). 칩이 소켓에 꽂힌 긴 모양(DIP형) UNO만 뽑을 수 있어요. 남은 USB 변환 칩을 빌려 쓰고, 도구 → 보드는 부트로더를 구울 때와 같게 골라요. UNO의 RX(0) → 칩 2번, TX(1) → 칩 3번, RESET → 1번, 5V·GND를 잇고 평소처럼 업로드해요. USB-시리얼 어댑터를 쓰면 TXD → 2번, RXD → 3번, DTR → 0.1 µF → 1번으로 이어요.' },
     { t: '⑧ 혼자 작동시키기', items: [TAG('bp2', '5V 전원 +', RED), TAG('bn3', '전원 −', BLK)], d: '업로드한 뒤에는 UNO 없이 5 V 전원만 주면 동작해요. 9 V 전지처럼 높은 전압은 바로 꽂지 말고 7805 정전압 회로(입력·출력에 10 µF)를 거쳐요. USB 전원과 다른 전원을 동시에 연결하지 마세요.' }
   ];
   function buildTab(root) {
     let step = 0;
-    const svg = el('svg', { viewBox: `0 -40 ${X0 * 2 + (COLS - 1) * P} 520`, class: 'ln-bread', role: 'img', 'aria-label': '브레드보드에 아두이노를 만드는 배선 그림' });
+    const svg = el('svg', { viewBox: `0 -66 ${X0 * 2 + (COLS - 1) * P} 576`, class: 'ln-bread', role: 'img', 'aria-label': '브레드보드에 아두이노를 만드는 배선 그림' });
     const info = html('div', { className: 'ln-info' }); info.setAttribute('aria-live', 'polite');
     const xy = h => { const r = h.replace(/\d+$/, ''); return [hx(+h.slice(r.length)), ROWY[r]]; };
     const line = (a, b, col, w) => svg.appendChild(el('path', { d: `M${a[0]} ${a[1]} L${b[0]} ${b[1]}`, stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', fill: 'none' }));
@@ -267,7 +267,7 @@
       const a = xy(it.a), b = it.b && xy(it.b), mx = b && (a[0] + b[0]) / 2, my = b && (a[1] + b[1]) / 2;
       if (it.k === 'w') line(a, b, it.col, 4);
       else if (it.k === 'tag') {
-        const top = a[1] < 220, end = [a[0], top ? -12 - (a[0] / P % 2) * 16 : 452 + (a[0] / P % 2) * 16];
+        const top = a[1] < 220, lv = (tagNo++ % 3) * 18, end = [a[0], top ? -12 - lv : 452 + lv];
         line(a, end, it.col, 3); svg.appendChild(el('circle', { cx: a[0], cy: a[1], r: 5, fill: it.col })); label(it.label, end[0], end[1] + (top ? -4 : 13), '#1c2733');
       } else {
         line(a, b, '#8d96a3', 2.5);
@@ -278,8 +278,9 @@
         label(it.label, mx, my - 11, '#1c2733', 10);
       }
     }
+    let tagNo = 0;
     function draw() {
-      svg.replaceChildren(el('rect', { x: 8, y: 6, width: X0 * 2 + (COLS - 1) * P - 16, height: 428, rx: 10, fill: '#f4f1e8', stroke: '#c9c3b2' }), el('rect', { x: 16, y: 210, width: X0 * 2 + (COLS - 1) * P - 32, height: 20, fill: '#ddd8c8' }));
+      tagNo = 0; svg.replaceChildren(el('rect', { x: 8, y: 6, width: X0 * 2 + (COLS - 1) * P - 16, height: 428, rx: 10, fill: '#f4f1e8', stroke: '#c9c3b2' }), el('rect', { x: 16, y: 210, width: X0 * 2 + (COLS - 1) * P - 32, height: 20, fill: '#ddd8c8' }));
       [['tp', RED, '+'], ['tn', BLU, '−'], ['bp', RED, '+'], ['bn', BLU, '−']].forEach(([r, c, t]) => svg.appendChild(text(t, 26, ROWY[r] + 6, 18, c)));
       Object.keys(ROWY).forEach(r => { for (let c = 1; c <= COLS; c++) svg.appendChild(el('rect', { x: hx(c) - 4, y: ROWY[r] - 4, width: 8, height: 8, rx: 1.5, fill: '#47453f' })); });
       // 칩
@@ -304,7 +305,7 @@
       html('ul', {}, ...['ATmega328P-PU (DIP 28핀)', '16 MHz 수정 진동자 1개, 18~22 pF 세라믹 콘덴서 2개', '10 kΩ 저항 1개, 0.1 µF 콘덴서 2개', 'LED 1개, 220 Ω 저항 1개 (시험용)', '브레드보드, 점퍼선, 도우미 UNO 보드와 USB 케이블'].map(t => html('li', { textContent: t }))),
       html('div', { className: 'ln-bar' }, ...btns), info, html('div', { className: 'ln-scroll' }, svg), html('div', { className: 'ln-bar' }, prev, next),
       html('h3', { textContent: '칩 다리와 아두이노 핀 이름' }), html('div', { className: 'ln-scroll ln-pins' }, table),
-      html('p', { className: 'ln-note', textContent: '수정 진동자 없이 칩 안의 8 MHz 시계를 쓰는 방법도 있지만, 보드 설정을 따로 설치해야 해요. 이 만들기 과정은 화면 실험실에서 모의 실행되지 않아요. 참고: Arduino 공식 문서 "From Arduino to a Microcontroller on a Breadboard".' }));
+      html('p', { className: 'ln-note', textContent: '수정 진동자 없이 칩 안의 8 MHz 시계를 쓰는 방법도 있지만, 보드 설정을 따로 설치해야 해요. 이 만들기 과정은 화면 실험실에서 모의 실행되지 않아요. 참고: 수정 진동자·10 kΩ·22 pF·업로드 방법은 Arduino 공식 문서 "From Arduino to a Microcontroller on a Breadboard", 10 µF는 "ArduinoISP" 문서. 0.1 µF 콘덴서·DTR 연결·7805 전원은 일반적인 회로 설계 방식을 덧붙인 것이에요.' }));
     draw();
   }
 

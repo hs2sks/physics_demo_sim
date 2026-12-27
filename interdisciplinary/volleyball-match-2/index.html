@@ -2052,7 +2052,7 @@ const Fx = (function () {
     M.ph = x.ph; n.seq = x.seq - 1; enter(x.ph);
   }
   function drop(why) {
-    leave(false); closeTimeout(); M = null; Cheer.clear();
+    leave(false); closeTimeout(); M = null; showReset(); Cheer.clear();
     showPanel(`<h2>👥 1:1 대전</h2><p>${why}</p>${tour ? '<button class="big" data-go="tour">🏆 대회 화면으로</button>' : ''}<button class="big" data-go="home">처음 화면</button>`);
   }
   function leave(tell) { oppStyle = null; pause = 0; if (net2 && tell) send({ t: 'bye' }); net2 = null; me = 0; }   // 이미 넣은 메시지는 끝까지 보낸다
@@ -2693,14 +2693,16 @@ const Fx = (function () {
     const l = myLead(); if (l !== null && l < 0.7) return;                            // 타이밍 신호음(딱·딱·딱·딩)과 겹치지 않게
     if ((drumT -= dt) <= 0) { Sfx.play('drum', Math.min(1, rallyN / 6)); drumT = Math.max(0.28, 0.62 - 0.07 * (rallyN - 3)); }
   }
+  /* 경기를 벗어날 때: 남은 판독·랠리·확대를 지운다 */
+  function showReset() { pend = null; extraHold = 0; rallyShow(0); zoomOn = false; for (const id of ['gl', 'cv', 'fx']) $(id).style.scale = ''; }
   /* C: 스파이크 직전. 느려짐은 첫 신호음(0.45초)·누름 허용 시작(EARLY)보다 앞 구간에만 둔다 */
   const spikeLead = () => ph && ph.kind === 'set' && ph.choice !== 6 && !card && !calm() ? myLead() : null;
-  const slowK = () => { const l = spikeLead(); return l !== null && l > EARLY + 0.02 && l < 0.9 ? 0.45 : 1; };
+  const slowK = () => { const l = net2 ? null : spikeLead(); return l !== null && l > EARLY + 0.02 && l < 0.9 ? 0.45 : 1; };
   function focus() {
     const l = spikeLead(), on = l !== null && l < 0.9 && !!lastSt;
     if (on !== zoomOn) {
       zoomOn = on;
-      for (const id of ['gl', 'cv']) { const e = $(id); if (on) { const h = lastSt.players[ph.actor], q = View.project(h.x, h.y, 2.6); e.style.transformOrigin = `${q[0]}px ${q[1]}px`; } e.style.scale = on ? '1.07' : ''; }
+      for (const id of ['gl', 'cv', 'fx']) { const e = $(id); if (on) { const h = lastSt.players[ph.actor], q = View.project(h.x, h.y, 2.6); e.style.transformOrigin = `${q[0]}px ${q[1]}px`; } e.style.scale = on ? '1.07' : ''; }
     }
     if (on) gapGlow();
   }
@@ -2721,14 +2723,16 @@ const Fx = (function () {
   function closeCall(p, prev) {
     const f = p.flight;
     if (calm() || !prev || !f || f.netT !== undefined || ['wipe', 'block', 'net'].includes(p.tag)) return null;
-    if (!(p.tag === 'hitErr' || p.tag === 'serveErr' || (prev.kind === 'recv' && f === prev.flight))) return null;
+    const struck = (p.tag === 'hitErr' || p.tag === 'serveErr') && (prev.kind === 'toss' || prev.kind === 'set') && f !== prev.flight;   // 실제로 때린 공만(헛손질 제외)
+    if (!(struck || (prev.kind === 'recv' && f === prev.flight && (p.tag === 'kill' || p.tag === 'ace')))) return null;
     const lt = E.landTime(f), q = E.at(f, lt), x = q[0], y = q[1];
     const out = Math.hypot(Math.max(0, -x, x - E.L), Math.max(0, -y, y - E.W)), d = out > 0 ? -out : Math.min(x, E.L - x, y, E.W - y);
-    if (Math.abs(d) >= CLOSE) return null;
+    if (Math.abs(d) >= CLOSE || (struck && (prev.team === 0 ? x < E.L / 2 : x > E.L / 2))) return null;   // 친 팀 쪽에 떨어진 공은 선 판정이 아니다
     return { d, x, y, land: Math.max(0, lt - p.from) / p.rate, age: 0 };
   }
   function judgeStep(dt) {
     if (!pend) return;
+    if (!M || !ph || ph.kind !== 'dead') { pend = null; return; }
     pend.age += dt;
     const k = pend.age - pend.land;                                                   // 바닥에 닿은 뒤 흐른 시간
     if (k > 1.15) return announce();
@@ -2801,13 +2805,13 @@ const Fx = (function () {
       flush();
     } else if (isTour) html += '<p>결과를 대회 기록으로 보냈어요.</p>';
     else html += `<p>${mode === 'pvp' ? '1:1 대전은' : mode === 'tutorial' ? '튜토리얼은' : '연습 경기는'} 점수에 들어가지 않습니다.</p>`;
-    M = null; ctlText(); Cheer.clear(); Fx.clear(); Music.stop(); tapLabel(''); const pvp = mode === 'pvp'; if (pvp) leave(false); showPanel(Cheer.end(win) + html + `<button class="big" data-go="${isTour ? 'tour' : pvp ? 'pvp' : 'again'}">${isTour ? '🏆 대회 화면으로' : pvp ? '다른 대전' : '한 판 더'}</button><button data-go="home">처음 화면</button>`);
+    M = null; showReset(); ctlText(); Cheer.clear(); Fx.clear(); Music.stop(); tapLabel(''); const pvp = mode === 'pvp'; if (pvp) leave(false); showPanel(Cheer.end(win) + html + `<button class="big" data-go="${isTour ? 'tour' : pvp ? 'pvp' : 'again'}">${isTour ? '🏆 대회 화면으로' : pvp ? '다른 대전' : '한 판 더'}</button><button data-go="home">처음 화면</button>`);
   }
 
   /* ---------- 처음 화면·랭킹 ---------- */
   function showPanel(html) { $('panel').innerHTML = html; $('over').hidden = false; $('panel').scrollTop = 0; }
   function home() {
-    tourOn = false; M = null; ctlText(); Fx.clear(); Music.stop(); closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
+    tourOn = false; M = null; showReset(); ctlText(); Fx.clear(); Music.stop(); closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
     showPanel(`<h1>🏐 스파이크 식스 2</h1>
       <div class="card"><div class="lg">${E.LEAGUES.map((n, i) => `<span class="${i + 1 === s.league ? 'on' : i + 1 < s.league ? 'done' : ''}">${n}</span>`).join('')}</div>
         <p><b>${E.LEAGUES[s.league - 1]} 리그</b> · ${s.points}점${s.league < 5 ? ` (승급 ${E.PROMOTE}점)` : ' (최상위)'} · ${s.wins}승 ${s.losses}패</p>

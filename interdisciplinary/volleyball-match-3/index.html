@@ -1239,7 +1239,7 @@ function f3dDrag(canvas, cam, redraw, enabled = () => true) {
 'use strict';
 const Motion = (function () {
   const KEYS = ['hipX', 'hipY', 'lean', 'rx', 'ry', 'lx', 'ly', 'ax', 'ay', 'bx', 'by', 'tw', 'hz', 'fz'];
-  /* r/l = 오른손·왼손, a/b = 오른발·왼발, tw = 어깨 비틀기(+ 는 오른 어깨를 뒤로), hz/fz = 손·발의 좌우 벌림 */
+  /* r/l = 오른손·왼손, a/b = 오른발·왼발, tw = 어깨 비틀기(자세표에서 + 는 오른 어깨를 뒤로, step() 이 그리기 회전 부호로 바꿔 돌려준다), hz/fz = 손·발의 좌우 벌림 */
   const P = (hipX, hipY, lean, r, l, a, b, tw = 0, hz = 0.24, fz = 0.14) => [hipX, hipY, lean, r[0], r[1], l[0], l[1], a[0], a[1], b[0], b[1], tw, hz, fz];
   function target(name, k) {
     const s = Math.sin(k), c = Math.cos(k);
@@ -1292,11 +1292,12 @@ const Motion = (function () {
   function step(s, p, dt) {
     const name = p.pose || 'ready', keyed = p.u !== undefined && p.u !== null && p.u >= -1.6 && p.u <= 1.7 && !KEYED[name];
     const to = keyed ? spike(p.u) : target(name, p.k || 0);
+    if (keyed && p.moving && p.u < -0.85) { const run = target('run', p.k || 0); for (const i of [7, 8, 9, 10]) to[i] = run[i]; }   // 아직 옮겨 가는 중이면 다리는 걸음(미끄러지지 않게)
     const rate = keyed ? (Math.abs(p.u) < 0.05 ? Infinity : p.u < -0.9 ? 12 : 24 + 300 * Math.max(0, 1 - Math.abs(p.u) / 0.3)) : name === 'run' ? 24 : name === 'dig' || name === 'block' || name === 'dive' ? 18 : 12;
     const k = !s.v || rate === Infinity ? 1 : 1 - Math.exp(-rate * Math.max(0, dt));
     s.v = s.v ? s.v.map((v, i) => v + (to[i] - v) * k) : to;
     const o = {}; KEYS.forEach((key, i) => { o[key] = s.v[i]; });
-    return { hipX: o.hipX, hipY: o.hipY, lean: o.lean, hand: [o.rx, o.ry], hand2: [o.lx, o.ly], feet: [[o.ax, o.ay], [o.bx, o.by]], tw: o.tw, hz: [-o.hz, o.hz], fz: [-o.fz, o.fz] };
+    return { hipX: o.hipX, hipY: o.hipY, lean: o.lean, hand: [o.rx, o.ry], hand2: [o.lx, o.ly], feet: [[o.ax, o.ay], [o.bx, o.by]], tw: -o.tw, hz: [-o.hz, o.hz], fz: [-o.fz, o.fz] };
   }
   /* 얼굴: 0 보통 · 1 집중 · 2 외침 · 3 웃음 · 4 아쉬움 */
   const face = (name, u) => name === 'cheer' ? 3 : name === 'sad' ? 4 : u !== undefined && u !== null && u > -0.5 && u < 0.5 ? 2 : ['dig', 'dive', 'save', 'roll', 'block', 'blockReady', 'cock', 'load', 'set'].includes(name) ? 1 : 0;
@@ -3471,7 +3472,7 @@ const Cine = (function () {
       const active = team === me && !!P && ((acting && ['toss', 'recv', 'set'].includes(P.kind)) || (P.kind === 'pass' && P.team === me && P.setter === i) || blocker);
       const say = P && P.kind === 'recv' && P.call && P.team === team && t > 0.12 && t < P.tap + 0.15 ? (i === P.call.who ? '마이!' : i === P.call.yielder ? '네!' : '') : '';   // 받는 선수가 외치고 같이 오던 동료는 비킨다
       m.hold = hitter || blocker || acting;                                          // 공을 다루는 선수는 밀지 않는다
-      out.push({ u: m.u, st: M && M.st ? M.st[team][i] : undefined, fc: M && M.fc ? M.fc[team][i] : undefined, hitter, team, num: i, say, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.nameOf(M, team, i, true) : '' });
+      out.push({ u: m.u, moving: speed > 0.6, st: M && M.st ? M.st[team][i] : undefined, fc: M && M.fc ? M.fc[team][i] : undefined, hitter, team, num: i, say, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.nameOf(M, team, i, true) : '' });
     }
     /* 같은 팀 선수가 겹쳐 보이지 않게 화면에서만 살짝 벌린다 */
     for (let it = 0; it < 3; it++) for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) {

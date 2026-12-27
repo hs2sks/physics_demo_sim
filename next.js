@@ -37,9 +37,9 @@
     { id: 'microbit', ic: '📟', t: '마이크로비트 실험실', local: MICROBIT },
     { id: 'phyphox', ic: '📲', t: 'phyphox 실험실', local: PHYPHOX },
     { id: 'tracker', ic: '🎥', t: 'Tracker 영상 분석', local: TRACKER },
-    { id: 'scraper', ic: '🐯', t: '긁는 소리(어) 탐구', local: 'labs/scraper-sound/sheet.html' },
-    { id: 'grating', ic: '🌈', t: '회절격자 각도 스캔', local: 'labs/grating-scan/index.html' },
-    { id: 'leap', ic: '🔴', t: '손바닥 간섭계', local: 'labs/leap-interferometer/index.html' },
+    { id: 'scraper', hide: true, ic: '🐯', t: '긁는 소리(어) 탐구', local: 'labs/scraper-sound/sheet.html' },
+    { id: 'grating', hide: true, ic: '🌈', t: '회절격자 각도 스캔', local: 'labs/grating-scan/index.html' },
+    { id: 'leap', hide: true, ic: '🔴', t: '손바닥 간섭계', local: 'labs/leap-interferometer/index.html' },
     { id: 'code', ic: '💻', t: '코드 작성방', board: '/code' },
     { id: 'labs', ic: '🔬', t: '실험 · 동아리' }
   ];
@@ -336,7 +336,7 @@
   /* ── 실험·코딩: 가상 실험실·코드 작성방·실험 안내를 한 메뉴에 ── */
   function makeView(id) {
     var cur = MAKE.filter(function (x) { return x.id === id; })[0] || MAKE[0];
-    var side = MAKE.map(function (x) { return navLink({ href: hashOf(['make', x.id]), ic: x.ic, label: x.t, cur: x === cur }); });
+    var side = MAKE.filter(function (x) { return !x.hide; }).map(function (x) { return navLink({ href: hashOf(['make', x.id]), ic: x.ic, label: x.t, cur: x === cur || (cur.hide && x.id === 'labs') }); });   // hide: 왼쪽 목록에는 빼고 '실험 · 동아리' 카드로만 연다
     var frame = !!(cur.local || cur.board);
     var main = frame ? frameNode(cur.local ? BASE + cur.local : BOARD + cur.board, cur.t, '')
       : h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🔬 실험 · 동아리' }), h('p', { class: 'lead', text: '수업·동아리 실험 안내' }), labTiles(),

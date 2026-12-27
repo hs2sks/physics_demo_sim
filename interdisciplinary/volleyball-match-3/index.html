@@ -222,6 +222,7 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
 #stage>canvas{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #sg{position:absolute;inset:0;z-index:4;pointer-events:none}
 #sg span{position:absolute;background:#0b1522cc;border-radius:999px;color:#fff;font-weight:800;white-space:nowrap}
+#sgf{transform:translate(-50%,-50%);padding:9px 16px 13px;font-size:19px;border:3px solid #7fd4ff;overflow:hidden}#sgf[hidden]{display:none}#sgf.long{border-color:#ffcf33;background:#7a4a00f2;font-size:21px}#sgf i{position:absolute;left:0;bottom:0;height:5px;background:#7fd4ff}#sgf.long i{background:#ffcf33}
 #sg .sgo{white-space:pre-line;text-align:center;line-height:1.25;border-radius:18px;font-size:15px;padding:8px 14px;border:2px solid #ffcf33}
 #sg .sgo[hidden]{display:none}
 #sg .sgo.off{opacity:.35;border-color:#678}
@@ -2909,7 +2910,19 @@ const Art = (function () {
   const sens = () => { const v = get('sens', 2); return SENS[v] ? v : 2; };
   let swAim = null, aimY = null;                                                     // 긋는 각도 → 공이 옆으로 벌어지는 비율(코트 좌표)                                                  // 치기 최대 대기(ms), 이보다 덜 움직이면 '탭'
   let sw = null;
-  const swLong = () => 0.6 * swStrong();                                              // 토스: 이보다 길면 '길게'
+  const swLong = () => 0.85 * swStrong(), PICK_CAP = 1200;                            // 토스: 이보다 길면 '길게'. 손을 뗄 때 정한다(길게 누르고 있으면 PICK_CAP 에)
+  /* 긋는 동안 손가락 위에 지금 떼면 나갈 공격을 보여 준다 */
+  const pv = document.createElement('span'); pv.id = 'sgf'; pv.hidden = true; $('sg').appendChild(pv);
+  function preview(g) {
+    const dist = g ? Math.hypot(g.dx, g.dy) : 0, o = g && dist >= SW_MOVE && padCfg && padCfg.t[swDir(g.dx, g.dy)];
+    if (!o || !o.short) { pv.hidden = true; g && (g.long = false); return; }
+    const long = dist >= swLong(), x = long ? o.long : o.short, box = $('sg').getBoundingClientRect();
+    if (long !== !!g.long && navigator.vibrate) navigator.vibrate(long ? 25 : 10);      // 경계를 넘으면 살짝 떨린다(지원하는 폰)
+    g.long = long; pv.hidden = false; pv.className = long ? 'long' : '';
+    pv.textContent = `${long ? '길게' : '짧게'} · ${x.name}`;
+    const bar = document.createElement('i'); bar.style.width = Math.min(100, 100 * dist / swLong()) + '%'; pv.appendChild(bar);
+    pv.style.left = Math.max(80, Math.min(box.width - 80, g.x0 + g.dx - box.left)) + 'px'; pv.style.top = Math.max(60, g.y0 + g.dy - box.top - 76) + 'px';
+  }
   const swStrong = () => Math.max(100, SENS[sens()][1] * Math.min(420, $('stage').clientWidth, $('stage').clientHeight));
   const swDir = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'l' : 'r') : (dy < 0 ? 'u' : 'd');
   function swDown(e) {
@@ -2923,7 +2936,7 @@ const Art = (function () {
       if (!padCfg || padCfg.mode !== 'pick') return;
       g.mine = human(ph.team);
       if (g.mine && picked !== null) { g.kind = 'swing'; g.early = true; }            // 토스를 고른 뒤의 긋기는 공격: 토스가 뜨면 이어받는다
-      else { g.kind = 'pick'; if (g.mine) g.timer = setTimeout(() => swPick(g), SW_CAP); }
+      else { g.kind = 'pick'; if (g.mine) g.timer = setTimeout(() => swPick(g), PICK_CAP); }
     }
     else if ((k === 'toss' || k === 'set') && human(ph.team)) {
       if (sent !== null) return;
@@ -2934,7 +2947,7 @@ const Art = (function () {
   }
   function swPick(g) {                                                               // 토스 칸·미리 뛸 곳
     if (g.done) return;
-    g.done = true; clearTimeout(g.timer);
+    g.done = true; clearTimeout(g.timer); preview(null);
     if (g.ph !== ph || card) return;
     const dist = Math.hypot(g.dx, g.dy); let k = dist < SW_MOVE ? 'c' : swDir(g.dx, g.dy);
     if (!g.mine) { if (k === 'c' || k === 'u') return; if (k === 'd') k = 'u'; }      // 블로커: 좌·우, 아래 = 가운데 (위로 긋는 점프와 겹치지 않게)
@@ -2984,7 +2997,7 @@ const Art = (function () {
     g.dx = e.clientX - g.x0; g.dy = e.clientY - g.y0;
     if (g.done || g.ph !== ph) return;
     if (g.kind === 'serve') { if (Math.abs(g.dx) > SW_MOVE) { g.drag = true; stick = { x: Math.sign(g.dx), y: 0 }; } }
-    else if (g.kind === 'pick') { if (Math.hypot(g.dx, g.dy) >= (g.mine ? swLong() : 40)) swPick(g); }
+    else if (g.kind === 'pick') { if (g.mine) preview(g); else if (Math.hypot(g.dx, g.dy) >= 40) swPick(g); }
     else if (Math.hypot(g.dx, g.dy) >= swStrong()) swCommit(g);
   }
   function swUp(e) {
@@ -3943,7 +3956,7 @@ const Art = (function () {
     boost += ((fast && (ph.dur - t) / ph.rate > 0.2 ? 1.6 : 1) - boost) * Math.min(1, dt * 8);
     t += dt * ph.rate * boost;   // 토스 칸이 정해지면 남은 패스를 빨리 감는다(대전 포함)
     if (ph.kind === 'dead') { hold += dt; if (!pend && (M.winner !== null ? hold > 2.8 + extraHold : hold > Math.max(1.6, ph.dur / ph.rate) + extraHold)) next(); return; }   // 공이 다 떨어지면 바로
-    if (sw && sw.kind === 'pick' && !sw.done && performance.now() - sw.t0 < SW_CAP && ph.kind === 'pass' && ph.opts.includes(6) && picked === null && sw.at >= ph.dumpTap - EARLY * ph.rate) t = Math.min(t, Math.max(ph.dumpTap, sw.at));   // 긋는 동안 공이 더 떨어지지 않는다
+    if (sw && sw.kind === 'pick' && !sw.done && performance.now() - sw.t0 < PICK_CAP && ph.kind === 'pass' && ph.opts.includes(6) && picked === null && sw.at >= ph.dumpTap - EARLY * ph.rate) t = Math.min(t, Math.max(ph.dumpTap, sw.at));   // 긋는 동안 공이 더 떨어지지 않는다
     if (ph.kind === 'pass') {
       const end = dumping() ? ph.dumpTap : ph.dur;                                   // 바로 공격은 공이 내려오는 그 높이에서 친다
       if (t >= end) {

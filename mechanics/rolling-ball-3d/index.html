@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>구르는 쇠구슬 장치 3D</title>
+<!--
+category: mechanics
+slug: rolling-ball-3d
+icon: 🔩
+title: 구르는 쇠구슬 장치 3D
+desc: 직선·나선·깔때기·지그재그·점프를 조립해 쇠구슬을 굴리며 병진·회전·위치·열에너지를 알아보는 시뮬레이션.
+-->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#eef1f8;color:#1c2733;font:15px/1.55 "Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px}
+h1{font-size:1.15em}
+.chip{font-size:.78em;color:#4f46e5;background:#e4e7ff;border-radius:999px;padding:2px 10px}
+.home{margin-left:auto;text-decoration:none;color:#5a6b7d;border:1px solid #e2e7f0;background:#fff;border-radius:999px;padding:5px 13px}
+main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:10px;padding:0 12px 10px;height:calc(100vh - 54px);min-height:480px}
+.stage{display:flex;flex-direction:column;min-height:0;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 12px #141e3c14}
+.views{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px}
+#view{position:relative;flex:1;min-height:0;touch-action:none;background:#1f2540}
+#view canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+.readout{display:flex;flex-wrap:wrap;gap:2px 14px;padding:6px 12px;font-size:.9em;color:#5a6b7d;font-variant-numeric:tabular-nums}
+.readout b{color:#1c2733}
+.side{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:8px}
+.card,details{background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 1px 4px #0001}
+#chart{display:block;width:100%;height:270px}
+.card label{display:block;font-size:.86em;color:#5a6b7d;margin-top:6px}
+.card output{color:#1c2733;font-weight:700}
+input[type=range]{width:100%}
+button{font:inherit;font-size:.93em;padding:5px 11px;border-radius:9px;border:1px solid #c9d1e0;background:#fff;color:inherit;cursor:pointer;touch-action:manipulation}
+button[aria-pressed="true"],button.primary{background:#4f46e5;border-color:#4f46e5;color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+summary{cursor:pointer;font-weight:700}
+ol{padding-left:1.3em;margin-top:6px}li{margin-bottom:5px}
+.note{font-size:.85em;color:#5a6b7d;margin-top:6px}
+#add{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
+#list{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;padding:7px;border:2px dashed #c9d1e0;border-radius:10px;min-height:76px;align-content:flex-start}
+#list.over{border-color:#4f46e5;background:#eef0ff}
+.tile{display:flex;flex-direction:column;align-items:center;padding:3px 1px;font-size:11px;line-height:1.25;border-radius:9px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;min-width:0}
+.tile svg{width:100%;max-width:52px;height:auto;display:block;pointer-events:none}
+#list .tile,#list .end{width:58px}
+#list .tile[aria-pressed="true"]{background:#fde7b0;border-color:#f59e0b;color:#1c2733;box-shadow:0 0 0 2px #f59e0b}
+#list .end{display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:11px;color:#5a6b7d;border-radius:9px;background:#f1f4f9;padding:3px 1px}
+#list .ins{box-shadow:-5px 0 0 #4f46e5 !important}
+#ghost{position:fixed;left:0;top:0;width:64px;z-index:100;pointer-events:none;opacity:.92;background:#fff;box-shadow:0 8px 20px #141e3c40}
+#ghost.bin{background:#fee2e2;border-color:#dc2626;color:#b91c1c}
+.lab{font-size:.86em;color:#5a6b7d;margin-top:8px}
+#link{width:100%;margin-top:6px;font-size:.8em}
+#report .warn{color:#b45309;font-weight:700}
+.miscon{border-left:4px solid #d97706;background:#fff8ee;border-radius:8px;padding:8px 10px;font-size:.92em}
+@media (max-width:860px){
+ main{display:flex;flex-direction:column;height:auto;padding:0 8px 10px}
+ .stage{position:sticky;top:0;z-index:2;height:44vh;min-height:300px}
+ .side{overflow:visible}
+ h1{font-size:1em}
+ .views{flex-wrap:nowrap;overflow-x:auto;padding:5px;gap:4px}
+ .views button{white-space:nowrap;flex:none}
+ .readout{font-size:.78em;gap:0 9px;padding:3px 8px}
+ #add .tile svg,#list .tile svg{max-width:40px}
+ #list .tile,#list .end{width:50px}
+}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../../vendor/three-0.186.1/build/three.module.js",
+  "three/addons/": "../../vendor/three-0.186.1/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>🔩 구르는 쇠구슬 장치 3D</h1>
+  <span class="chip">역학과 에너지</span>
+  <a class="home" href="../../index.html">🏠 홈</a>
+</header>
+<main>
+  <div class="stage">
+    <div class="views" role="group" aria-label="보기와 재생">
+      <button data-view="iso" aria-pressed="true">비스듬히</button>
+      <button data-view="side" aria-pressed="false">옆에서</button>
+      <button data-view="top" aria-pressed="false">위에서</button>
+      <button data-view="follow" aria-pressed="false">공 따라가기</button>
+      <button id="play" class="primary">⏸ 멈춤</button>
+      <button id="reset">↺ 다시</button>
+      <button id="sound" aria-pressed="false">🔇 소리</button>
+    </div>
+    <div id="view" aria-label="쇠구슬 장치 3D 화면"></div>
+    <div class="readout" id="readout"></div>
+  </div>
+  <div class="side">
+    <div class="card" id="maker">
+      <b>🛠 장치 조립</b>
+      <div class="lab">① 그림을 <b>끌어</b> ②에 놓기</div>
+      <div id="add"></div>
+      <div class="lab">② 내 장치 — 끌어서 순서 바꾸기, 밖으로 빼면 삭제</div>
+      <div id="list"></div>
+      <div id="edit" hidden>
+        <label for="size"><span id="sizen"></span> <output id="sizeo"></output></label>
+        <input id="size" type="range">
+      </div>
+      <div class="row">
+        <button id="del">고른 조각 삭제</button>
+        <button id="clear">모두 지우기</button>
+        <button id="demo">기본 장치</button>
+        <button id="share">🔗 링크 복사</button>
+      </div>
+      <input id="link" type="text" readonly hidden aria-label="장치 링크">
+      <div id="report" class="note" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <canvas id="chart" aria-label="노란 띠 구슬의 에너지 막대와 시간 그래프"></canvas>
+    </div>
+    <div class="card">
+      <label for="count">구슬 수 <output id="counto"></output></label>
+      <input id="count" type="range" min="1" max="10" step="1" value="5">
+      <label for="mu">구름 저항 <output id="muo"></output></label>
+      <input id="mu" type="range" min="0.008" max="0.03" step="0.001" value="0.015">
+      <label for="speed">재생 속도 <output id="speedo"></output></label>
+      <input id="speed" type="range" min="0.1" max="1.5" step="0.05" value="0.6">
+      <p class="note">에너지 그래프는 <b style="color:#b45309">노란 띠</b> 구슬 하나의 값입니다. 빈 곳을 끌면 화면이 돌아가고, 휠이나 두 손가락으로 확대합니다.</p>
+    </div>
+    <details open>
+      <summary>생각해 보기 (먼저 예상하고, 시뮬레이션으로 확인)</summary>
+      <ol>
+        <li>구르는 구슬의 회전 운동에너지는 병진 운동에너지의 몇 배인가요? 속력이 달라져도 이 비가 같나요?</li>
+        <li>같은 높이를 내려올 때, 구르는 구슬과 마찰 없이 미끄러지는 물체 중 어느 쪽이 더 빠를까요?</li>
+        <li>‘합’ 막대와 ‘전동기 일’ 막대를 견줘 보세요. 리프트가 한 일은 한 바퀴가 끝날 때 어떤 에너지가 되어 있나요?</li>
+        <li>깔때기에서 아래로 내려갈수록 한 바퀴 도는 시간은 짧아집니다. 그때 속력은 빨라지나요, 느려지나요? 먼저 예상하고 속력 숫자로 확인해 보세요.</li>
+        <li>점프 뒤 착지할 때 역학적 에너지가 줄어듭니다. 어디로 갔을까요?</li>
+      </ol>
+    </details>
+    <div class="miscon">에너지가 없어지는 것이 아닙니다. 리프트의 <b>전동기가 한 일</b>만큼 에너지가 들어오고, 그 뒤에는 병진 + 회전 + 위치 + 열의 합이 그만큼 일정합니다.</div>
+    <details>
+      <summary>이 시뮬레이션의 가정</summary>
+      <p class="note">속이 찬 공이 홈 바닥에 닿아 <b>미끄러지지 않고</b> 구릅니다(I = 2/5 mR², v = Rω). 구름 저항은 누르는 힘에 비례하는 값과 속력의 제곱에 비례하는 값의 합으로 근사했습니다. 깔때기에서는 면에 수직한 축의 자전을 무시하고 구름 저항 계수를 0.035로 고정했으며(슬라이더는 깔때기 안에 적용되지 않습니다), 구멍을 지나면 아래 홈통으로 손실 없이 이어진다고 보았습니다. 점프의 착지점은 구슬 하나가 혼자 굴러올 때의 속력에 맞춰 놓습니다. 구슬끼리는 같은 홈 위에서만 부딪히며(반발 계수 0.9), 깔때기 안과 받침판에서의 충돌은 다루지 않습니다. 받침판에서 리프트까지의 이동은 그림이며, 떨어질 때 남은 에너지는 열이 된다고 보았습니다. 구슬 지름 2.4 cm, 쇠의 밀도 7800 kg/m³, g = 9.8 m/s².</p>
+    </details>
+  </div>
+</main>
+<script id="phys">
+// ───── 구르는 쇠구슬의 물리 (화면과 분리, Node로 시험). 길이 m, 에너지는 단위 질량당 ─────
+const G = 9.8, R = 0.012, BETA = 0.4, K1 = 1 + BETA;   // 속이 찬 공: I = (2/5)mR²
+const rad = d => d * Math.PI / 180;
+const TH0 = rad(-4);                       // 모든 조각은 이 완만한 내리막에서 시작하고 끝난다
+const FUN = { rh: 0.022, tan: Math.tan(rad(30)), drop: 0.06, mu: 0.035 };
+const JUMP = { land: rad(-16), catch: 0.05 };
+const MAXP = 16, MAXLEN = 14;
+const dirOf = (th, psi) => [Math.cos(th) * Math.cos(psi), Math.sin(th), Math.cos(th) * Math.sin(psi)];
+const upOf = (th, psi) => [-Math.sin(th) * Math.cos(psi), Math.cos(th), -Math.sin(th) * Math.sin(psi)];
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const smooth = u => u - Math.sin(2 * Math.PI * u) / (2 * Math.PI);
+
+// 레일 구간: {L, th?(끝 기울기), yaw?(방향 변화)} 를 이어 붙인 공 중심의 길
+function rail(p0, psi0, th0, segs, piece) {
+  const DS = 0.002, pts = [p0.slice()], list = [];
+  let p = p0.slice(), th = th0, psi = psi0, s = 0;
+  for (const q of segs) {
+    const g = { s0: s, L: q.L, th, psi, dth: (q.th ?? th) - th, dpsi: q.yaw || 0, i0: pts.length - 1 };
+    const n = Math.max(1, Math.ceil(q.L / DS)), h = q.L / n;
+    g.n = n;
+    for (let k = 0; k < n; k++) {
+      const w = smooth((k + 0.5) / n);
+      p = add(p, dirOf(th + g.dth * w, psi + g.dpsi * w), h); pts.push(p);
+    }
+    list.push(g); s += q.L; th += g.dth; psi += g.dpsi;
+  }
+  return {
+    type: 'rail', piece, len: s, segs: list, pts, end: p, psi, th,
+    at(x) {
+      x = Math.min(Math.max(x, 0), s);
+      let i = 0; while (i < list.length - 1 && x > list[i].s0 + list[i].L) i++;
+      const g = list[i], u = (x - g.s0) / g.L, w = smooth(u), dw = (1 - Math.cos(2 * Math.PI * u)) / g.L;
+      const t = g.th + g.dth * w, a = g.psi + g.dpsi * w, T = dirOf(t, a), up = upOf(t, a), side = [-Math.sin(a), 0, Math.cos(a)];
+      const f = u * g.n, k = Math.min(g.n - 1, Math.floor(f)), A = pts[g.i0 + k], B = pts[g.i0 + k + 1];
+      return { p: add(A, add(B, A, -1), f - k), T, up, K: add(up.map(v => v * g.dth * dw), side, g.dpsi * dw * Math.cos(t)) };
+    },
+  };
+}
+
+// 레일 위: 받침력 N = v²K − g⊥, (1+β)dv/dt = −g sinθ − 저항
+const resist = (mu, N, v) => mu * N + 8 * mu * v * v;
+function railForce(sec, s, v) {
+  const q = sec.at(s), Ty = q.T[1];
+  const N = [v * v * q.K[0] - G * Ty * q.T[0], v * v * q.K[1] + G * (1 - Ty * Ty), v * v * q.K[2] - G * Ty * q.T[2]];
+  q.N = Math.hypot(...N); q.Nup = dot(N, q.up); q.Nv = N;
+  return q;
+}
+function railStep(sec, mu, b, dt) {
+  const f = (s, v) => { const q = railForce(sec, s, v), r = resist(mu, q.N, v) * Math.tanh(v / 0.01); return [v, (-G * q.T[1] - r) / K1, r * v]; };
+  const a = f(b.s, b.v), c = f(b.s + a[0] * dt / 2, b.v + a[1] * dt / 2);
+  b.s += c[0] * dt; b.v += c[1] * dt; b.th += c[2] * dt;
+}
+
+// 깔때기: 원뿔면 위의 (r, φ) 운동. 구름 때문에 중력의 효과가 1/(1+β). 면에 수직한 자전은 무시
+function funnelSpeed(sec, b) { return Math.hypot(b.vr * Math.hypot(1, FUN.tan), b.r * b.w); }
+const funnelE = (sec, b) => K1 / 2 * funnelSpeed(sec, b) ** 2 + G * (sec.yh + (b.r - FUN.rh) * FUN.tan);
+function funnelEnter(sec, b) {
+  const v = Math.abs(b.v);
+  Object.assign(b, { r: sec.rim, vr: 0, w: v / sec.rim, phi: sec.phi0 });
+}
+function funnelDeriv(sec, mu, r, vr, w) {
+  const t2 = 1 + FUN.tan ** 2, gt = G * FUN.tan / K1, inc = Math.atan(FUN.tan);
+  let ar = (r * w * w - gt) / t2, aw = -2 * vr * w / r;
+  if (r >= sec.rim - 1e-9 && vr >= 0 && ar > 0) { ar = 0; aw = 0; }      // 테두리를 타고 돈다
+  const v = Math.hypot(vr * Math.hypot(1, FUN.tan), r * w), N = G * Math.cos(inc) + (r * w) ** 2 * Math.sin(inc) / r;
+  const dec = resist(Math.max(mu, FUN.mu), N, v) / K1;
+  if (v > 1e-6) { ar -= dec * vr / v; aw -= dec * w / v; }
+  return [vr, ar, aw, w, dec * K1 * v];
+}
+function funnelStep(sec, mu, b, dt) {       // 구멍으로 빠지면 true
+  const h = dt / 6;
+  for (let k = 0; k < 6; k++) {
+    const a = funnelDeriv(sec, mu, b.r, b.vr, b.w);
+    const c = funnelDeriv(sec, mu, b.r + a[0] * h / 2, b.vr + a[1] * h / 2, b.w + a[2] * h / 2);
+    b.r += c[0] * h; b.vr += c[1] * h; b.w += c[2] * h; b.phi += c[3] * h; b.th += c[4] * h;
+    if (b.r > sec.rim) { b.th += K1 / 2 * (1 + FUN.tan ** 2) * b.vr * b.vr + G * (b.r - sec.rim) * FUN.tan; b.r = sec.rim; b.vr = 0; }   // 테두리에 부딪힘
+    if (b.r <= FUN.rh) return true;
+  }
+  return false;
+}
+const funnelPos = (sec, b) => [sec.c[0] + b.r * Math.cos(b.phi), sec.yh + (b.r - FUN.rh) * FUN.tan, sec.c[2] + b.r * Math.sin(b.phi)];
+// 구멍 → 아래 홈통: 떨어진 높이만큼 빨라진다
+const funnelOut = vh => Math.sqrt(vh * vh + 2 * G * FUN.drop / K1);
+
+// 점프: 착지 뒤 속력. 접선 속도와 회전이 다시 맞물리면서 일부가 열이 된다
+function landing(vel, w, T) {
+  const after = Math.max(0.05, (dot(vel, T) + BETA * R * w) / K1);
+  return { v: after, lost: Math.max(0, dot(vel, vel) / 2 + BETA * (R * w) ** 2 / 2 - K1 / 2 * after * after) };
+}
+
+// ───── 조각 ─────
+const PIECES = {
+  s: { name: '직선', label: '길이', unit: 'm', min: 0.2, max: 0.8, step: 0.1, def: 0.4 },
+  l: { name: '왼쪽 90°', label: '회전 반지름', unit: 'm', min: 0.1, max: 0.3, step: 0.05, def: 0.15 },
+  r: { name: '오른쪽 90°', label: '회전 반지름', unit: 'm', min: 0.1, max: 0.3, step: 0.05, def: 0.15 },
+  n: { name: '나선', label: '감은 횟수', unit: '바퀴', min: 1, max: 3, step: 1, def: 2 },
+  z: { name: '지그재그', label: '꺾는 횟수', unit: '번', min: 2, max: 5, step: 1, def: 3 },
+  f: { name: '깔때기', label: '테두리 반지름', unit: 'm', min: 0.09, max: 0.17, step: 0.02, def: 0.13 },
+  j: { name: '점프', label: '착지점 낮이', unit: 'm', min: 0.04, max: 0.16, step: 0.02, def: 0.08 },
+};
+function pieceSegs(k, v) {
+  if (k === 's') return [{ L: v }];
+  if (k === 'l' || k === 'r') return [{ L: Math.PI / 2 * v, yaw: rad(k === 'l' ? -90 : 90) }];
+  if (k === 'n') return [{ L: 0.1, th: rad(-7) }, { L: 2 * Math.PI * 0.12 * v / Math.cos(rad(7)), yaw: rad(360 * v) }, { L: 0.1, th: TH0 }];
+  if (k === 'z') {
+    const out = [{ L: 0.22 }];
+    for (let i = 0; i < v; i++) out.push({ L: Math.PI * 0.06, yaw: rad(i % 2 ? -180 : 180) }, { L: 0.22 });
+    return out;
+  }
+  return null;
+}
+// 한 공이 혼자 굴러갈 때의 속력(점프 착지점을 정하고, 넘을 수 있는지 본다)
+function rideRail(sec, mu, v) {
+  const b = { s: 0, v, th: 0 }; let off = false;
+  for (let i = 0; i < 40000 && b.s < sec.len; i++) {
+    railStep(sec, mu, b, 1 / 1000);
+    if (i % 8 === 0 && railForce(sec, b.s, b.v).Nup < 0) off = true;
+    if (b.v < 0.01 && i > 500) return { v: 0, off };
+  }
+  return { v: b.v, off };
+}
+function rideFunnel(sec, mu, v) {
+  const b = { v, th: 0 }; funnelEnter(sec, b);
+  for (let t = 0; t < 40; t += 1 / 1000) if (funnelStep(sec, mu, b, 1 / 1000)) return { v: funnelOut(funnelSpeed(sec, b)), t };
+  return { v: 0, t: Infinity };
+}
+
+const V0 = 0.12;                                   // 리프트에서 놓는 속력
+function build(list, mu) {
+  const secs = [], notes = [];
+  let p = [0, 0, 0], psi = 0, th = TH0, v = V0, segs = [{ L: 0.15 }], owner = [0];
+  const flush = () => {
+    if (!segs.length) return;
+    const sec = rail(p, psi, th, segs, owner.at(-1));
+    sec.parts = owner.slice();
+    const g = sec.segs; sec.ranges = g.map((q, i) => [q.s0, q.s0 + q.L, owner[i]]);
+    const r = rideRail(sec, mu, v); if (r.off) notes.push(['off', owner.at(-1)]); if (!r.v) notes.push(['stop', owner.at(-1)]);
+    v = Math.max(r.v, V0); secs.push(sec); p = sec.end; psi = sec.psi; th = sec.th; segs = []; owner = [];
+  };
+  const push = (qs, i) => { for (const q of qs) { segs.push(q); owner.push(i); } };
+  list.forEach(([k, val], n) => {
+    const i = n + 1;
+    if (k === 'f') {
+      if (!segs.length) push([{ L: 0.05 }], i);
+      flush();
+      const right = [-Math.sin(psi), 0, Math.cos(psi)], c = add(p, right, val);
+      const fun = { type: 'funnel', piece: i, rim: val, c, yh: p[1] - (val - FUN.rh) * FUN.tan, phi0: psi - Math.PI / 2, psi };
+      secs.push(fun);
+      v = rideFunnel(fun, mu, v).v;
+      p = [c[0], fun.yh - FUN.drop, c[2]]; th = TH0; push([{ L: val + 0.08 }], i);
+    } else if (k === 'j') {
+      push([{ L: 0.45, th: JUMP.land }, { L: 0.25, th: rad(12) }], i);
+      flush();
+      const vel = dirOf(th, psi).map(x => x * v), t = (vel[1] + Math.sqrt(vel[1] ** 2 + 2 * G * val)) / G;
+      const land = [p[0] + vel[0] * t, p[1] - val, p[2] + vel[2] * t];
+      secs.push({ type: 'air', piece: i, from: p.slice(), vel, t, land, T: dirOf(JUMP.land, psi), psi });
+      v = landing([vel[0], vel[1] - G * t, vel[2]], v / R, dirOf(JUMP.land, psi)).v;
+      p = land; th = JUMP.land; push([{ L: 0.1 }, { L: 0.3, th: TH0 }], i);
+    } else push(pieceSegs(k, val), i);
+  });
+  push([{ L: 0.15 }], list.length + 1);
+  flush();
+  // 가장 낮은 곳이 받침판 위 7 cm가 되도록 전체를 올리고, 가운데로 옮긴다
+  const all = secs.flatMap(s => s.type === 'rail' ? s.pts : s.type === 'funnel' ? [[s.c[0] - s.rim, s.yh, s.c[2] - s.rim], [s.c[0] + s.rim, s.yh, s.c[2] + s.rim]] : [s.from, s.land]);
+  const lo = [0, 1, 2].map(j => all.reduce((a, q) => Math.min(a, q[j]), Infinity)), hi = [0, 1, 2].map(j => all.reduce((a, q) => Math.max(a, q[j]), -Infinity));
+  const d = [-(lo[0] + hi[0]) / 2, 0.07 - lo[1], -(lo[2] + hi[2]) / 2];
+  const move = q => { q[0] += d[0]; q[1] += d[1]; q[2] += d[2]; };
+  const seen = new Set();                         // 같은 점을 두 번 옮기지 않는다
+  const once = q => { if (!seen.has(q)) { seen.add(q); move(q); } };
+  for (const s of secs) {
+    if (s.type === 'rail') { s.pts.forEach(once); once(s.end); }
+    else if (s.type === 'funnel') { once(s.c); s.yh += d[1]; }
+    else { once(s.from); once(s.land); }
+  }
+  return { secs, notes, top: secs[0].pts[0][1], lo: add(lo, d), hi: add(hi, d), start: secs[0].pts[0], end: secs.at(-1).end };
+}
+// 서로 부딪히는 자리: 홈끼리, 홈·점프 궤적과 깔때기 그릇, 홈과 리프트, 깔때기끼리
+function crossings(tr) {
+  const P = [], funs = [], out = new Map(); let base = 0;
+  const hit = (a, b) => out.set(Math.min(a, b) + '-' + Math.max(a, b), [a, b]);
+  tr.secs.forEach((sec, n) => {
+    if (sec.type === 'rail') {
+      for (let s = 0; s <= sec.len; s += 0.015) P.push({ d: base + s, p: sec.at(s).p, piece: sec.ranges.find(r => s <= r[1] + 1e-9)?.[2] ?? sec.piece, n, left: sec.len - s, s });
+      base += sec.len;
+    } else if (sec.type === 'air') {
+      for (let i = 1; i < 20; i++) { const u = sec.t * i / 20; P.push({ d: base + i * 0.015, p: [sec.from[0] + sec.vel[0] * u, sec.from[1] + sec.vel[1] * u - G * u * u / 2, sec.from[2] + sec.vel[2] * u], piece: sec.piece, n, air: true, left: 9, s: 9 }); }
+      base += 0.3;
+    } else { funs.push({ ...sec, n }); base += 1; }
+  });
+  for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+    const A = P[i], B = P[j];
+    if (B.d - A.d < 0.09 || ((A.air || B.air) && Math.abs(A.n - B.n) <= 1)) continue;
+    if (Math.abs(A.p[1] - B.p[1]) < 2 * R && Math.hypot(A.p[0] - B.p[0], A.p[2] - B.p[2]) < 2.2 * R) hit(A.piece, B.piece);
+  }
+  for (const f of funs) {
+    for (const q of P) {
+      if ((q.n === f.n - 1 && q.left < 0.12) || (q.n === f.n + 1 && q.s < f.rim + 0.1)) continue;      // 들어오고 나가는 홈
+      const r = Math.hypot(q.p[0] - f.c[0], q.p[2] - f.c[2]);
+      if (r < f.rim + R && Math.abs(q.p[1] - (f.yh + Math.max(0, r - FUN.rh) * FUN.tan - R)) < 2 * R) hit(q.piece, f.piece);
+    }
+    for (const g of funs) if (g.n > f.n && Math.hypot(f.c[0] - g.c[0], f.c[2] - g.c[2]) < f.rim + g.rim && Math.abs(f.yh - g.yh) < 0.08) hit(f.piece, g.piece);
+  }
+  const [x, , z] = tr.start;
+  for (const q of P) if (q.d > 0.12 && q.p[1] < tr.top + R && Math.hypot(q.p[0] - x, q.p[2] - z) < 3 * R) hit(0, q.piece);      // 0 = 리프트
+  return [...out.values()];
+}
+
+// ───── 여러 공의 순환. 장부: 병진+회전+위치+열−전동기 일 = 일정 ─────
+const LIFT = 0.25, TRAY = 0.5, YB = R;
+function makeBalls(tr, n) {
+  return Array.from({ length: n }, (_, i) => ({ id: i, q: i, mode: 'queue', p: [tr.start[0], YB, tr.start[2]], v: 0, th: 0, work: 0, spin: 0, laps: 0, miss: 0, off: 0, stall: 0 }));
+}
+function kinetic(tr, b) {          // [속력, 각속도]
+  if (b.mode === 'rail') return [Math.abs(b.v), b.v / R];
+  if (b.mode === 'funnel') { const v = funnelSpeed(tr.secs[b.i], b); return [v, v / R]; }
+  if (b.mode === 'air') return [Math.hypot(...b.vel), b.om];
+  return [0, 0];
+}
+function energy(tr, b) {
+  const [v, om] = kinetic(tr, b), Et = v * v / 2, Er = BETA * (R * om) ** 2 / 2, Ep = G * b.p[1];
+  return { v, om, Et, Er, Ep, Eth: b.th, W: b.work };
+}
+const total = (tr, b) => { const e = energy(tr, b); return e.Et + e.Er + e.Ep + e.Eth - e.W; };
+function toTray(tr, b) {
+  const e = energy(tr, b);
+  b.th += e.Et + e.Er + G * (b.p[1] - YB);      // 떨어져 받침판에 닿으며 열이 된다
+  Object.assign(b, { mode: 'tray', v: 0, from: [b.p[0], YB, b.p[2]], u: 0 }); b.p = b.from.slice();
+}
+function enter(tr, b, i, v) {
+  const sec = tr.secs[i];
+  if (!sec) return toTray(tr, b);
+  b.i = i;
+  if (sec.type === 'rail') { Object.assign(b, { mode: 'rail', s: 0, v }); b.p = sec.at(0).p; }
+  else if (sec.type === 'funnel') { b.mode = 'funnel'; b.v = v; funnelEnter(sec, b); b.p = funnelPos(sec, b); }
+  else { Object.assign(b, { mode: 'air', vel: dirOf(Math.asin(sec.vel[1] / Math.hypot(...sec.vel)), sec.psi).map(x => x * v), om: v / R }); b.p = sec.from.slice(); }
+}
+function world(tr, balls, mu, clock, dt) {
+  const start = tr.start;
+  clock.wait = Math.max(0, clock.wait - dt);
+  for (const b of balls) {
+    const before = b.p;
+    if (b.mode === 'queue') {
+      if (clock.wait <= 0 && !balls.some(o => o.mode === 'queue' && o.q < b.q)) { b.mode = 'lift'; clock.wait = clock.gap; }   // 먼저 온 공부터
+    } else if (b.mode === 'lift') {
+      const y = Math.min(start[1], b.p[1] + LIFT * dt);
+      b.work += G * (y - b.p[1]); b.p = [start[0], y, start[2]]; b.spin += 0;
+      if (y >= start[1] && !balls.some(o => o !== b && o.mode === 'rail' && o.i === 0 && o.s < 3 * R)) { enter(tr, b, 0, V0); b.work += K1 / 2 * V0 * V0; b.laps++; }
+    } else if (b.mode === 'rail') {
+      const sec = tr.secs[b.i];
+      railStep(sec, mu, b, dt);
+      const q = railForce(sec, Math.min(b.s, sec.len), b.v); b.p = q.p;
+      b.stall = Math.abs(b.v) < 0.005 ? b.stall + dt : 0;
+      if (b.s >= sec.len) { const v = b.v; b.p = sec.at(sec.len).p; enter(tr, b, b.i + 1, v); }
+      else if (q.Nup < -0.3) { b.off++; const v = b.v; enter2air(tr, b, q.T, v); }   // 레일에서 뜬다
+      else if (b.stall > 2 || b.s < 0) { toTray(tr, b); }
+    } else if (b.mode === 'funnel') {
+      const sec = tr.secs[b.i], out = funnelStep(sec, mu, b, dt);
+      b.p = funnelPos(sec, b);
+      if (out) {
+        const v = funnelOut(funnelSpeed(sec, b)), nx = tr.secs[b.i + 1];
+        b.th += G * (b.p[1] - (sec.yh));           // 구멍 반지름 안쪽의 높이 차
+        enter(tr, b, b.i + 1, v); b.p = nx.at(0).p;
+      }
+    } else if (b.mode === 'air') {
+      const t = dt, sec = tr.secs[b.i], y = b.p[1] + b.vel[1] * t - G * t * t / 2;
+      b.p = [b.p[0] + b.vel[0] * t, y, b.p[2] + b.vel[2] * t]; b.vel = [b.vel[0], b.vel[1] - G * t, b.vel[2]];
+      if (sec && sec.type === 'air' && !b.lost && b.vel[1] < 0 && y <= sec.land[1]) {
+        if (Math.hypot(b.p[0] - sec.land[0], b.p[2] - sec.land[2]) < JUMP.catch) {
+          const h = landing(b.vel, b.om, sec.T);
+          b.th += h.lost + G * (b.p[1] - sec.land[1]);
+          enter(tr, b, b.i + 1, h.v); b.hit = 1;
+        } else { b.miss++; b.lost = true; }
+      }
+      if (b.mode === 'air' && b.p[1] <= YB) { b.p[1] = YB; b.lost = false; toTray(tr, b); }
+    } else if (b.mode === 'tray') {
+      const dx = start[0] - b.from[0], dz = start[2] - b.from[2], D = Math.max(0.01, Math.hypot(dx, dz));
+      b.u = Math.min(1, b.u + TRAY * dt / D); b.p = [b.from[0] + dx * b.u, YB, b.from[2] + dz * b.u];
+      if (b.u >= 1) { b.mode = 'queue'; b.q = clock.n = (clock.n || 100) + 1; }
+    }
+    b.spin += kinetic(tr, b)[1] * dt;
+  }
+  collide(tr, balls);
+}
+function enter2air(tr, b, T, v) { Object.assign(b, { mode: 'air', vel: T.map(x => x * v), om: v / R, lost: true }); }
+// 같은 레일 위에서 지름보다 가까워지면 충돌(반발 계수 0.9)
+function collide(tr, balls) {
+  const on = balls.filter(b => b.mode === 'rail').sort((a, b) => a.i - b.i || a.s - b.s);
+  for (let k = 0; k + 1 < on.length; k++) {
+    const a = on[k], c = on[k + 1];
+    if (a.i !== c.i || c.s - a.s >= 2 * R || a.v <= c.v) continue;
+    const before = a.v * a.v + c.v * c.v, m = (a.v + c.v) / 2, rel = 0.9 * (a.v - c.v) / 2;
+    a.v = m - rel; c.v = m + rel;
+    const lost = K1 / 2 * (before - a.v * a.v - c.v * c.v) / 2;
+    a.th += lost; c.th += lost;
+    const y0 = a.p[1]; a.s = Math.max(0, c.s - 2 * R); a.p = tr.secs[a.i].at(a.s).p; a.th += G * (y0 - a.p[1]);
+    a.hit = 1;
+  }
+}
+
+// ───── 저장·링크 ─────
+const round = (v, d) => +(Math.round(Math.min(d.max, Math.max(d.min, v)) / d.step) * d.step).toFixed(2);
+function decode(text) {                   // "s0.4,n2,f0.13" — 밖에서 온 글이므로 모두 검사하고 자른다
+  const out = []; let len = 0;
+  for (const t of String(text).slice(0, 300).split(',')) {
+    const m = /^([slrnzfj])(\d{1,2}(\.\d{1,2})?)$/.exec(t);
+    if (!m || out.length >= MAXP) continue;
+    const p = [m[1], round(+m[2], PIECES[m[1]])];
+    len += lengthOf(p); if (len > MAXLEN) break;
+    out.push(p);
+  }
+  return out;
+}
+const lengthOf = p => (pieceSegs(p[0], p[1]) || [{ L: p[0] === 'j' ? 1.15 : p[1] + 0.2 }]).reduce((a, q) => a + q.L, 0);
+const encode = list => list.map(p => p[0] + p[1]).join(',');
+Object.assign(window, { G, R, BETA, FUN, PIECES, MAXP, MAXLEN, LIFT, build, crossings, makeBalls, world, energy, kinetic, decode, encode, lengthOf });
+if (typeof module !== 'undefined') module.exports = { G, R, BETA, TH0, FUN, PIECES, MAXP, MAXLEN, build, crossings, makeBalls, world, energy, total, decode, encode, lengthOf, rail, railStep, railForce, rideFunnel, funnelOut };
+
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const $ = id => document.getElementById(id);
+const V = a => new THREE.Vector3(a[0], a[1], a[2]);
+const COL = { Et: '#e11d48', Er: '#7c3aed', Ep: '#2563eb', Eth: '#d97706', sum: '#059669', W: '#64748b' };
+const MASS = 7800 * 4 / 3 * Math.PI * R ** 3;              // kg
+const DEMO = 's0.4,n2,r0.15,z3,f0.13,l0.15,j0.08,s0.3', KEY = 'rolling-ball-3d:list';
+const narrow = matchMedia('(max-width:860px)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const saved = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+const fromHash = new URLSearchParams(location.hash.slice(1)).get('t');
+let spec = decode(fromHash ?? saved() ?? DEMO);
+if (!spec.length && fromHash == null) spec = decode(DEMO);
+let sel = -1, tr, balls, clock, playing = true, view = 'iso', trace = [], t = 0;
+const mu = () => +$('mu').value;
+
+// ───── 장면 (안에서는 m, 화면에는 10배) ─────
+const S = 10, host = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, narrow ? 1.5 : 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1f2540);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 500);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.maxPolarAngle = Math.PI * 0.52; controls.minDistance = 0.6; controls.maxDistance = 250;
+scene.add(new THREE.HemisphereLight(0xe8eeff, 0x5b4a3a, 1.6));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.4); sun.castShadow = true;
+sun.shadow.mapSize.setScalar(narrow ? 1024 : 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
+const world3 = new THREE.Group(); world3.scale.setScalar(S); scene.add(world3);
+const std = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...extra });
+const M = {
+  groove: std(0xc98d52, { side: THREE.DoubleSide, roughness: 0.6 }), edge: std(0x8a5a2b), pick: std(0xfde047, { side: THREE.DoubleSide, emissive: 0x6b5400 }),
+  funnel: std(0x9fd8ff, { side: THREE.DoubleSide, transparent: true, opacity: 0.34, depthWrite: false, roughness: 0.15 }),
+  funnelRim: std(0x3aa0e0, { metalness: 0.4, roughness: 0.3 }), post: std(0xd6c3a5), steel: std(0xaab4c4, { metalness: 0.8, roughness: 0.3 }),
+  tray: std(0x3d5a48, { roughness: 0.9 }), floor: std(0x2b2f45, { roughness: 1 }), air: new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.012, gapSize: 0.012 }),
+};
+const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), M.floor);
+floorMesh.rotation.x = -Math.PI / 2; floorMesh.position.y = -0.012; floorMesh.receiveShadow = true; world3.add(floorMesh);
+
+// 홈통 단면(가로 r, 세로 h: 공 중심 기준)
+const CROSS = [[-1.55, 0.05], [-1.25, -0.72], [-0.6, -1.08], [0, -1.18], [0.6, -1.08], [1.25, -0.72], [1.55, 0.05]];
+function channel(sec, a, b) {
+  const n = Math.max(2, Math.ceil((b - a) / 0.012)), pos = [], idx = [], m = CROSS.length;
+  const edges = [[], []];
+  for (let i = 0; i <= n; i++) {
+    const q = sec.at(a + (b - a) * i / n), U = V(q.up), side = V(q.T).cross(U).normalize(), p = V(q.p);
+    CROSS.forEach(([x, y], j) => {
+      const v = p.clone().addScaledVector(side, x * R).addScaledVector(U, y * R); pos.push(v.x, v.y, v.z);
+      if (j === 0) edges[0].push(v); if (j === m - 1) edges[1].push(v);
+      if (i < n && j < m - 1) { const k = i * m + j; idx.push(k, k + 1, k + m, k + 1, k + m + 1, k + m); }
+    });
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return { g, edges };
+}
+let machine, picks = [], lift, liftCups = [];
+const box = new THREE.Box3();
+function buildScene() {
+  if (machine) { machine.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } }); world3.remove(machine); }
+  machine = new THREE.Group(); world3.add(machine); picks = [];
+  const put = (o, shadow = true) => { o.castShadow = shadow; o.receiveShadow = true; machine.add(o); return o; };
+  const posts = [], railPts = tr.secs.filter(s => s.type === 'rail').flatMap(s => s.pts.filter((_, i) => i % 12 === 0));
+  const post = (p, top) => {          // 아래에 다른 홈이 지나가면 세우지 않는다
+    if (top < 0.05 || tr.secs.some(f => f.type === 'funnel' && top > f.yh - 3 * R && Math.hypot(f.c[0] - p[0], f.c[2] - p[2]) < f.rim + 0.8 * R) || railPts.some(o => o[1] < p[1] - 2.5 * R && Math.hypot(o[0] - p[0], o[2] - p[2]) < 1.8 * R)) return;
+    posts.push([p[0], p[2], top]);
+  };
+  tr.secs.forEach(sec => {
+    if (sec.type === 'rail') {
+      // 조각별로 나눠 그려 고른 조각을 색으로 보인다
+      const spans = [];
+      for (const [a, b, p] of sec.ranges) { const last = spans.at(-1); if (last && last[2] === p) last[1] = b; else spans.push([a, b, p]); }
+      for (const [a, b, p] of spans) {
+        const { g, edges } = channel(sec, a, b);
+        const m = put(new THREE.Mesh(g, p === sel + 1 ? M.pick : M.groove)); m.userData.piece = p; picks.push(m);
+        for (const e of edges) put(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(e), e.length - 1, R * 0.16, 5), M.edge), false);
+      }
+      for (let s = 0.03; s < sec.len; s += 0.16) { const p = sec.at(s).p; post(p, p[1] - 1.2 * R); }
+    } else if (sec.type === 'funnel') {
+      const pts = [];
+      for (let i = 0; i <= 14; i++) { const r = FUN.rh + (sec.rim - FUN.rh) * i / 14; pts.push(new THREE.Vector2(r, (r - FUN.rh) * FUN.tan - R / Math.cos(Math.atan(FUN.tan)))); }
+      const bowl = put(new THREE.Mesh(new THREE.LatheGeometry(pts, 48), sec.piece === sel + 1 ? M.pick : M.funnel), false);
+      bowl.position.set(sec.c[0], sec.yh, sec.c[2]); bowl.userData.piece = sec.piece; picks.push(bowl);
+      const rim = put(new THREE.Mesh(new THREE.TorusGeometry(sec.rim + R * 0.8, R * 0.25, 8, 64), M.funnelRim));
+      rim.rotation.x = Math.PI / 2; rim.position.set(sec.c[0], sec.yh + (sec.rim - FUN.rh) * FUN.tan, sec.c[2]);
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4, p = [sec.c[0] + (sec.rim + R) * Math.cos(a), rim.position.y, sec.c[2] + (sec.rim + R) * Math.sin(a)]; post(p, p[1]); }
+    } else {
+      const pts = [], vy = sec.vel[1];
+      for (let i = 0; i <= 20; i++) { const u = sec.t * i / 20; pts.push(new THREE.Vector3(sec.from[0] + sec.vel[0] * u, sec.from[1] + vy * u - G * u * u / 2, sec.from[2] + sec.vel[2] * u)); }
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), M.air); line.computeLineDistances(); machine.add(line);
+    }
+  });
+  const dummy = new THREE.Object3D(), im = new THREE.InstancedMesh(new THREE.CylinderGeometry(R * 0.28, R * 0.28, 1, 8), M.post, posts.length);
+  posts.forEach(([x, z, h], i) => { dummy.position.set(x, h / 2 - 0.01, z); dummy.scale.set(1, h, 1); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); });
+  im.computeBoundingSphere(); put(im);
+  // 받침판
+  const w = tr.hi[0] - tr.lo[0] + 0.24, d = tr.hi[2] - tr.lo[2] + 0.24, cx = (tr.hi[0] + tr.lo[0]) / 2, cz = (tr.hi[2] + tr.lo[2]) / 2;
+  const tray = put(new THREE.Mesh(new THREE.BoxGeometry(w, 0.01, d), M.tray), false); tray.position.set(cx, -0.006, cz);
+  // 리프트: 두 기둥과 올라가는 받침
+  const top = tr.start[1];
+  for (const k of [-1.7, 1.7]) put(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.3, R * 0.3, top + 2 * R, 10), M.steel)).position.set(tr.start[0] - 1.6 * R, (top + 2 * R) / 2, tr.start[2] + k * R);
+  const cup = new THREE.BoxGeometry(2.4 * R, R * 0.3, 2.6 * R);
+  liftCups = Array.from({ length: Math.max(2, Math.ceil(top / 0.12)) }, () => put(new THREE.Mesh(cup, M.steel)));
+  lift = { x: tr.start[0] - 0.4 * R, z: tr.start[2], top, gap: top / liftCups.length, y: 0 };
+  box.setFromPoints([V([tr.lo[0] - 0.05, 0, tr.lo[2] - 0.05]), V([tr.hi[0] + 0.05, tr.hi[1] + 0.03, tr.hi[2] + 0.05])]);
+  box.min.multiplyScalar(S); box.max.multiplyScalar(S);
+  const c = box.getCenter(new THREE.Vector3()), rad3 = box.getSize(new THREE.Vector3()).length() / 2 + 1, sc = sun.shadow.camera;
+  sun.position.copy(c).add(new THREE.Vector3(0.4, 0.85, 0.45).normalize().multiplyScalar(rad3 * 2)); sun.target.position.copy(c);
+  Object.assign(sc, { left: -rad3, right: rad3, top: rad3, bottom: -rad3, near: 0.1, far: rad3 * 4 }); sc.updateProjectionMatrix();
+}
+// 구슬: 도는 것이 보이도록 줄무늬
+function stripes(base, band) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 128; c.height = 64;
+  g.fillStyle = base; g.fillRect(0, 0, 128, 64); g.fillStyle = band;
+  g.fillRect(0, 26, 128, 12); for (let x = 0; x < 128; x += 32) g.fillRect(x, 0, 6, 64);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+}
+const ballGeo = new THREE.SphereGeometry(R, 24, 16);
+const ballMats = [std(0xffffff, { map: stripes('#cfd6e4', '#facc15'), metalness: 0.45, roughness: 0.25 }), std(0xffffff, { map: stripes('#cfd6e4', '#475569'), metalness: 0.6, roughness: 0.25 })];
+let ballMeshes = [];
+// 막대는 노란 띠 구슬의 '이번 바퀴' 장부: 리프트를 타기 시작할 때 열과 일을 0에서 다시 센다
+let lap = { th: 0, work: 0 }, wasLift = false;
+function step(dt) {
+  world(tr, balls, mu(), clock, dt);
+  const b = balls[0], isLift = b.mode === 'lift';
+  if (isLift && !wasLift) lap = { th: b.th, work: b.work };
+  wasLift = isLift;
+}
+const lapEnergy = () => { const e = energy(tr, balls[0]); e.Ep = G * (balls[0].p[1] - R); e.Eth -= lap.th; e.W -= lap.work; e.sum = e.Et + e.Er + e.Ep + e.Eth; return e; };
+function resetBalls() {
+  lap = { th: 0, work: 0 }; wasLift = false;
+  ballMeshes.forEach(m => world3.remove(m));
+  balls = makeBalls(tr, +$('count').value); clock = { wait: 0, gap: 1.2 }; trace = []; t = 0;
+  ballMeshes = balls.map((b, i) => { const m = new THREE.Mesh(ballGeo, ballMats[i ? 1 : 0]); m.castShadow = true; world3.add(m); return m; });
+  for (let i = 0; i < 600 * 7; i++) step(1 / 600);      // 열자마자 구슬이 돌고 있게 7초 앞서 돌린다
+}
+const axis = new THREE.Vector3(), dq = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+function placeBalls(dt) {
+  balls.forEach((b, i) => {
+    const m = ballMeshes[i], to = V(b.p), move = to.clone().sub(m.position), l = move.length(), om = kinetic(tr, b)[1];
+    if (l > 1e-6 && om && dt) { axis.crossVectors(UP, move).normalize(); if (axis.lengthSq() > 0.5) m.quaternion.premultiply(dq.setFromAxisAngle(axis, om * dt)); }
+    m.position.copy(to);
+  });
+}
+
+// ───── 시점 ─────
+const last = new THREE.Vector3();
+function setView(name) {
+  view = name;
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === name));
+  const c = box.getCenter(new THREE.Vector3());
+  if (name === 'follow') {
+    const p = V(balls[0].p).multiplyScalar(S);
+    controls.target.copy(p); camera.position.set(p.x - 1.6, p.y + 1.8, p.z + 3.6); last.copy(p);
+  } else {
+    const dir = (name === 'side' ? new THREE.Vector3(0, 0.06, 1) : name === 'top' ? new THREE.Vector3(0, 1, 0.02) : new THREE.Vector3(-0.35, 0.6, 0.72)).normalize();
+    const right = UP.clone().cross(dir).normalize(), up = dir.clone().cross(right), tv = Math.tan(camera.fov * Math.PI / 360), th = tv * camera.aspect;
+    let dist = 1;
+    for (let i = 0; i < 8; i++) {
+      const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c);
+      dist = Math.max(dist, p.dot(dir) + Math.abs(p.dot(right)) / th, p.dot(dir) + Math.abs(p.dot(up)) / tv);
+    }
+    controls.target.copy(c); camera.position.copy(c).addScaledVector(dir, dist * 1.04);
+  }
+  controls.update();
+}
+function resize() { const w = host.clientWidth, h = host.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+
+// ───── 소리: 구르는 소리(속력) + 부딪히는 소리 ─────
+let ac = null, hum, humF, soundOn = false;
+function initSound() {
+  ac = new AudioContext();
+  const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource(); humF = ac.createBiquadFilter(); hum = ac.createGain();
+  src.buffer = buf; src.loop = true; humF.type = 'lowpass'; hum.gain.value = 0; src.connect(humF).connect(hum).connect(ac.destination); src.start();
+}
+let lastClick = 0;
+function click() {
+  if (!soundOn || ac.currentTime - lastClick < 0.05) return; lastClick = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 2200 + Math.random() * 600;
+  g.gain.setValueAtTime(0.12, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.05);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.06);
+}
+function sound() {
+  let sum = 0; for (const b of balls) { if (b.hit) click(); b.hit = 0; sum += kinetic(tr, b)[0]; }
+  if (!ac) return;
+  const k = soundOn && playing ? Math.min(1, sum / 8) : 0;
+  hum.gain.setTargetAtTime(0.35 * k, ac.currentTime, 0.08); humF.frequency.setTargetAtTime(200 + 900 * k, ac.currentTime, 0.08);
+}
+
+// ───── 막대·그래프 (노란 띠 구슬, mJ) ─────
+const chart = $('chart'), g2 = chart.getContext('2d');
+const BARS = [['병진', 'Et'], ['회전', 'Er'], ['위치', 'Ep'], ['열', 'Eth'], ['합', 'sum'], ['전동기 일', 'W']];
+function drawChart(e) {
+  const dpr = Math.min(devicePixelRatio, 2), w = chart.clientWidth, h = chart.clientHeight;
+  if (chart.width !== Math.round(w * dpr)) { chart.width = Math.round(w * dpr); chart.height = Math.round(h * dpr); }
+  g2.setTransform(dpr, 0, 0, dpr, 0, 0); g2.clearRect(0, 0, w, h);
+  g2.font = '12px "Noto Sans KR","Malgun Gothic",sans-serif';
+  const k = MASS * 1000, top = G * (tr.top + 0.05) * k, scale = 80 / top;
+  g2.fillStyle = '#334155'; g2.textAlign = 'left'; g2.fillText('이 구슬의 이번 바퀴 에너지 (mJ, 받침판 = 0)', 0, 12);
+  g2.fillStyle = '#94a3b8'; g2.fillRect(0, 118, w, 1);
+  BARS.forEach(([name, key], i) => {
+    const cx = w * (i + 0.5) / BARS.length, val = e[key] * k, hh = Math.max(0, Math.min(val * scale, 88));
+    g2.fillStyle = COL[key]; g2.fillRect(cx - 15, 118 - hh, 30, hh);
+    g2.fillStyle = '#334155'; g2.textAlign = 'center'; g2.fillText(val.toFixed(val < 100 ? 1 : 0), cx, 114 - hh); g2.fillText(name, cx, 133);
+  });
+  const gx = 1, gy = 165, gw = w - 2, gh = h - gy - 1;
+  g2.textAlign = 'left'; g2.fillText('시간에 따른 병진·회전·위치에너지', 0, gy - 8);
+  g2.strokeStyle = '#e2e7f0'; g2.lineWidth = 1; g2.strokeRect(gx, gy, gw, gh);
+  if (trace.length < 2) return;
+  const t0 = trace[0].t, span = Math.max(trace.at(-1).t - t0, 6);
+  for (const key of ['Et', 'Er', 'Ep']) {
+    g2.strokeStyle = COL[key]; g2.lineWidth = 1.8; g2.beginPath();
+    trace.forEach((q, i) => g2[i ? 'lineTo' : 'moveTo'](gx + (q.t - t0) / span * gw, gy + gh - Math.max(0, Math.min(q[key] * k / top, 1)) * gh));
+    g2.stroke();
+  }
+}
+
+// ───── 진행 ─────
+function syncLabels() {
+  $('counto').textContent = $('count').value + '개'; $('muo').textContent = (+$('mu').value).toFixed(3); $('speedo').textContent = '×' + (+$('speed').value).toFixed(2);
+}
+let prev = performance.now(), lastText = '', frame = 0;
+function tick(now) {
+  const real = Math.max(0, Math.min((now - prev) / 1000, 0.05)); prev = now; frame++;
+  const dt = playing ? real * +$('speed').value : 0;
+  if (dt) {
+    const n = Math.ceil(dt * 600);
+    for (let i = 0; i < n; i++) step(dt / n);
+    t += dt;
+  }
+  placeBalls(dt);
+  const phase = lift.y = (lift.y + LIFT * dt) % lift.gap;
+  liftCups.forEach((c, i) => c.position.set(lift.x, i * lift.gap + phase - 1.15 * R, lift.z));
+  const e = lapEnergy();
+  if (dt && frame % 3 === 0) { trace.push({ t, Et: e.Et, Er: e.Er, Ep: e.Ep }); if (trace.length > 400) trace.shift(); }
+  if (view === 'follow') { const p = V(balls[0].p).multiplyScalar(S), step = p.clone().sub(last); camera.position.add(step); controls.target.copy(p); last.copy(p); }
+  controls.update();
+  renderer.render(scene, camera);
+  if (frame % 2 === 0) drawChart(e);
+  sound();
+  const where = { queue: '리프트 대기', lift: '리프트', rail: '홈 위', funnel: '깔때기', air: '점프 중', tray: '받침판' }[balls[0].mode];
+  const text = `<span>노란 띠 구슬: <b>${where}</b></span><span>속력 <b>${e.v.toFixed(2)}</b> m/s</span><span>자전 <b>${(e.om / 2 / Math.PI).toFixed(1)}</b> 바퀴/초</span>` +
+    `<span>높이 <b>${(balls[0].p[1] * 100).toFixed(0)}</b> cm</span><span>회전÷병진 <b>${e.Et > 1e-4 ? (e.Er / e.Et).toFixed(2) : '–'}</b></span><span>한 바퀴 <b>${balls[0].laps}</b>번째</span>`;
+  if (frame % 6 === 0 && text !== lastText) $('readout').innerHTML = lastText = text;
+  requestAnimationFrame(tick);
+}
+
+// ───── 조립 ─────
+function report() {
+  const name = i => i === 0 ? '리프트' : i >= 1 && i <= spec.length ? `${i}번 ${PIECES[spec[i - 1][0]].name}` : '출발·끝 구간';
+  const out = [], cross = crossings(tr), bad = new Set(tr.notes.map(n => n[0] + ':' + n[1]));
+  for (const x of bad) { const [k, i] = x.split(':'); out.push(`<span class="warn">⚠ ${name(+i)}${k === 'off' ? '에서 구슬이 홈을 벗어납니다. 구름 저항을 높이세요.' : '에서 구슬이 멈춥니다.'}</span>`); }
+  if (cross.length) out.push(`<span class="warn">⚠ 홈이 겹칩니다: ${cross.slice(0, 3).map(([a, b]) => name(a) + '·' + name(b)).join(', ')}. 방향을 바꾸는 조각을 넣어 보세요.</span>`);
+  if (!out.length) out.push('✅ 처음부터 끝까지 굴러갑니다.');
+  out.push(`출발 높이 ${(tr.top * 100).toFixed(0)} cm (조각이 내려가는 만큼 리프트가 자동으로 높아집니다)`);
+  $('report').innerHTML = out.join('<br>');
+}
+const line = d => `<path d="${d}" fill="none" stroke="#b9783a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+const head = (x, y, deg) => `<path d="M-5 -5L3 0L-5 5Z" fill="#334155" transform="translate(${x} ${y}) rotate(${deg})"/>`;
+const ART = {
+  s: line('M5 14L45 26') + head(50, 27, 17),
+  r: line('M16 37V23Q16 10 29 10H40') + head(45, 10, 0),
+  l: line('M40 37V23Q40 10 27 10H16') + head(11, 10, 180),
+  n: line('M10 7C50 3 50 17 28 18C6 19 6 30 30 29S48 36 44 37') + head(47, 37, 20),
+  z: line('M6 8H42C52 8 52 20 42 20H14C4 20 4 32 14 32H44') + head(49, 32, 0),
+  f: line('M5 8L22 30H34L51 8') + '<ellipse cx="28" cy="9" rx="23" ry="6" fill="none" stroke="#3aa0e0" stroke-width="3"/>',
+  j: line('M4 8C10 30 16 30 22 22') + '<path d="M24 19Q32 6 40 22" fill="none" stroke="#334155" stroke-width="2" stroke-dasharray="3 3"/>' + line('M40 24Q44 33 52 34'),
+};
+function tile(k, text) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'tile';
+  b.innerHTML = `<svg viewBox="0 0 56 40" aria-hidden="true">${ART[k]}</svg><span>${text}</span>`; return b;
+}
+const sizeText = (k, v) => PIECES[k].unit === 'm' ? Math.round(v * 100) + ' cm' : v + PIECES[k].unit;
+function listPieces() {
+  const cap = (icon, name) => { const d = document.createElement('div'); d.className = 'end'; d.innerHTML = `<b>${icon}</b>${name}`; return d; };
+  $('list').replaceChildren(cap('⬆', '리프트'), ...spec.map(([k, v], i) => {
+    const b = tile(k, `${i + 1}. ${sizeText(k, v)}`); b.dataset.i = i; b.setAttribute('aria-pressed', i === sel);
+    b.title = `${i + 1}번 ${PIECES[k].name} (${PIECES[k].label} ${sizeText(k, v)})`; b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', () => { sel = i; rebuild(false); });
+    return b;
+  }), cap('⬇', '받침판'));
+  const cur = spec[sel];
+  $('edit').hidden = !cur; $('del').disabled = !cur; $('clear').disabled = !spec.length;
+  if (cur) {
+    const d = PIECES[cur[0]]; Object.assign($('size'), { min: d.min, max: d.max, step: d.step }); $('size').value = cur[1];
+    $('sizen').textContent = `${sel + 1}번 ${d.name} — ${d.label}`; $('sizeo').textContent = sizeText(cur[0], cur[1]);
+  }
+}
+function rebuild(restart = true) {
+  if (restart) {
+    try { localStorage.setItem(KEY, encode(spec)); } catch (e) { /* 저장 못 해도 계속 */ }
+    $('link').hidden = true; tr = build(spec, mu());
+  }
+  buildScene(); listPieces();
+  if (restart) { resetBalls(); setView(view); report(); }
+}
+const refuse = msg => { $('report').innerHTML = `<span class="warn">${msg}</span>`; };
+const fits = list => list.length <= MAXP && list.reduce((a, p) => a + lengthOf(p), 0) <= MAXLEN;
+function apply(next, at) { if (!fits(next)) { listPieces(); return refuse(`더 붙일 수 없습니다(조각 ${MAXP}개, 길이 ${MAXLEN} m까지).`); } spec = next; sel = at; rebuild(); }
+function insert(k, i) { const next = spec.slice(); next.splice(i, 0, [k, PIECES[k].def]); apply(next, i); }
+function remove(i) { const next = spec.slice(); next.splice(i, 1); apply(next, Math.min(sel, next.length - 1)); }
+for (const [k, d] of Object.entries(PIECES)) {
+  const b = tile(k, d.name); b.dataset.piece = k;
+  b.addEventListener('click', () => insert(k, sel < 0 ? spec.length : sel + 1));
+  $('add').appendChild(b);
+}
+let move = null, dragged = false;
+function target(x, y) {
+  const el = document.elementFromPoint(x, y);
+  if (el?.closest('#view')) return { view: true };
+  if (!el?.closest('#list')) return {};
+  let at = 0;
+  for (const t of $('list').querySelectorAll('[data-i]')) {
+    const r = t.getBoundingClientRect();
+    if (y > r.bottom + 3 || (y >= r.top - 3 && x > r.left + r.width / 2)) at++; else break;
+  }
+  return { at };
+}
+function mark(t) {
+  const list = $('list'); list.classList.toggle('over', !!t && t.at != null);
+  list.querySelectorAll('.ins').forEach(e => e.classList.remove('ins'));
+  if (t && t.at != null) (list.querySelector(`[data-i="${t.at}"]`) || list.lastElementChild).classList.add('ins');
+}
+function stop() { move?.ghost?.remove(); move = null; mark(null); }
+$('maker').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.tile'); dragged = false;
+  if (!b || e.button !== 0 || move) return;
+  move = { b, id: e.pointerId, x: e.clientX, y: e.clientY, k: b.dataset.piece, i: b.dataset.i == null ? null : +b.dataset.i };
+});
+addEventListener('pointermove', e => {
+  if (!move || e.pointerId !== move.id) return;
+  if (!move.ghost) {
+    if (Math.hypot(e.clientX - move.x, e.clientY - move.y) < 7) return;
+    const g = move.b.cloneNode(true); g.id = 'ghost'; g.removeAttribute('data-i'); g.removeAttribute('data-piece'); g.removeAttribute('aria-pressed');
+    document.body.appendChild(g); move.ghost = g; dragged = true;
+  }
+  const t = target(e.clientX, e.clientY), out = move.i != null && t.at == null;
+  move.ghost.style.transform = `translate(${e.clientX - 32}px,${e.clientY - 56}px)`;
+  move.ghost.classList.toggle('bin', out);
+  move.ghost.querySelector('span').textContent = out ? '🗑 지우기' : PIECES[move.k || spec[move.i][0]].name;
+  mark(t);
+  if (e.clientY > innerHeight - 30) { scrollBy(0, 14); $('maker').closest('.side').scrollBy(0, 14); }
+});
+addEventListener('pointerup', e => {
+  if (!move || e.pointerId !== move.id) return;
+  const { ghost, k, i } = move, t = ghost && target(e.clientX, e.clientY);
+  stop();
+  if (!t) return;
+  if (i == null) { if (t.at != null) insert(k, t.at); else if (t.view) insert(k, spec.length); }
+  else if (t.at == null) remove(i);
+  else { const to = t.at > i ? t.at - 1 : t.at, next = spec.slice(), [p] = next.splice(i, 1); next.splice(to, 0, p); apply(next, to); }
+});
+addEventListener('pointercancel', stop);
+$('maker').addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+$('maker').addEventListener('contextmenu', e => { if (e.target.closest('.tile')) e.preventDefault(); });
+$('size').addEventListener('input', () => { if (spec[sel]) $('sizeo').textContent = sizeText(spec[sel][0], +$('size').value); });
+$('size').addEventListener('change', () => { const next = spec.slice(); next[sel] = [next[sel][0], +(+$('size').value).toFixed(2)]; apply(next, sel); });
+$('del').addEventListener('click', () => remove(sel));
+$('clear').addEventListener('click', () => apply([], -1));
+$('demo').addEventListener('click', () => apply(decode(DEMO), -1));
+$('share').addEventListener('click', async () => {
+  const url = location.origin + location.pathname + '#t=' + encode(spec);
+  $('link').value = url; $('link').hidden = false; $('link').select();
+  try { await navigator.clipboard.writeText(url); $('share').textContent = '✔ 복사했습니다'; } catch (e) { $('share').textContent = '아래 주소를 복사하세요'; }
+  setTimeout(() => { $('share').textContent = '🔗 링크 복사'; }, 2500);
+});
+$('count').addEventListener('input', () => { syncLabels(); resetBalls(); });
+$('mu').addEventListener('input', syncLabels);
+$('mu').addEventListener('change', () => { rebuild(); });        // 점프 착지점을 다시 놓는다
+$('speed').addEventListener('input', syncLabels);
+const setPlaying = on => { playing = on; $('play').textContent = on ? '⏸ 멈춤' : '▶ 계속'; };
+$('play').addEventListener('click', () => setPlaying(!playing));
+$('reset').addEventListener('click', () => { resetBalls(); setPlaying(true); });
+$('sound').addEventListener('click', () => {
+  soundOn = !soundOn; if (soundOn) { if (!ac) initSound(); ac.resume(); }
+  $('sound').textContent = soundOn ? '🔊 소리' : '🔇 소리'; $('sound').setAttribute('aria-pressed', soundOn);
+});
+// 3D 화면에서 조각을 누르면 고른다
+const ray = new THREE.Raycaster(); let down = null;
+renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
+  const hit = ray.intersectObjects(picks, false)[0];
+  if (hit && hit.object.userData.piece >= 1 && hit.object.userData.piece <= spec.length) { sel = hit.object.userData.piece - 1; rebuild(false); }
+});
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+new ResizeObserver(() => { resize(); if (view !== 'follow') setView(view); }).observe(host);
+
+syncLabels(); tr = build(spec, mu()); buildScene(); listPieces(); resetBalls(); resize(); setView('iso'); report();
+window.__sim = { get tr() { return tr; }, get spec() { return spec; }, get balls() { return balls; }, renderer, camera, box };
+requestAnimationFrame(tick);
+
+</script>
+</body>
+</html>

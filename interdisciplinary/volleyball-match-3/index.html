@@ -222,7 +222,7 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
 #stage>canvas{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #sg{position:absolute;inset:0;z-index:4;pointer-events:none}
 #sg span{position:absolute;background:#0b1522cc;border-radius:999px;color:#fff;font-weight:800;white-space:nowrap}
-#sg .sgo{font-size:16px;padding:8px 14px;border:2px solid #ffcf33}
+#sg .sgo{white-space:pre-line;text-align:center;line-height:1.25;border-radius:18px;font-size:15px;padding:8px 14px;border:2px solid #ffcf33}
 #sg .sgo[hidden]{display:none}
 #sg .sgo.off{opacity:.35;border-color:#678}
 #sg .sgo.on{background:#ffe14d;color:#1b2330}
@@ -794,10 +794,13 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
       hit[0] = i; opts = [0];
     }
     /* 고르는 칸은 4개로 고정: 0 왼쪽 · 1 가운데(속공/시간차) · 2 오른쪽 · 3 변화(후위/평행/2단). 가운데·변화는 가능한 것 중 랠리마다 하나 */
+    const all = opts.slice();                                                        // 사람이 긋기 길이로 고를 수 있는 전부(칸으로 줄이기 전)
+    if (grade === 'B' && real && hit[4] >= 0 && !libFront && !all.includes(4)) all.push(4);   // 시간차는 좋은 리시브면 세터가 올릴 수 있다
     const one = list => { const a = list.filter(c => opts.includes(c)); return a.length ? a[Math.floor(m.r() * a.length)] : null; };
     const canDump = good && real && isFront(slotOf(m, t, setter));                 // 2탄: 전위 세터가 공을 잡으면 언제나 바로 공격 가능(아래 칸)
     const slots = [one([0]), one([1, 4]), one([2]), canDump ? 6 : one([3, 5])];
     opts = slots.filter(c => c !== null);
+    if (canDump) all.push(6);
     const o = other(t);
     pos[o] = baseDef(m, o, pos[o]).map((to, i) => moveOf(m, o, i, pos[o][i], to, T));
     /* 공격수는 도움닫기 자리로 물러난다 */
@@ -806,7 +809,7 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
     spread(mine, t, setter); clearPaths(ph.pos[t], mine, t, setter, f.T);
     const note = libFront ? '리베로가 3 m 선 앞에서 올려서 이번 공격은 네트 위에서 때릴 수 없다(밀어 넣기만)' : real ? '' : `세터가 못 잡는 공! ${nameOf(m, t, setter)}(이)가 대신 올린다`;
     let dumpTap = f.T; for (let u = f.T; u > 0; u -= 0.01) if (at(f, u)[2] >= 2.75) { dumpTap = u; break; }   // 세터가 뛰어 바로 때리는 때
-    return { kind: 'pass', libFront, team: t, actor: first, setter, good, grade, note, dumpTap, flight: f, dur: f.T, rate: RATE.pass, pos, opts, slots, hit, attacks: ph.attacks };
+    return { kind: 'pass', libFront, team: t, actor: first, setter, good, grade, note, dumpTap, flight: f, dur: f.T, rate: RATE.pass, pos, opts, all, slots, hit, attacks: ph.attacks };
   }
   const SETS = [{ name: '왼쪽', lane: 0, x: 8.1, T: 1.15 }, { name: '속공', lane: 1, x: 8.3, T: 0.6 }, { name: '오른쪽', lane: 2, x: 8.1, T: 1.15 }, { name: '후위', lane: 1, x: 5.8, T: 1.0 }, { name: '시간차', lane: 1, x: 8.1, T: 0.95 }, { name: '평행', lane: 0, x: 8.2, T: 0.75 }, { name: '2단 공격', lane: 1, x: 8.55, T: 0.6 }];
   /* 토스 높이: 세터 실력이 낮을수록·리시브가 흔들릴수록 높이·낮게 뜬다. dT = 공이 닿는 때가 늦어지는 시간, z = 닿는 높이, tight = 타이밍 허용폭 배율(낮은 토스는 빨라서 어렵다) */
@@ -818,9 +821,9 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
     const v = Object.assign({}, ph, { kind: 'set', pos, actor: ph.setter, choice: 6, tap: ph.dumpTap, moveT: 0.25, atkY: p0[1], zc: 2.55, back: false, sloppy: false, tossTight: 1, misLane: null, run: { take: [p0[0], p0[1]], land: [p0[0], p0[1]] } });
     return doSpike(m, v, { err, course: 2, jumpErr: null, pre: null });
   }
-  function doSet(m, ph, choice) {
+  function doSet(m, ph, choice, height) {                                            // height: 사람이 고른 토스 높이(-1·0·1). 없으면 세터 실력대로 무작위
     if (choice === -1) { const p0 = at(ph.flight, ph.flight.T); return end(m, ph, other(ph.team), '토스를 제때 고르지 못했습니다.', flight(p0, [p0[0], p0[1], 0], 0.55)); }   // 사람이 칸을 안 고름 → 공이 떨어진다
-    const t = ph.team, c = ph.opts.includes(choice) ? choice : ph.opts[0], s = SETS[c];
+    const t = ph.team, c = ph.opts.includes(choice) || (ph.all && ph.all.includes(choice)) ? choice : ph.opts[0], s = SETS[c];
     const sy0 = t === 0 ? at(ph.flight, ph.flight.T)[1] : W - at(ph.flight, ph.flight.T)[1], quick = c === 1 || c === 4;
     const ly = quick ? (sy0 >= 4.6 ? sy0 - 1.6 : sy0 + 1.6) : LANE[s.lane], y = t === 0 ? ly : W - ly;   // 공격 팀이 보는 왼쪽(속공·시간차는 세터 옆 1.6 m)
     const dump = c === 6, hitter = dump ? ph.setter : ph.hit[c], back = !isFront(slotOf(m, t, hitter)), x = back ? 5.8 : s.x;
@@ -828,6 +831,7 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
     const p = [mir(t, x - (sloppy ? 0.8 : 0), 0)[0], sloppy ? clamp(y + (m.r() - 0.5) * 2, 0.6, 8.4) : y], p0 = at(ph.flight, ph.flight.T);
     const pLow = 0.05 + 0.15 * (1 - ss), pHigh = 0.05 + 0.13 * (1 - ss) + (ph.grade === 'C' ? 0.25 : 0), rr = m.r();
     let hv = dump ? 0 : rr < pLow ? -1 : rr < pLow + pHigh ? 1 : 0;
+    if (!dump && (height === -1 || height === 0 || height === 1)) hv = hv === 0 ? height : ph.grade === 'C' ? 1 : height === 0 ? hv : 0;   // 고른 높이를 따르고, 세터 실수 확률일 때만 어긋난다
     if (c === 1 && hv > 0) hv = 0;                                                    // 속공은 높이 띄울 수 없다
     if (sloppy && hv === 0) hv = m.r() < 0.5 ? -1 : 1;
     const TS = TOSS[hv], T = Math.max(0.45, s.T + TS.dT * (c === 1 ? 0.5 : 1)), zc = 2.9 + TS.z * (c === 1 ? 0.5 : 1);
@@ -995,7 +999,7 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
     if (ph.kind === 'serve') m.ph = startToss(m, ph, ph.stype, inp.sy);
     else if (ph.kind === 'toss') m.ph = doServe(m, ph, inp.err === undefined ? null : inp.err, inp.pw, inp.aim, inp.zone);
     else if (ph.kind === 'recv') m.ph = doReceive(m, ph, inp.err === undefined ? null : inp.err, inp.power);
-    else if (ph.kind === 'pass') m.ph = inp.choice === 6 && ph.opts.includes(6) ? doDump(m, ph, inp.err === undefined ? null : inp.err) : doSet(m, ph, inp.choice);
+    else if (ph.kind === 'pass') m.ph = inp.choice === 6 && ph.opts.includes(6) ? doDump(m, ph, inp.err === undefined ? null : inp.err) : doSet(m, ph, inp.choice, inp.height);
     else if (ph.kind === 'set') m.ph = doSpike(m, ph, inp);
     else if (ph.kind === 'dead') {
       if (m.winner !== null) { m.ph = { kind: 'over', pos: ph.pos }; return m.ph; }
@@ -2844,9 +2848,9 @@ const Art = (function () {
       el.innerHTML = (k === 'c' ? '' : `<i>${ARROW[k]}</i>`) + esc(k === 'c' && c.center ? c.center() : t.s) + (t.sub ? `<small>${esc(t.sub)}</small>` : '');
     }
   }
-  function padPick(k) {
+  function padPick(k, long) {                                                       // long: 토스에서 길게 긋기(PC 는 Shift)
     if (!padCfg || padCfg.mode !== 'pick' || padCfg.locked) return;
-    const t = padCfg.t[k]; if (t && !t.off && t.v !== undefined) { padCfg.pick(t.v); drawPad(); }
+    const t = padCfg.t[k], x = t && t.short ? (long ? t.long : t.short) : t && { c: t.v, h: t.h }; if (t && !t.off && x.c !== undefined) { pickH = x.h; if (t.short) flash(`${long ? '길게' : '짧게'} · ${x.name}`, true); padCfg.pick(x.c); drawPad(); }
   }
   function padAxis(dx, dy, down) {                                                  // 패드 안의 위치(-.5~.5) → 방향
     const th = 0.17;
@@ -2905,6 +2909,7 @@ const Art = (function () {
   const sens = () => { const v = get('sens', 2); return SENS[v] ? v : 2; };
   let swAim = null, aimY = null;                                                     // 긋는 각도 → 공이 옆으로 벌어지는 비율(코트 좌표)                                                  // 치기 최대 대기(ms), 이보다 덜 움직이면 '탭'
   let sw = null;
+  const swLong = () => 0.6 * swStrong();                                              // 토스: 이보다 길면 '길게'
   const swStrong = () => Math.max(100, SENS[sens()][1] * Math.min(420, $('stage').clientWidth, $('stage').clientHeight));
   const swDir = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'l' : 'r') : (dy < 0 ? 'u' : 'd');
   function swDown(e) {
@@ -2914,7 +2919,12 @@ const Art = (function () {
     const k = ph.kind;
     if (k === 'dead' || (k === 'recv' && human(ph.team)) || (k === 'set' && !human(ph.team))) { tap(e.pointerId); return; }   // 닿는 즉시: 받기·블로킹 점프·다음
     if (k === 'serve') { if (!human(ph.team) || go) return; g.kind = 'serve'; }
-    else if (k === 'pass') { if (!padCfg || padCfg.mode !== 'pick') return; g.kind = 'pick'; g.mine = human(ph.team); }
+    else if (k === 'pass') {
+      if (!padCfg || padCfg.mode !== 'pick') return;
+      g.mine = human(ph.team);
+      if (g.mine && picked !== null) { g.kind = 'swing'; g.early = true; }            // 토스를 고른 뒤의 긋기는 공격: 토스가 뜨면 이어받는다
+      else { g.kind = 'pick'; if (g.mine) g.timer = setTimeout(() => swPick(g), SW_CAP); }
+    }
     else if ((k === 'toss' || k === 'set') && human(ph.team)) {
       if (sent !== null) return;
       if (k === 'set' && ph.choice === 6) { tap(e.pointerId); return; }
@@ -2923,13 +2933,14 @@ const Art = (function () {
     sw = g;
   }
   function swPick(g) {                                                               // 토스 칸·미리 뛸 곳
-    g.done = true;
+    if (g.done) return;
+    g.done = true; clearTimeout(g.timer);
     if (g.ph !== ph || card) return;
     const dist = Math.hypot(g.dx, g.dy); let k = dist < SW_MOVE ? 'c' : swDir(g.dx, g.dy);
     if (!g.mine) { if (k === 'c' || k === 'u') return; if (k === 'd') k = 'u'; }      // 블로커: 좌·우, 아래 = 가운데 (위로 긋는 점프와 겹치지 않게)
     const o = padCfg && padCfg.t[k];
     if (!o || o.off || o.v === undefined) { flash('지금 안 됨', false); return; }
-    pickAt = g.at; padPick(k); pickAt = null;
+    pickAt = g.at; padPick(k, dist >= swLong()); pickAt = null;
   }
   /* 긋기 → 세기. 판정과 오른쪽 세기 표시가 같은 함수를 쓴다 */
   /* 공의 돌기(그림): 플로터는 무회전, 톱스핀은 빠르게 앞으로, 그 밖에는 천천히. head = 날아가는 방향(화면 좌표) */
@@ -2943,7 +2954,8 @@ const Art = (function () {
     const power = down ? 0 : 1 + Math.max(0, Math.min(1, (dist - half) / (full - half)));
     return { dist, moved, down, power };
   }
-  let pwHit = null, pwWas = '', dumpErr = null, pickAt = null, dumped = null, poseLog = null;                                                       // 방금 친 세기(장면이 넘어가도 잠깐 보여 준다)
+  let boost = 1;
+  let pwHit = null, pwWas = '', dumpErr = null, pickH = undefined, pickAt = null, dumped = null, poseLog = null;                                                       // 방금 친 세기(장면이 넘어가도 잠깐 보여 준다)
   function gauge() {
     const k = ph && M && !card && $('over').hidden ? ph.kind : '', mine = k && human(ph.team), atk = k === 'set' && mine, serve = k === 'toss' && mine;
     if (pwHit && performance.now() > pwHit.until) pwHit = null;
@@ -2957,7 +2969,9 @@ const Art = (function () {
     $('pwfill').style.height = pct + '%'; $('pwname').textContent = name; $('pwv').textContent = spd;
   }
   function swCommit(g) {                                                             // 서브 치기·스파이크
-    if (g.done) return; g.done = true; clearTimeout(g.timer);
+    if (g.done || (g.early && ph && ph.kind === 'pass')) return;                      // 토스가 뜨기 전에는 치지 않고 기다린다
+    if (g.carried && g.ph === ph && (t - ph.tap) / ph.rate < -EARLY) return;          // 이어받은 긋기는 일러도 버리지 않고, 더 긋거나 떼는 때에 친다
+    g.done = true; clearTimeout(g.timer);
     if (g.ph !== ph || card || sent !== null) return;
     const { moved, down, power } = swRead(g);
     stick = { x: 0, y: down && ph.kind === 'toss' ? 1 : 0 };
@@ -2970,7 +2984,7 @@ const Art = (function () {
     g.dx = e.clientX - g.x0; g.dy = e.clientY - g.y0;
     if (g.done || g.ph !== ph) return;
     if (g.kind === 'serve') { if (Math.abs(g.dx) > SW_MOVE) { g.drag = true; stick = { x: Math.sign(g.dx), y: 0 }; } }
-    else if (g.kind === 'pick') { if (Math.hypot(g.dx, g.dy) >= 40) swPick(g); }
+    else if (g.kind === 'pick') { if (Math.hypot(g.dx, g.dy) >= (g.mine ? swLong() : 40)) swPick(g); }
     else if (Math.hypot(g.dx, g.dy) >= swStrong()) swCommit(g);
   }
   function swUp(e) {
@@ -2991,7 +3005,7 @@ const Art = (function () {
     if (M && ph && !card && $('over').hidden) {
       const c = padCfg, k = ph.kind, mine = human(ph.team);
       if (c && c.mode === 'pick' && !c.locked) {
-        if (k === 'pass' && mine) { chip = ph.opts.includes(6) ? '스와이프로 토스 · ↓ = 세터 바로 공격(고리가 겹칠 때)' : '스와이프로 토스 · 탭 = 추천'; for (const d of ['l', 'u', 'r', 'd']) { const o = c.t[d]; if (o && o.s) opt[d] = { s: o.s.replace('\n', ' '), off: !!o.off, on: !o.off && c.sel() === o.v }; } }
+        if (k === 'pass' && mine) { chip = (ph.all || ph.opts).includes(6) ? '짧게/길게 긋기 · ↓ 짧게 = 바로 공격(고리가 겹칠 때)' : '짧게/길게 긋기 · 탭 = 추천'; for (const d of ['l', 'u', 'r', 'd']) { const o = c.t[d]; if (o && o.s) opt[d] = { s: o.s, off: !!o.off, on: !o.off && (c.sel() === o.v || (!!o.short && c.sel() === o.short.c)) }; } }
         else chip = '← → 로 미리 뛸 곳 · ↓ 가운데 (안 해도 됨)';
       } else if (k === 'serve' && mine && !go) chip = '좌우로 끌어 자리 잡기 · 탭 = 공 띄우기';
       else if (k === 'toss' && mine && sent === null) chip = '긋는 쪽 = 공 방향 · 길수록 세게 · ↓살살';
@@ -3147,7 +3161,7 @@ const Art = (function () {
     serve: ['1. 서브', '선수마다 자기 서브가 정해져 있어요. 화면을 <b>좌우로 끌어</b> 서는 자리를 옮기고, <b>톡 눌러(탭)</b> 공을 띄우세요.'],
     toss: ['2. 서브 치기', '공에 <b>고리</b>가 보여요. 큰 고리가 안쪽 원과 겹치는 순간(소리 <b>딱·딱·딱·딩!</b>의 마지막)에 <b>손을 대세요</b>. 늦으면 네트, 빠르면 아웃!<br><b>탭 = 보통</b> · <b>긋는 방향 = 공이 가는 방향</b> · <b>길게 그을수록 세게</b> · <b>아래로 = 살살</b>. 길이 느낌은 <b>👆 긋기</b> 단추에서 바꿔요.'],
     recv: ['3. 받기', '고리가 겹치는 순간 화면을 <b>톡</b> 누르세요. 받는 세기는 자동이에요.'],
-    pass: ['4. 토스 고르기', '네 칸에서 공격을 고르세요. <b>왼쪽 · 가운데 · 오른쪽 · 변화</b> 자리는 늘 같아요. 시간은 기다려 줍니다.<br>리시브가 좋을수록 많이 열려요(가운데는 완벽할 때만). 세터가 못 올리거나 뛸 선수가 없으면 그 칸은 닫혀요.'],
+    pass: ['4. 토스 고르기', '<b>긋는 방향</b>과 <b>길이</b>로 고릅니다. 시간은 기다려 줍니다.<br>← 짧게 평행 · 길게 왼쪽<br>↑ 짧게 속공 · 길게 시간차<br>→ 짧게 빠른 오른쪽 · 길게 오른쪽<br>↓ 짧게 세터 바로 공격 · 길게 후위<br>리시브가 좋을수록 많이 열리고, 한쪽이 안 되면 같은 방향의 다른 공격이 됩니다.'],
     attack: ['5. 스파이크', '고리가 겹치는 순간 <b>손을 대고 긋습니다</b>. 닿는 순간이 타이밍이에요.<br><b>탭 = 정면</b> · <b>긋는 방향 = 공이 가는 방향</b> · <b>길게 그을수록 세게</b> · <b>아래로 = 페인트</b>(블로커를 넘기는 살짝 치기). 강타는 빠르지만 아웃되기 쉬워요.'],
     defend: ['6. 블로킹 준비', '상대가 토스합니다. 블로커는 <b>알아서 따라가요</b>.<br>원하면 <b>미리 뛰기</b>를 고르세요. 맞히면 손이 더 높고, 틀리면 자리가 빕니다. 안 골라도 돼요.'],
     block: ['7. 블로킹 점프', '고리가 겹칠 때 화면을 <b>톡</b> 누르세요. 상대가 치기 <b>바로 전</b>에 뛰는 거예요. 그 전에 ← → 로 긋으면 뛸 곳을 미리 고릅니다.'],
@@ -3173,6 +3187,8 @@ const Art = (function () {
   }
   function enter(p) {
     if (p.kind === 'serve' && !net2 && !dr && mode !== 'tutorial' && M && M.winner === null && p === M.ph && E.aiTimeout(M, 1, Math.random)) { p = M.ph; flash('상대가 작전타임을 불러 전술을 바꿨어요', true); }   // 연속 실점한 컴퓨터는 작전타임으로 전술을 고친다
+    if (sw && sw.early && p.kind === 'set' && p.choice !== 6) { sw.ph = p; sw.early = false; sw.carried = true; sw.at = undefined; }   // 토스를 고른 뒤 댄 손가락을 공격으로 이어받는다
+    boost = 1;
     const prev = ph, wasAi = ai && ai.choice;
     ph = p; sent = null; t = 0; hold = 0; ai = null; got = null; waitFor = 0; pickWait = 0; power = null; holding = null; holdT = 0; jumped = null; go = false; swing = 1; aimY = null;
     if (net2) { net2.seq++; net2.h = hashOf2(p); net2.waited = 0; }
@@ -3222,14 +3238,21 @@ const Art = (function () {
         } else hint('빈 곳으로 온 공… 닿지 않습니다.');
       } else if (!net2) { let e = E.aiErr(lv(), M.r); if (e === null && p.info.free && M.r() < 0.65) e = (M.r() < 0.5 ? -1 : 1) * 0.2; ai = { err: e, power: E.aiPower(lv(), M.r, p.info.speed) }; }   // 컴퓨터도 찬스볼은 대개 받는다
     } else if (p.kind === 'pass') {
-      if ((dr || mode === 'tutorial') && p.opts.includes(6)) { p.opts = p.opts.filter(c => c !== 6); p.slots[3] = null; }   // 연습에서는 바로 공격을 뺀다(고르기를 기다리면 때가 지난다)
+      if ((dr || mode === 'tutorial') && p.opts.includes(6)) { p.opts = p.opts.filter(c => c !== 6); if (p.all) p.all = p.all.filter(c => c !== 6); p.slots[3] = null; }   // 연습에서는 바로 공격을 뺀다(고르기를 기다리면 때가 지난다)
       if (p.note) Cheer.say(p.note);
       if (human(p.team)) {
-        picked = null;
-        hint({ A: '완벽한 리시브!', B: '좋은 리시브.', C: '리시브가 흔들렸습니다. 높은 토스만 됩니다.' }[p.grade] + (p.setter !== 0 ? ' 세터가 못 올려 선택이 줄었어요.' : '') + ' 켜진 방향으로 스와이프하세요.' + (dr || mode === 'tutorial' ? ' 고를 때까지 기다립니다.' : ' 공이 세터에게 닿기 전에 고르세요. 늦으면 실점!'));
-        const nm = ['왼쪽', '가운데', '오른쪽', '변화'], tl = k => { const c = p.slots[k]; return c === null ? { s: nm[k] + '\n지금 안 됨', off: true } : { s: setName(p, c), v: c }; };
-        const rv = [1, 0, 2, 3].map(k => p.slots[k]).find(c => c !== null && c !== undefined);     // 추천 = 가운데 → 왼쪽 → 오른쪽 → 변화 순으로 열려 있는 칸
-        padSet({ mode: 'pick', t: { l: tl(0), u: tl(1), r: tl(2), d: tl(3), c: { s: '추천', sub: rv === undefined ? '' : setName(p, rv).replace('\n', ' '), v: rv, rec: true } }, sel: () => picked, pick: v => { if (v === 6) { const off = ((pickAt === null ? t : pickAt) - p.dumpTap) / p.rate; if (off < -EARLY) { flash('아직! 고리가 겹칠 때', false); return; } dumpErr = off * easeOf(); Sfx.play('jump'); flash('바로 공격 · ' + (E.tapQ(dumpErr) >= 0.99 ? '완벽!' : E.tapQ(dumpErr) > 0.55 ? '좋아요' : dumpErr < 0 ? '빨라요' : '늦어요'), E.tapQ(dumpErr) > 0.55); } picked = v; }, num: ['l', 'u', 'r', 'd'] });
+        picked = null; pickH = undefined;
+        hint({ A: '완벽한 리시브!', B: '좋은 리시브.', C: '리시브가 흔들렸습니다. 높은 토스만 됩니다.' }[p.grade] + (p.setter !== 0 ? ' 세터가 못 올려 선택이 줄었어요.' : '') + ' 방향으로 긋기: 짧게 = 빠르게, 길게 = 높게·깊게.' + (dr || mode === 'tutorial' ? ' 고를 때까지 기다립니다.' : ' 공이 세터에게 닿기 전에 고르세요. 늦으면 실점!'));
+        /* 방향 4 × 짧게/길게. 한쪽이 안 되면 같은 방향의 다른 쪽으로 */
+        const can = p.all || p.opts, bad = p.grade === 'C';
+        const way = (short, long) => { const f = x => x && can.includes(x[0]) ? { c: x[0], h: x[1], name: x[2] } : null, a = f(short), b = f(long);
+          if (!a && !b) return { s: '지금 안 됨', off: true };
+          const S = a || b, L = b || a;
+          return { s: S.name === L.name ? S.name : `${S.name}\n길게 ${L.name}`, v: L.c, h: L.h, short: S, long: L }; };
+        const dirs = { l: way([5, 0, '평행'], [0, bad ? 1 : 0, bad ? '높은 왼쪽' : '왼쪽']), u: way([1, 0, '속공'], [4, 0, '시간차']),
+          r: way([2, bad ? 1 : -1, bad ? '높은 오른쪽' : '빠른 오른쪽'], [2, bad ? 1 : 0, bad ? '높은 오른쪽' : '오른쪽']), d: way([6, undefined, '바로 공격'], [3, 0, '후위']) };
+        const rv = [1, 0, 2, 3].map(k => p.slots[k]).find(c => c !== null && c !== undefined);     // 탭 = 추천: 가운데 → 왼쪽 → 오른쪽 → 변화 순
+        padSet({ mode: 'pick', t: { l: dirs.l, u: dirs.u, r: dirs.r, d: dirs.d, c: { s: '추천', sub: rv === undefined ? '' : setName(p, rv).replace('\n', ' '), v: rv, rec: true } }, sel: () => picked, pick: v => { if (v === 6) { const off = ((pickAt === null ? t : pickAt) - p.dumpTap) / p.rate; if (off < -EARLY) { flash('아직! 고리가 겹칠 때', false); return; } dumpErr = off * easeOf(); Sfx.play('jump'); flash('바로 공격 · ' + (E.tapQ(dumpErr) >= 0.99 ? '완벽!' : E.tapQ(dumpErr) > 0.55 ? '좋아요' : dumpErr < 0 ? '빨라요' : '늦어요'), E.tapQ(dumpErr) > 0.55); } picked = v; }, num: ['l', 'u', 'r', 'd'] });
         $('taptext').textContent = '고르면 진행됩니다';
         if (p.grade === 'A' && !p.note) Cheer.say('나이스 리시브!');
       } else {
@@ -3281,7 +3304,7 @@ const Art = (function () {
     if (ph.kind === 'serve') return human(ph.team) && sv.y !== null ? { sy: teamY() } : {};
     if (ph.kind === 'toss') return human(ph.team) ? { err: sent, pw: swing, aim: aim || undefined, zone: { tx: stick.x, deep: stick.y < 0, ay: aimY } } : { err: ai.err, pw: ai.pw, aim: ai.aim };
     if (ph.kind === 'recv') return human(ph.team) ? { err: sent, power } : ai ? { err: ai.err, power: ai.power } : {};   // 1:1 대전에서 상대가 닿지 못하는 공은 입력을 받지 않으므로 ai 가 비어 있다
-    if (ph.kind === 'pass') return human(ph.team) ? { choice: picked, err: picked === 6 ? dumpErr : null } : { choice: ai.choice, err: ai.err };
+    if (ph.kind === 'pass') return human(ph.team) ? { choice: picked, height: pickH, err: picked === 6 ? dumpErr : null } : { choice: ai.choice, err: ai.err };
     return {};
   }
   const next = () => {
@@ -3550,7 +3573,7 @@ const Art = (function () {
       <li><b>서브</b>: 선수마다 서브가 정해져 있습니다(안전·플로터·점프 플로터·스파이크). 좌우로 끌어 자리를 잡고 탭으로 띄운 뒤, 고리가 겹칠 때 탭(보통)·원하는 쪽으로 긋기(길수록 세게)·아래로(살살).</li>
       <li><b>세기</b>(서브·스파이크): 살살은 넣기 쉽고 받기도 쉽습니다. 강타는 빠르지만 네트 위 여유가 작고, 타이밍 허용 폭이 좁고, 방향이 흔들려 아웃이 납니다. 안전 서브·스파이크 서브의 강타는 손목으로 덮어 앞회전을 더해 더 빠른 공도 코트 안에 떨어지게 하고, 플로터는 무회전 그대로라 조금만 빨라집니다. 스파이크의 살살은 블로커 위로 넘기는 페인트입니다. 값은 게임용으로 정한 것입니다.</li>
       <li><b>받기</b>: 겹칠 때 누르고, 막대가 초록 칸일 때 뗍니다. 막대는 팔로 미는 세기입니다. 빠른 공은 덜 밀고(팔을 빼며 받기), 느린 공은 더 밉니다.</li>
-      <li><b>토스</b>: 네 칸은 자리가 고정입니다(PC는 Q·W·E·R). 왼쪽 · 가운데(속공 또는 시간차) · 오른쪽 · 변화(후위·평행 중 하나, 전위 세터가 잘 받은 공을 잡으면 <b>세터 바로 공격</b> — 공이 고리에 겹치는 순간 아래로 긋기). 가운데와 변화에 무엇이 나올지는 랠리마다 다르고, 리시브가 좋을수록 열리는 칸이 늘어납니다.</li>
+      <li><b>토스</b>: 방향과 긋는 길이로 고릅니다. ← 평행/왼쪽, ↑ 속공/시간차, → 빠른 오른쪽/오른쪽, ↓ 세터 바로 공격/후위(앞이 짧게, 뒤가 길게). 바로 공격은 공이 고리에 겹치는 순간 짧게 긋습니다. 탭은 추천. PC는 Q·W·E·R, Shift를 함께 누르면 길게입니다.</li>
       <li><b>블로킹</b>: 위치는 자동, 점프만 누릅니다. 원하면 토스 전에 미리 뛸 곳을 고르세요.</li>
       <li><b>선수</b>: 리베로는 받기, 센터는 블로킹, 라이트는 공격·서브가 강합니다(★). 선수도 가끔 실수합니다.</li>
       <li><b>작전타임</b>: 서브 전 위쪽 ⏸ 단추. 세트당 2번(30초), 교체 6번. 나간 선발은 같은 자리로 한 번만 돌아옵니다. 컴퓨터 팀은 작전타임을 부르지 않습니다.</li>
@@ -3733,8 +3756,8 @@ const Art = (function () {
     else if ((e.code === 'KeyC' || e.code === 'ControlLeft' || e.code === 'ControlRight') && !card) tap(e.code, 'f');
     else if (!card && padCfg && KEYDIR[e.code]) {                                  // 화살표·WASD = 방향 패드, 숫자 = 토스·위치 칸
       e.preventDefault(); const k = KEYDIR[e.code];
-      if (padCfg.mode === 'pick') padPick(k); else { stick = { x: k === 'l' ? -1 : k === 'r' ? 1 : stick.x, y: k === 'u' ? -1 : k === 'd' ? 1 : stick.y }; drawPad(); }
-    } else if (!card && padCfg && padCfg.mode === 'pick' && /^[1-7]$/.test(e.key) && padCfg.num[+e.key - 1]) padPick(padCfg.num[+e.key - 1]);
+      if (padCfg.mode === 'pick') padPick(k, e.shiftKey); else { stick = { x: k === 'l' ? -1 : k === 'r' ? 1 : stick.x, y: k === 'u' ? -1 : k === 'd' ? 1 : stick.y }; drawPad(); }
+    } else if (!card && padCfg && padCfg.mode === 'pick' && /^[1-7]$/.test(e.key) && padCfg.num[+e.key - 1]) padPick(padCfg.num[+e.key - 1], e.shiftKey);
   });
   document.addEventListener('keyup', e => {
     if (holding === e.code) release();
@@ -3916,20 +3939,22 @@ const Art = (function () {
       if (human(ph.team) ? go && hold > spun : hold > (net2 ? spun : spun || (!dr && timeoutsLeft() > 0 ? 1.5 : 1.0))) move();   // 상대 서브 전에 작전타임을 부를 틈
       return;
     }
-    t += dt * ph.rate * (ph.kind === 'pass' && !dr && !dumping() && (human(ph.team) ? picked !== null : !!(net2 && got)) ? 3 : 1);   // 토스 칸이 정해지면 남은 패스를 빨리 감는다(대전 포함)
+    const fast = ph.kind === 'pass' && !dr && !dumping() && (human(ph.team) ? picked !== null : !!(net2 && got));
+    boost += ((fast && (ph.dur - t) / ph.rate > 0.2 ? 1.6 : 1) - boost) * Math.min(1, dt * 8);
+    t += dt * ph.rate * boost;   // 토스 칸이 정해지면 남은 패스를 빨리 감는다(대전 포함)
     if (ph.kind === 'dead') { hold += dt; if (!pend && (M.winner !== null ? hold > 2.8 + extraHold : hold > Math.max(1.6, ph.dur / ph.rate) + extraHold)) next(); return; }   // 공이 다 떨어지면 바로
-    if (sw && sw.kind === 'pick' && !sw.done && performance.now() - sw.t0 < 250 && ph.kind === 'pass' && ph.opts.includes(6) && picked === null && sw.at >= ph.dumpTap - EARLY * ph.rate) t = Math.min(t, Math.max(ph.dumpTap, sw.at));   // 긋는 동안 공이 더 떨어지지 않는다
+    if (sw && sw.kind === 'pick' && !sw.done && performance.now() - sw.t0 < SW_CAP && ph.kind === 'pass' && ph.opts.includes(6) && picked === null && sw.at >= ph.dumpTap - EARLY * ph.rate) t = Math.min(t, Math.max(ph.dumpTap, sw.at));   // 긋는 동안 공이 더 떨어지지 않는다
     if (ph.kind === 'pass') {
       const end = dumping() ? ph.dumpTap : ph.dur;                                   // 바로 공격은 공이 내려오는 그 높이에서 친다
       if (t >= end) {
-        if (human(ph.team) && picked === null && !dr && mode !== 'tutorial' && (pickWait += dt) > PICK_WAIT) { picked = -1; flash('토스 시간 초과', false); }   // 제때 안 고르면 실패(대전에서는 내 화면에서만 정해 보낸다)
+        if (human(ph.team) && picked === null && !dr && mode !== 'tutorial' && !(sw && sw.kind === 'pick' && !sw.done) && (pickWait += dt) > PICK_WAIT) { picked = -1; flash('토스 시간 초과', false); }   // 제때 안 고르면 실패(대전에서는 내 화면에서만 정해 보낸다)
         if (!(human(ph.team) && picked === null) && move()) return; t = end;
       }
       return;
     }
     const mine = human(ph.team) && !(ph.kind === 'recv' && !ph.can);
     if (holding !== null) { t = Math.min(t, ph.tap); return; }                       // 손을 뗄 때까지 공이 팔에 머문다
-    if (sw && sw.kind === 'swing' && !sw.done && sw.ph === ph) { t = Math.min(t, Math.max(ph.tap, sw.at)); return; }   // 긋는 중(최대 0.45초)에는 장면을 끝내지 않는다
+    if (sw && sw.kind === 'swing' && !sw.done && !sw.carried && sw.ph === ph) { t = Math.min(t, Math.max(ph.tap, sw.at)); return; }   // 긋는 중(최대 0.45초)에는 장면을 끝내지 않는다
     if (mine ? (sent !== null && t >= ph.tap) || t >= ph.dur : t >= ph.tap) { if (!move()) t = Math.min(t, ph.kind === 'set' && mine ? ph.dur : ph.tap); }
   }
   let lastSt = null, idle = 0;

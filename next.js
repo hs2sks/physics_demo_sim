@@ -358,13 +358,13 @@
       if (c.length === 4) location.href = BOARD + '/pi/' + c; else { input.focus(); }
     } }, [input, h('button', { type: 'submit', text: '참여' })]);
     var hero = h('section', { class: 'hero' }, [canvas,
-      h('div', null, [
+      h('div', { class: 'lead-row' }, [h('img', { class: 'badge', src: 'crazyray-badge.svg', alt: 'CrazyRay', width: '150', height: '150' }), h('div', null, [
         h('h1', null, [h('b', { text: 'Crazy' }), h('i', { text: 'R' }), 'ay 물리 수업 아카이브']),
         h('p', { text: '수업 자료 · 인터랙티브 시뮬레이션 · 모션그래픽 · 학생 작품을 한곳에서. 복습하고, 직접 실험하고, 서로의 작품을 둘러보세요.' }),
         h('div', { class: 'stats' }, [
           h('div', null, [h('b', { text: String(st.lectures) }), h('span', { text: '수업 자료' })]),
           h('div', null, [h('b', { text: String(st.sims) }), h('span', { text: '시뮬레이션' })]),
-          h('div', null, [h('b', { text: String(st.motion) }), h('span', { text: '모션그래픽' })])])]),
+          h('div', null, [h('b', { text: String(st.motion) }), h('span', { text: '모션그래픽' })])])])]),
       h('div', { class: 'join' }, [h('h3', { text: '📱 수업 중 투표에 참여하기' }),
         h('p', { text: '선생님이 화면에 보여 준 4자리 코드를 넣으세요. 폰 브라우저에서 바로 열려요.' }), form])]);
     paintRays(canvas);

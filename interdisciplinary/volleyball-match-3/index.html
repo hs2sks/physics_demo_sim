@@ -1233,6 +1233,241 @@ function f3dDrag(canvas, cam, redraw, enabled = () => true) {
 }
 </script>
 <script>
+/* motion3d.js — 선수 자세 계산(Three.js 없이 node 로도 시험한다).
+   자세 = 옆모습 값 묶음. 평소 동작은 목표 자세로 부드럽게 옮겨 가고, 점프 공격은 타점 기준 시각 u 의 키프레임 곡선을 따른다.
+   u = (t - 타점) / 점프 반폭: -1 발 구르기, 0 타점, 1 착지. */
+'use strict';
+const Motion = (function () {
+  const KEYS = ['hipX', 'hipY', 'lean', 'rx', 'ry', 'lx', 'ly', 'ax', 'ay', 'bx', 'by', 'tw', 'hz', 'fz'];
+  /* r/l = 오른손·왼손, a/b = 오른발·왼발, tw = 어깨 비틀기(+ 는 오른 어깨를 뒤로), hz/fz = 손·발의 좌우 벌림 */
+  const P = (hipX, hipY, lean, r, l, a, b, tw = 0, hz = 0.24, fz = 0.14) => [hipX, hipY, lean, r[0], r[1], l[0], l[1], a[0], a[1], b[0], b[1], tw, hz, fz];
+  function target(name, k) {
+    const s = Math.sin(k), c = Math.cos(k);
+    switch (name) {
+      case 'stand': return P(0, 0.94, 0.08, [0.14, 0.86], [0.14, 0.86], [0.02, 0.06], [-0.02, 0.06]);
+      case 'run': return P(0, 0.87 + 0.05 * Math.abs(c), 0.3, [0.1 - 0.34 * s, 1.04 + 0.12 * Math.max(0, -s)], [0.1 + 0.34 * s, 1.04 + 0.12 * Math.max(0, s)], [0.4 * s, 0.06 + 0.28 * Math.max(0, c)], [-0.4 * s, 0.06 + 0.28 * Math.max(0, -c)], 0.18 * s);
+      case 'dig': return P(-0.1, 0.66, 0.55, [0.66, 0.78], [0.66, 0.78], [0.3, 0.06], [-0.25, 0.06], 0, 0.03, 0.27);
+      case 'dive': return P(0.12, 0.36, 1.3, [0.95, 0.4], [0.95, 0.4], [-0.5, 0.08], [-0.78, 0.14], 0, 0.03);
+      case 'save': return P(0.1, 0.5, 1.05, [1.0, 0.62], [0.3, 0.3], [-0.35, 0.1], [-0.6, 0.2], 0, 0.03);
+      case 'roll': return P(0.15, 0.26, 1.45, [0.7, 0.3], [0.55, 0.22], [-0.55, 0.05], [-0.85, 0.1], 0, 0.03);
+      case 'set': return P(0, 0.9, 0, [0.2, 1.9], [0.2, 1.9], [0.12, 0.06], [-0.1, 0.06], 0, 0.11);
+      case 'load': return P(-0.06, 0.7, 0.5, [-0.42, 0.95], [-0.42, 0.95], [0.26, 0.06], [-0.04, 0.06]);
+      case 'cock': return P(0.02, 0.95, -0.2, [-0.22, 1.86], [0.38, 2.0], [-0.26, 0.3], [-0.36, 0.4], 0.55);
+      case 'swing': return P(0, 0.95, 0.12, [0.45, 2.0], [0.26, 1.3], [-0.18, 0.2], [-0.26, 0.26], -0.2);
+      case 'follow': return P(0, 0.9, 0.3, [0.34, 0.92], [0.18, 1.1], [0.1, 0.12], [-0.12, 0.12], -0.4);
+      case 'block': return P(0, 0.92, 0.06, [0.24, 2.12], [0.24, 2.12], [0.06, 0.1], [-0.06, 0.1], 0, 0.2);
+      case 'blockReady': return P(-0.02, 0.82, 0.18, [0.3, 1.62], [0.3, 1.62], [0.08, 0.06], [-0.08, 0.06], 0, 0.2);
+      case 'toss': return P(0, 0.92, -0.04, [-0.2, 1.1], [0.4, 1.9], [0.14, 0.06], [-0.18, 0.06]);
+      case 'cheer': return P(0, 0.94 + 0.03 * s, -0.06, [0.12, 2.12], [0.12, 2.12], [0.08, 0.06], [-0.08, 0.06], 0, 0.46);
+      case 'sad': return P(-0.06, 0.82, 0.55, [0.26, 0.66], [0.26, 0.66], [0.08, 0.06], [-0.08, 0.06]);
+      default: return P(-0.04, 0.8 + 0.012 * Math.sin(k * 3), 0.5, [0.48, 0.92], [0.48, 0.92], [0.16, 0.06], [-0.12, 0.06], 0, 0.24, 0.27);   // ready
+    }
+  }
+  /* 점프 공격: 마지막 걸음 → 두 팔 뒤로 → 발 구르기 → 두 팔 올리기 → 활처럼 젖히기 → 팔꿈치 먼저 → 타격 → 팔로스루 → 착지 */
+  const SPIKE = [
+    [-1.6, P(0, 0.86, 0.3, [-0.1, 1.05], [-0.1, 1.05], [0.42, 0.08], [-0.34, 0.24])],
+    [-1.25, P(-0.04, 0.74, 0.46, [-0.46, 1.08], [-0.46, 1.08], [0.34, 0.06], [-0.2, 0.1], 0.1, 0.3)],
+    [-1.0, P(-0.06, 0.66, 0.36, [-0.5, 1.15], [-0.5, 1.15], [0.24, 0.06], [-0.1, 0.06], 0.1, 0.3, 0.18)],
+    [-0.72, P(0.02, 0.96, 0.02, [0.26, 1.7], [0.34, 1.78], [-0.04, 0.02], [-0.16, 0.06], 0.15)],
+    [-0.36, P(0.04, 0.95, -0.26, [-0.3, 1.84], [0.4, 2.04], [-0.28, 0.32], [-0.4, 0.46], 0.65)],
+    [-0.2, P(0.02, 0.96, -0.14, [-0.14, 2.06], [0.4, 1.7], [-0.28, 0.3], [-0.38, 0.42], 0.3)],
+    [0, P(0, 0.95, 0.12, [0.45, 2.0], [0.26, 1.3], [-0.14, 0.22], [-0.26, 0.28], -0.2)],
+    [0.22, P(0, 0.92, 0.34, [0.42, 1.16], [0.2, 1.14], [0.14, 0.2], [-0.1, 0.18], -0.45)],
+    [0.7, P(0, 0.92, 0.18, [0.22, 0.96], [0.2, 1.1], [0.08, 0.04], [-0.1, 0.06], -0.2)],
+    [1.12, P(-0.06, 0.66, 0.42, [0.3, 0.92], [0.3, 0.92], [0.18, 0.06], [-0.14, 0.06], 0, 0.3, 0.2)],
+    [1.7, target('ready', 0)],
+  ];
+  const ease = x => x * x * (3 - 2 * x);
+  function spike(u) {
+    if (u <= SPIKE[0][0]) return SPIKE[0][1].slice();
+    for (let n = 1; n < SPIKE.length; n++) if (u <= SPIKE[n][0]) {
+      const [u0, a] = SPIKE[n - 1], [u1, b] = SPIKE[n], x = (u - u0) / (u1 - u0);
+      const k = u1 === 0 ? x * x : u0 === 0 ? 1 - (1 - x) * (1 - x) : ease(x);        // 타점으로는 빨라지고, 지나면 풀린다
+      return a.map((v, i) => v + (b[i] - v) * k);
+    }
+    return SPIKE[SPIKE.length - 1][1].slice();
+  }
+  const KEYED = { dive: 1, save: 1, roll: 1, cheer: 1, sad: 1, dig: 1, set: 1, block: 1 };   // 이 자세가 정해지면 공격 곡선보다 앞선다
+  /* 상태 s 를 p = {pose, k, u} 로 dt 초만큼 옮기고 자세 객체를 돌려준다. dt = 0(정지)이면 타점 근처 말고는 그대로 */
+  function step(s, p, dt) {
+    const name = p.pose || 'ready', keyed = p.u !== undefined && p.u !== null && p.u >= -1.6 && p.u <= 1.7 && !KEYED[name];
+    const to = keyed ? spike(p.u) : target(name, p.k || 0);
+    const rate = keyed ? (Math.abs(p.u) < 0.05 ? Infinity : p.u < -0.9 ? 12 : 24 + 300 * Math.max(0, 1 - Math.abs(p.u) / 0.3)) : name === 'run' ? 24 : name === 'dig' || name === 'block' || name === 'dive' ? 18 : 12;
+    const k = !s.v || rate === Infinity ? 1 : 1 - Math.exp(-rate * Math.max(0, dt));
+    s.v = s.v ? s.v.map((v, i) => v + (to[i] - v) * k) : to;
+    const o = {}; KEYS.forEach((key, i) => { o[key] = s.v[i]; });
+    return { hipX: o.hipX, hipY: o.hipY, lean: o.lean, hand: [o.rx, o.ry], hand2: [o.lx, o.ly], feet: [[o.ax, o.ay], [o.bx, o.by]], tw: o.tw, hz: [-o.hz, o.hz], fz: [-o.fz, o.fz] };
+  }
+  /* 얼굴: 0 보통 · 1 집중 · 2 외침 · 3 웃음 · 4 아쉬움 */
+  const face = (name, u) => name === 'cheer' ? 3 : name === 'sad' ? 4 : u !== undefined && u !== null && u > -0.5 && u < 0.5 ? 2 : ['dig', 'dive', 'save', 'roll', 'block', 'blockReady', 'cock', 'load', 'set'].includes(name) ? 1 : 0;
+  return { step, spike, target, face };
+})();
+if (typeof module !== 'undefined') module.exports = Motion;
+</script>
+<script>
+/* body3d.js — 선수 몸(스킨 메시). 팔꿈치·무릎·허리가 끊기지 않고 이어진다. 외부 모델·그림 없이 코드로 만든다.
+   선수 한 명 = 몸 1 + 외곽선 1 + 머리(얼굴·머리카락) + 등번호. make(THREE, scene, 옵션) 는 선수 생성 함수를 돌려준다. */
+'use strict';
+const Body3D = (function () {
+  function make(THREE, scene, opt) {
+    const L = F3D_LEN, V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), Zs = V(0, 0, 1);
+    const ramp = new THREE.DataTexture(new Uint8Array([120, 195, 255]), 3, 1, THREE.RedFormat); ramp.needsUpdate = true;
+    const toon = o => new THREE.MeshToonMaterial(Object.assign({ gradientMap: ramp }, o));
+    const ink = new THREE.MeshBasicMaterial({ color: 0x140c14, side: THREE.BackSide });
+    const skinInk = new THREE.MeshBasicMaterial({ color: 0x140c14, side: THREE.BackSide });
+    skinInk.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normal * 0.014;'); };   // 뼈 변형 전에 바깥으로 민다
+    const SKIN = [0xf0bd92, 0xdea679, 0xf7d0ad, 0xcf9468], HAIR = [0x231a13, 0x5a331d, 0x14110f, 0x7a5530];
+
+    /* ---------- 뼈대: 쉬는 자세(차렷) ---------- */
+    const hipY = 0.94, chestY = hipY + L.torso, midY = hipY + L.torso * 0.45;
+    const REST = { hips: [V(0, hipY, 0), V(0, midY, 0)], chest: [V(0, midY, 0), V(0, chestY, 0)], neck: [V(0, chestY, 0), V(0, chestY + 0.17, 0)] };
+    for (const [s, i] of [[-1, 0], [1, 1]]) {
+      const sz = s * L.shHalf, hz = s * L.hipHalf, sy = chestY - 0.03;
+      REST['up' + i] = [V(0, sy, sz), V(0, sy - L.upper, sz)];
+      REST['fore' + i] = [V(0, sy - L.upper, sz), V(0, sy - L.upper - L.fore, sz)];
+      REST['hand' + i] = [V(0, sy - L.upper - L.fore, sz), V(0, sy - L.upper - L.fore - 0.14, sz)];
+      REST['thigh' + i] = [V(0, hipY, hz), V(0, hipY - L.thigh, hz)];
+      REST['shin' + i] = [V(0, hipY - L.thigh, hz), V(0, hipY - L.thigh - L.shin, hz)];
+      REST['foot' + i] = [V(-0.05, 0.05, hz), V(0.19, 0.04, hz)];
+    }
+    const NAMES = Object.keys(REST), ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
+    /* a→b 를 y 축으로, ref 에 가까운 쪽을 z 축으로 하는 좌표계. 길이가 달라지면 y 만 늘인다 */
+    const bx = V(), by = V(), bz = V(), q = new THREE.Quaternion(), mm = new THREE.Matrix4(), one = V(1, 1, 1);
+    function frame(out, a, b, ref, restLen) {
+      by.subVectors(b, a); const len = by.length() || 1e-3; by.divideScalar(len);
+      bz.copy(ref).addScaledVector(by, -ref.dot(by)); if (bz.lengthSq() < 1e-4) bz.set(1, 0, 0).addScaledVector(by, -by.x); bz.normalize();
+      bx.crossVectors(by, bz); mm.makeBasis(bx, by, bz); q.setFromRotationMatrix(mm);
+      one.set(1, restLen ? len / restLen : 1, 1);
+      return out.compose(a, q, one);
+    }
+    const restLen = NAMES.map(n => REST[n][0].distanceTo(REST[n][1]));
+    const inverses = NAMES.map((n, i) => frame(new THREE.Matrix4(), REST[n][0], REST[n][1], Zs, restLen[i]).invert());
+
+    /* ---------- 몸 모양: 뼈를 따라 고리를 쌓은 관. 고리마다 [위치 t, 반지름 앞뒤, 반지름 좌우, 색, 섞을 뼈, 비율] ---------- */
+    const COLORS = ['skin', 'shirt', 'trim', 'short', 'pad', 'sock', 'shoe', 'sole'];
+    function build() {
+      const pos = [], idx = [], si = [], sw = [], zone = [], SEG = 12;
+      function tube(bone, rings, cap0, cap1) {
+        const [a, b] = REST[bone], axis = b.clone().sub(a), len = axis.length(); axis.divideScalar(len);
+        const z = Zs.clone().addScaledVector(axis, -Zs.dot(axis)).normalize(), x = axis.clone().cross(z);
+        const start = pos.length / 3;
+        const all = rings.slice();
+        if (cap0) all.unshift([rings[0][0] - cap0 / len, 0.004, 0.004, rings[0][3], rings[0][4], rings[0][5]]);
+        if (cap1) { const r = rings[rings.length - 1]; all.push([r[0] + cap1 / len, 0.004, 0.004, r[3], r[4], r[5]]); }
+        for (const [t, rx, rz, col, other, w] of all) for (let k = 0; k < SEG; k++) {
+          const th = k / SEG * Math.PI * 2, p = a.clone().addScaledVector(axis, t * len).addScaledVector(x, Math.cos(th) * rx).addScaledVector(z, Math.sin(th) * rz);
+          pos.push(p.x, p.y, p.z); zone.push(COLORS.indexOf(col));
+          si.push(ID[bone], other ? ID[other] : 0, 0, 0); sw.push(other ? 1 - w : 1, other ? w : 0, 0, 0);
+        }
+        for (let r = 0; r < all.length - 1; r++) for (let k = 0; k < SEG; k++) {
+          const i0 = start + r * SEG + k, i1 = start + r * SEG + (k + 1) % SEG, j0 = i0 + SEG, j1 = i1 + SEG;
+          idx.push(i0, j0, i1, i1, j0, j1);
+        }
+      }
+      tube('hips', [[-0.22, 0.098, 0.135, 'short'], [0.1, 0.112, 0.152, 'short'], [0.32, 0.104, 0.138, 'short'], [0.33, 0.104, 0.138, 'trim'], [0.46, 0.1, 0.132, 'trim'], [0.47, 0.1, 0.132, 'shirt'], [1, 0.102, 0.138, 'shirt', 'chest', 0.5]], 0.04, 0);
+      tube('chest', [[0, 0.102, 0.138, 'shirt', 'hips', 0.5], [0.35, 0.118, 0.162, 'shirt'], [0.68, 0.135, 0.19, 'shirt'], [0.87, 0.12, 0.205, 'shirt'], [1.0, 0.09, 0.15, 'shirt'], [1.08, 0.06, 0.075, 'trim']], 0, 0);
+      tube('neck', [[-0.1, 0.055, 0.058, 'skin', 'chest', 0.5], [0.4, 0.048, 0.05, 'skin'], [1, 0.047, 0.047, 'skin']], 0, 0);
+      for (const i of [0, 1]) {
+        tube('up' + i, [[-0.06, 0.07, 0.07, 'shirt', 'chest', 0.4], [0.16, 0.068, 0.066, 'shirt'], [0.45, 0.056, 0.055, 'shirt'], [0.47, 0.058, 0.057, 'trim'], [0.53, 0.054, 0.053, 'trim'], [0.54, 0.047, 0.046, 'skin'], [0.78, 0.042, 0.04, 'skin'], [1, 0.035, 0.034, 'skin', 'fore' + i, 0.5]], 0.05, 0);
+        tube('fore' + i, [[0, 0.035, 0.034, 'skin', 'up' + i, 0.5], [0.22, 0.042, 0.04, 'skin'], [0.7, 0.031, 0.029, 'skin'], [0.82, 0.029, 0.028, 'sock'], [0.95, 0.027, 0.026, 'sock'], [1, 0.026, 0.026, 'skin', 'hand' + i, 0.5]], 0, 0);
+        tube('hand' + i, [[0, 0.024, 0.028, 'skin', 'fore' + i, 0.5], [0.35, 0.026, 0.052, 'skin'], [0.75, 0.022, 0.05, 'skin'], [1, 0.016, 0.034, 'skin']], 0, 0.012);
+        tube('thigh' + i, [[-0.04, 0.085, 0.082, 'short', 'hips', 0.45], [0.2, 0.092, 0.086, 'short'], [0.56, 0.076, 0.072, 'short'], [0.57, 0.07, 0.066, 'skin'], [0.82, 0.058, 0.055, 'skin'], [0.85, 0.064, 0.064, 'pad'], [1, 0.064, 0.062, 'pad', 'shin' + i, 0.5]], 0.04, 0);
+        tube('shin' + i, [[0, 0.064, 0.062, 'pad', 'thigh' + i, 0.5], [0.13, 0.06, 0.058, 'pad'], [0.16, 0.052, 0.05, 'skin'], [0.34, 0.058, 0.052, 'skin'], [0.62, 0.042, 0.04, 'skin'], [0.64, 0.043, 0.042, 'sock'], [1, 0.036, 0.036, 'sock', 'foot' + i, 0.3]], 0, 0.02);
+        tube('foot' + i, [[0, 0.05, 0.05, 'shoe'], [0.3, 0.058, 0.062, 'shoe'], [0.72, 0.044, 0.064, 'shoe'], [1, 0.028, 0.048, 'sole']], 0.02, 0.02);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
+      g.setIndex(idx); g.computeVertexNormals(); opt.stats(g);
+      return { g, zone };
+    }
+
+    /* ---------- 얼굴 그림(5가지)·등번호 ---------- */
+    const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const faces = [0, 1, 2, 3, 4].map(n => canvasTex(128, 128, g => {
+      g.strokeStyle = g.fillStyle = '#231418'; g.lineCap = 'round';
+      for (const [x, m] of [[40, 1], [88, -1]]) {
+        g.lineWidth = 7; const tilt = n === 1 || n === 2 ? 9 : n === 4 ? -8 : 0;
+        g.beginPath(); g.moveTo(x - 15 * m, 40 - tilt); g.lineTo(x + 15 * m, 40 + tilt); g.stroke();                     // 눈썹
+        if (n === 3) { g.beginPath(); g.arc(x, 66, 11, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); continue; }
+        g.fillStyle = '#231418'; g.beginPath(); g.ellipse(x, 62, 9, n === 4 ? 7 : 12, 0, 0, 7); g.fill();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 3, 58, 3.5, 0, 7); g.fill(); g.fillStyle = '#231418';
+      }
+      g.lineWidth = 6;
+      if (n === 2 || n === 3) { g.fillStyle = '#7a2a30'; g.beginPath(); g.ellipse(64, 98, n === 2 ? 15 : 18, n === 2 ? 18 : 12, 0, 0, n === 2 ? 7 : Math.PI); g.fill(); g.stroke(); }
+      else { g.beginPath(); if (n === 4) g.arc(64, 108, 14, Math.PI * 1.2, Math.PI * 1.8); else { g.moveTo(52, 98); g.lineTo(76, 98); } g.stroke(); }
+    }));
+    const faceMats = faces.map(map => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    const sph = new THREE.SphereGeometry(1, 20, 16), cone = new THREE.ConeGeometry(1, 1, 6);
+    const cap = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const faceGeo = new THREE.SphereGeometry(1, 16, 12, Math.PI - 0.85, 1.7, 0.92, 1.3);
+    const plate = new THREE.PlaneGeometry(0.2, 0.2);
+
+    return function athlete(n) {
+      const root = new THREE.Group(); root.scale.setScalar(opt.scale); scene.add(root);
+      const { g: geo, zone } = build();
+      const bones = NAMES.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; root.add(b); return b; });
+      const skeleton = new THREE.Skeleton(bones, inverses.map(m => m.clone()));
+      const skinned = mat => { const m = new THREE.SkinnedMesh(geo, mat); m.frustumCulled = false; root.add(m); m.bind(skeleton, new THREE.Matrix4()); return m; };
+      const body = skinned(toon({ vertexColors: true })); body.castShadow = !opt.small;
+      const line = opt.low ? null : skinned(skinInk); if (line) line.userData.ink = true;
+
+      const head = new THREE.Group(); root.add(head); head.scale.setScalar(1.22);
+      const part = (g, mat, s, p, rz = 0) => { const m = new THREE.Mesh(g, mat); m.scale.set(...s); m.position.set(...p); m.rotation.z = rz; head.add(m); return m; };
+      const skinMat = toon({ color: SKIN[n % 4] }), hairMat = toon({ color: HAIR[(n * 3) % 4] });
+      part(sph, skinMat, [0.108, 0.126, 0.104], [0, 0, 0]);
+      part(cap, hairMat, [0.118, 0.14, 0.116], [-0.01, 0.01, 0], 0.5);
+      const style = n % 3;
+      if (style === 0) for (let k = 0; k < 5; k++) { const a = (k - 2) * 0.45; part(cone, hairMat, [0.035, 0.09, 0.035], [-0.02 - 0.02 * Math.abs(k - 2), 0.135 * Math.cos(a), 0.11 * Math.sin(a)], 0.25).rotation.x = a; }   // 뻗친 머리
+      else if (style === 1) part(sph, hairMat, [0.055, 0.1, 0.05], [-0.135, -0.04, 0], -0.55);                                                     // 묶은 머리
+      else { part(sph, hairMat, [0.07, 0.05, 0.12], [0.06, 0.09, 0], -0.35); }                                                                       // 앞머리
+      const face = part(faceGeo, faceMats[0], [0.11, 0.128, 0.106], [0.001, 0, 0]);
+      if (line) { const e = part(sph, ink, [0.118, 0.137, 0.114], [-0.004, 0, 0]); e.userData.ink = true; }
+      const num = new THREE.Mesh(plate, new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(64, 64, g => { g.font = '900 46px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = '#111'; g.strokeText(String(n % 6 + 1), 32, 34); g.fillStyle = '#fff'; g.fillText(String(n % 6 + 1), 32, 34); }) }));
+      root.add(num); num.matrixAutoUpdate = false;
+
+      let key = '';
+      const paint = (team, lib) => {
+        if (key === team + '/' + lib) return; key = team + '/' + lib;
+        const main = opt.col[team][lib ? 1 : 0];
+        const map = [SKIN[n % 4], main, 0xf4f6fa, team === 0 ? 0x17264d : 0x3a1620, 0x232833, 0xf4f6fa, 0xf3f5f8, main].map(c => new THREE.Color(c));
+        const col = geo.attributes.color;
+        zone.forEach((z, i) => col.setXYZ(i, map[z].r, map[z].g, map[z].b)); col.needsUpdate = true;
+      };
+      const set = (name, a, b, ref) => { const i = ID[name]; frame(bones[i].matrix, a, b, ref, restLen[i]); bones[i].matrixWorldNeedsUpdate = true; };
+      const chestRef = V(), tmpM = new THREE.Matrix4();
+
+      /* j = 관절 위치 {hip, chest, head, sh[2], el[2], hand[2], knee[2], foot[2], tw, lean, face} (선수 좌표, m) */
+      const draw = (j, team, lib) => {
+        paint(team, lib);
+        const mid = j.hip.clone().lerp(j.chest, 0.45);
+        chestRef.set(Math.sin(j.tw), 0, Math.cos(j.tw));
+        set('hips', j.hip, mid, Zs); set('chest', mid, j.chest, chestRef); set('neck', j.chest, j.head, chestRef);
+        for (const i of [0, 1]) {
+          set('up' + i, j.sh[i], j.el[i], chestRef); set('fore' + i, j.el[i], j.hand[i], chestRef);
+          const d = j.hand[i].clone().sub(j.el[i]).normalize();
+          set('hand' + i, j.hand[i], j.hand[i].clone().addScaledVector(d, 0.14), chestRef);
+          const hipJoint = j.hip.clone().add(V(0, 0, (i ? 1 : -1) * L.hipHalf));
+          set('thigh' + i, hipJoint, j.knee[i], Zs); set('shin' + i, j.knee[i], j.foot[i], Zs);
+          const air = Math.max(0, j.foot[i].y - 0.06 - 0.02), toe = Math.min(0.9, air * 1.6);             // 공중에서는 발끝이 아래로
+          const heel = j.foot[i].clone().add(V(-0.05, -0.01, 0)), tip = heel.clone().add(V(0.24 * Math.cos(toe), -0.24 * Math.sin(toe) - 0.01, 0));
+          set('foot' + i, heel, tip, Zs);
+        }
+        head.position.copy(j.head); head.rotation.set(0, j.tw * 0.25, -j.lean * 0.4); face.material = faceMats[j.face];
+        /* 등번호: 가슴 뼈 뒤쪽 */
+        const back = V(-1, 0, 0).applyAxisAngle(UP, j.tw), up = j.chest.clone().sub(mid).normalize();
+        const at = mid.clone().lerp(j.chest, 0.55).addScaledVector(back, 0.137), right = V().crossVectors(up, back).normalize(), nrm = V().crossVectors(right, up);
+        num.matrix.copy(tmpM.makeBasis(right, up, nrm)).setPosition(at); num.matrixWorldNeedsUpdate = true;
+      };
+      return { root, draw };
+    };
+  }
+  return { make };
+})();
+</script>
+<script>
 /* court3d.js — 3D 경기장(Three.js). 선수 모델은 figure3d 의 것을 12명용으로 옮김. 좌표: 게임 (x 길이, y 폭, z 높이) → three (x-9, z, y-4.5)
    자세 계산(f3dPose)은 figure3d.js 를 쓴다. file:// 이거나 WebGL 이 안 되면 ready 가 false 로 남고 view.js 의 2D 화면을 쓴다. */
 'use strict';
@@ -1240,33 +1475,6 @@ const Court3D = (function () {
   const api = { ready: false };
   const SCALE = 1.12, COL = [['#1565c0', '#ffb300'], ['#c62828', '#2e7d32']];       // [팀][0 선수, 1 리베로]
   api.COL = COL;
-
-  /* ---------- 자세(옆모습 m) ---------- */
-  function pose(name, k) {
-    const s = Math.sin(k), c = Math.cos(k);
-    const P = {
-      stand: { hipX: 0, hipY: 0.94, lean: 0.08, hand: [0.14, 0.86], feet: [[0.02, 0.06], [-0.02, 0.06]] },
-      ready: { hipX: -0.04, hipY: 0.8, lean: 0.5, hand: [0.48, 0.92], feet: [[0.16, 0.06], [-0.12, 0.06]] },
-      run: { hipX: 0, hipY: 0.88 + 0.04 * Math.abs(c), lean: 0.3, hand: [0.1 - 0.32 * s, 1.02], hand2: [0.1 + 0.32 * s, 1.02], feet: [[0.36 * s, 0.06 + 0.24 * Math.max(0, c)], [-0.36 * s, 0.06 + 0.24 * Math.max(0, -c)]] },
-      dig: { hipX: -0.1, hipY: 0.66, lean: 0.55, hand: [0.66, 0.78], feet: [[0.3, 0.06], [-0.25, 0.06]] },
-      dive: { hipX: 0.12, hipY: 0.36, lean: 1.3, hand: [0.95, 0.4], feet: [[-0.5, 0.08], [-0.78, 0.14]] },
-      save: { hipX: 0.1, hipY: 0.5, lean: 1.05, hand: [1.0, 0.62], hand2: [0.3, 0.3], feet: [[-0.35, 0.1], [-0.6, 0.2]] },
-      roll: { hipX: 0.15, hipY: 0.26, lean: 1.45, hand: [0.7, 0.3], hand2: [0.55, 0.22], feet: [[-0.55, 0.05], [-0.85, 0.1]] },
-      set: { hipX: 0, hipY: 0.9, lean: 0, hand: [0.2, 1.9], feet: [[0.12, 0.06], [-0.1, 0.06]] },
-      load: { hipX: -0.06, hipY: 0.7, lean: 0.5, hand: [-0.42, 0.95], feet: [[0.26, 0.06], [-0.04, 0.06]] },
-      cock: { hipX: 0.02, hipY: 0.95, lean: -0.16, hand: [-0.24, 1.84], hand2: [0.36, 1.96], feet: [[-0.26, 0.3], [-0.36, 0.4]], bend: 1 },
-      swing: { hipX: 0, hipY: 0.95, lean: 0.12, hand: [0.45, 2.0], hand2: [0.26, 1.3], feet: [[-0.18, 0.2], [-0.26, 0.26]] },
-      follow: { hipX: 0, hipY: 0.9, lean: 0.3, hand: [0.34, 0.92], hand2: [0.18, 1.1], feet: [[0.1, 0.12], [-0.12, 0.12]] },
-      block: { hipX: 0, hipY: 0.92, lean: 0.06, hand: [0.24, 2.12], feet: [[0.06, 0.1], [-0.06, 0.1]] },
-      blockReady: { hipX: -0.02, hipY: 0.84, lean: 0.16, hand: [0.3, 1.62], feet: [[0.08, 0.06], [-0.08, 0.06]] },
-      toss: { hipX: 0, hipY: 0.92, lean: -0.04, hand: [-0.2, 1.1], hand2: [0.4, 1.9], feet: [[0.14, 0.06], [-0.18, 0.06]] },
-      cheer: { hipX: 0, hipY: 0.94, lean: -0.04, hand: [0.12, 2.12], feet: [[0.08, 0.12], [-0.08, 0.12]] },
-      sad: { hipX: -0.06, hipY: 0.82, lean: 0.55, hand: [0.26, 0.66], feet: [[0.08, 0.06], [-0.08, 0.06]] },
-    };
-    const p = P[name] || P.ready;
-    const hz = name === 'dig' || name === 'dive' || name === 'save' || name === 'roll' ? [-0.03, 0.03] : name === 'set' ? [-0.11, 0.11] : name === 'block' || name === 'blockReady' ? [-0.2, 0.2] : name === 'cheer' ? [-0.46, 0.46] : [-0.24, 0.24];
-    return f3dPose(p, { hz, fz: name === 'ready' || name === 'dig' ? [-0.27, 0.27] : [-0.14, 0.14] });
-  }
 
   api.load = (url, gl, done, fail) => {
     if (!location.protocol.startsWith('http')) return;
@@ -1337,66 +1545,40 @@ const Court3D = (function () {
     api.setLow = on => { if (on) lighten(); };
     let cheering = false;
 
-    /* 선수 */
-    const geo = {}, sph = new THREE.SphereGeometry(1, 16, 12), UP = V(0, 1, 0), tmp = V(0, 0, 0);
-    const cyl = (r0, r1) => geo[r0 + '/' + r1] || (geo[r0 + '/' + r1] = new THREE.CylinderGeometry(r1, r0, 1, 12, 1));
-    const lathe = new THREE.LatheGeometry([[0, 0], [0.125, 0], [0.118, 0.1], [0.108, 0.2], [0.135, 0.32], [0.165, 0.43], [0.16, 0.5], [0.1, 0.55], [0.045, 0.575], [0, 0.58]].map(p => new THREE.Vector2(...p)), 18);
-    const hairGeo = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
-    const put = (o, a, b) => { tmp.subVectors(b, a); const l = tmp.length(); o.position.addVectors(a, b).multiplyScalar(0.5); o.scale.y = Math.max(0.001, l); o.quaternion.setFromUnitVectors(UP, tmp.normalize()); };
-    const mixv = (a, b, k) => a.clone().lerp(b, k);
+    /* 선수: 자세(motion3d) → 관절 위치 → 스킨 몸(body3d) */
+    const make = Body3D.make(THREE, scene, { scale: SCALE, small, low, col: COL, stats: g => {                 /* 시험용: 관 옆면의 법선이 바깥을 향하는 비율 */
+      if (api.outward !== undefined) return; const P = g.attributes.position, N = g.attributes.normal; let good = 0, all = 0;
+      for (let i = 0; i + 12 <= P.count; i += 12) { let cx = 0, cy = 0, cz = 0; for (let k = 0; k < 12; k++) { cx += P.getX(i + k) / 12; cy += P.getY(i + k) / 12; cz += P.getZ(i + k) / 12; }
+        for (let k = 0; k < 12; k++) { const d = (P.getX(i + k) - cx) * N.getX(i + k) + (P.getY(i + k) - cy) * N.getY(i + k) + (P.getZ(i + k) - cz) * N.getZ(i + k), r = Math.hypot(P.getX(i + k) - cx, P.getY(i + k) - cy, P.getZ(i + k) - cz); if (r > 0.02) { all++; if (d > 0) good++; } } }
+      api.outward = good / all; } });
+    const blobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }), blobGeo = new THREE.CircleGeometry(0.36, 20);
+    const markMat = new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.9, depthWrite: false });
+    function athlete(n) {
+      const L = F3D_LEN, who = make(n), state = {};
+      const blob = new THREE.Mesh(blobGeo, blobMat); blob.rotation.x = -Math.PI / 2; scene.add(blob);
+      const mark = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.6, 32), markMat); mark.rotation.x = -Math.PI / 2; scene.add(mark);
+      let sideNow = 0;
+      return (p, dt) => {
+        const J = p.jump || 0, m = Motion.step(state, p, dt), q = f3dPose(m, { hz: m.hz, fz: m.fz });
+        const v = a => V(a[0], a[1] + J / SCALE, a[2]), hip = v(q.hip), chest = v(q.chest);
+        const sh = q.sh.map(a => v(a).sub(chest).applyAxisAngle(UP, m.tw).add(chest));                 // 어깨 비틀기
+        const hand = q.hand.map(v), foot = q.foot.map(v);
+        const el = [0, 1].map(i => bend(sh[i], hand[i], L.upper, L.fore, V(...q.pole[i])));
+        const knee = [0, 1].map(i => bend(hip.clone().add(V(0, 0, (i ? 1 : -1) * L.hipHalf)), foot[i], L.thigh, L.shin, V(1, 0, 0)));
+        const X = p.x - 9, Z = p.y - 4.5;
+        const turn = Math.atan2(-p.face[1], p.face[0]);
+        sideNow += ((p.hitter && p.pose !== 'run' ? -0.24 * SCALE : 0) - sideNow) * (p.u !== undefined && p.u !== null && Math.abs(p.u) < 0.6 ? 1 : Math.min(1, dt * 10));   // 치는 오른손이 공이 지나는 선에
+        who.root.position.set(X + sideNow * Math.sin(turn), 0, Z + sideNow * Math.cos(turn)); who.root.rotation.y = turn;
+        blob.position.set(X, 0.008, Z); blob.scale.setScalar(Math.max(0.5, 1 - J * 0.35)); mark.position.set(X, 0.012, Z); mark.visible = !!p.active;
+        who.draw({ hip, chest, head: v(q.head), sh, el, hand, knee, foot, tw: m.tw, lean: m.lean, face: Motion.face(p.pose, p.u) }, p.team, !!p.lib);
+        if (p.hitter) api.strike = { n, u: p.u, hand: who.root.updateMatrixWorld() || who.root.localToWorld(hand[1].clone()).toArray() };   // 시험용: 치는 손 위치
+      };
+    }
+    const UP = V(0, 1, 0);
     function bend(a, b, l1, l2, pole) {
       const d = b.clone().sub(a), D = Math.max(0.05, d.length()), k = Math.max(1, D / (l1 + l2 - 0.002)); d.normalize(); l1 *= k; l2 *= k;
       const x = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), p = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
       return a.clone().addScaledVector(d, x).addScaledVector(p, h);
-    }
-    const blobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }), blobGeo = new THREE.CircleGeometry(0.36, 20);
-    const markMat = new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.9, depthWrite: false });
-    /* 만화풍: 세 단계 음영 + 검은 외곽선(낮은 화질에서는 외곽선 없음) */
-    const ramp = new THREE.DataTexture(new Uint8Array([110, 190, 255]), 3, 1, THREE.RedFormat); ramp.needsUpdate = true;
-    const toon = color => new THREE.MeshToonMaterial({ color, gradientMap: ramp });
-    const ink = new THREE.MeshBasicMaterial({ color: 0x140c14, side: THREE.BackSide });
-    const outline = (o, x, y, z) => { if (low) return o; const e = new THREE.Mesh(o.geometry, ink); e.scale.set(x, y, z); e.userData.ink = true; o.add(e); return o; };
-    function athlete(n) {
-      const L = F3D_LEN, g = new THREE.Group(); g.scale.setScalar(SCALE); scene.add(g);
-      const mk = (geom, m) => { const o = new THREE.Mesh(geom, m); o.castShadow = !small; g.add(o); return o; };
-      const ball = (r, m) => { const o = mk(sph, m); o.scale.setScalar(r); return o; };
-      const seg = (r0, r1, m) => mk(cyl(r0, r1), m), line = o => outline(o, 1.28, 1.02, 1.28);   // 외곽선은 큰 부위에만(그리기 횟수 절약)
-      const skin = toon([0xeab58c, 0xd9a074, 0xf3c9a4, 0xc98d63][n % 4]), shirt = toon(0xffffff), short = toon(n < 6 ? 0x17264d : 0x3a1620, 0.7), pad = toon(0x232833, 0.5), hair = toon([0x231a13, 0x4a2f1d, 0x14110f, 0x6b4a2a][(n * 3) % 4], 0.8), sole = toon(0x30384a, 0.6), eye = toon(0x1b1f2a), band = toon(0xffffff, 0.5), shoe = toon(0xf3f5f8, 0.35);
-      const torso = outline(mk(lathe, shirt), 1.14, 1.02, 1.12), hips = ball(1, short), head = new THREE.Group(); g.add(head);
-      const hm = (geom, m, s, p) => { const o = new THREE.Mesh(geom, m); o.castShadow = !small; o.scale.set(...s); o.position.set(...p); head.add(o); return o; };
-      head.scale.setScalar(1.3); { const e = new THREE.Mesh(sph, ink); e.scale.set(0.122, 0.142, 0.119); e.userData.ink = true; if (!low) head.add(e); }                                                       // 머리를 크게(작은 화면에서도 보이게). 관절 길이는 그대로
-      hm(sph, skin, [0.108, 0.128, 0.104], [0, 0, 0]);
-      hm(hairGeo, hair, [0.118, 0.138, 0.116], [-0.008, 0.006, 0]).rotation.z = 0.42;
-      if (n % 6 === 2 || n % 6 === 4) hm(sph, hair, [0.06, 0.09, 0.05], [-0.12, -0.03, 0]).rotation.z = -0.5;   // 묶은 머리
-      hm(sph, skin, [0.02, 0.018, 0.016], [0.104, -0.008, 0]); [-1, 1].forEach(s => hm(sph, eye, [0.013, 0.02, 0.02], [0.098, 0.012, s * 0.04]));
-      const neck = seg(0.048, 0.043, skin), yoke = seg(0.062, 0.062, shirt), belt = seg(0.122, 0.122, band);
-      const limbs = [-1, 1].map(s => ({ s,
-        thigh: seg(0.083, 0.058, skin), short: seg(0.098, 0.082, short), shin: seg(0.056, 0.036, skin), knee: ball(0.062, skin), pad: seg(0.07, 0.066, pad), sock: seg(0.052, 0.042, band), foot: ball(1, shoe), sole: ball(1, sole), hipB: ball(0.084, short),
-        up: seg(0.05, 0.037, skin), sleeve: seg(0.066, 0.052, shirt), shoulder: ball(0.07, shirt), fore: seg(0.038, 0.027, skin), elbow: ball(0.038, skin), hand: ball(1, skin) }));
-      limbs.forEach(m => { [m.thigh, m.shin, m.up, m.fore].forEach(line); outline(m.hand, 1.2, 1.1, 1.2); });
-      const blob = new THREE.Mesh(blobGeo, blobMat); blob.rotation.x = -Math.PI / 2; scene.add(blob);
-      const mark = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.6, 32), markMat); mark.rotation.x = -Math.PI / 2; scene.add(mark);
-      return (p) => {
-        const name = p.pose, J = p.jump || 0, q = pose(name, p.k || 0), v = a => V(a[0], a[1] + J / SCALE, a[2]), hip = v(q.hip), chest = v(q.chest), dir = chest.clone().sub(hip).normalize();
-        const X = p.x - 9, Z = p.y - 4.5;
-        const turn = Math.atan2(-p.face[1], p.face[0]), side = p.hitter && name !== 'run' ? -0.24 * SCALE : 0;   // 치는 오른손이 공이 지나는 선에 오게
-        g.position.set(X + side * Math.sin(turn), 0, Z + side * Math.cos(turn)); g.rotation.y = turn;
-        blob.position.set(X, 0.008, Z); blob.scale.setScalar(Math.max(0.5, 1 - J * 0.35)); mark.position.set(X, 0.012, Z); mark.visible = !!p.active;
-        shirt.color.set(COL[p.team][p.lib ? 1 : 0]);
-        torso.position.copy(hip); torso.quaternion.setFromUnitVectors(UP, dir); torso.scale.set(0.82, 1, 1.12);
-        hips.position.copy(hip).addScaledVector(dir, 0.02); hips.scale.set(0.115, 0.11, 0.15);
-        belt.position.copy(hip).addScaledVector(dir, 0.08); belt.quaternion.copy(torso.quaternion); belt.scale.set(0.84, 0.035, 1.14);
-        const hd = V(q.head[0], q.head[1] + J / SCALE, q.head[2]);
-        put(neck, chest, hd); head.position.copy(hd); head.rotation.z = -q.lean * 0.4; put(yoke, v(q.sh[0]), v(q.sh[1]));
-        limbs.forEach((m, i) => {
-          const h = hip.clone().add(V(0, 0, m.s * L.hipHalf)), f = v(q.foot[i]), knee = bend(h, f, L.thigh, L.shin, V(1, 0, 0));
-          put(m.thigh, h, knee); put(m.short, h, mixv(h, knee, 0.62)); put(m.shin, knee, f); m.knee.position.copy(knee); m.hipB.position.copy(h); put(m.pad, mixv(knee, h, 0.13), mixv(knee, f, 0.13)); put(m.sock, mixv(f, knee, 0.34), f);
-          m.foot.position.copy(f).add(V(0.055, -0.012, 0)); m.foot.scale.set(0.135, 0.055, 0.066); m.sole.position.copy(m.foot.position).add(V(0, -0.03, 0)); m.sole.scale.set(0.14, 0.024, 0.07);
-          const sh = v(q.sh[i]), hand = v(q.hand[i]), el = bend(sh, hand, L.upper, L.fore, V(...q.pole[i]));
-          m.shoulder.position.copy(sh); put(m.up, sh, el); put(m.sleeve, sh, mixv(sh, el, 0.55)); put(m.fore, el, hand); m.elbow.position.copy(el);
-          const d = hand.clone().sub(el).normalize(); m.hand.position.copy(hand); m.hand.quaternion.setFromUnitVectors(UP, d); m.hand.scale.set(0.044, 0.09, 0.064);
-        });
-      };
     }
     const people = Array.from({ length: 12 }, (_, n) => athlete(n));
 
@@ -1459,7 +1641,7 @@ const Court3D = (function () {
     const spinAxis = new THREE.Vector3(1, 0, 0);                   // 앞회전 축 = 위 × 진행 방향
     api.render = (w, h, inset, st) => {
       watch(); fit(w, h, inset); aimCam();
-      st.players.forEach((p, n) => people[n](p));
+      st.players.forEach((p, n) => people[n](p, st.dt || 0));
       const b = st.ball; ball.position.set(b[0] - 9, Math.max(0.17, b[2]), b[1] - 4.5); ball.quaternion.setFromAxisAngle(spinAxis.set(st.head[1], 0, -st.head[0]), st.now * st.turn); bblob.position.set(b[0] - 9, 0.02, b[1] - 4.5);
       lane.visible = st.lane !== null && st.lane !== undefined; if (lane.visible) lane.position.set(-0.6, 0.006, E.LANE[st.lane] - 4.5);
       land.visible = !!st.land; if (st.land) land.position.set(st.land[0] - 9, 0.016, st.land[1] - 4.5);
@@ -1916,8 +2098,6 @@ const Cine = (function () {
     if (s.age > 3) s = null;
     return a < FREEZE ? 0 : a < END ? dt * RATE : dt;
   }
-  /* 때린 선수(팀·번호)가 아직 휘두르는 중이면 점프 높이를 돌려준다 */
-  const striking = (team, i) => s && s.age < END && s.team === team && s.i === i ? s.jump : null;
   const frozen = () => !!s && s.age < FREEZE;
   /* 카메라 접근 정도 0~1: 0.07초에 붙고, 정지 동안 머물다가, 느린 화면에서 돌아온다 */
   const zoom = () => !s ? 0 : s.age < 0.07 ? ease(s.age / 0.07) : s.age < FREEZE ? 1 : ease(clamp(1 - (s.age - FREEZE) / (SLOW * 0.8)));
@@ -1980,7 +2160,7 @@ const Cine = (function () {
     }
     c.restore();
   }
-  return { start, clear, step, draw, striking, frozen, zoom, boom, cancel, tracking, FREEZE, get on() { return !!s; }, get state() { return s; } };
+  return { start, clear, step, draw, frozen, zoom, boom, cancel, tracking, FREEZE, get on() { return !!s; }, get state() { return s; } };
 })();
 </script>
 <script>
@@ -3245,15 +3425,17 @@ const Cine = (function () {
       m.k += moved * 3.4;
       let jump = 0, pose = null, hitter = false;
       const acting = P && P.team === team && P.actor === i;
+      if (P && P.kind === 'serve') m.u = null;
       if (acting && (P.kind === 'toss' || P.kind === 'set')) {
-        hitter = true; jump = arc(P.tap, P.kind === 'toss' ? 0.65 : 0.85);
+        hitter = true; m.h = P.kind === 'toss' ? 0.65 : 0.85; jump = arc(P.tap, m.h); m.u = (t - P.tap) / JUMP;
         if (jump > 0 || t > P.tap) pose = t < P.tap - 0.07 ? 'cock' : t < P.tap + 0.1 ? 'swing' : 'follow';
+      } else if (m.u !== undefined && m.u !== null) {                              // 장면이 바뀌어도 휘두르고 내려오는 동작을 마저 한다
+        if (m.u < -0.6) m.u = null;                                                // 뛰기 전에 취소된 것
+        else { m.u += dtp / JUMP; if (m.u > 1.7) m.u = null; else if (m.u < 1) { jump = m.h * (1 - m.u * m.u); hitter = true; pose = m.u < 0.2 ? 'swing' : 'follow'; } }
       }
       if (P && P.kind === 'pass' && P.team === team && P.setter === i && P.opts.includes(6) && (dumping() || human(team) || net2)) { jump = arc(P.dumpTap, 0.75); if (dumping()) { hitter = true; if (jump > 0) pose = t < P.dumpTap - 0.07 ? 'cock' : 'swing'; } else if (jump > 0.1) pose = 'set'; }   // 긋기 전에도 뛰어 둔다(점프 토스)
       if (dumped && dumped.team === team && dumped.i === i && clock < dumped.until) pose = 'swing';             // 바로 공격: 넘긴 직후의 팔 동작
       if (P && P.kind === 'set' && P.decoy === i && P.team === team) { jump = arc(0.42, 0.6); if (jump > 0) pose = 'cock'; }
-      const smash = Cine.striking(team, i);
-      if (smash !== null) { hitter = true; jump = smash; pose = 'swing'; m.air = smash; }
       const blocker = block && block.team === team && block.blockers.includes(i);
       if (blocker && block.jt !== null) { jump = arc(block.jt + 0.28, 0.75); if (jump > 0) pose = 'block'; }
       m.air = Math.max(jump, m.air - 2.4 * dtp);                                     // 장면이 바뀌어도 자연스럽게 착지
@@ -3279,7 +3461,6 @@ const Cine = (function () {
       /* 바라보는 방향: 평소엔 공, 네트 앞·블로킹은 네트, 도움닫기는 달리는 쪽 */
       let fx = ball[0] - at[0], fy = ball[1] - at[1];
       if (hitter || blocker || pose === 'blockReady' || Math.hypot(fx, fy) < 0.8) { fx = net(team); fy = 0; }
-      if (smash !== null) { m.face = [net(team), 0]; fx = net(team); fy = 0; }
       if (hitter && pose === 'run' && moved > 0.001) { fx = at[0] - was[0]; fy = at[1] - was[1]; }
       if (pose === 'cheer') { const cc = celeb || { x: team === 0 ? 4.8 : 13.2, y: 4.5 }; fx = cc.x - at[0]; fy = cc.y - at[1]; }
       const fl = Math.hypot(fx, fy) || 1, q = Math.min(1, dt * 12);
@@ -3290,7 +3471,7 @@ const Cine = (function () {
       const active = team === me && !!P && ((acting && ['toss', 'recv', 'set'].includes(P.kind)) || (P.kind === 'pass' && P.team === me && P.setter === i) || blocker);
       const say = P && P.kind === 'recv' && P.call && P.team === team && t > 0.12 && t < P.tap + 0.15 ? (i === P.call.who ? '마이!' : i === P.call.yielder ? '네!' : '') : '';   // 받는 선수가 외치고 같이 오던 동료는 비킨다
       m.hold = hitter || blocker || acting;                                          // 공을 다루는 선수는 밀지 않는다
-      out.push({ st: M && M.st ? M.st[team][i] : undefined, fc: M && M.fc ? M.fc[team][i] : undefined, hitter, team, num: i, say, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.nameOf(M, team, i, true) : '' });
+      out.push({ u: m.u, st: M && M.st ? M.st[team][i] : undefined, fc: M && M.fc ? M.fc[team][i] : undefined, hitter, team, num: i, say, x: at[0], y: at[1], jump, pose, k: m.k, face: m.face, lib, active, role: M ? E.nameOf(M, team, i, true) : '' });
     }
     /* 같은 팀 선수가 겹쳐 보이지 않게 화면에서만 살짝 벌린다 */
     for (let it = 0; it < 3; it++) for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) {
@@ -3403,7 +3584,7 @@ const Cine = (function () {
       $('chip').hidden = true;
     } else $('chip').hidden = true;
     if (aim && me === 1) { aim.from = [E.L - aim.from[0], E.W - aim.from[1]]; aim.to = aim.to.map(q => [E.L - q[0], E.W - q[1]]); }
-    lastSt = { players: shown, ball, trail: path2, lane, land, ring, ringWin: cueWin * 0.12 / 0.07, aim, rot, cheer, now: clock, spin: P && P.flight && P.flight.a > 10.4 ? P.flight.a - 9.8 : 0, ...spinOf(P) };
+    lastSt = { dt: dt || 0, players: shown, ball, trail: path2, lane, land, ring, ringWin: cueWin * 0.12 / 0.07, aim, rot, cheer, now: clock, spin: P && P.flight && P.flight.a > 10.4 ? P.flight.a - 9.8 : 0, ...spinOf(P) };
     if (!window.VBNoDraw) View.draw(lastSt);
   }
 

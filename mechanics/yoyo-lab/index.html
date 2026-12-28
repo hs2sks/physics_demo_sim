@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>요요와 관성모멘트 실험실</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --accent2: #e11d48; --ok: #059669;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px;
+  }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:6px 14px; border-radius:999px; font-size:0.9em; white-space:nowrap; background:#fff; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 1em; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .layout { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+  .sim-col { flex: 2 1 480px; display: flex; flex-direction: column; gap: 12px; }
+  .side-col { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
+
+  .scene-scroll { overflow-x: auto; border-radius: 12px; }
+  #sceneWrap { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #16233a, #060a12 75%); }
+  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hoverHint { position:absolute; left:8px; bottom:8px; color:#9fb3d9; font-size:0.78em; background:rgba(6,10,18,0.55); padding:4px 8px; border-radius:6px; pointer-events:none; }
+  #hoverHint:empty { display: none; }
+  #simError { position:absolute; left:8px; right:8px; top:8px; color:#fff; background:rgba(214,69,69,0.92); padding:6px 10px; border-radius:6px; font-size:0.82em; white-space:pre-wrap; }
+
+  /* 빠른 조작줄: 장면 바로 아래 */
+  .quickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 10px; padding: 8px 12px; background: #f1f4fb; border-radius: 12px; }
+  .quickbar .param { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .quickbar .param label { display: flex; gap: 8px; margin: 0; white-space: nowrap; font-size: .9em; }
+  .quickbar .param input[type=range] { width: 170px; max-width: 38vw; }
+  .quickbar .row { margin: 0 !important; gap: 6px; }
+  .quickbar .row button { padding: 5px 12px; font-size: .86em; }
+  /* 학습 페이지(이론·실제 실험·의미·보고서) */
+  .pagenav { position: sticky; top: 0; z-index: 30; display: flex; gap: 6px; overflow-x: auto; margin: 0 -12px 14px; padding: 8px 12px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  .pagenav button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 10px 16px; white-space: nowrap; font-weight: 600; color: var(--sub); background: transparent; border-color: transparent; }
+  .pagenav button i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e4e8f3; font-size: .78em; }
+  .pagenav button.seen i { background: #d1fae5; color: var(--ok); }
+  .pagenav button.active { background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(79,70,229,.3); }
+  .pagenav button.active i { background: rgba(255,255,255,.25); color: #fff; }
+  .pagenav .split-btn { flex: 0 0 auto; margin-left: auto; display: none; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page h2 { font-size: 1.3em; margin-bottom: 4px; }
+  .page .lead { color: var(--sub); margin-bottom: 14px; }
+  .page .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .page .card h3 { font-size: .95em; color: var(--sub); margin-bottom: 10px; }
+  .page .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .page .cmp-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #fbfcff; }
+  .page .cmp-item h4 { font-size: .95em; margin-bottom: 8px; }
+  .page img { max-width: 100%; height: auto; border-radius: 10px; }
+  .page figcaption, .page .credit { font-size: .78em; color: var(--sub); line-height: 1.5; margin-top: 5px; }
+  .page .eqgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .page .eqbox { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: linear-gradient(180deg, #fbfbff, #f3f5ff); }
+  .page .eqbox .eq { font-family: Georgia, serif; font-size: 1.3em; color: var(--accent); margin-bottom: 4px; }
+  .page ul.diff { padding-left: 18px; line-height: 1.75; font-size: .92em; }
+  .page ol.steps { counter-reset: s; list-style: none; display: grid; gap: 8px; }
+  .page ol.steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: .92em; line-height: 1.6; }
+  .page ol.steps li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85em; }
+  .page .work { background: #fff8e6; border: 1px solid #f0d99a; border-radius: 12px; padding: 10px 14px; }
+  .page .pane-next { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
+  #workarea { display: block; }
+  #reportPage { display: none; }
+  body[data-page="report"] #reportPage { display: block; }
+  #reportPage h2 { font-size: 1.2em; }
+  #reportPage .rfield { margin: 10px 0; }
+  #reportPage .rfield label { display: block; font-weight: 700; margin-bottom: 3px; }
+  #reportPage textarea, #reportPage input[type=text] { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 10px; font: inherit; line-height: 1.6; }
+  #reportPage textarea { min-height: 76px; resize: vertical; }
+  #reportPage .rauto { background: #f6f9fc; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; }
+  a.btnlink { display: inline-block; text-decoration: none; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: .95em; }
+  #reportPrint { display: none; }
+  @media (min-width: 1100px) {
+    .pagenav .split-btn.on { display: inline-block; }
+    body.split .workarea-wide, body.split #workarea { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(420px, 1fr); gap: 16px; align-items: start; }
+    body.split #reportPage { display: block; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    header, .pagenav, #pageHost, #simView, #reportPage { display: none !important; }
+    #reportPrint { display: block !important; }
+  }
+  .scenario-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .scenario-picker button { flex: 1 1 30%; min-width: 120px; padding: 8px 6px; font-size: 0.86em; border-radius: 12px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  .scenario-picker button.active { background: #eef0ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  .param { margin-bottom: 10px; }
+  .param label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; font-size: 0.92em; }
+  .param label .val { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .param input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--sub); font-size: 0.83em; margin-top: 2px; line-height: 1.5; }
+
+  button { font-size: 1em; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.warn { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .controls-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.82em; color: var(--sub); margin-top: 8px; }
+  .legend:empty { display: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .swatch.bar { border-radius: 2px; }
+
+  table.readout { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+  table.readout td { padding: 4px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  table.readout td:first-child { color: var(--sub); }
+  table.readout td:last-child { text-align: right; font-weight: 700; }
+
+  details { margin-top: 6px; }
+  summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+  .formula-body { padding: 8px 2px; line-height: 1.8; font-size: 0.92em; }
+  .formula-body .eq { font-size: 1.08em; text-align: center; margin: 6px 0; font-family: Georgia, serif; }
+  .note { border-left: 3px solid var(--accent); background: #eef0ff; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+  .note:empty { display: none; }
+  .misconception { border-left: 3px solid var(--accent2); background: #fff0f3; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+
+  canvas.chart { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+
+  body.projector { font-size: 19px; }
+  body.projector button { padding: 12px 18px; }
+  body.projector .scenario-picker button { font-size: 1em; padding: 12px 8px; }
+
+  @media (max-width: 720px) {
+    body { font-size: 16px; padding: 8px; }
+    .layout { flex-direction: column; }
+    .sim-col, .side-col { flex: 1 1 100%; }
+    button { padding: 11px 14px; }
+    input[type=range] { height: 26px; }
+  }
+/* ---- 레시피 입력 extra_css ---- */
+.pagenav{margin-left:0;margin-right:0}#quickbar{margin-top:0;background:#0f1a33;color:#e3ecff;border-top:1px solid #33457a;border-radius:0 0 12px 12px;gap:6px 18px}#quickbar label,#quickbar label *{color:#e3ecff}#quickbar .row,#quickbar .param,#quickbar>div{flex-wrap:wrap;max-width:100%}#lessonVideo p{margin:4px 0;font-size:.92em}#lessonVideo .yt{display:block}#yoyoPhoto{display:flex;align-items:center;gap:10px;margin:0 0 8px}#yoyoPhoto img{width:56px;height:56px;object-fit:cover;border-radius:10px}#yoyoPhoto figcaption{font-size:.8em;color:var(--sub);overflow-wrap:anywhere}.ytload{position:relative;display:block;width:100%;aspect-ratio:16/9;padding:0;border:0;border-radius:10px;overflow:hidden;background:#000;cursor:pointer}.ytload img{width:100%;height:100%;object-fit:cover}.ytload span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.78);color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;white-space:nowrap}@media (min-width:900px){#sceneWrap{width:100%;max-width:max(560px,calc((100vh - 190px)*1.6));margin:0 auto}.scene-scroll{background:#0f1a33}}.yt{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#000}.yturl{overflow-wrap:anywhere;margin:6px 0 0}.scene-scroll{border-radius:12px 12px 0 0}#quickbar>div:has(#playBtn){margin:0;flex:0 0 auto}
+</style>
+</head>
+<body>
+
+<header>
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <h1>🪀 요요와 관성모멘트 실험실</h1>
+  <span class="spacer"></span>
+  <button id="projectorBtn" title="프로젝터용 큰 글씨 모드">🖥 큰 글씨 모드</button>
+</header>
+
+<nav class="pagenav" id="pageNav" hidden></nav>
+<div id="workarea">
+<div id="mainArea">
+<div id="pageHost"></div>
+<div id="simView">
+<div class="tabs" id="tabs"></div>
+
+<div class="layout">
+
+  <div class="sim-col">
+    <div class="panel">
+      <div class="scene-scroll"><div id="sceneWrap">
+        <div id="hoverHint"></div>
+        <div id="simError" hidden></div>
+      </div></div>
+      <div class="quickbar" id="quickbar" hidden></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="panel" id="graphPanel" hidden>
+      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <div class="hint" id="chartHint"></div>
+    </div>
+  </div>
+
+  <div class="side-col">
+
+    <div class="panel" id="scenarioPanel">
+      <div class="scenario-picker" id="scenarioPicker"></div>
+      <div id="scenarioBody"></div>
+      <div id="customPanel"></div>
+    </div>
+
+    <div class="panel" id="readoutPanel">
+      <b id="readoutTitle"></b>
+      <table class="readout" id="readout"></table>
+      <div class="note" id="readoutNote"></div>
+    </div>
+
+    <div class="panel">
+      <details id="formulaDetails">
+        <summary>📐 관련 공식 보기</summary>
+        <div class="formula-body" id="formulaBody"></div>
+      </details>
+    </div>
+
+    <div class="panel" id="misconceptionPanel"></div>
+
+  </div>
+</div>
+</div><!-- /simView -->
+</div><!-- /mainArea -->
+<section class="panel" id="reportPage"></section>
+</div><!-- /workarea -->
+<div id="reportPrint"></div>
+
+
+<script>
+const WS_CONFIG = {
+ "title": "요요와 관성모멘트 실험실",
+ "renderer": "canvas2d",
+ "scene": {
+  "aspect": "16 / 10",
+  "pan_y": true
+ },
+ "legend": [],
+ "tabs": [
+  {
+   "id": "lesson",
+   "label": "🎬 영상 따라 하기"
+  },
+  {
+   "id": "yoyo",
+   "label": "① 요요"
+  },
+  {
+   "id": "shape",
+   "label": "② 모양과 관성모멘트"
+  },
+  {
+   "id": "spool",
+   "label": "③ 실패 당기기"
+  }
+ ],
+ "scenarios": [
+  {
+   "misconception": "줄이 어느 쪽에서 풀리는지 보지 않고 \"당기면 풀리니 반대로 간다\"고 생각하기 쉽습니다.",
+   "formula": [
+    {
+     "eq_html": "a = F (cosθ + r/R) / (M (1 + k))",
+     "text_html": ""
+    }
+   ],
+   "id": "L1",
+   "tab": "lesson",
+   "name": "1. 위쪽 줄을 당기면?",
+   "desc": "질문 영상은 결과 직전에 멈춥니다. 순서: 예측 고르기 → ▶ 재생 → 영상과 비교. 그다음 결과 영상을 보세요. 조건: 줄은 축 위쪽, 수평.",
+   "animated": true,
+   "choices": [
+    {
+     "key": "guess",
+     "label": "내 예측",
+     "value": "none",
+     "options": [
+      {
+       "value": "none",
+       "label": "고르기 전"
+      },
+      {
+       "value": "to",
+       "label": "당기는 쪽"
+      },
+      {
+       "value": "away",
+       "label": "반대쪽"
+      },
+      {
+       "value": "stay",
+       "label": "제자리"
+      }
+     ]
+    },
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "params": [],
+   "quick": [
+    "guess",
+    "speed"
+   ]
+  },
+  {
+   "misconception": "같은 줄이라도 각도에 따라 방향이 달라집니다.",
+   "formula": [
+    {
+     "eq_html": "a = F (cosθ − r/R) / (M (1 + k))",
+     "text_html": ""
+    }
+   ],
+   "id": "L2",
+   "tab": "lesson",
+   "name": "2. 20°와 77°",
+   "desc": "순서: 예측 고르기 → ▶ 재생 → 영상과 비교. 조건 A(20°)와 B(77°)를 차례로 하세요. 영상은 시작하자마자 결과가 보이니 시뮬을 먼저 하세요.",
+   "animated": true,
+   "choices": [
+    {
+     "key": "cond2",
+     "label": "조건",
+     "value": "a",
+     "options": [
+      {
+       "value": "a",
+       "label": "A: 20°"
+      },
+      {
+       "value": "b",
+       "label": "B: 77°"
+      }
+     ]
+    },
+    {
+     "key": "guess",
+     "label": "내 예측",
+     "value": "none",
+     "options": [
+      {
+       "value": "none",
+       "label": "고르기 전"
+      },
+      {
+       "value": "to",
+       "label": "당기는 쪽"
+      },
+      {
+       "value": "away",
+       "label": "반대쪽"
+      },
+      {
+       "value": "stay",
+       "label": "제자리"
+      }
+     ]
+    },
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "params": [],
+   "quick": [
+    "cond2",
+    "guess",
+    "speed"
+   ]
+  },
+  {
+   "misconception": "힘을 주면 반드시 움직인다는 생각은 틀립니다. 돌림힘이 0이면 구르지 않습니다.",
+   "formula": [
+    {
+     "eq_html": "cos θ<sub>c<\/sub> = r / R",
+     "text_html": ""
+    }
+   ],
+   "id": "L3",
+   "tab": "lesson",
+   "name": "3. 임계각",
+   "desc": "순서: 예측 고르기 → ▶ 재생 → 영상과 비교. 56°에서 어떻게 될까요? 줄의 연장선이 바닥의 어디를 지나는지 보세요.",
+   "animated": true,
+   "choices": [
+    {
+     "key": "guess",
+     "label": "내 예측",
+     "value": "none",
+     "options": [
+      {
+       "value": "none",
+       "label": "고르기 전"
+      },
+      {
+       "value": "to",
+       "label": "당기는 쪽"
+      },
+      {
+       "value": "away",
+       "label": "반대쪽"
+      },
+      {
+       "value": "stay",
+       "label": "제자리"
+      }
+     ]
+    },
+    {
+     "key": "guide",
+     "label": "줄의 연장선",
+     "value": "off",
+     "options": [
+      {
+       "value": "off",
+       "label": "숨김"
+      },
+      {
+       "value": "on",
+       "label": "보기"
+      }
+     ]
+    },
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "params": [],
+   "quick": [
+    "guess",
+    "guide",
+    "speed"
+   ]
+  },
+  {
+   "misconception": "각도만으로 방향이 정해지지 않습니다. 반지름비 r/R도 함께 봐야 합니다.",
+   "formula": [
+    {
+     "eq_html": "cos θ<sub>c<\/sub> = r / R",
+     "text_html": ""
+    }
+   ],
+   "id": "L4",
+   "tab": "lesson",
+   "name": "4. 안쪽 반지름 40%와 72%",
+   "desc": "순서: 예측 고르기 → ▶ 재생 → 영상과 비교. 각도는 56° 그대로, 안쪽 반지름만 다릅니다.",
+   "animated": true,
+   "choices": [
+    {
+     "key": "cond4",
+     "label": "조건",
+     "value": "a",
+     "options": [
+      {
+       "value": "a",
+       "label": "A: 40%"
+      },
+      {
+       "value": "b",
+       "label": "B: 72%"
+      }
+     ]
+    },
+    {
+     "key": "guess",
+     "label": "내 예측",
+     "value": "none",
+     "options": [
+      {
+       "value": "none",
+       "label": "고르기 전"
+      },
+      {
+       "value": "to",
+       "label": "당기는 쪽"
+      },
+      {
+       "value": "away",
+       "label": "반대쪽"
+      },
+      {
+       "value": "stay",
+       "label": "제자리"
+      }
+     ]
+    },
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "params": [],
+   "quick": [
+    "cond4",
+    "guess",
+    "speed"
+   ]
+  },
+  {
+   "misconception": "올라올 때 장력이 더 크다는 생각은 틀립니다.",
+   "formula": [
+    {
+     "eq_html": "a = g / (1 + I / M r<sup>2<\/sup>)",
+     "text_html": ""
+    }
+   ],
+   "id": "L5",
+   "tab": "lesson",
+   "name": "5. 요요의 낙하와 되감기",
+   "desc": "영상의 낙하와 되감기를 보고 ▶ 를 눌러 에너지와 장력 그래프를 비교하세요. 영상은 회전 관성(관성모멘트)을 그냥 \"관성\"이라고 말합니다. 둘을 구분해서 들어 보세요.",
+   "animated": true,
+   "choices": [
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "params": [],
+   "chart": true,
+   "quick": [
+    "speed"
+   ]
+  },
+  {
+   "misconception": "헛돌 때 운동 에너지가 모두 사라진 것이 아니라 회전 운동 에너지는 남습니다.",
+   "formula": [
+    {
+     "eq_html": "½ I ω<sup>2<\/sup>,  T = M g",
+     "text_html": ""
+    }
+   ],
+   "id": "L6",
+   "tab": "lesson",
+   "name": "6. 헛돌기(슬리핑)",
+   "desc": "영상의 헛돌기를 보고 ▶ 를 누르세요. 바닥에서 병진 운동 에너지가 어떻게 되는지 보세요.",
+   "animated": true,
+   "choices": [
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "params": [],
+   "chart": true,
+   "quick": [
+    "speed"
+   ]
+  },
+  {
+   "misconception": "질량과 반지름이 같아도 동시에 내려오지 않습니다.",
+   "formula": [
+    {
+     "eq_html": "a = g sinθ / (1 + I / M R<sup>2<\/sup>)",
+     "text_html": ""
+    }
+   ],
+   "id": "L7",
+   "tab": "lesson",
+   "name": "7. 원판과 고리 경주",
+   "desc": "순서: 예측 고르기 → ▶ 재생 → 영상과 비교. 빗면 각도는 영상에 표시되지 않아 15°로 가정했습니다.",
+   "animated": true,
+   "choices": [
+    {
+     "key": "rguess",
+     "label": "내 예측",
+     "value": "none",
+     "options": [
+      {
+       "value": "none",
+       "label": "고르기 전"
+      },
+      {
+       "value": "A",
+       "label": "A가 먼저"
+      },
+      {
+       "value": "B",
+       "label": "B가 먼저"
+      },
+      {
+       "value": "same",
+       "label": "동시"
+      }
+     ]
+    },
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "params": [],
+   "quick": [
+    "rguess",
+    "speed"
+   ]
+  },
+  {
+   "id": "yoyo",
+   "tab": "yoyo",
+   "name": "요요의 낙하와 되감김",
+   "animated": true,
+   "chart": true,
+   "desc": "▶ 를 누르면 요요가 풀리며 내려갔다가 올라옵니다. 에너지가 어디로 가는지, 장력이 언제 mg보다 큰지 보세요. 축 반지름 r을 바꿔 보세요.",
+   "misconception": "\"올라올 때는 장력이 더 크다\"는 틀립니다. 내려갈 때도 올라올 때도 가속도는 아래 방향이라 장력은 mg보다 작습니다. 장력이 mg보다 커지는 것은 바닥에서 방향이 바뀔 때입니다.",
+   "formula": [
+    {
+     "eq_html": "a = g / (1 + I / M r<sup>2<\/sup>)",
+     "text_html": "r은 줄이 감긴 축의 반지름"
+    },
+    {
+     "eq_html": "T = M (g − a)",
+     "text_html": ""
+    },
+    {
+     "eq_html": "M g h = ½ M v<sup>2<\/sup> + ½ I ω<sup>2<\/sup>,  v = r ω",
+     "text_html": ""
+    }
+   ],
+   "params": [
+    {
+     "key": "r",
+     "label": "축 반지름 r",
+     "min": 0.3,
+     "max": 1.5,
+     "step": 0.1,
+     "value": 0.6,
+     "unit": "cm"
+    },
+    {
+     "key": "R",
+     "label": "바깥 반지름 R",
+     "min": 2,
+     "max": 4,
+     "step": 0.5,
+     "value": 3,
+     "unit": "cm"
+    },
+    {
+     "key": "m",
+     "label": "질량 M",
+     "min": 30,
+     "max": 150,
+     "step": 10,
+     "value": 60,
+     "unit": "g"
+    },
+    {
+     "key": "L",
+     "label": "줄 길이",
+     "min": 0.5,
+     "max": 1.2,
+     "step": 0.1,
+     "value": 1.0,
+     "unit": "m"
+    }
+   ],
+   "choices": [
+    {
+     "key": "bottom",
+     "label": "바닥에서",
+     "value": "back",
+     "options": [
+      {
+       "value": "back",
+       "label": "되감겨 올라오기"
+      },
+      {
+       "value": "sleep",
+       "label": "헛돌기(슬리핑)"
+      }
+     ]
+    },
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "quick": [
+    "bottom",
+    "speed",
+    "r",
+    "R",
+    "m",
+    "L"
+   ]
+  },
+  {
+   "id": "race",
+   "tab": "shape",
+   "name": "모양을 바꿔 경주",
+   "animated": true,
+   "desc": "A는 속이 찬 원판입니다. B의 모양을 바꾸고, 먼저 예측한 뒤 ▶ 를 누르세요.",
+   "misconception": "\"무거운 것이 먼저 내려온다\"는 틀립니다. 가속도는 질량이 아니라 질량이 축에서 얼마나 멀리 퍼져 있는지(I/MR²)에 달려 있습니다.",
+   "formula": [
+    {
+     "eq_html": "I = k M R<sup>2<\/sup>",
+     "text_html": "원판 k=½, 고리 k=1, 속 빈 원판 k=(1+h²)/2, 속 찬 공 k=⅖"
+    },
+    {
+     "eq_html": "빗면: a = g sinθ / (1 + k)",
+     "text_html": "미끄러지지 않을 조건 tanθ ≤ μ(1+k)/k"
+    },
+    {
+     "eq_html": "줄: a = g / (1 + k R<sup>2<\/sup>/r<sup>2<\/sup>)",
+     "text_html": ""
+    }
+   ],
+   "params": [
+    {
+     "key": "h",
+     "label": "속 비우기 (안쪽 반지름/R)",
+     "min": 0,
+     "max": 0.95,
+     "step": 0.05,
+     "value": 0.6,
+     "unit": ""
+    },
+    {
+     "key": "f",
+     "label": "가운데로 모은 질량 비율",
+     "min": 0,
+     "max": 0.9,
+     "step": 0.1,
+     "value": 0.6,
+     "unit": ""
+    },
+    {
+     "key": "mB",
+     "label": "B의 질량",
+     "min": 20,
+     "max": 200,
+     "step": 10,
+     "value": 60,
+     "unit": "g"
+    },
+    {
+     "key": "r",
+     "label": "줄 경주: 축 반지름 r",
+     "min": 0.3,
+     "max": 1.5,
+     "step": 0.1,
+     "value": 0.6,
+     "unit": "cm"
+    },
+    {
+     "key": "rth",
+     "label": "빗면 경주: 각도 θ",
+     "min": 5,
+     "max": 60,
+     "step": 1,
+     "value": 20,
+     "unit": "°"
+    },
+    {
+     "key": "rmu",
+     "label": "빗면 경주: 마찰 계수 μ",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "value": 0.8,
+     "unit": ""
+    }
+   ],
+   "choices": [
+    {
+     "key": "race",
+     "label": "경기",
+     "value": "ramp",
+     "options": [
+      {
+       "value": "ramp",
+       "label": "빗면 굴리기"
+      },
+      {
+       "value": "string",
+       "label": "줄에 매달아 낙하"
+      }
+     ]
+    },
+    {
+     "key": "shape",
+     "label": "B의 모양",
+     "value": "hollow",
+     "options": [
+      {
+       "value": "hollow",
+       "label": "속 비우기(→고리)"
+      },
+      {
+       "value": "hub",
+       "label": "가운데 무겁게"
+      },
+      {
+       "value": "sphere",
+       "label": "속 찬 공"
+      }
+     ]
+    },
+    {
+     "key": "rguess",
+     "label": "내 예측",
+     "value": "none",
+     "options": [
+      {
+       "value": "none",
+       "label": "고르기 전"
+      },
+      {
+       "value": "A",
+       "label": "A가 먼저"
+      },
+      {
+       "value": "B",
+       "label": "B가 먼저"
+      },
+      {
+       "value": "same",
+       "label": "동시"
+      }
+     ]
+    },
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "quick": [
+    "race",
+    "shape",
+    "rguess",
+    "speed",
+    "h",
+    "f",
+    "mB",
+    "r",
+    "rth",
+    "rmu"
+   ]
+  },
+  {
+   "id": "spool",
+   "tab": "spool",
+   "name": "실패를 당기면 어디로?",
+   "animated": true,
+   "desc": "\"한눈에 비교\"는 다섯 경우를 동시에 출발시킵니다. \"하나씩 실험\"에서는 줄 위치를 고르고, 줄이나 주황 손잡이를 끌어(또는 줄 각도 θ 슬라이더로) 각도를 정하고 어디로 갈지 예측한 뒤 ▶ 를 누르세요.",
+   "misconception": "\"당기면 무조건 당기는 쪽으로 온다\"도 \"힘을 세게 주면 방향이 바뀐다\"도 틀립니다. 미끄러지지 않는 동안 방향은 각도와 r/R이 정하고, 힘의 크기는 빠르기와 미끄러짐을 정합니다.",
+   "formula": [
+    {
+     "eq_html": "a = F (cosθ − r/R) / (M (1 + k))",
+     "text_html": "구를 때, I = k M R²"
+    },
+    {
+     "eq_html": "cos θ<sub>c<\/sub> = r / R",
+     "text_html": ""
+    },
+    {
+     "eq_html": "필요한 마찰력 f = F (k cosθ + r/R)/(1 + k) ≤ μ (M g − F sinθ)",
+     "text_html": ""
+    }
+   ],
+   "params": [
+    {
+     "key": "th",
+     "label": "줄 각도 θ",
+     "min": 0,
+     "max": 90,
+     "step": 1,
+     "value": 30,
+     "unit": "°"
+    },
+    {
+     "key": "F",
+     "label": "당기는 힘 F",
+     "min": 0.05,
+     "max": 0.9,
+     "step": 0.05,
+     "value": 0.2,
+     "unit": "N"
+    },
+    {
+     "key": "q",
+     "label": "안쪽/바깥 반지름 r/R",
+     "min": 0.2,
+     "max": 0.8,
+     "step": 0.05,
+     "value": 0.5,
+     "unit": ""
+    },
+    {
+     "key": "mu",
+     "label": "마찰 계수 μ",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "value": 0.6,
+     "unit": ""
+    }
+   ],
+   "choices": [
+    {
+     "key": "view",
+     "label": "보기",
+     "value": "all",
+     "options": [
+      {
+       "value": "all",
+       "label": "한눈에 비교"
+      },
+      {
+       "value": "one",
+       "label": "하나씩 실험"
+      }
+     ]
+    },
+    {
+     "key": "side",
+     "label": "줄 위치",
+     "value": "bottom",
+     "options": [
+      {
+       "value": "bottom",
+       "label": "축 아래"
+      },
+      {
+       "value": "top",
+       "label": "축 위"
+      }
+     ]
+    },
+    {
+     "key": "case",
+     "label": "특수 조건",
+     "value": "free",
+     "options": [
+      {
+       "value": "free",
+       "label": "직접 조절"
+      },
+      {
+       "value": "in",
+       "label": "① θ<θc"
+      },
+      {
+       "value": "crit",
+       "label": "② θ=θc"
+      },
+      {
+       "value": "out",
+       "label": "③ θ>θc"
+      },
+      {
+       "value": "spin",
+       "label": "④ 헛돌기"
+      }
+     ]
+    },
+    {
+     "key": "guess",
+     "label": "내 예측",
+     "value": "none",
+     "options": [
+      {
+       "value": "none",
+       "label": "고르기 전"
+      },
+      {
+       "value": "to",
+       "label": "당기는 쪽"
+      },
+      {
+       "value": "away",
+       "label": "반대쪽"
+      },
+      {
+       "value": "stay",
+       "label": "제자리"
+      }
+     ]
+    },
+    {
+     "key": "guide",
+     "label": "줄의 연장선",
+     "value": "off",
+     "options": [
+      {
+       "value": "off",
+       "label": "숨김"
+      },
+      {
+       "value": "on",
+       "label": "보기"
+      }
+     ]
+    },
+    {
+     "key": "speed",
+     "label": "재생 빠르기",
+     "value": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "실제"
+      },
+      {
+       "value": "0.25",
+       "label": "1/4 느리게"
+      },
+      {
+       "value": "0.05",
+       "label": "1/20 느리게"
+      }
+     ]
+    }
+   ],
+   "quick": [
+    "view",
+    "side",
+    "case",
+    "guess",
+    "guide",
+    "speed",
+    "th",
+    "F",
+    "q",
+    "mu"
+   ]
+  }
+ ],
+ "common_params": null,
+ "readout_title": "측정값",
+ "pages": [],
+ "report": null,
+ "sim_label": "🪀 실험"
+};
+</script>
+<script>
+/* ============================ 시뮬레이션 코드 (레시피 입력 sim_js) ============================ */
+/* 요요·관성모멘트 실험실: 모든 운동은 등가속도 해석식으로 계산한다(SI). */
+const G = 9.8;
+const PH = {
+  kShape(o) { return o.shape === 'hub' ? 0.5 * (1 - o.f) + 0.5 * o.f * 0.16 : o.shape === 'sphere' ? 0.4 : 0.5 * (1 + o.h * o.h); }, // I = k m R²
+  aString(k, R, r) { return G / (1 + k * R * R / (r * r)); },
+  ramp(k, th, mu) { const roll = Math.tan(th) <= mu * (1 + k) / k + 1e-12; return { roll, a: roll ? G * Math.sin(th) / (1 + k) : G * (Math.sin(th) - mu * Math.cos(th)) }; },
+  /* 요요 한 주기: 내려감 T1 → 바닥 반 바퀴 dt → 올라감 T1 (손실 없는 이상 모형) */
+  yoyo(t, a, L, r, sleep) {
+    const T1 = Math.sqrt(2 * L / a), vb = a * T1, dt = Math.PI * r / vb, per = 2 * T1 + dt;
+    if (sleep && t >= T1) return { phase: 'sleep', x: L, v: 0, w: vb / r, T: 1, T1, vb, dt, per };
+    const u = sleep ? t : t % per;
+    if (u < T1) return { phase: 'down', x: 0.5 * a * u * u, v: a * u, w: a * u / r, T: 1 - a / G, T1, vb, dt, per };
+    if (u < T1 + dt) { const p = Math.PI * (u - T1) / dt; return { phase: 'turn', x: L, v: vb * Math.cos(p), w: vb / r, T: 1 + 2 * vb * vb / (Math.PI * r * G), T1, vb, dt, per }; }
+    const s = u - T1 - dt, v = -vb + a * s;
+    return { phase: 'up', x: L - vb * s + 0.5 * a * s * s, v, w: -v / r, T: 1 - a / G, T1, vb, dt, per };
+  },
+  /* 줄을 뒤로 늘인 선이 지면(y=gy, 화면 좌표)과 만나는 점. 거의 수평이면 수평선 */
+  guide(sx, sy, th, gy) { const sn = Math.sin(th); if (sn <= 0.02) return { x: 0, y: sy }; const t = (gy - sy) / sn; return { x: sx - t * Math.cos(th), y: gy }; },
+  /* 축 중심에서 (x, y 위쪽+)인 점을 지나는 줄의 각도. rp = 축 반지름 */
+  aim(x, y, rp) { return Math.atan2(y, x) + Math.asin(Math.min(1, rp / Math.hypot(x, y))); },
+  /* 특수 조건의 줄 각도(도). 임계각 cosθc = r/R 기준 */
+  caseTh(c, q) { const t = Math.acos(q) * 180 / Math.PI; return c === 'spin' ? 75 : c === 'in' ? Math.round(t / 2) : c === 'out' ? Math.round((t + 90) / 2) : Math.round(t); },
+  /* 미끄러지며 중심이 멈추는 힘: F cosθ = μ (m g − F sinθ) */
+  spinF(th, mu, m) { return mu * m * G / (Math.cos(th) + mu * Math.sin(th)); },
+  /* 누적 회전각(시계 방향 +)과 줄이 달린 쪽(-1 왼쪽, +1 오른쪽). 같은 방향으로 계속 돈다 */
+  spin(t, a, L, r, sleep) {
+    const y = PH.yoyo(t, a, L, r, sleep), n = sleep ? 0 : Math.floor(t / y.per), u = t - n * y.per, base = n * (2 * L / r + Math.PI);
+    if (y.phase === 'down') return { ang: base + y.x / r, side: -1 };
+    if (y.phase === 'up') return { ang: base + L / r + Math.PI + (L - y.x) / r, side: 1 };
+    return { ang: base + L / r + (u - y.T1) * y.vb / r, side: y.phase === 'sleep' ? -1 : -Math.cos(Math.PI * (u - y.T1) / y.dt) };
+  },
+  /* 실패: 줄은 축 아래쪽에서 풀리고 수평 위 th 방향으로 당긴다. +x = 당기는 쪽 */
+  spool(F, th, q, mu, m, R, k, top) {
+    const s = top ? -q : q, c = Math.cos(th), N = m * G - F * Math.sin(th), a0 = F * (c - s) / (m * (1 + k)), f = F * (k * c + s) / (1 + k);
+    if (Math.abs(f) <= mu * N + 1e-12) return { slip: false, a: a0, al: a0 / R, f, N };
+    const fk = Math.sign(f) * mu * N;
+    return { slip: true, a: (F * c - fk) / m, al: (fk - F * s) / (k * m * R), f: fk, N };
+  }
+};
+
+const COL = { bg: '#0f1a33', text: '#e3ecff', dim: '#9db0d8', ok: '#5eead4', bad: '#ff5d73', a: '#7fd6ff', b: '#ffb454', c: '#b48cff', grid: 'rgba(160,190,255,.18)' };
+const W0 = 1000, H0 = 625;
+let VK = 1, OX = 0, OY = 0;
+function begin(api) { const { ctx, width: w, height: h } = api; ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, w, h); VK = Math.min(w / W0, h / H0); OX = (w - W0 * VK) / 2; OY = (h - H0 * VK) / 2; ctx.save(); ctx.translate(OX, OY); ctx.scale(VK, VK); return ctx; }
+/* 좁은 화면에서도 글자가 화면상 12px 아래로 내려가지 않게 한다 */
+function txt(ctx, s, x, y, col, px, al) { ctx.font = `700 ${Math.max(px || 22, 12 / VK)}px sans-serif`; ctx.fillStyle = col || COL.text; ctx.textAlign = al || 'left'; ctx.fillText(s, x, y); ctx.textAlign = 'left'; }
+function line(ctx, x0, y0, x1, y1, col, lw, dash) { ctx.strokeStyle = col; ctx.lineWidth = lw || 2; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
+function arrow(ctx, x0, y0, x1, y1, col) {
+  const len = Math.hypot(x1 - x0, y1 - y0); if (len < 4) return; const a = Math.atan2(y1 - y0, x1 - x0), hd = Math.min(16, len * .5);
+  line(ctx, x0, y0, x1 - Math.cos(a) * hd * .7, y1 - Math.sin(a) * hd * .7, col, 5);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - hd * Math.cos(a - .45), y1 - hd * Math.sin(a - .45)); ctx.lineTo(x1 - hd * Math.cos(a + .45), y1 - hd * Math.sin(a + .45)); ctx.fill();
+}
+function dot(ctx, x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); }
+/* 단면이 보이는 바퀴: 속 비우기·가운데 몰기에 따라 모양이 바뀐다 */
+function wheel(ctx, x, y, R, ang, o, col, rAxle) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  ctx.globalAlpha = o.shape === 'hub' ? 1 - 0.75 * o.f : 0.85; dot(ctx, 0, 0, R, col); ctx.globalAlpha = 1;
+  if (o.shape === 'hollow' && o.h > 0) dot(ctx, 0, 0, R * o.h, COL.bg);
+  if (o.shape === 'hub') { ctx.globalAlpha = 0.25 + 0.75 * o.f; dot(ctx, 0, 0, R * 0.4, col); ctx.globalAlpha = 1; }
+  if (o.shape === 'sphere') { ctx.strokeStyle = COL.bg; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 0, R, R * .35, 0, 0, 2 * Math.PI); ctx.stroke(); }
+  ctx.strokeStyle = COL.text; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, R, 0, 2 * Math.PI); ctx.stroke();
+  line(ctx, 0, 0, R, 0, COL.text, 4);
+  if (rAxle) dot(ctx, 0, 0, rAxle, '#e3ecff');
+  ctx.restore();
+}
+
+const S = { t: 0, key: '' };
+const RAD = 180 / Math.PI;
+const STEPS = {
+  L1: { draw: 'spool', fixed: { side: 'top', th: 0, q: 0.5, F: 0.2, mu: 0.6 }, videos: [['Bwf3msm7rqM', 0, 72, '① 질문 영상: 당기기 직전에 멈춤'], ['Rj_8n7IazBI', 15, 26, '② 결과 영상: 위쪽 줄을 당기면']] },
+  L2: { draw: 'spool', fixed: { side: 'bottom', q: 0.56, F: 0.2, mu: 0.6 }, pick: 'cond2', cond: { a: { th: 20 }, b: { th: 77 } }, videos: [['XFlaiOEB4IA', 0, 36, '20°와 77° 비교']] },
+  L3: { draw: 'spool', fixed: { side: 'bottom', q: Math.cos(56 / RAD), th: 56, F: 0.2, mu: 0.6 }, videos: [['XFlaiOEB4IA', 37, 52, '약 56°에서 멈춤']] },
+  L4: { draw: 'spool', fixed: { side: 'bottom', th: 56, F: 0.2, mu: 0.6 }, pick: 'cond4', cond: { a: { q: 0.4 }, b: { q: 0.72 } }, videos: [['XFlaiOEB4IA', 53, 77, '같은 56°, 안쪽 반지름 40%와 72%']] },
+  L5: { draw: 'yoyo', fixed: { r: 0.6, R: 3, m: 60, L: 1, bottom: 'back' }, videos: [['2IDVpIsykYM', 27, 31, '낙하와 되감기']] },
+  L6: { draw: 'yoyo', fixed: { r: 0.6, R: 3, m: 60, L: 1, bottom: 'sleep' }, videos: [['2IDVpIsykYM', 67, 75, '헛돌기와 되감기'], ['LRo7zHaN1CY', 18, 34, '1000fps 낙하와 헛돌기']] },
+  L7: { draw: 'race', fixed: { race: 'ramp', shape: 'hollow', h: 1, f: 0, mB: 60, rth: 15, rmu: 0.8, r: 0.6, nameB: '고리' }, videos: [['NsKIPa4Fnfo', 73, 103, '원판과 고리 경주']] },
+};
+/* 화면에 쓰는 값: 영상 단계면 고정 조건이 슬라이더 값을 덮는다 */
+function vals(api) {
+  const st = STEPS[api.scenario.id];
+  return st ? Object.assign({}, api.P, st.fixed, st.cond && st.cond[api.P[st.pick]], { lesson: true, case: 'free', guide: api.scenario.id === 'L3' ? api.P.guide : 'off' }) : api.P;
+}
+const kind = api => (STEPS[api.scenario.id] || {}).draw || api.scenario.id;
+/* 영상: 넓은 화면은 옆 칸, 좁은 화면은 시뮬 위 */
+function video(api) {
+  const id = api.scenario.id, st = STEPS[id];
+  const sp = document.getElementById('scenarioPanel'), lay = document.querySelector('#simView .layout'), side = document.querySelector('.side-col');
+  if (sp && lay && side) { if (st) { if (sp.nextElementSibling !== lay) { sp.style.marginBottom = '12px'; lay.before(sp); } } else if (sp.parentElement !== side) { sp.style.marginBottom = ''; side.prepend(sp); } }
+  let box = document.getElementById('lessonVideo');
+  if (!st) { if (box) box.remove(); return; }
+  if (box && box.dataset.step === id) return;
+  if (box) box.remove();
+  box = document.createElement('div'); box.id = 'lessonVideo'; box.dataset.step = id;
+  box.innerHTML = st.videos.map(([v, a, b, label]) => {
+    const url = 'https://www.youtube.com/watch?v=' + v + '&t=' + a, mm = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    return '<p><b>' + label + '</b> (' + mm(a) + '~' + mm(b) + ')</p><button type="button" class="ytload" data-v="' + v + '" data-q="start=' + a + '&end=' + b + '" aria-label="' + label + ' 재생"><span>▶ 영상 보기</span></button><p class="yturl"><a href="' + url + '" target="_blank" rel="noopener">' + url + '</a></p>';
+  }).join('');
+  box.addEventListener('click', e => {
+    const b = e.target.closest('.ytload'); if (!b) return;
+    const f = document.createElement('iframe'); f.className = 'yt'; f.src = 'https://www.youtube-nocookie.com/embed/' + b.dataset.v + '?' + b.dataset.q + '&rel=0&autoplay=1'; f.title = b.getAttribute('aria-label');
+    f.referrerPolicy = 'strict-origin-when-cross-origin'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; b.replaceWith(f);
+  });
+  const wide = window.matchMedia('(min-width: 900px)').matches, host = document.querySelector(wide ? '.side-col' : '.sim-col .panel');
+  if (!host) return;
+  if (wide) { box.className = 'panel'; host.prepend(box); }
+  else if (['L2', 'L3', 'L4', 'L7'].includes(id)) document.getElementById('quickbar').after(box);
+  else host.prepend(box);
+}
+const playing = api => (typeof api.playing === 'function' ? api.playing() : api.playing) === true;
+const rate = P => Number(P.speed || 1);
+const f2 = x => x.toFixed(2);
+
+function drawYoyo(api) {
+  const P = vals(api), ctx = begin(api), R = P.R / 100, r = P.r / 100, m = P.m / 1000, L = P.L;
+  const k = 0.5, I = k * m * R * R, a = PH.aString(k, R, r), s = PH.yoyo(S.t, a, L, r, P.bottom === 'sleep');
+  const top = 60, scale = 440 / 1.2, y = top + s.x * scale, x = 250, Rp = 16 + P.R * 11, rp = Math.max(4, P.r / P.R * Rp);
+  line(ctx, x - 70, top - 14, x + 70, top - 14, COL.dim, 8);
+  const sp = PH.spin(S.t, a, L, r, P.bottom === 'sleep'), side = sp.side;
+  line(ctx, x + side * rp, top - 12, x + side * rp, y, COL.text, 2);
+  wheel(ctx, x, y, Rp, sp.ang, { shape: 'hollow', h: 0 }, COL.a, rp);
+  const T = m * G * s.T;
+  arrow(ctx, x + Rp + 22, y, x + Rp + 22, y + 60, COL.b); txt(ctx, 'mg', x + Rp + 34, y + 52, COL.b);
+  const tl = Math.min(60 * s.T, 190); arrow(ctx, x - Rp - 22, y, x - Rp - 22, y - tl, COL.ok); txt(ctx, 'T', x - Rp - 36, y - 6, COL.ok, 22, 'right');
+  const E0 = m * G * L, pe = m * G * (L - s.x), kt = 0.5 * m * (s.phase === 'turn' ? s.vb * s.vb : s.v * s.v), kr = 0.5 * I * s.w * s.w, rest = Math.max(0, E0 - pe - kt - kr);
+  [['위치', pe, COL.c], ['병진 운동', kt, COL.b], ['회전', kr, COL.a], ...(s.phase === 'sleep' ? [['충돌로 잃음', rest, COL.dim]] : [])].forEach((e, i) => {
+    const by = 130 + i * 100, w = 420 * Math.min(1, e[1] / E0);
+    txt(ctx, e[0] + ' ' + Math.round(100 * e[1] / E0) + '%', 520, by, e[2], 26);
+    ctx.fillStyle = COL.grid; ctx.fillRect(520, by + 16, 420, 30); ctx.fillStyle = e[2]; ctx.fillRect(520, by + 16, w, 30);
+  });
+  txt(ctx, '에너지', 520, 70, COL.text, 28);
+  ctx.restore();
+  api.setReadout([['내려갈 때 가속도 a', f2(a) + ' m/s² (g의 1/' + (G / a).toFixed(0) + ')'], ['관성모멘트 I = ½MR²', (I * 1e7).toFixed(0) + ' g·cm²'], ['줄의 장력 T', f2(T) + ' N = mg의 ' + f2(s.T) + '배'], ['바닥까지 시간', f2(s.T1) + ' s'], ['바닥 회전수', (s.vb / r / (2 * Math.PI)).toFixed(0) + ' 바퀴/초']]);
+  api.setStatus({ down: '내려가는 중: 가속도 아래, 장력 < mg', turn: '바닥: 반 바퀴 도는 동안 장력이 크게 늘어남', up: '올라가는 중: 가속도는 여전히 아래, 장력 < mg', sleep: '헛돌기(슬리핑): 줄에 고리로 걸려 제자리 회전, T = mg' }[s.phase]);
+  api.setNote('마찰·공기 저항·줄 두께를 무시한 이상 모형. 실제 요요는 손실이 있어 처음 높이까지 못 올라온다. 바퀴는 줄 길이에 비해 크게 그렸다. 바닥 장력은 반 바퀴 동안의 평균값(추정).');
+  chartT(api, s, a, L, r, P.bottom === 'sleep');
+}
+function chartT(api, s, a, L, r, sleep) {
+  const ch = api.chart; if (!ch) return; const cv = ch.canvas, c = ch.ctx, w = cv.width, h = cv.height, sc = w / (cv.clientWidth || w);
+  const end = sleep ? s.T1 * 1.6 : s.per, peak = 1 + 2 * s.vb * s.vb / (Math.PI * r * G), top = sleep ? 1.6 : peak * 1.1;
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = COL.bg; c.fillRect(0, 0, w, h);
+  const X = t => 44 * sc + t / end * (w - 60 * sc), Y = v => h - 26 * sc - v / top * (h - 52 * sc);
+  c.font = `${13 * sc}px sans-serif`; c.fillStyle = COL.dim;
+  c.fillText('장력 ÷ mg', 6 * sc, 16 * sc); c.fillText('시간 (s)  ' + f2(end), w - 100 * sc, h - 8 * sc);
+  line(c, X(0), Y(1), X(end), Y(1), COL.b, sc, [6 * sc, 6 * sc]); c.fillText('1 (= mg)', 44 * sc, Y(1) - 6 * sc);
+  if (!sleep) c.fillText(peak.toFixed(1), 8 * sc, Y(peak) + 4 * sc);
+  c.strokeStyle = COL.ok; c.lineWidth = 2.5 * sc; c.beginPath();
+  if (sleep) { [[0, 1 - a / G], [s.T1, 1 - a / G], [s.T1, 1], [end, 1]].forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); }
+  else { [[0, 1 - a / G], [s.T1, 1 - a / G], [s.T1, peak], [s.T1 + s.dt, peak], [s.T1 + s.dt, 1 - a / G], [end, 1 - a / G]].forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); }
+  c.stroke();
+  const now = sleep ? Math.min(S.t, end) : S.t % end; line(c, X(now), Y(0), X(now), Y(top), COL.text, sc);
+  c.restore();
+}
+
+function raceState(P) {
+  const oA = { shape: 'hollow', h: 0, f: 0 }, oB = { shape: P.shape, h: P.h, f: P.f }, R = 0.03, r = P.r / 100, th = P.rth * Math.PI / 180, L = 1;
+  const one = o => { const k = PH.kShape(o); if (P.race === 'ramp') { const q = PH.ramp(k, th, P.rmu); return { o, k, a: q.a, roll: q.roll }; } return { o, k, a: PH.aString(k, R, r), roll: true }; };
+  const A = one(oA), B = one(oB);
+  [A, B].forEach(q => q.T = q.a > 0 ? Math.sqrt(2 * L / q.a) : Infinity);
+  return { A, B, R, r, th, L };
+}
+function drawRace(api) {
+  const P = vals(api), ctx = begin(api), q = raceState(P), ramp = P.race === 'ramp'; S.end = Math.max(q.A.T, q.B.T); const done = S.t >= S.end;
+  [[q.A, 'A 속 찬 원판 60 g', COL.a], [q.B, 'B ' + (P['nameB'] || '내가 바꾼 모양') + ' ' + P.mB + ' g', COL.b]].forEach((e, i) => {
+    const o = e[0], t = Math.min(S.t, o.T), d = Math.min(q.L, 0.5 * o.a * t * t), Rp = 46;
+    if (!ramp) {
+      const x = 270 + i * 460, y = 130 + d * 390, rp = Math.max(5, q.r / q.R * Rp);
+      line(ctx, x - rp, 70, x - rp, y, COL.text, 2); wheel(ctx, x, y, Rp, d / q.r, o.o, e[2], rp);
+      txt(ctx, e[1], x, 42, e[2], 26, 'center');
+      line(ctx, x - 120, 520 + Rp + 4, x + 120, 520 + Rp + 4, COL.dim, 4);
+    } else {
+      const c = Math.cos(q.th), s = Math.sin(q.th), len = Math.min(720, 200 / Math.max(s, 1e-6)), x0 = 150, y0 = 110 + i * 270;
+      line(ctx, x0, y0, x0 + len * c, y0 + len * s, COL.dim, 6);
+      const u = d / q.L * len, cx = x0 + u * c + s * Rp, cy = y0 + u * s - c * Rp;
+      const ang = o.roll ? d / q.R : 0.5 * ((P.rmu * G * Math.cos(q.th)) / (o.k * q.R)) * t * t;
+      wheel(ctx, cx, cy, Rp, ang, Object.assign({}, o.o, { h: Math.min(o.o.h, 0.86) }), e[2], 0);
+      txt(ctx, e[1] + (o.roll ? '' : ' (미끄러짐)'), 980, y0 - 30, e[2], 26, 'right');
+    }
+    if (S.t >= o.T) txt(ctx, o.T.toFixed(2) + ' s 도착', ramp ? 980 : 270 + i * 460, ramp ? 150 + i * 270 : 610, COL.ok, 28, ramp ? 'right' : 'center');
+  });
+  ctx.restore();
+  const show = x => done ? x : '도착 후 공개';
+  api.setReadout([['A: I = k·MR²의 k', q.A.k.toFixed(3)], ['B: k', q.B.k.toFixed(3)], ['A 가속도 / 시간', show(f2(q.A.a) + ' m/s² · ' + f2(q.A.T) + ' s')], ['B 가속도 / 시간', show(f2(q.B.a) + ' m/s² · ' + f2(q.B.T) + ' s')]]);
+  let msg = '먼저 예측을 고른 뒤 ▶ 를 누르세요';
+  if (done) { const w = Math.abs(q.A.T - q.B.T) < 0.005 ? 'same' : q.A.T < q.B.T ? 'A' : 'B'; msg = (w === 'same' ? '동시에 도착' : w + ' 가 먼저 도착') + (P.rguess === 'none' ? '' : P.rguess === w ? ' · 예측 맞음' : ' · 예측과 다름'); }
+  api.setStatus(msg);
+  api.setNote('두 물체의 바깥 반지름은 3 cm, 거리는 1 m로 같다. 가속도 식에 질량이 없다(그림 크기는 비례가 아님)' + (P['lesson'] ? '.' : ': B의 질량만 바꿔 보자.'));
+}
+
+const SP = { m: 0.1, R: 0.04, k: 0.5 };
+function drawSpool(api) {
+  if (api.scenario.id === 'spool' && api.P.view === 'all') return drawCompare(api);
+  const P = vals(api), ctx = begin(api), top = P.side === 'top', q = P.q, th = P.case === 'crit' ? Math.acos(q) : P.th * Math.PI / 180, s = PH.spool(P.case === 'spin' ? PH.spinF(th, P.mu, SP.m) : P.F, th, q, P.mu, SP.m, SP.R, SP.k, top);
+  const lim = 0.14, acc = Math.abs(s.a), tEnd = Math.min(3, acc > 1e-6 ? Math.sqrt(2 * lim / acc) : 3), t = Math.min(S.t, tEnd); S.end = tEnd;
+  const d = 0.5 * s.a * t * t, ang = 0.5 * s.al * t * t, Rp = 100, ppm = Rp / SP.R, cx = 450 + d * ppm, cy = 400, gy = cy + Rp, rp = q * Rp;
+  line(ctx, 20, gy, 980, gy, COL.dim, 5);
+  line(ctx, 450, gy, 450, gy + 24, COL.dim, 3); if (P.guide !== 'on') txt(ctx, '출발', 450, gy + 52, COL.dim, 22, 'center');
+  wheel(ctx, cx, cy, Rp, ang, { shape: 'hollow', h: 0 }, COL.c, 0); dot(ctx, cx, cy, rp, '#d9e4ff'); line(ctx, cx, cy, cx + rp * Math.cos(ang), cy + rp * Math.sin(ang), COL.bg, 5);
+  const c = Math.cos(th), sn = Math.sin(th), sx = cx + (top ? -rp : rp) * sn, sy = cy + (top ? -rp : rp) * c, len = 300;
+  const ex = sx + len * c, ey = sy - len * sn;
+  line(ctx, sx, sy, ex, ey, COL.text, 3); arrow(ctx, ex, ey, ex + (30 + 90 * P.F) * c, ey - (30 + 90 * P.F) * sn, COL.b);
+  txt(ctx, P['lesson'] ? 'F' : 'F · 줄을 끌어 각도 바꾸기', Math.max(300, Math.min(ex, 680)), Math.max(34, ey - 40 - (30 + 90 * P.F) * sn), COL.b, 24, 'center');
+  S.grip = [sx, sy, ex + (30 + 90 * P.F) * c, ey - (30 + 90 * P.F) * sn];
+  line(ctx, sx, sy, sx + 130, sy, COL.dim, 2, [6, 6]);
+  ctx.strokeStyle = COL.b; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(sx, sy, 90, -th, 0); ctx.stroke();
+  txt(ctx, 'θ = ' + (P.case === 'crit' ? (th * 180 / Math.PI).toFixed(1) : P.th) + '°', Math.min(sx + 140, 840), sy + 8, COL.b, 28);
+  if (!P['lesson']) { dot(ctx, ex, ey, 20, COL.b); dot(ctx, ex, ey, 9, COL.bg); }
+  line(ctx, 830, 600, 955, 600, COL.text, 4); line(ctx, 830, 590, 830, 610, COL.text, 4); line(ctx, 955, 590, 955, 610, COL.text, 4); txt(ctx, '5 cm', 892, 582, COL.text, 22, 'center');
+  if (P.guide === 'on') {
+    const g = PH.guide(sx, sy, th, gy);
+    line(ctx, sx, sy, g.x, g.y, COL.ok, 2, [8, 8]);
+    dot(ctx, cx, gy, 9, COL.ok); txt(ctx, '접점 P', cx + 16, gy + 30, COL.ok, 22);
+    if (g.y === gy && g.x > 20 && g.x < 980) dot(ctx, g.x, gy, 8, COL.bad);
+  }
+  ctx.restore();
+  const thc = Math.acos(q) * 180 / Math.PI, run = S.t > 0;
+  api.setReadout([['지면 마찰력', f2(s.f) + ' N' + (s.slip ? ' (운동 마찰)' : ' (정지 마찰)')], ['수직 항력', f2(s.N) + ' N'], ['가속도 (+ = 당기는 쪽)', run ? f2(s.a) + ' m/s²' : '▶ 후 공개'], ...(top ? [] : [['임계각 cos θc = r/R', run ? thc.toFixed(1) + '°' : '▶ 후 공개']])]);
+  let msg = '어느 쪽으로 갈까? 예측을 고르고 ▶';
+  if (run) { const w = acc < 0.005 ? 'stay' : s.a > 0 ? 'to' : 'away'; msg = { stay: s.slip ? '제자리에서 헛돎: 중심은 움직이지 않음' : '제자리: 줄의 연장선이 접점 P를 지나 돌림힘이 0', to: '당기는 쪽으로', away: '당기는 쪽 반대로' }[w] + (s.slip ? (w === 'stay' ? '' : ' · 미끄러지며') : w === 'stay' ? '' : ' · 굴러서') + (P.guess === 'none' ? '' : P.guess === w ? ' · 예측 맞음' : ' · 예측과 다름'); }
+  api.setStatus(msg);
+  api.setNote('실패: M = 100 g, R = 4 cm, I = ½MR²(가정). 정지·운동 마찰 계수는 같다고 둔다. 빨간 점은 줄의 연장선이 지면과 만나는 곳.');
+}
+
+const CASES = [
+  { name: '① 축 위에서', sub: '수평', side: 'top', th: 0, mu: 0.6 },
+  { name: '② 축 아래 θ<θc', sub: 'θ = 30°', side: 'bottom', th: 30, mu: 0.6 },
+  { name: '③ 임계 θ=θc', sub: 'θ = 60°', side: 'bottom', th: 60, mu: 0.6 },
+  { name: '④ 축 아래 θ>θc', sub: 'θ = 75°', side: 'bottom', th: 75, mu: 0.6 },
+  { name: '⑤ 제자리 회전', sub: '75°, 힘 0.70 N', side: 'bottom', th: 75, mu: 0.6, F: PH.spinF(75 / RAD, 0.6, 0.1) },
+];
+const runCase = c => PH.spool(c.F || 0.2, c.th / RAD, 0.5, c.mu, SP.m, SP.R, SP.k, c.side === 'top');
+const outcome = s => Math.abs(s.a) < 0.005 ? (s.slip ? '제자리에서 헛돎' : '제자리') : (s.a > 0 ? '당기는 쪽 →' : '← 반대쪽');
+function drawCompare(api) {
+  const ctx = begin(api), lim = 0.14, ppm = 230 / lim, res = CASES.map(runCase);
+  S.end = Math.max(...res.map(s => Math.abs(s.a) > 0.005 ? Math.sqrt(2 * lim / Math.abs(s.a)) : 0), 1.5);
+  const run = S.t > 0;
+  CASES.forEach((c, i) => {
+    const s = res[i], t = Math.min(S.t, S.end, Math.abs(s.a) > 0.005 ? Math.sqrt(2 * lim / Math.abs(s.a)) : S.end);
+    const d = 0.5 * s.a * t * t, ang = 0.5 * s.al * t * t, Rp = 36, rp = 18, cx = 600 + d * ppm, top = i * 125, cy = top + 80, gy = cy + Rp;
+    line(ctx, 330, gy, 940, gy, COL.dim, 3); line(ctx, 600, gy, 600, gy + 8, COL.dim, 3);
+    wheel(ctx, cx, cy, Rp, ang, { shape: 'hollow', h: 0 }, COL.c, 0); dot(ctx, cx, cy, rp, '#d9e4ff'); line(ctx, cx, cy, cx + rp * Math.cos(ang), cy + rp * Math.sin(ang), COL.bg, 4);
+    const th = c.th / RAD, sg = c.side === 'top' ? -1 : 1, sx = cx + sg * rp * Math.sin(th), sy = cy + sg * rp * Math.cos(th);
+    if (c.side === 'bottom' && c.th < 90) { const g = PH.guide(sx, sy, th, gy); line(ctx, sx, sy, g.x, g.y, COL.ok, 2, [6, 6]); dot(ctx, cx, gy, 6, COL.ok); }
+    arrow(ctx, sx, sy, sx + 66 * Math.cos(th), sy - 66 * Math.sin(th), COL.b);
+    txt(ctx, c.name, 14, top + 44, COL.text, 28); txt(ctx, run ? outcome(s) : c.sub, 14, top + 90, run ? COL.ok : COL.dim, 28);
+  });
+  ctx.restore();
+  api.setReadout(CASES.map((c, i) => [c.name + ' (' + c.sub + ')', run ? outcome(res[i]) + ' · a = ' + f2(res[i].a) + ' m/s²' : '▶ 후 공개']));
+  api.setStatus(run ? '⑤는 힘을 주는데도 중심은 그대로이고 바퀴만 헛돕니다' : '다섯 경우가 어디로 갈지 예측하고 ▶');
+  api.setNote('r/R = 0.5 (θc = 60°), 마찰 계수 0.6. ①~④는 F = 0.2 N, ⑤는 F = 0.70 N: 당기는 힘의 수평 성분과 운동 마찰력이 비겨 중심은 그대로이고 바퀴만 돈다. 초록 점선은 줄의 연장선. 이 비교 그림의 크기와 이동 거리는 비례가 아니다.');
+}
+const DRAW = { yoyo: drawYoyo, race: drawRace, spool: drawSpool };
+/* ▶·리셋 줄도 시뮬 아래 조절 패널로 옮긴다 */
+function dock() {
+  const bar = document.getElementById('quickbar'), btn = document.getElementById('playBtn');
+  if (bar && btn && btn.parentElement.parentElement !== bar) bar.prepend(btn.parentElement);
+}
+/* 특수 조건을 고르면 각도·힘·마찰을 맞추고, 값을 손으로 바꾸면 '직접 조절'로 돌아간다 */
+function preset(api) {
+  const P = api.P;
+  if (S.busy) return;
+  if (P.case === 'free') { S.case = 'free'; return; }
+  const spin = P.case === 'spin', th = PH.caseTh(P.case, P.q), F = spin ? 0.7 : 0.2;
+  S.busy = true;
+  if (P.case !== S.case) {
+    S.case = P.case; S.q = P.q;
+    if (P.side !== 'bottom') api.setChoice('side', 'bottom');
+    api.setParam('F', F); api.setParam('mu', 0.6); api.setParam('th', th);
+  } else if (P.q !== S.q) { S.q = P.q; api.setParam('th', th); }
+  else if (P.th !== th || P.side === 'top' || (spin && (P.F !== F || P.mu !== 0.6))) { S.case = 'free'; api.setChoice('case', 'free'); }
+  S.busy = false;
+}
+/* 지금 쓰지 않는 슬라이더는 숨겨 패널을 줄인다 */
+function tidy(api) {
+  if (api.scenario.id === 'spool') for (const k of ['th', 'F', 'q', 'mu']) { const e = document.getElementById('p_' + k); if (e) (e.closest('.param') || e).style.display = api.P.view === 'all' ? 'none' : ''; }
+  if (api.scenario.id === 'spool') for (const k of ['side', 'case', 'guess', 'guide']) { const e = document.querySelector('#quickbar [data-ckey="' + k + '"]'); if (e) e.style.display = api.P.view === 'all' ? 'none' : ''; }
+  if (api.scenario.id !== 'race') return;
+  const P = api.P, use = { h: P.shape === 'hollow', f: P.shape === 'hub', r: P.race === 'string', rth: P.race === 'ramp', rmu: P.race === 'ramp' };
+  for (const k in use) { const e = document.getElementById('p_' + k); if (e) (e.closest('.param') || e).style.display = use[k] ? '' : 'none'; }
+}
+/* 상단 실물 사진. 사진: Wikimedia Commons "Blue Yoyo", Broveer, CC BY-SA 4.0 */
+function photo() {
+  const view = document.getElementById('simView');
+  if (!view || document.getElementById('yoyoPhoto')) return;
+  const f = document.createElement('figure'); f.id = 'yoyoPhoto';
+  f.innerHTML = '<img src="data:image/jpeg;base64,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" alt="파란색 플라스틱 요요 실물"><figcaption>실물 요요 · 사진 <a href="https://commons.wikimedia.org/wiki/File:Blue_Yoyo.jpg" target="_blank" rel="noopener">Broveer, Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a> (크기만 줄임)</figcaption>';
+  view.prepend(f);
+}
+const SIM = {
+  enter(api) {
+    photo();
+    S.t = 0; S.key = ''; api.setPlaying && api.setPlaying(false);
+    if (!S.bound && api.canvas) {
+      S.bound = true;
+      const at = e => { const b = api.canvas.getBoundingClientRect(); return [((e.clientX - b.left) * api.width / b.width - OX) / VK, ((e.clientY - b.top) * api.height / b.height - OY) / VK]; };
+      const near = e => { if (api.scenario.id !== 'spool' || api.P.view === 'all' || !S.grip) return false; const [x, y] = at(e), [x0, y0, x1, y1] = S.grip, dx = x1 - x0, dy = y1 - y0, u = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - x0 - u * dx, y - y0 - u * dy) < Math.max(60, 24 / VK); };
+      const aim = e => { const [x, y] = at(e); api.setParam('th', Math.round(Math.max(0, Math.min(90, PH.aim(x - 450, 400 - y, (api.P.side === 'top' ? -1 : 1) * api.P.q * 100) * 180 / Math.PI)))); };
+      api.canvas.addEventListener('touchstart', e => { if (near(e.touches[0])) e.preventDefault(); }, { passive: false });
+      api.canvas.addEventListener('pointerdown', e => { if (!near(e)) return; S.drag = true; api.canvas.setPointerCapture(e.pointerId); });
+      api.canvas.addEventListener('pointermove', e => { if (S.drag) aim(e); });
+      ['pointerup', 'pointercancel'].forEach(n => api.canvas.addEventListener(n, () => S.drag = false));
+    }
+  },
+  reset(api) { S.t = 0; api.setPlaying && api.setPlaying(false); api.refresh(); },
+  update(api) {
+    dock();
+    if (api.scenario.id === 'spool') preset(api);
+    /* 조건을 바꾸면 처음부터 */
+    const P = vals(api), key = api.scenario.id + JSON.stringify(['view', 'side', 'case', 'm', 'R', 'r', 'L', 'bottom', 'race', 'shape', 'h', 'f', 'mB', 'rth', 'rmu', 'th', 'mu', 'F', 'q'].map(k => P[k]));
+    if (key !== S.key) {
+      S.key = key; S.t = 0; S.done = false;
+      if (kind(api) !== 'yoyo') { api.setPlaying(false); const g = kind(api) === 'race' ? 'rguess' : 'guess'; if (api.P[g] !== 'none') api.setChoice(g, 'none'); }
+    }
+    tidy(api);
+    video(api);
+    /* 칸을 옮기면 캔버스 표시 폭이 달라질 수 있어 해상도를 다시 맞춘다 */
+    requestAnimationFrame(() => { if (api.canvas && api.canvas.clientWidth && Math.abs(api.canvas.clientWidth - api.width) > 1) window.dispatchEvent(new Event('resize')); });
+    DRAW[kind(api)](api);
+  },
+  frame(api, dt) {
+    if (!playing(api)) return;
+    if (S.done) { S.t = 0; S.done = false; }
+    S.t += Math.min(dt, 1 / 30) * rate(api.P);
+    const id = kind(api), stop = id !== 'yoyo' && S.t >= S.end;
+    if (stop) { S.t = S.end; S.done = true; }
+    DRAW[id](api);
+    if (stop) api.setPlaying(false);
+  },
+  tests() {
+    const T = [], near = (a, b, e) => Math.abs(a - b) <= e * Math.max(1e-9, Math.abs(b));
+    T.push(['원판 요요 r/R=0.1 → a = g/51', near(PH.aString(0.5, 0.03, 0.003), G / 51, 1e-9), f2(PH.aString(0.5, 0.03, 0.003))]);
+    T.push(['고리(h=1) k=1, 원판(h=0) k=0.5', near(PH.kShape({ shape: 'hollow', h: 1 }), 1, 1e-9) && near(PH.kShape({ shape: 'hollow', h: 0 }), 0.5, 1e-9), '']);
+    const a = PH.aString(0.5, 0.03, 0.006), y = PH.yoyo(0.7 * Math.sqrt(2 / a), a, 1, 0.006, false), m = 0.06, I = 0.5 * m * 0.03 ** 2;
+    T.push(['에너지 보존(내려가는 중)', near(m * G * (1 - y.x) + 0.5 * m * y.v ** 2 + 0.5 * I * y.w ** 2, m * G, 1e-9), '']);
+    const up = PH.yoyo(y.per - 1e-7, a, 1, 0.006, false);
+    T.push(['한 주기 뒤 처음 높이', Math.abs(up.x) < 1e-6, up.x.toExponential(1)]);
+    const th = Math.acos(0.5), c = PH.spool(0.2, th, 0.5, 1, SP.m, SP.R, SP.k);
+    T.push(['임계각에서 가속도 0', Math.abs(c.a) < 1e-9 && !c.slip, String(c.a)]);
+    T.push(['마찰 0: 당기는 쪽으로 미끄러지며 역회전', (() => { const z = PH.spool(0.3, 0, 0.5, 0, SP.m, SP.R, SP.k); return z.slip && z.a > 0 && z.al < 0; })(), '']);
+    T.push(['빗면 원판 a = (2/3) g sinθ', near(PH.ramp(0.5, 0.3, 1).a, 2 / 3 * G * Math.sin(0.3), 1e-9), '']);
+    for (const sleep of [false, true]) {
+      let prev = -1, mono = true, roll = true;
+      for (let t = 0.003; t < 3 * y.per; t += 0.007) {
+        const s0 = PH.spin(t, a, 1, 0.006, sleep), s1 = PH.spin(t + 1e-7, a, 1, 0.006, sleep), q = PH.yoyo(t, a, 1, 0.006, sleep), w = (s1.ang - s0.ang) / 1e-7;
+        if (s0.ang <= prev) mono = false; prev = s0.ang;
+        if ((q.phase === 'down' || q.phase === 'up') && PH.yoyo(t + 1e-7, a, 1, 0.006, sleep).phase === q.phase && Math.abs(q.v + s0.side * 0.006 * w) > 1e-3) roll = false;
+      }
+      T.push([(sleep ? '헛돌기' : '왕복') + ': 같은 방향으로 계속 돌고 줄에서 미끄러지지 않음', mono && roll, mono + ' ' + roll]);
+    }
+    const rp = 50, gx = PH.guide(450 + rp * Math.sin(th), 400 + rp * Math.cos(th), th, 500);
+    T.push(['임계각의 줄 연장선은 접점 P를 지남', Math.abs(gx.x - 450) < 1e-9 && gx.y === 500, String(gx.x)]);
+    const A = 0.7, px = rp * Math.sin(A) + 300 * Math.cos(A), py = -rp * Math.cos(A) + 300 * Math.sin(A);
+    T.push(['끌기: 손가락을 지나는 줄 각도', Math.abs(PH.aim(px, py, rp) - A) < 1e-9, String(PH.aim(px, py, rp))]);
+    for (const q2 of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+      const run = c => PH.spool(0.2, c === 'crit' ? Math.acos(q2) : PH.caseTh(c, q2) * Math.PI / 180, q2, 0.6, SP.m, SP.R, SP.k);
+      const i = run('in'), c = run('crit'), o = run('out');
+      T.push(['특수 조건 r/R=' + q2 + ': 굴러옴·제자리·멀어짐(미끄럼 없음)', i.a > 0.005 && Math.abs(c.a) < 1e-9 && o.a < -0.005 && !i.slip && !c.slip && !o.slip, [i.a, c.a, o.a].map(f2).join(' ')]);
+    }
+    const run = (n, c) => { const st = STEPS[n], P = Object.assign({}, st.fixed, c && st.cond[c]); return PH.spool(P.F, P.th / RAD, P.q, P.mu, SP.m, SP.R, SP.k, P.side === 'top'); };
+    T.push(['영상 1단계: 위쪽 줄은 당기는 쪽', run('L1').a > 0 && !run('L1').slip, f2(run('L1').a)]);
+    T.push(['영상 2단계: 20°는 당기는 쪽, 77°는 반대', run('L2', 'a').a > 0 && run('L2', 'b').a < 0 && !run('L2', 'a').slip && !run('L2', 'b').slip, '']);
+    T.push(['영상 3단계: 56°에서 정지', Math.abs(run('L3').a) < 1e-9 && !run('L3').slip, '']);
+    T.push(['영상 4단계: 40%는 당기는 쪽, 72%는 반대', run('L4', 'a').a > 0 && run('L4', 'b').a < 0 && !run('L4', 'a').slip && !run('L4', 'b').slip, '']);
+    T.push(['영상의 임계각 40% → 약 66°, 72% → 약 44°', Math.abs(Math.acos(0.4) * RAD - 66) < 1 && Math.abs(Math.acos(0.72) * RAD - 44) < 1, '']);
+    T.push(['영상 7단계: 원판이 고리보다 빠름', PH.ramp(0.5, 15 / RAD, 0.8).a > PH.ramp(PH.kShape(STEPS.L7.fixed), 15 / RAD, 0.8).a, '']);
+    T.push(['비교 화면 다섯 경우', CASES.map(c => outcome(runCase(c))).join('|') === '당기는 쪽 →|당기는 쪽 →|제자리|← 반대쪽|제자리에서 헛돎', CASES.map(c => outcome(runCase(c))).join('|')]);
+    T.push(['헛돌기: 힘을 줘도 중심 가속도 0, 미끄러지며 회전', Math.abs(runCase(CASES[4]).a) < 1e-9 && runCase(CASES[4]).al < 0 && runCase(CASES[4]).slip, f2(CASES[4].F)]);
+    return T;
+  },
+};
+
+</script>
+<script>
+"use strict";
+/* ============================ 공용 UI 프레임워크 (템플릿) ============================ */
+(function () {
+  const C = WS_CONFIG;
+  const $ = (id) => document.getElementById(id);
+  const P = {};
+  const ui = { tab: C.tabs[0].id, scenarioId: null, playing: false };
+  const lastScenarioOfTab = {};
+
+  function addDefaults(params) { (params || []).forEach(p => { if (!(p.key in P)) P[p.key] = p.value; }); }
+  C.scenarios.forEach(s => { addDefaults(s.params); addDefaults(s.choices); });
+  if (C.common_params) addDefaults(C.common_params.params);
+
+  function current() { return C.scenarios.find(s => s.id === ui.scenarioId); }
+  function scenariosOfTab(tab) { return C.scenarios.filter(s => s.tab === tab); }
+  function fmtVal(v, unit) {
+    if (!unit) return String(v);
+    return /^[°%′″]/.test(unit) ? v + unit : v + " " + unit;
+  }
+
+  function showError(where, e) {
+    const box = $("simError");
+    box.hidden = false;
+    box.textContent = "시뮬레이션 오류 (" + where + "): " + (e && e.message ? e.message : e);
+    console.error(e);
+  }
+  const SIMOBJ = (typeof SIM !== "undefined") ? SIM : null;
+  function call(hook, ...args) {
+    if (!SIMOBJ || typeof SIMOBJ[hook] !== "function") return undefined;
+    try { return SIMOBJ[hook](api, ...args); } catch (e) { showError(hook, e); return undefined; }
+  }
+
+  /* ---------- 렌더러 ---------- */
+  const wrap = $("sceneWrap");
+  const api = {
+    config: C, P,
+    get scenario() { return current(); },
+    get tab() { return ui.tab; },
+    get playing() { return ui.playing; },
+    setPlaying(b) { ui.playing = !!b; updatePlayButton(); },
+    boxHalf: (C.scene && C.scene.box_half) || 16,
+    sceneEl: wrap,
+    THREE: window.THREE || null,
+    scene: null, camera: null, renderer: null, controls: null,
+    canvas: null, ctx: null, width: 0, height: 0,
+    custom: $("customPanel"),
+    chart: {
+      canvas: $("chartCanvas"),
+      ctx: $("chartCanvas").getContext("2d"),
+      setHint(html) { $("chartHint").innerHTML = html; },
+    },
+    setReadout(rows) {
+      const tbl = $("readout");
+      tbl.innerHTML = "";
+      (rows || []).forEach(r => {
+        const tr = document.createElement("tr");
+        const a = document.createElement("td"); a.textContent = r[0];
+        const b = document.createElement("td"); b.textContent = r[1];
+        tr.append(a, b); tbl.appendChild(tr);
+      });
+    },
+    setNote(text) { $("readoutNote").textContent = text || ""; },
+    setStatus(text) { const el = $("wsStatus"); if (el) el.textContent = text || ""; },
+    setChoice(key, v) {
+      P[key] = v;
+      document.querySelectorAll('[data-ckey="' + key + '"] button').forEach(b => { b.className = b.dataset.val === String(v) ? "primary" : ""; });
+    },
+    goto(page) { showPage(page); },
+    setParam(key, v) {
+      P[key] = v;
+      const el = $("p_" + key); if (el) el.value = v;
+      const vEl = $("p_" + key + "_val"); if (vEl) vEl.textContent = fmtVal(v, vEl.dataset.unit);
+    },
+    refresh() { call("update"); },
+  };
+
+  function initRenderer() {
+    const sc = C.scene || {};
+    if (C.renderer === "three") {
+      if (!window.THREE) { showError("init", "Three.js를 불러오지 못했습니다 (인터넷 연결 확인)"); return false; }
+      const T = window.THREE;
+      api.scene = new T.Scene();
+      api.camera = new T.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 500);
+      const cp = sc.camera || [26, 20, 30];
+      api.camera.position.set(cp[0], cp[1], cp[2]);
+      api.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+      api.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      wrap.insertBefore(api.renderer.domElement, wrap.firstChild);
+      api.controls = new T.OrbitControls(api.camera, api.renderer.domElement);
+      api.controls.enableDamping = true;
+      api.controls.dampingFactor = 0.08;
+      api.controls.target.set(0, 0, 0);
+      api.scene.add(new T.AmbientLight(0xffffff, 0.55));
+      const dl = new T.DirectionalLight(0xffffff, 0.9);
+      dl.position.set(20, 30, 15);
+      api.scene.add(dl);
+      if (sc.grid !== false) api.scene.add(new T.GridHelper(api.boxHalf * 2, 16, 0x3a5a8a, 0x1f3352));
+      if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
+    } else {
+      api.canvas = document.createElement("canvas");
+      if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
+      wrap.insertBefore(api.canvas, wrap.firstChild);
+      api.ctx = api.canvas.getContext("2d");
+    }
+    window.addEventListener("resize", onResize);
+    onResize();
+    return true;
+  }
+
+  function onResize() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    api.width = w; api.height = h;
+    if (api.renderer) {
+      api.camera.aspect = w / h;
+      api.camera.updateProjectionMatrix();
+      api.renderer.setSize(w, h);
+    } else if (api.canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      api.canvas.width = Math.round(w * dpr);
+      api.canvas.height = Math.round(h * dpr);
+      api.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (ui.scenarioId) call("update");
+    }
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    if (api.controls) api.controls.update();
+    call("frame", 1 / 60);
+    if (api.renderer) api.renderer.render(api.scene, api.camera);
+  }
+
+  /* ---------- UI ---------- */
+  function renderTabs() {
+    const box = $("tabs");
+    box.innerHTML = "";
+    box.hidden = C.tabs.length < 2;
+    C.tabs.forEach(t => {
+      const b = document.createElement("button");
+      b.textContent = t.label;
+      b.className = t.id === ui.tab ? "active" : "";
+      b.addEventListener("click", () => switchTab(t.id));
+      box.appendChild(b);
+    });
+  }
+
+  function renderPicker() {
+    const box = $("scenarioPicker");
+    const list = scenariosOfTab(ui.tab);
+    box.innerHTML = "";
+    box.hidden = list.length < 2;
+    list.forEach(s => {
+      const b = document.createElement("button");
+      b.textContent = s.name;
+      b.className = s.id === ui.scenarioId ? "active" : "";
+      b.addEventListener("click", () => selectScenario(s.id));
+      box.appendChild(b);
+    });
+  }
+
+  function sliderEl(p) {
+    const div = document.createElement("div");
+    div.className = "param";
+    const label = document.createElement("label");
+    label.textContent = p.label + " ";
+    const val = document.createElement("span");
+    val.className = "val"; val.id = "p_" + p.key + "_val"; val.dataset.unit = p.unit || "";
+    val.textContent = fmtVal(P[p.key], p.unit);
+    label.appendChild(val);
+    const inp = document.createElement("input");
+    inp.type = "range"; inp.id = "p_" + p.key;
+    inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = P[p.key];
+    inp.addEventListener("input", () => {
+      const v = parseFloat(inp.value);
+      P[p.key] = v;
+      val.textContent = fmtVal(v, p.unit);
+      call("update");
+    });
+    div.append(label, inp);
+    return div;
+  }
+
+  function choiceEl(c) {
+    const row = document.createElement("div");
+    row.className = "row"; row.style.marginBottom = "8px"; row.dataset.ckey = c.key;
+    if (c.label) { const l = document.createElement("b"); l.style.fontSize = "0.9em"; l.textContent = c.label; row.appendChild(l); }
+    c.options.forEach(o => {
+      const b = document.createElement("button");
+      b.textContent = o.label;
+      b.className = P[c.key] === o.value ? "primary" : ""; b.dataset.val = String(o.value);
+      b.addEventListener("click", () => {
+        P[c.key] = o.value;
+        row.querySelectorAll("button").forEach(x => x.className = "");
+        b.className = "primary";
+        call("update");
+      });
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  function renderControls() {
+    const s = current();
+    const body = $("scenarioBody");
+    body.innerHTML = "";
+    if (s.desc || s.section) {
+      const p = document.createElement("p");
+      p.className = "hint"; p.style.marginBottom = "10px";
+      if (s.section) { const b = document.createElement("b"); b.textContent = s.section; p.appendChild(b); if (s.desc) p.appendChild(document.createTextNode(" — ")); }
+      if (s.desc) p.appendChild(document.createTextNode(s.desc));
+      body.appendChild(p);
+    }
+    const qk = new Set(s.quick || []);
+    const qbar = $("quickbar"); qbar.innerHTML = "";
+    const place = (key, el) => (qk.has(key) ? qbar : body).appendChild(el);
+    (s.choices || []).forEach(c => place(c.key, choiceEl(c)));
+    (s.params || []).forEach(p => place(p.key, sliderEl(p)));
+    if (s.animated) {
+      const st = document.createElement("div");
+      st.className = "hint"; st.id = "wsStatus";
+      st.textContent = s.status_hint || "";
+      body.appendChild(st);
+      const row = document.createElement("div");
+      row.className = "controls-row";
+      const play = document.createElement("button");
+      play.id = "playBtn"; play.className = "primary";
+      play.addEventListener("click", () => { ui.playing = !ui.playing; updatePlayButton(); });
+      const reset = document.createElement("button");
+      reset.textContent = "↺ 리셋";
+      reset.addEventListener("click", () => { ui.playing = false; updatePlayButton(); call("reset"); call("update"); });
+      row.append(play, reset);
+      body.appendChild(row);
+      updatePlayButton();
+    }
+    const cp = C.common_params;
+    if (cp && s.use_common !== false) {
+      const hr = document.createElement("hr");
+      hr.style.cssText = "margin:10px 0;border:none;border-top:1px solid var(--border)";
+      body.appendChild(hr);
+      if (cp.title) { const b = document.createElement("b"); b.style.fontSize = "0.9em"; b.textContent = cp.title; body.appendChild(b); }
+      cp.params.forEach(p => place(p.key, sliderEl(p)));
+    }
+    qbar.hidden = !qbar.children.length;
+  }
+
+  function updatePlayButton() {
+    const b = $("playBtn");
+    if (b) b.textContent = ui.playing ? "⏸ 일시정지" : "▶ 재생";
+  }
+
+  function renderFormula() {
+    const s = current();
+    const body = $("formulaBody");
+    body.innerHTML = (s.formula || []).map(f =>
+      (f.eq_html ? `<div class="eq">${f.eq_html}</div>` : "") + (f.text_html || "")
+    ).join("");
+  }
+
+  function renderMisconception() {
+    const s = current();
+    const panel = $("misconceptionPanel");
+    panel.innerHTML = "";
+    panel.hidden = !s.misconception;
+    if (!s.misconception) return;
+    const box = document.createElement("div");
+    box.className = "misconception";
+    const b = document.createElement("b");
+    b.textContent = s.misconception_title || "💡 흔한 오개념";
+    box.append(b, document.createElement("br"), document.createTextNode(s.misconception));
+    panel.appendChild(box);
+  }
+
+  function enterScenario() {
+    ui.playing = false;
+    const s = current();
+    $("graphPanel").hidden = !s.chart;
+    $("chartHint").innerHTML = "";
+    api.custom.innerHTML = "";
+    api.setReadout([]); api.setNote("");
+    renderPicker(); renderControls(); renderFormula(); renderMisconception();
+    call("enter");
+    call("update");
+  }
+
+  function selectScenario(id) {
+    ui.scenarioId = id;
+    lastScenarioOfTab[ui.tab] = id;
+    enterScenario();
+  }
+
+  function switchTab(tab) {
+    ui.tab = tab;
+    renderTabs();
+    selectScenario(lastScenarioOfTab[tab] || scenariosOfTab(tab)[0].id);
+  }
+
+  function renderLegend() {
+    const box = $("legend");
+    (C.legend || []).forEach(l => {
+      const span = document.createElement("span");
+      const sw = document.createElement("i");
+      sw.className = "swatch" + (l.shape === "bar" ? " bar" : "");
+      sw.style.background = l.color;
+      span.append(sw, document.createTextNode(l.label));
+      box.appendChild(span);
+    });
+  }
+
+  function runSelfTests() {
+    if (!SIMOBJ || typeof SIMOBJ.tests !== "function") { console.log("물리 검증 항목 없음"); return; }
+    let results = [];
+    try { results = SIMOBJ.tests() || []; } catch (e) { showError("tests", e); return; }
+    console.log("=== " + C.title + " 물리 검증 ===");
+    let pass = 0;
+    for (const [name, ok, detail] of results) {
+      console.log(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? " — " + detail : ""}`);
+      if (ok) pass++;
+    }
+    console.log(pass === results.length ? "모든 검증 통과" : "일부 검증 실패 — 콘솔 확인 필요");
+    window.__wsSelfTest = { pass, total: results.length };
+  }
+
+
+  /* ---------- 학습 페이지 · 보고서 (선택) ---------- */
+  const PAGES = C.pages || [];
+  const REPORT = C.report || null;
+  const pageIds = [];
+  let curPage = "sim";
+  function showPage(id) {
+    if (!pageIds.includes(id)) id = "sim";
+    curPage = id; document.body.dataset.page = id;
+    document.querySelectorAll("#pageHost .page").forEach(el => el.classList.toggle("active", el.dataset.page === id));
+    $("simView").style.display = id === "sim" ? "" : "none";
+    document.querySelectorAll("#pageNav button[data-page]").forEach(b => { b.classList.toggle("active", b.dataset.page === id); if (b.dataset.page === id) b.classList.add("seen"); });
+    if (id === "sim") onResize();
+    if (id === "report" || document.body.classList.contains("split")) refreshReport();
+    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+    window.scrollTo({ top: 0 });
+  }
+  function setSplit(on) {
+    if (on && window.innerWidth < 1100) { alert("분할뷰는 화면 가로 1100px 이상에서 쓸 수 있어요."); return; }
+    document.body.classList.toggle("split", on);
+    const b = $("splitBtn"); if (b) b.textContent = on ? "◫ 분할뷰 끄기" : "◫ 보고서 나란히 쓰기";
+    if (on) { if (curPage === "report") showPage("sim"); refreshReport(); }
+    onResize();
+  }
+  function buildPages() {
+    if (!PAGES.length && !REPORT) { pageIds.push("sim"); return; }
+    const nav = $("pageNav"); nav.hidden = false;
+    const order = [];
+    PAGES.filter(p => p.position !== "after").forEach(p => order.push(p));
+    order.push({ id: "sim", label: C.sim_label || "🕹 시뮬레이션" });
+    PAGES.filter(p => p.position === "after").forEach(p => order.push(p));
+    if (REPORT) order.push({ id: "report", label: REPORT.label || "📝 보고서" });
+    order.forEach((p, i) => {
+      pageIds.push(p.id);
+      const b = document.createElement("button"); b.dataset.page = p.id;
+      b.innerHTML = "<i>" + (i + 1) + "</i>" + p.label;
+      b.addEventListener("click", () => showPage(p.id));
+      nav.appendChild(b);
+      if (p.id !== "sim" && p.id !== "report") {
+        const sec = document.createElement("section"); sec.className = "page"; sec.dataset.page = p.id; sec.innerHTML = p.html || "";
+        $("pageHost").appendChild(sec);
+      }
+    });
+    if (REPORT) {
+      const sb = document.createElement("button"); sb.className = "split-btn on"; sb.id = "splitBtn"; sb.textContent = "◫ 보고서 나란히 쓰기";
+      sb.addEventListener("click", () => setSplit(!document.body.classList.contains("split")));
+      nav.appendChild(sb);
+      buildReport();
+    }
+    document.body.addEventListener("click", (ev) => {
+      const t = ev.target.closest("[data-go]"); if (!t) return;
+      ev.preventDefault(); const g = t.dataset.go;
+      if (g === "split") setSplit(true); else showPage(g);
+    });
+    window.addEventListener("resize", () => { if (window.innerWidth < 1100 && document.body.classList.contains("split")) setSplit(false); });
+    const h = (location.hash || "").slice(1);
+    showPage(pageIds.includes(h) ? h : order[0].id);
+  }
+  /* 보고서: 입력칸은 이 브라우저(localStorage)에만 저장. 이름·학번 칸은 두지 않는다. */
+  const REP_KEY = "wsreport:" + (C.title || "sim");
+  function repFields() { return (REPORT.sections || []).map(s => s.id); }
+  function buildReport() {
+    const R = REPORT, root = $("reportPage");
+    let h = "<h2>" + (R.title || "📝 실험보고서") + "</h2>" + (R.intro ? '<p class="hint">' + R.intro + "</p>" : "");
+    h += '<div class="rfield"><label>자동으로 들어오는 결과</label><div class="rauto" id="reportAuto">시뮬레이션에서 측정하면 여기에 나타나요.</div></div>';
+    (R.sections || []).forEach(sec => {
+      h += '<div class="rfield"><label for="rf_' + sec.id + '">' + sec.label + '</label><textarea id="rf_' + sec.id + '" placeholder="' + (sec.placeholder || "").replace(/"/g, "&quot;") + '"></textarea></div>';
+    });
+    h += '<div class="controls-row">' + (R.template_href ? '<a class="btnlink" href="' + R.template_href + '" download="' + (R.template_name || "") + '">⬇ 한글(.hwpx) 양식 받기</a>' : "") +
+      '<button class="primary" id="repPrint">🖨 인쇄 / PDF</button><button id="repHtml">⬇ HTML 저장</button><button id="repClear">초안 지우기</button></div>';
+    root.innerHTML = h;
+    try { const o = JSON.parse(localStorage.getItem(REP_KEY) || "null"); if (o) repFields().forEach(k => { if (typeof o[k] === "string") $("rf_" + k).value = o[k]; }); } catch (e) {}
+    repFields().forEach(k => $("rf_" + k).addEventListener("input", () => {
+      const o = {}; repFields().forEach(x => o[x] = $("rf_" + x).value);
+      try { localStorage.setItem(REP_KEY, JSON.stringify(o)); } catch (e) {}
+    }));
+    $("repPrint").addEventListener("click", () => { $("reportPrint").innerHTML = reportDoc(); window.print(); });
+    $("repHtml").addEventListener("click", () => {
+      const doc = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>' + (R.title || "보고서") + '</title></head><body>' + reportDoc() + "</body></html>";
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([doc], { type: "text/html" })); a.download = (R.file_name || "report") + ".html"; a.click(); URL.revokeObjectURL(a.href);
+    });
+    $("repClear").addEventListener("click", () => { if (confirm("쓴 내용을 모두 지울까요?")) { repFields().forEach(k => $("rf_" + k).value = ""); try { localStorage.removeItem(REP_KEY); } catch (e) {} } });
+    window.addEventListener("afterprint", () => { $("reportPrint").innerHTML = ""; });
+  }
+  const escH = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  function reportDoc() {
+    const R = REPORT;
+    return '<style>body{font-family:"Malgun Gothic",sans-serif;line-height:1.7}h2{border-bottom:1px solid #999;margin-top:1.1em}table{border-collapse:collapse}th,td{border:1px solid #999;padding:3px 8px}</style><h1>' + escH(R.title || "보고서") +
+      '</h1><p>반 · 번호 · 이름: ________________</p>' + '<h2>결과</h2>' + ($("reportAuto").innerHTML) +
+      (R.sections || []).map(s => "<h2>" + s.label + "</h2><p>" + (escH($("rf_" + s.id).value).replace(/\n/g, "<br>") || "&nbsp;") + "</p>").join("");
+  }
+  function refreshReport() {
+    if (!REPORT) return;
+    const html = call("reportAuto");
+    if (typeof html === "string") $("reportAuto").innerHTML = html;
+  }
+  api.report = { refresh: refreshReport };
+
+  /* ---------- 시작 ---------- */
+  if (C.scene && C.scene.min_width) wrap.style.minWidth = C.scene.min_width + "px";
+  $("readoutTitle").textContent = C.readout_title || "측정값";
+  $("hoverHint").textContent = (C.scene && C.scene.hint != null) ? C.scene.hint
+    : (C.renderer === "three" ? "마우스 드래그: 회전 · 휠: 확대/축소" : "");
+  $("projectorBtn").addEventListener("click", () => document.body.classList.toggle("projector"));
+  renderLegend();
+  if (!SIMOBJ) showError("load", "sim_js에 SIM 객체가 정의되지 않았습니다");
+  if (initRenderer()) {
+    call("init");
+    renderTabs();
+    switchTab(ui.tab);
+    animate();
+  }
+  buildPages();
+  runSelfTests();
+})();
+</script>
+
+</body>
+</html>
+<!--claude-meta
+category: mechanics
+slug: yoyo-lab
+icon: 🪀
+title: 요요와 관성모멘트 실험실
+desc: 요요·모양 경주·실패 당기기로 관성모멘트와 구름을 확인합니다
+-->

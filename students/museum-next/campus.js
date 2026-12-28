@@ -16,9 +16,16 @@ if (window.top !== window) $('home').style.display = 'none';
 const SPORTS = [
   { id: 'sp-volleyball', t: '배구 속 물리학', u: '../../mechanics/volleyball-impulse/index.html', thumb: '../../mechanics/volleyball-impulse/thumb.jpg' },
   { id: 'sp-hockey', t: '필드 하키 속 물리학', u: '../../mechanics/field-hockey/index.html', thumb: '../../mechanics/field-hockey/thumb.jpg' },
+  { id: 'sp-volleyball3', t: '스파이크 식스 3 (6인제 배구 게임)', u: '../../interdisciplinary/volleyball-match-3/index.html', thumb: '../../interdisciplinary/volleyball-match-3/thumb.jpg' },
   { id: 'sp-stickfive', t: '스틱 파이브 (5:5 필드 하키 게임)', u: '../../interdisciplinary/stick-five/index.html', thumb: '../../interdisciplinary/stick-five/thumb.jpg' },
 ];
 const isSport = w => /volleyball|field-hockey|stick-five/.test(w.u);
+// 사이트 시뮬 목록(catalog.json)에 없지만 전시하기로 한 실험 페이지(2026-12-28 사용자 지시). id가 'g-'면 썸네일 없이 제목판으로 건다.
+const EXTRA = [
+  ['prep', 'leap-interferometer', '손바닥 간섭계 — 3D 조립·도면·가상실험'],
+  ['prep', 'scraper-sound', '긁는 소리의 과학 — 빨래판에서 어까지'],
+  ['prep', 'grating-scan', '회절격자 실험 · 각도 스캔 장치 만들기'],
+].map(([room, dir, t]) => ({ room, w: { id: 'g-' + dir, t, u: `../../labs/${dir}/index.html`, k: 't' } }));
 // 1~4층 방: 복도를 따라 걷는 순서. 시뮬레이션은 catalog.json의 field로, 학생 작품은 works.json의 묶음으로 나눈다.
 const room = (key, name, sub, color, fields = []) => ({ key, name, sub, color, fields });
 const FLOORS = [
@@ -50,6 +57,8 @@ function assign() {
     const r = ROOMS.find(r => r.fields.includes(x.field));
     if (r) rooms[r.key].push(w); else console.warn('갈 곳 없는 분야', x.field, x.href);
   }
+  for (const s of SPORTS) if (!sports.some(w => w.u === s.u)) sports.push({ ...s, k: 't' });   // 목록에 없는 스포츠 게임
+  for (const e of EXTRA) if (!seen.has(e.w.u)) rooms[e.room].push(e.w);       // 나중에 목록에 올라가면 위에서 한 번만 걸린다
   for (const w of teacher) if (!seen.has(w.u)) rooms[/doppler/.test(w.u) ? 'prep' : 'art'].push(w);   // 목록에 없는 교사 자료
   return { rooms, sports };
 }

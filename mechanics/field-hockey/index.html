@@ -39,6 +39,7 @@ aside{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 76px);o
 .ans{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 figure{margin:0}figure img{width:100%;height:118px;object-fit:cover;border-radius:10px;display:block}
 figcaption{font-size:13px;color:var(--sub)}
+@media(min-width:901px){body.t4 #wrap{height:clamp(300px,calc(100vh - 266px),620px)}}
 @media(max-width:900px){
   main{grid-template-columns:minmax(0,1fr)}
   aside{max-height:none;overflow:visible}
@@ -4328,6 +4329,25 @@ const HK = (() => {
 })();
 if (typeof module !== 'undefined') module.exports = HK;
 
+/* 시뮬 전용: 속이 찬 균일한 공, 평평한 바닥. q = 치는 높이(중심에서 위로 h/R). 친 직후 ω₀R = 2.5·q·v₀ (수평 충격량).
+   마찰계수는 화면에서 바꾼다. 게임이 쓰는 phys.js 와 따로 둔다. */
+const RL = (() => {
+  const G = 9.8, R = 0.0365;
+  function info(v0, q, muk, mur) {
+    const w0 = 2.5 * q * v0, u0 = v0 - w0, s = Math.abs(u0) < 1e-9 ? 0 : Math.sign(u0), a = muk * G, ts = 2 * Math.abs(u0) / (7 * a);
+    const vs = v0 - s * a * ts, ds = v0 * ts - s * a * ts * ts / 2;
+    return { w0, u0, s, a, ts, vs, ds, end: ts + vs / (mur * G), total: ds + vs * vs / (2 * mur * G) };
+  }
+  function at(v0, q, muk, mur, t) {
+    const i = info(v0, q, muk, mur);
+    if (t < i.ts) { const v = v0 - i.s * i.a * t, wR = i.w0 + i.s * 2.5 * i.a * t; return { x: v0 * t - i.s * i.a * t * t / 2, v, wR, th: (i.w0 * t + i.s * 1.25 * i.a * t * t) / R, rolling: false }; }
+    const b = mur * G, u = Math.min(t - i.ts, i.vs / b), v = i.vs - b * u, th = (i.w0 * i.ts + i.s * 1.25 * i.a * i.ts * i.ts + i.vs * u - b * u * u / 2) / R;
+    return { x: i.ds + i.vs * u - b * u * u / 2, v, wR: v, th, rolling: true };
+  }
+  return { R, G, info, at };
+})();
+if (typeof module !== 'undefined') module.exports = RL;
+
 </script>
 <script>
 'use strict';
@@ -4415,39 +4435,76 @@ const rulesTab = {
 };
 
 /* ================= 1. 패스: 미끄럼 → 구름 ================= */
-const P = { v: 12, s: 'water', t: 0, run: false };
+const P = { v: 10, muk: .25, mur: .05, view: 'close', t: 0, run: false };
+const closeEnd = i => i.ts + .4;
+/* 근접 화면의 재생 배율: 출발과 전환 순간에는 10배 더 느리게 */
+const speedAt = (i, t) => t < .04 || Math.abs(t - i.ts) < .04 ? .01 : .1;
+function arrowLine(x1, y1, x2, col, w = 4) { if (Math.abs(x2 - x1) < 4) return; const s = Math.sign(x2 - x1); line(x1, y1, x2, y1, col, w); line(x2, y1, x2 - s * 8, y1 - 5, col, w); line(x2, y1, x2 - s * 8, y1 + 5, col, w); }
+/* 공을 따라가는 화면: 공은 제자리, 바닥이 뒤로 흐른다. 빨간 점이 지나간 자취를 땅 기준으로 그린다 */
+function lane(top, hh, q, title, sub) {
+  const gy = top + hh - 24, r = Math.max(16, Math.min(46, (hh - 62) / 2, W * .09)), cx = W * .66, cy = gy - r, s = r / RL.R;
+  const st = RL.at(P.v, q, P.muk, P.mur, P.t), at = tt => RL.at(P.v, q, P.muk, P.mur, tt);
+  c.fillStyle = '#1f7a8c'; c.fillRect(0, gy, W, 6);
+  for (let m = Math.floor((st.x - cx / s) / .1); m <= (st.x + (W - cx) / s) / .1; m++) { const x = cx + (m * .1 - st.x) * s; line(x, gy, x - 5, gy + 6, '#bfe6ee', 1.5); }
+  /* 자취 */
+  c.save(); c.strokeStyle = '#ff8a6c'; c.lineWidth = 2; c.beginPath(); let started = false;
+  const back = Math.min(P.t, cx / s / Math.max(1, st.v) * 1.3);
+  for (let k = 0; k <= 240; k++) { const tt = P.t - back + back * k / 240, b = at(tt), x = cx + (b.x - st.x) * s + r * Math.sin(b.th), y = cy - r * Math.cos(b.th); started ? c.lineTo(x, y) : c.moveTo(x, y); started = true; }
+  c.stroke(); c.restore();
+  c.save(); c.globalAlpha = .93; dot(cx, cy, r, '#f7f7f2', '#334'); c.restore();
+  const px = cx + r * Math.sin(st.th), py = cy - r * Math.cos(st.th); line(cx, cy, px, py, '#b9b9ae', 2); dot(px, py, Math.max(5, r * .14), '#d9442f');
+  const u = st.v - st.wR, k = Math.min(W * .3, 170) / 25;
+  arrowLine(cx, cy, cx + st.v * k, '#2d6cdf');                                   // 중심 속력
+  arrowLine(cx, gy - 3, cx + u * k, '#ff5a3c');                                  // 접촉점 속력
+  if (!st.rolling) arrowLine(cx, gy + 4, cx - Math.sign(u) * Math.min(60, W * .14), '#ffd23f', 5);   // 마찰력
+  else dot(cx, gy, 5, '#8dffb0');
+  text(title, 10, top + 14, '#fff', 13); text(sub(st), 10, gy + 20, st.rolling ? '#8dffb0' : '#ffd0c2', 12);
+}
 const passTab = {
   name: '② 패스',
   init() {
-    group('바닥', Object.entries(HK.SURF).map(([k, v]) => [k, v.name]), () => P.s, v => { P.s = v; P.t = 0; P.run = false; });
-    slider('치는 속력', 5, 25, 1, ' m/s', () => P.v, v => { P.v = v; P.t = 0; P.run = false; });
+    group('화면', [['close', '접촉점 따라가기'], ['full', '전체 길']], () => P.view, v => { if (v === P.view) return; P.view = v; P.t = 0; P.run = false; select(1); });
     action('▶ 패스', () => { P.t = 0; P.run = true; });
-    group('재생', [[1, '실제'], [.15, '느리게']], () => P.slow || 1, v => P.slow = v);
-    ask('민 공은 출발하자마자 구를까요?', ['바로 구른다', '처음엔 미끄러지다가 구른다', '끝까지 미끄러진다'], 1, '바닥의 마찰이 공을 돌리기 시작해, 속력이 처음의 5/7이 되면 미끄럼 없이 구릅니다.');
-    why('<h2>미끄럼에서 구름으로</h2><div class="eq">구를 때 속력 = 5/7 · v₀</div><div class="eq">미끄러진 거리 = 12v₀² / (49 μg)</div><p>미끄러지는 동안 마찰력은 공을 <b>느리게</b> 하면서 <b>돌립니다</b>. 바닥에 물을 뿌리면 마찰이 작아져 더 멀리 가고 덜 튑니다.</p><p class="small">속이 찬 균일한 공, 평평한 바닥으로 가정. 마찰 계수는 예시 값.</p>');
+    slider('치는 속력', 5, 25, 1, ' m/s', () => P.v, v => { P.v = v; P.t = 0; P.run = false; });
+    slider('미끄럼 마찰 계수', .1, .6, .05, '', () => P.muk, v => { P.muk = v; P.t = 0; P.run = false; });
+    slider('구름 저항 계수', .03, .15, .01, '', () => P.mur, v => { P.mur = v; P.t = 0; P.run = false; });
+    this.time = null;
+    if (P.view === 'close') { const l = slider('장면 넘기기(시각)', 0, 1, .001, '', () => 0, v => { P.t = v * closeEnd(RL.info(P.v, 0, P.muk, P.mur)); P.run = false; }); this.time = [l.querySelector('input'), l.querySelector('output')]; }
+    else group('재생', [[1, '실제'], [.15, '느리게']], () => P.slow || 1, v => P.slow = v);
+    ask('친 공은 출발하자마자 구를까요?', ['바로 구른다', '처음엔 미끄러지다가 구른다', '끝까지 미끄러진다'], 1, '바닥의 마찰이 공을 돌리기 시작해, 속력이 처음의 5/7이 되면 미끄럼 없이 구릅니다.');
+    why('<h2>미끄러짐과 구름</h2><p><b>미끄러질 때</b> 접촉점이 바닥을 긁습니다. 마찰력(노란 화살표)이 공을 느리게 하면서 돌립니다.</p><div class="eq">접촉점 속력 = v − ωR</div><p><b>v = ωR</b> 이 되면 접촉점이 순간적으로 멈춥니다. 빨간 점의 자취가 바닥에서 뾰족하게 꺾입니다. 그 뒤에는 훨씬 작은 구름 저항만 받습니다.</p><div class="eq">구를 때 속력 = 5/7 · v₀ (μ 와 무관)</div><details><summary>왜 5/7 인가</summary><p class="small">마찰력 μmg 가 속력을 μg 만큼 줄이고, 돌림힘 μmgR 이 각속도를 키웁니다. 속이 찬 공은 관성 모멘트 I = ⅖mR² 이라 α = 5μg/2R 입니다.</p><div class="eq">v₀ − μg·t = (5/2)μg·t<br>t = 2v₀ / 7μg ,  v = 5v₀/7</div><p class="small">운동 에너지는 처음의 5/7만 남고 2/7는 마찰로 열이 됩니다. 속이 빈 얇은 공이라면 3/5 에서 구릅니다.</p></details><p class="small">속이 찬 균일한 공, 회전 없이 출발, 평평한 바닥으로 가정. 하키공으로 잰 마찰 계수를 찾지 못해 계수는 직접 바꾸는 값입니다. 젖은 잔디와 마른 잔디의 차이는 잔디와 시험 방법에 따라 다르게 보고됩니다.</p>');
+    if (P.view === 'close' && !reduce) { P.t = 0; P.run = true; }
   },
-  draw(t, dt) {
-    const end = HK.passEnd(P.v, P.s), r = HK.slide(P.v, P.s); if (P.run) { P.t += dt * (P.slow || 1); if (P.t >= end) { P.t = end; P.run = false; } }
-    const st = HK.passAt(P.v, P.s, P.t), total = HK.passAt(P.v, P.s, end).x;
-    c.fillStyle = '#10243a'; c.fillRect(0, 0, W, H); const gy = H * .5; c.fillStyle = HK.SURF[P.s].muk < .3 ? '#1f7a8c' : P.s === 'dry' ? '#1d7a55' : '#4f7a2a'; c.fillRect(0, gy, W, 40);
-    /* 위: 공이 가는 전체 길 */
+  draw(t, dt) { c.fillStyle = '#10243a'; c.fillRect(0, 0, W, H); P.view === 'close' ? this.close(dt) : this.full(dt); },
+  close(dt) {
+    const i = RL.info(P.v, 0, P.muk, P.mur), end = closeEnd(i), slow = speedAt(i, P.t);
+    if (P.run) { P.t = Math.min(end, P.t + dt * slow); if (P.t >= end) P.run = false; }
+    if (this.time) { this.time[0].value = P.t / end; this.time[1].textContent = P.t.toFixed(3) + ' s'; }
+    const st = RL.at(P.v, 0, P.muk, P.mur, P.t), cap = Math.abs(P.t - i.ts) < .04 ? '전환: 접촉점이 멈춘다 (v = ωR)' : st.rolling ? '구름: 작은 저항만 받는다' : P.t < .04 ? '출발: 거의 안 돌고 미끄러진다' : '마찰이 공을 돌리는 중';
+    text(P.run ? `느리게 보기 ×${slow}` : '멈춤 · 눈금 10 cm', 10, 18, '#a9bdd6', 12); text(cap, 10, 40, st.rolling || Math.abs(P.t - i.ts) < .04 ? '#8dffb0' : '#ffe14d', 15);
+    const hh = (H - 52) / 2;
+    lane(52, hh, 0, '① 민 공 (회전 없이 출발)', b => `접촉점 ${f1(Math.abs(b.v - b.wR))} m/s · ${b.rolling ? '구름' : '미끄러짐'}`);
+    lane(52 + hh, hh, .4, '② 처음부터 구르는 공', b => `접촉점 ${f1(Math.abs(b.v - b.wR))} m/s · 구름`);
+    values([['① 중심 속력 v', f1(st.v) + ' m/s'], ['① 돌기 속력 ωR', f1(st.wR) + ' m/s'], ['구르기 시작', `${f2(i.ts)} s, ${f1(i.ds)} m`], ['그때 속력', `${f1(i.vs)} m/s (${f2(i.vs / P.v)} v₀)`], ['멈출 때까지 ① / ②', `${f1(i.total)} / ${f1(RL.info(P.v, .4, P.muk, P.mur).total)} m`]]);
+  },
+  full(dt) {
+    const i = RL.info(P.v, 0, P.muk, P.mur), end = i.end; if (P.run) { P.t = Math.min(end, P.t + dt * (P.slow || 1)); if (P.t >= end) P.run = false; }
+    const st = RL.at(P.v, 0, P.muk, P.mur, P.t), total = i.total, gy = H * .5; c.fillStyle = '#1f7a8c'; c.fillRect(0, gy, W, 40);
     const x0 = Math.max(70, Math.min(130, W * .22)), sc = (W - x0 - 24) / total, bx = x0 + st.x * sc, br = 13;
-    c.fillStyle = 'rgba(217,84,47,.55)'; c.fillRect(x0, gy + 4, r.d * sc, 8); c.fillStyle = 'rgba(255,210,63,.55)'; c.fillRect(x0 + r.d * sc, gy + 4, (total - r.d) * sc, 8);
-    text('미끄러짐', x0, gy + 30, '#ffb59f'); text('구름', x0 + Math.max(62, r.d * sc + 8), gy + 30, '#ffe58a');
+    c.fillStyle = 'rgba(217,84,47,.55)'; c.fillRect(x0, gy + 4, i.ds * sc, 8); c.fillStyle = 'rgba(255,210,63,.55)'; c.fillRect(x0 + i.ds * sc, gy + 4, (total - i.ds) * sc, 8);
+    text('미끄러짐', x0, gy + 30, '#ffb59f'); text('구름', x0 + Math.max(62, i.ds * sc + 8), gy + 30, '#ffe58a');
     const step = [1, 2, 5, 10, 20, 40, 80, 200].find(n => n * sc >= 52) || 400; for (let m = 0; m <= total; m += step) { line(x0 + m * sc, gy + 40, x0 + m * sc, gy + 46); text(m + ' m', x0 + m * sc, gy + 60, '#a9bdd6', 12, 'center'); }
     const h = Math.min(140, gy - 30, (x0 - 14) / .61), sw = P.run && P.t < .25 ? P.t * 160 : 0; striker(x0 - 14 - h * .31, gy, h, x0 - 14 + Math.min(14, sw * .6), gy - 4);
     ball(bx, gy - br, br, st.th % (Math.PI * 2));
-    /* 속도 화살표와 돌기 속도 */
-    const k = Math.min(W * .25, 160) / 25; const arrow = (y, v, col, label) => { if (v > .2) { line(bx, y, bx + v * k, y, col, 4); line(bx + v * k, y, bx + v * k - 8, y - 5, col, 4); line(bx + v * k, y, bx + v * k - 8, y + 5, col, 4); } text(label, bx, y - 8, col, 13, 'center'); };
-    arrow(gy - 62, st.v, '#fff', `중심 속력 v = ${f1(st.v)}`); arrow(gy - 36, st.w * HK.R, '#ffd23f', `ωR = ${f1(st.w * HK.R)}`);
-    /* 아래: v-t, ωR-t 그래프 */
+    const k = Math.min(W * .25, 160) / 25; const arrow = (y, v, col, label) => { if (v > .2) arrowLine(bx, y, bx + v * k, col); text(label, bx, y - 8, col, 13, 'center'); };
+    arrow(gy - 62, st.v, '#fff', `중심 속력 v = ${f1(st.v)}`); arrow(gy - 36, st.wR, '#ffd23f', `ωR = ${f1(st.wR)}`);
     const L = 46, R = W - 16, top = gy + 80, bot = H - 26; if (bot - top > 60) {
       const X = tt => L + tt / end * (R - L), Y = v => bot - v / P.v * (bot - top);
       line(L, top, L, bot, '#6f8db3'); line(L, bot, R, bot, '#6f8db3'); text(`시간 ${f1(end)} s`, R, bot + 18, '#a9bdd6', 12, 'right'); text(`속력 (최대 ${f1(P.v)} m/s)`, L + 8, top - 2, '#a9bdd6', 12);
-      for (const [fn, col] of [[s => s.v, '#fff'], [s => s.w * HK.R, '#ffd23f']]) { c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); for (let i = 0; i <= 120; i++) { const tt = end * i / 120, y = Y(fn(HK.passAt(P.v, P.s, tt))); i ? c.lineTo(X(tt), y) : c.moveTo(X(tt), y); } c.stroke(); }
-      line(X(r.t), top, X(r.t), bot, '#d9542f', 1.5, [4, 4]); line(X(P.t), top, X(P.t), bot, '#fff', 1);
+      for (const [key, col] of [['v', '#fff'], ['wR', '#ffd23f']]) { c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); for (let n = 0; n <= 120; n++) { const tt = end * n / 120, y = Y(RL.at(P.v, 0, P.muk, P.mur, tt)[key]); n ? c.lineTo(X(tt), y) : c.moveTo(X(tt), y); } c.stroke(); }
+      line(X(i.ts), top, X(i.ts), bot, '#d9542f', 1.5, [4, 4]); line(X(P.t), top, X(P.t), bot, '#fff', 1);
     }
-    values([['지금 속력 v', f1(st.v) + ' m/s'], ['돌기 속력 ωR', f1(st.w * HK.R) + ' m/s'], ['상태', st.rolling ? '구름' : '미끄러짐'], ['구르기 시작', `${f2(r.t)} s, ${f1(r.d)} m`], ['그때 속력', f1(r.v) + ' m/s'], ['멈출 때까지 거리', f1(total) + ' m']]);
+    values([['지금 속력 v', f1(st.v) + ' m/s'], ['상태', st.rolling ? '구름' : '미끄러짐'], ...[.1, .25, .5].map(m => { const j = RL.info(P.v, 0, m, P.mur); return [`μ=${m}: 구르기까지`, `${f1(j.ds)} m, ${f2(j.vs / P.v)} v₀`]; }), ['멈출 때까지 거리', f1(total) + ' m']]);
   }
 };
 
@@ -4487,9 +4544,50 @@ const bounceTab = {
 
 /* ================= 3. 히트와 플릭 ================= */
 const S = { type: 'hit', v: 30, ang: 2, d: 15, drag: true, t: -1, rule: '5s' };
+const I = { q: 0, t: -1 }, TAU = .0015;                          // 히트 접촉 시간: 문헌 검색 요약값(원문 미확인)
+const impact = {
+  init() {
+    action('▶ 충돌', () => I.t = 0);
+    slider('공 속력', 12, 36, 1, ' m/s', () => S.v, v => { S.v = v; I.t = -1; });
+    slider('치는 높이(중심에서)', -.5, .5, .1, ' R', () => I.q, v => { I.q = Math.round(v * 10) / 10; I.t = -1; });
+    ask('공의 중심보다 위쪽을 수평으로 치면 어떻게 될까요?', ['중심을 칠 때와 같다', '미끄러짐 없이 바로 구를 수 있다', '항상 뒤로 돈다'], 1, '중심에서 반지름의 0.4배 위를 치면 친 순간부터 v = ωR 입니다. 그보다 아래를 치면 덜 돌고, 중심 아래를 치면 거꾸로 돕니다.');
+    why('<h2>1.5 ms 동안 일어나는 일</h2><div class="eq">∫F dt = m·v (그래프의 넓이)</div><p>아주 짧은 시간에 큰 힘이 작용해 공이 정지 상태에서 v 까지 빨라집니다. 치는 곳이 중심에서 벗어나면 같은 충격량이 <b>회전</b>도 만듭니다.</p><div class="eq">ω·R = 2.5 (h/R) v</div><p class="small">수평으로 치는 이상적인 모형입니다. 힘의 모양은 반 사인 곡선으로 가정했고, 접촉 시간 0.0015 s 는 문헌 검색 요약값(원문 미확인)입니다. 찌그러짐은 과장해 그렸습니다.</p>');
+    if (!reduce) I.t = 0;
+  },
+  draw(dt) {
+    if (I.t >= 0 && I.t < .006) I.t = Math.min(.006, I.t + dt / 1000);
+    const t = Math.max(0, I.t), v = S.v, J = HK.M * v, peak = Math.PI * J / (2 * TAU), u = Math.min(1, t / TAU), vv = v * (1 - Math.cos(Math.PI * u)) / 2;
+    const F = t < TAU ? peak * Math.sin(Math.PI * u) : 0, x = t < TAU ? v * (t - TAU / Math.PI * Math.sin(Math.PI * u)) / 2 : v * TAU / 2 + v * (t - TAU);
+    const w = 2.5 * I.q * v / RL.R, th = t < TAU ? w * (t - TAU / Math.PI * Math.sin(Math.PI * u)) / 2 : w * (TAU / 2 + t - TAU);
+    const gy = Math.round(H * .56), r = Math.max(22, Math.min(60, H * .12, W * .11)), s = r / RL.R, bx = W * .36 + x * s, cy = gy - r, sq = F / peak * .14;
+    c.fillStyle = '#1f7a8c'; c.fillRect(0, gy, W, 8);
+    text(I.t >= 0 && I.t < .006 ? '약 1000배 느리게' : '▶ 충돌 을 누르세요', 10, 18, '#a9bdd6', 12);
+    const state = I.q === .4 ? '바로 구름' : I.q < 0 ? '거꾸로 도는 회전' : I.q === 0 ? '회전 없이 출발' : I.q < .4 ? '덜 도는 회전: 미끄러짐' : '더 도는 회전: 미끄러짐';
+    text(state, 10, 40, '#ffe14d', 15);
+    /* 공(치는 동안 앞뒤로 눌림) */
+    c.save(); c.translate(bx, gy); c.scale(1 - sq, 1 + sq * .5); dot(0, -r, r, '#f7f7f2', '#334'); c.restore();
+    line(bx, cy, bx + r * .8 * Math.sin(th), cy - r * .8 * Math.cos(th), '#b9b9ae', 2); dot(bx + r * .8 * Math.sin(th), cy - r * .8 * Math.cos(th), r * .12, '#d9442f');
+    /* 스틱 머리: 접촉 동안은 공에 붙어 있다가 조금 느려져 따라간다 */
+    const hy = cy - I.q * r, half = Math.sqrt(1 - I.q * I.q) * r * (1 - sq), sx = t < TAU ? bx - half : W * .36 + v * TAU / 2 * s - half + (t - TAU) * v * .45 * s;
+    const lead = I.t < 0 ? 18 : 0; c.save(); c.lineCap = 'round'; line(sx - lead - 46, hy - r * 2.2, sx - lead - 12, hy, '#c98a4b', 10); line(sx - lead - 12, hy, sx - lead - 7, hy, '#c98a4b', 14); c.restore();
+    line(bx - r - 4, cy, bx + r + 4, cy, 'rgba(45,108,223,.7)', 1, [3, 3]); dot(sx - lead, hy, 4, '#ffd23f');
+    if (vv > .5) arrowLine(bx, gy - 2 * r - 12, bx + vv * Math.min(W * .2, 130) / 36, '#2d6cdf');
+    /* 힘-시간 그래프 */
+    const L = 46, R = W - 16, top = gy + 40, bot = H - 24; if (bot - top > 40) {
+      const X = tt => L + tt / (TAU * 2) * (R - L), Y = f => bot - f / (Math.PI * HK.M * 36 / (2 * TAU)) * (bot - top);
+      line(L, top, L, bot, '#6f8db3'); line(L, bot, R, bot, '#6f8db3'); text('힘 F', L + 6, top - 4, '#a9bdd6', 12); text('3 ms', R, bot + 17, '#a9bdd6', 12, 'right');
+      c.beginPath(); c.moveTo(X(0), bot); for (let n = 0; n <= 60; n++) { const tt = TAU * n / 60; c.lineTo(X(tt), Y(peak * Math.sin(Math.PI * n / 60))); } c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.stroke();
+      c.save(); c.beginPath(); c.rect(L, top - 10, X(Math.min(t, TAU)) - L, bot - top + 10); c.clip(); c.beginPath(); c.moveTo(X(0), bot); for (let n = 0; n <= 60; n++) c.lineTo(X(TAU * n / 60), Y(peak * Math.sin(Math.PI * n / 60))); c.fillStyle = 'rgba(255,210,63,.4)'; c.fill(); c.restore();
+    }
+    const fin = RL.info(v, I.q, .25, .05);
+    values([['시각', (t * 1000).toFixed(2) + ' ms'], ['힘', Math.round(F) + ' N (최대 ' + Math.round(peak) + ')'], ['공 속력', f1(vv) + ' m/s'], ['친 직후 ωR', f1(2.5 * I.q * v) + ' m/s'], ['구르기 시작할 때 속력', `${f1(fin.vs)} m/s (${f2(fin.vs / v)} v)`]]);
+  }
+};
 const shotTab = {
   name: '④ 히트·플릭',
   init() {
+    group('화면', [['path', '날아가는 길'], ['impact', '충돌 확대']], () => S.view || 'path', v => { if (v === (S.view || 'path')) return; S.view = v; S.t = -1; select(3); });
+    if (S.view === 'impact') return impact.init();
     group('치는 법', [['hit', '히트'], ['flick', '드래그 플릭']], () => S.type, v => { S.type = v; S.v = v === 'hit' ? 30 : 24; S.ang = v === 'hit' ? 2 : 8; S.t = -1; select(3); });
     group('공기 저항', [[true, '있음'], [false, '없음']], () => S.drag, v => { S.drag = v; S.t = -1; });
     group('규칙', [['5s', '5s 히트 구역'], ['pc', '11인제 코너 첫 슛']], () => S.rule, v => { S.rule = v; if (v === 'pc') S.d = 15; S.t = -1; select(3); });
@@ -4498,9 +4596,10 @@ const shotTab = {
     slider('골라인까지', 6.5, 20, 0.5, ' m', () => S.d, v => { S.d = v; S.t = -1; });
     action('▶ 슛', () => S.t = 0);
     ask('같은 속력의 공이 될 때, 히트와 플릭 중 손이 더 큰 힘을 내야 하는 것은?', ['히트', '드래그 플릭', '같다'], 0, '운동량 변화(충격량)는 같지만 히트는 닿는 시간이 아주 짧아 평균 힘이 훨씬 큽니다.');
-    why('<h2>충격량 = 운동량의 변화</h2><div class="eq">F평균 · Δt = m · v</div><p><b>히트</b>는 긴 스틱을 휘둘러 순간에 칩니다. <b>드래그 플릭</b>은 공을 스틱에 실어 길게 끌며 속력을 줍니다.</p><p><b>460 mm(골대 뒤판 높이)</b>: 11인제 페널티 코너의 첫 슛이 히트이거나, Hockey5s에서 중앙선~쿼터라인(골라인에서 10~20 m)에서 친 히트는 골라인에서 이보다 낮아야 득점입니다. 플릭은 높이 제한이 없지만 위험하면 반칙입니다.</p><p class="small">닿는 시간(히트 0.002 s, 플릭 0.2 s)과 공기 저항 계수는 예시 값. 땅에 닿은 뒤의 튐은 무시. 선행 연구의 드래그 플릭 공 속력은 약 22~29 m/s.</p>');
+    why('<h2>충격량 = 운동량의 변화</h2><div class="eq">F평균 · Δt = m · v</div><p><b>히트</b>는 긴 스틱을 휘둘러 순간에 칩니다. <b>드래그 플릭</b>은 공을 스틱에 실어 길게 끌며 속력을 줍니다.</p><p><b>460 mm(골대 뒤판 높이)</b>: 11인제 페널티 코너의 첫 슛이 히트이거나, Hockey5s에서 중앙선~쿼터라인(골라인에서 10~20 m)에서 친 히트는 골라인에서 이보다 낮아야 득점입니다. 플릭은 높이 제한이 없지만 위험하면 반칙입니다.</p><p class="small">닿는 시간(히트 0.0015 s, 플릭 0.2 s)과 공기 저항 계수는 예시 값. 땅에 닿은 뒤의 튐은 무시. 선행 연구의 드래그 플릭 공 속력은 약 22~29 m/s.</p>');
   },
   draw(t, dt) {
+    if (S.view === 'impact') { c.fillStyle = '#10243a'; c.fillRect(0, 0, W, H); return impact.draw(dt); }
     const r = HK.fly(S.v, rad(S.ang), S.d, S.drag), hit = S.type === 'hit';
     const limit = hit && (S.rule === 'pc' || (S.d >= 10 && S.d <= 20));
     const verdict = !r.reached ? ['골라인에 못 미침', '#ffb59f'] : r.h > HK.GOAL_H - HK.R ? ['골대 위로 벗어남', '#ffb59f'] : limit && r.h > HK.BOARD ? ['460 mm 초과 · 득점 인정 안 됨', '#ffb59f'] : ['골대 높이 안 · 득점 가능', '#8dffb0'];
@@ -4521,7 +4620,7 @@ const shotTab = {
     striker(x0 - 12 - h * .31, gy, h, head[0], Math.min(gy - 4, head[1]), 10, hit ? 28 : 45);
     ball(X(bp[0]), Y(bp[1]), 8, roll);
     if (S.t < 0 || S.t > windup + r.t / slow) text(verdict[0], W / 2, 48, verdict[1], 17, 'center'); else text(`느리게 보기 ×${slow}`, W / 2, 48, '#a9bdd6', 13, 'center');
-    const dtc = hit ? .002 : .2;
+    const dtc = hit ? TAU : .2;
     values([['운동량 변화 m·v', f2(HK.M * S.v) + ' kg·m/s'], ['닿는 시간(예시)', dtc + ' s'], ['평균 힘', Math.round(HK.M * S.v / dtc) + ' N'], ['골라인까지 시간', r.reached ? f2(r.t) + ' s' : '—'], ['골라인에서 높이', r.reached ? f2(r.h) + ' m' : '—'], ['골라인에서 속력', f1(r.vEnd) + ' m/s']]);
   }
 };
@@ -4562,7 +4661,7 @@ const keepTab = {
 
 const TABS = [rulesTab, passTab, bounceTab, shotTab, keepTab];
 let cur = -1;
-function select(i) { if (tab === keepTab) clearTimeout(keepTab.to); cur = i; tab = TABS[i]; lastVal = ''; $('ctl').textContent = ''; tab.init(); [...$('tabs').children].forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-selected', i === j); }); }
+function select(i) { if (tab === keepTab) clearTimeout(keepTab.to); cur = i; tab = TABS[i]; document.body.classList.toggle('t4', i === 3); lastVal = ''; $('ctl').textContent = ''; tab.init(); [...$('tabs').children].forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-selected', i === j); }); }
 TABS.forEach((t, i) => { const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.textContent = t.name; b.onclick = () => { if (i !== cur) { select(i); history.replaceState(null, '', '#' + (i + 1)); } }; $('tabs').append(b); });
 const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 cv.addEventListener('pointerdown', e => { if (tab.down) { try { cv.setPointerCapture(e.pointerId); } catch (x) { /* 캡처 없이도 동작 */ } tab.down(...at(e)); } });

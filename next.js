@@ -295,6 +295,7 @@
   /* ── 물리 게임: 만든 게임과 만드는 중인 게임을 한 곳에 ── */
   // local = 이 사이트 안의 게임(오른쪽 내용 영역에서 실행), full = 셸 밖 전체 화면으로 연다
   var GAMES = [
+    { id: 'volleyball3', ic: '🏐', t: '스파이크 식스 3 (Spike Six 3)', d: '6인제 남자 배구. 스토리 모드 〈마지막 여섯〉 10장과 선수 레벨, 만화풍 타격 장면, 긋기 길이로 고르는 토스(속공·시간차·후위).', full: 'interdisciplinary/volleyball-match-3/index.html' },
     { id: 'volleyball2', ic: '🏐', t: '스파이크 식스 2 (Spike Six 2)', d: '6인제 배구의 빠른 버전. 토스·공격 전개가 빨라졌고, 토스 칸을 제때 고르지 않으면 실점.', full: 'interdisciplinary/volleyball-match-2/index.html' },
     { id: 'stick-five', ic: '🏑', t: '스틱 파이브', d: '5:5 필드 하키. 공을 몰고 패스·슛·태클. 컴퓨터 난이도 3단계, 폰은 가로로.', full: 'interdisciplinary/stick-five/index.html' },
     // 숨김(2026-12-23) 1탄: { id: 'volleyball', ic: '🏐', t: '스파이크 식스 (Spike Six)', d: '컴퓨터·친구와 겨루는 6인제 배구. 서브·리시브·토스·스파이크·블로킹에 포물선·충격량·마그누스 효과, 작전과 로테이션까지.', local: 'interdisciplinary/volleyball-match/index.html' },

@@ -1,7 +1,7 @@
 // 3D 전시관 배경음악: 바흐 CC0 녹음 3곡(music/)을 차례로 반복한다. 입장 단추를 누를 때 시작(브라우저가 소리 자동 재생을 막기 때문).
 // 켬/끔 기억(localStorage 'museumBgm'), 작품을 크게 보는 동안은 소리를 낮추고, 탭이 가려지면 멈춘다.
 // 음량은 슬라이더(0~100, 기본 45, localStorage 'museumBgmVol'). 아이폰은 Audio.volume을 무시하므로 Web Audio의 GainNode로 조절한다.
-const TRACKS = ['music/prelude1.mp3', 'music/aria.mp3', 'music/var25.mp3'], DEFAULT = 45, DUCK = 0.27;   // DUCK: 작품을 열었을 때 음량에 곱하는 값
+const TRACKS = ['music/prelude1.mp3', 'music/aria.mp3', 'music/var25.mp3'].map(t => new URL(t, import.meta.url).href), DEFAULT = 45, DUCK = 0.27;   // DUCK: 작품을 열었을 때 음량에 곱하는 값
 export function initBgm(btn, slider) {
   const a = new Audio(); a.preload = 'none';
   let level = +localStorage.getItem('museumBgmVol'); if (!(level >= 0 && level <= 100) || localStorage.getItem('museumBgmVol') === null) level = DEFAULT;

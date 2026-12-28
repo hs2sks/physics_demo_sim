@@ -127,7 +127,7 @@ function buildFourth(data) {
   // 계단(복도 양 끝) → 야외
   for (const [sz, ry] of [[zStart - .1, Math.PI], [zEnd + .1, 0]]) {
     sign([['계단 ▼', 64], ['누르면 1층 밖으로 나가요', 26, '#cfe3f5']], 3, 2.6, '#38424d', g, 3.25, 1.3, sz, ry);
-    door(L, { go: 0 }, 3.25, 1.3, sz + (ry ? -.02 : .02), 3, 2.6, g, ry);
+    door(L, { go: 0, at: { x: 0, z: -46.5, yaw: Math.PI } }, 3.25, 1.3, sz + (ry ? -.02 : .02), 3, 2.6, g, ry);
   }
   let prevZ = zStart;
   for (const s of specs) {
@@ -249,7 +249,9 @@ function goLevel(i, instant, at) {
 }
 let mapT = null;       // 지도 좌표 변환
 function drawMap() {
-  const c = $('map'); if (c.hidden || cur < 0) return; const L = LV[cur], g = c.getContext('2d');
+  const c = $('map'); if (c.hidden || cur < 0) return;
+  c.style.top = document.querySelector('.hud').offsetHeight + 4 + 'px'; // 단추 줄이 접혀도 겹치지 않게
+  const L = LV[cur], g = c.getContext('2d');
   const all = L.map.map(m => m.r), x0 = Math.min(...all.map(r => r.x0)), x1 = Math.max(...all.map(r => r.x1)), z0 = Math.min(...all.map(r => r.z0)), z1 = Math.max(...all.map(r => r.z1));
   // 4층은 배치도처럼 가로로(걷는 방향 -z 가 오른쪽), 야외는 본관이 위
   const rot = cur === 1, uw = rot ? z1 - z0 : x1 - x0, vh = rot ? x1 - x0 : z1 - z0;
@@ -283,6 +285,8 @@ function init() {
   LV.forEach(L => { L.group.visible = false; scene.add(L.group); });
   const onsize = () => { ren.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); drawMap(); };
   addEventListener('resize', onsize);
+  // 좁은 화면·터치 기기는 지도를 접어 둔다(🗺 단추로 연다)
+  if (matchMedia('(pointer:coarse),(max-width:760px)').matches) { $('map').hidden = true; $('bmap').setAttribute('aria-pressed', 'false'); }
   ready = true; onsize();
   $('fl').innerHTML = LV.map((L, i) => `<button type="button" data-f="${i}" style="--ac:#3fa7d6">${L.short}</button>`).join('');
   $('wcount').textContent = `시안: 야외 ${LV[0].works.length}점 · 4층 ${LV[1].works.length}점`;
@@ -310,7 +314,7 @@ function pickAt(cx, cy) {
 }
 // 걸어가듯 다가가기. 가는 길이 벽으로 막혀 있으면 화면을 어둡게 했다가 옮긴다.
 function approach(m) {
-  if (m.go !== undefined) { goLevel(m.go); return; }
+  if (m.go !== undefined) { goLevel(m.go, false, m.at); return; }
   const e = LV[m.li].works[m.i], L = LV[cur], d = Math.hypot(e.stand.x - pos.x, e.stand.z - pos.z);
   let clear = true; for (let k = 1; k <= 20; k++) if (!free(L, pos.x + (e.stand.x - pos.x) * k / 20, pos.z + (e.stand.z - pos.z) * k / 20)) { clear = false; break; }
   if (d < 1.2 || RM || !clear) { Object.assign(pos, { x: e.stand.x, z: e.stand.z, yaw: e.yaw }); showWork(m.li, m.i, false); return; }

@@ -1,4 +1,4 @@
-// 3D 전시관 개편 시안: 외관·운동장 + 4층(과학실). 작품 목록·썸네일·기구 모형은 ../museum/ 것을 그대로 읽는다.
+// 3D 전시관: 외관·운동장 + 4층(과학실). 작품 목록·썸네일·기구 모형은 ../museum/ 것을 그대로 읽는다.
 // 공개 화면에는 학교 이름·호실 번호·반 표시를 쓰지 않는다. 전시에 쓰는 방만 이름을 붙인다.
 import * as T from 'three';
 import { startLive, EMOJIS, ACTIONS, ACTION_NAMES } from '../museum/live.js?v=20261220b';
@@ -289,7 +289,7 @@ function init() {
   if (matchMedia('(pointer:coarse),(max-width:760px)').matches) { $('map').hidden = true; $('bmap').setAttribute('aria-pressed', 'false'); }
   ready = true; onsize();
   $('fl').innerHTML = LV.map((L, i) => `<button type="button" data-f="${i}" style="--ac:#3fa7d6">${L.short}</button>`).join('');
-  $('wcount').textContent = `시안: 야외 ${LV[0].works.length}점 · 4층 ${LV[1].works.length}점`;
+  $('wcount').textContent = `야외 ${LV[0].works.length}점 · 4층 ${LV[1].works.length}점`;
   buildList();
   // 함께 보기: 운영 중인 전시관(0~5층)과 섞이지 않게 6·7번 층을 쓴다
   live = startLive({ T, scene, pos, getFloor: () => cur < 0 ? -1 : 6 + cur, ui: { status: liveStatus } });
@@ -394,5 +394,5 @@ jel.addEventListener('pointerup', jend); jel.addEventListener('pointercancel', j
 
 try { ren = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch (e) { ren = null; }
 if (ren && works && catalog) init();
-else { $('welcome').querySelector('.card').insertAdjacentHTML('beforeend', '<p style="color:#ffd9a0;margin-top:10px">화면을 열지 못했어요. 새로 고쳐 보거나 기존 전시관을 이용해 주세요.</p>'); $('enter').disabled = true; }
+else { $('welcome').querySelector('.card').insertAdjacentHTML('beforeend', '<p style="color:#ffd9a0;margin-top:10px">화면을 열지 못했어요. 새로 고쳐 보거나 「글 목록으로 보기」를 이용해 주세요.</p>'); $('enter').disabled = true; }
 window.__museum = { LV, free, pickAt, pos, goLevel, showWork, approach, cam, get cur() { return cur }, get ready() { return ready }, get paused() { return paused }, set paused(v) { paused = v } };

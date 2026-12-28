@@ -4440,30 +4440,24 @@ const closeEnd = i => i.ts + .4;
 /* 근접 화면의 재생 배율: 출발과 전환 순간에는 10배 더 느리게 */
 const speedAt = (i, t) => t < .04 || Math.abs(t - i.ts) < .04 ? .01 : .1;
 function arrowLine(x1, y1, x2, col, w = 4) { if (Math.abs(x2 - x1) < 4) return; const s = Math.sign(x2 - x1); line(x1, y1, x2, y1, col, w); line(x2, y1, x2 - s * 8, y1 - 5, col, w); line(x2, y1, x2 - s * 8, y1 + 5, col, w); }
-/* 공을 따라가는 화면: 공은 제자리, 바닥이 뒤로 흐른다. 빨간 점이 지나간 자취를 땅 기준으로 그린다 */
-function lane(top, hh, q, title, sub) {
-  const gy = top + hh - 24, r = Math.max(16, Math.min(46, (hh - 62) / 2, W * .09)), cx = W * .66, cy = gy - r, s = r / RL.R;
-  const st = RL.at(P.v, q, P.muk, P.mur, P.t), at = tt => RL.at(P.v, q, P.muk, P.mur, tt);
-  c.fillStyle = '#1f7a8c'; c.fillRect(0, gy, W, 6);
-  for (let m = Math.floor((st.x - cx / s) / .1); m <= (st.x + (W - cx) / s) / .1; m++) { const x = cx + (m * .1 - st.x) * s; line(x, gy, x - 5, gy + 6, '#bfe6ee', 1.5); }
-  /* 자취 */
-  c.save(); c.strokeStyle = '#ff8a6c'; c.lineWidth = 2; c.beginPath(); let started = false;
-  const back = Math.min(P.t, cx / s / Math.max(1, st.v) * 1.3);
-  for (let k = 0; k <= 240; k++) { const tt = P.t - back + back * k / 240, b = at(tt), x = cx + (b.x - st.x) * s + r * Math.sin(b.th), y = cy - r * Math.cos(b.th); started ? c.lineTo(x, y) : c.moveTo(x, y); started = true; }
-  c.stroke(); c.restore();
-  c.save(); c.globalAlpha = .93; dot(cx, cy, r, '#f7f7f2', '#334'); c.restore();
-  const px = cx + r * Math.sin(st.th), py = cy - r * Math.cos(st.th); line(cx, cy, px, py, '#b9b9ae', 2); dot(px, py, Math.max(5, r * .14), '#d9442f');
-  const u = st.v - st.wR, k = Math.min(W * .3, 170) / 25;
-  arrowLine(cx, cy, cx + st.v * k, '#2d6cdf');                                   // 중심 속력
-  arrowLine(cx, gy - 3, cx + u * k, '#ff5a3c');                                  // 접촉점 속력
-  if (!st.rolling) arrowLine(cx, gy + 4, cx - Math.sign(u) * Math.min(60, W * .14), '#ffd23f', 5);   // 마찰력
-  else dot(cx, gy, 5, '#8dffb0');
-  text(title, 10, top + 14, '#fff', 13); text(sub(st), 10, gy + 20, st.rolling ? '#8dffb0' : '#ffd0c2', 12);
+/* 빨간 점이 바닥에 닿은 곳(θ = π, 3π, …). θ 는 시간에 따라 늘기만 하므로 이분법으로 찾는다 */
+function stamps(v0, muk, mur, end) {
+  const out = [], last = RL.at(v0, 0, muk, mur, end).th;
+  for (let th = Math.PI; th <= last; th += 2 * Math.PI) { let lo = 0, hi = end; for (let n = 0; n < 40; n++) { const m = (lo + hi) / 2; if (RL.at(v0, 0, muk, mur, m).th < th) lo = m; else hi = m; } out.push({ t: hi, x: RL.at(v0, 0, muk, mur, hi).x }); }
+  return out;
+}
+const dist = d => d < 1 ? Math.round(d * 100) + ' cm' : f1(d) + ' m';
+/* 옆에서 본 공: 그림자, 둥근 음영, 공과 함께 도는 홈, 빨간 점 */
+function sideBall(x, gy, r, th) {
+  const cy = gy - r; c.save(); c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(x, gy + 2, r * .95, r * .16, 0, 0, 7); c.fill();
+  const g = c.createRadialGradient(x - r * .35, cy - r * .4, r * .1, x, cy, r); g.addColorStop(0, '#fff'); g.addColorStop(.7, '#e4e6e2'); g.addColorStop(1, '#9ea7a6'); c.fillStyle = g; c.beginPath(); c.arc(x, cy, r, 0, 7); c.fill();
+  for (const [rr, n, off] of [[.3, 5, 0], [.66, 10, .3]]) for (let i = 0; i < n; i++) { const a = th + off + i * 2 * Math.PI / n; dot(x + Math.sin(a) * r * rr, cy - Math.cos(a) * r * rr, r * .055, 'rgba(90,105,110,.55)'); }
+  dot(x + Math.sin(th) * r * .84, cy - Math.cos(th) * r * .84, r * .16, '#e0321f', '#7a1409'); c.restore();
 }
 const passTab = {
   name: '② 패스',
   init() {
-    group('화면', [['close', '접촉점 따라가기'], ['full', '전체 길']], () => P.view, v => { if (v === P.view) return; P.view = v; P.t = 0; P.run = false; select(1); });
+    group('화면', [['close', '가까이 보기'], ['full', '전체 길']], () => P.view, v => { if (v === P.view) return; P.view = v; P.t = 0; P.run = false; select(1); });
     action('▶ 패스', () => { P.t = 0; P.run = true; });
     slider('치는 속력', 5, 25, 1, ' m/s', () => P.v, v => { P.v = v; P.t = 0; P.run = false; });
     slider('미끄럼 마찰 계수', .1, .6, .05, '', () => P.muk, v => { P.muk = v; P.t = 0; P.run = false; });
@@ -4472,7 +4466,7 @@ const passTab = {
     if (P.view === 'close') { const l = slider('장면 넘기기(시각)', 0, 1, .001, '', () => 0, v => { P.t = v * closeEnd(RL.info(P.v, 0, P.muk, P.mur)); P.run = false; }); this.time = [l.querySelector('input'), l.querySelector('output')]; }
     else group('재생', [[1, '실제'], [.15, '느리게']], () => P.slow || 1, v => P.slow = v);
     ask('회전 없이 출발한 공은 바로 구를까요?', ['바로 구른다', '처음엔 미끄러지다가 구른다', '끝까지 미끄러진다'], 1, '바닥의 마찰이 공을 돌리기 시작해, 속력이 처음의 5/7이 되면 미끄럼 없이 구릅니다.');
-    why('<h2>미끄러짐과 구름</h2><p><b>미끄러질 때</b> 접촉점이 바닥을 긁습니다. 마찰력(노란 화살표)이 공을 느리게 하면서 돌립니다.</p><div class="eq">접촉점 속력 = v − ωR</div><p><b>v = ωR</b> 이 되면 접촉점이 순간적으로 멈춥니다. 빨간 점의 자취가 바닥에서 뾰족하게 꺾입니다. 그 뒤에는 훨씬 작은 구름 저항만 받습니다. 구름 저항은 공과 잔디가 눌렸다 펴지며 에너지를 조금씩 잃어서 생깁니다.</p><p class="small">화살표: <b style="color:#7fb0ff">파랑</b> = 중심 속력, <b style="color:#ff8a6c">주황</b> = 접촉점 속력, <b style="color:#ffd23f">노랑</b> = 마찰력</p><div class="eq">구를 때 속력 = 5/7 · v₀ (μ 와 무관)</div><details><summary>왜 5/7 인가</summary><p class="small">마찰력 μmg 가 속력을 μg 만큼 줄이고, 돌림힘 μmgR 이 각속도를 키웁니다. 속이 찬 공은 관성 모멘트 I = ⅖mR² 이라 α = 5μg/2R 입니다.</p><div class="eq">v₀ − μg·t = (5/2)μg·t<br>t = 2v₀ / 7μg ,  v = 5v₀/7</div><p class="small">운동 에너지는 처음의 5/7만 남고 2/7는 마찰로 열이 됩니다. 속이 빈 얇은 공이라면 3/5 에서 구릅니다.</p></details><p class="small">속이 찬 균일한 공, 회전 없이 출발, 평평한 바닥으로 가정. 하키공으로 잰 마찰 계수를 찾지 못해 계수는 직접 바꾸는 값입니다. 젖은 잔디와 마른 잔디의 차이는 잔디와 시험 방법에 따라 다르게 보고됩니다.</p>');
+    why('<h2>빨간 점 도장을 보세요</h2><p>공의 빨간 점이 바닥에 닿을 때마다 도장이 찍힙니다.</p><p><b style="color:#ffb08a">미끄러질 때</b>는 조금 돌면서 멀리 가서 <b>도장 간격이 둘레(23 cm)보다 넓습니다</b>. 바닥을 긁으며 <b style="color:#ffd23f">마찰력</b>을 받고, 이 힘이 공을 느리게 하면서 돌립니다.</p><p><b style="color:#8dffb0">구를 때</b>는 긁지 않아 <b>도장 간격이 둘레와 같아집니다</b>. 그 뒤에는 작은 구름 저항만 받습니다. 구름 저항은 공과 잔디가 눌렸다 펴지며 에너지를 조금씩 잃어서 생깁니다.</p><div class="eq">긁는 속력 = v − ωR (0 이 되면 구름)</div><div class="eq">구를 때 속력 = 5/7 · v₀ (μ 와 무관)</div><details><summary>왜 5/7 인가</summary><p class="small">마찰력 μmg 가 속력을 μg 만큼 줄이고, 돌림힘 μmgR 이 각속도를 키웁니다. 속이 찬 공은 관성 모멘트 I = ⅖mR² 이라 α = 5μg/2R 입니다.</p><div class="eq">v₀ − μg·t = (5/2)μg·t<br>t = 2v₀ / 7μg ,  v = 5v₀/7</div><p class="small">운동 에너지는 처음의 5/7만 남고 2/7는 마찰로 열이 됩니다. 속이 빈 얇은 공이라면 3/5 에서 구릅니다.</p></details><p class="small">속이 찬 균일한 공, 회전 없이 출발, 평평한 바닥으로 가정. 하키공으로 잰 마찰 계수를 찾지 못해 계수는 직접 바꾸는 값입니다. 젖은 잔디와 마른 잔디의 차이는 잔디와 시험 방법에 따라 다르게 보고됩니다.</p>');
     if (P.view === 'close' && !reduce) { P.t = 0; P.run = true; }
   },
   draw(t, dt) { c.fillStyle = '#10243a'; c.fillRect(0, 0, W, H); P.view === 'close' ? this.close(dt) : this.full(dt); },
@@ -4480,12 +4474,34 @@ const passTab = {
     const i = RL.info(P.v, 0, P.muk, P.mur), end = closeEnd(i), slow = speedAt(i, P.t);
     if (P.run) { P.t = Math.min(end, P.t + dt * slow); if (P.t >= end) P.run = false; }
     if (this.time) { this.time[0].value = P.t / end; this.time[1].textContent = P.t.toFixed(3) + ' s'; }
-    const st = RL.at(P.v, 0, P.muk, P.mur, P.t), cap = Math.abs(P.t - i.ts) < .04 ? '전환: 접촉점이 멈춘다 (v = ωR)' : st.rolling ? '구름: 작은 저항만 받는다' : P.t < .04 ? '출발: 거의 안 돌고 미끄러진다' : '마찰이 공을 돌리는 중';
-    text(P.run ? `느리게 보기 ×${slow}` : '멈춤 · 눈금 10 cm', 10, 18, '#a9bdd6', 12); text(cap, 10, 40, st.rolling || Math.abs(P.t - i.ts) < .04 ? '#8dffb0' : '#ffe14d', 15);
-    const hh = (H - 52) / 2;
-    lane(52, hh, 0, '① 민 공 (회전 없이 출발)', b => `접촉점 ${f1(Math.abs(b.v - b.wR))} m/s · ${b.rolling ? '구름' : '미끄러짐'}`);
-    lane(52 + hh, hh, .4, '② 처음부터 구르는 공', b => `접촉점 ${f1(Math.abs(b.v - b.wR))} m/s · 구름`);
-    values([['① 중심 속력 v', f1(st.v) + ' m/s'], ['① 돌기 속력 ωR', f1(st.wR) + ' m/s'], ['구르기 시작', `${f2(i.ts)} s, ${f1(i.ds)} m`], ['그때 속력', `${f1(i.vs)} m/s (${f2(i.vs / P.v)} v₀)`], ['멈출 때까지 ① / ②', `${f1(i.total)} / ${f1(RL.info(P.v, .4, P.muk, P.mur).total)} m`]]);
+    const st = RL.at(P.v, 0, P.muk, P.mur, P.t), u = Math.max(0, st.v - st.wR), marks = stamps(P.v, P.muk, P.mur, end), xEnd = RL.at(P.v, 0, P.muk, P.mur, end).x;
+    text(`옆에서 본 모습 · ${P.run ? '느리게 ×' + slow : '멈춤'}`, 10, 18, '#a9bdd6', 12);
+    text(st.rolling ? '지금: 긁지 않고 굴러가는 중' : '지금: 바닥을 긁으며 미끄러지는 중', 10, 40, st.rolling ? '#8dffb0' : '#ffb08a', 16);
+    /* 전체 구간: 눈금 = 도장 */
+    const L = 14, R = W - 14, X = x => L + x / xEnd * (R - L), by = 62;
+    c.fillStyle = 'rgba(217,84,47,.6)'; c.fillRect(L, by, X(i.ds) - L, 10); c.fillStyle = 'rgba(42,157,85,.7)'; c.fillRect(X(i.ds), by, R - X(i.ds), 10);
+    for (const m of marks) line(X(m.x), by - 3, X(m.x), by + 13, m.t <= P.t ? '#fff' : 'rgba(255,255,255,.3)', 2);
+    dot(X(st.x), by + 5, 6, '#fff', '#e0321f');
+    text('미끄러짐', L, by + 30, '#ffb08a', 12); text(`구름 (${f1(i.ds)} m부터)`, R, by + 30, '#8dffb0', 12, 'right');
+    /* 확대: 공은 제자리, 잔디가 뒤로 흐른다 */
+    const gy = Math.round(H * .76), r = Math.max(22, Math.min(56, W * .075, (gy - 118) / 2.4)), k = r / RL.R, bx = W * .66, sx = x => bx + (x - st.x) * k;
+    c.fillStyle = '#1d6b4a'; c.fillRect(0, gy, W, 30);
+    for (let m = Math.floor((st.x - bx / k) / .012); m <= (st.x + (W - bx) / k) / .012; m++) { const x = sx(m * .012), h = 4 + (m * 7 % 5 + 5) % 5; line(x, gy + 1, x - 2, gy - h + 3, '#3fa56c', 1.5); }
+    const skid = Math.min(st.x, i.ds); if (sx(skid) > 0 && skid > 0) { c.fillStyle = 'rgba(255,140,90,.75)'; c.fillRect(Math.max(0, sx(0)), gy + 2, sx(skid) - Math.max(0, sx(0)), 6); }
+    let prev = null;
+    for (const m of marks) { if (m.t > P.t) break; const x = sx(m.x); c.fillStyle = '#e0321f'; c.beginPath(); c.ellipse(x, gy + 5, Math.max(6, r * .18), 5, 0, 0, 7); c.fill();
+      if (prev && x > 60 && sx(prev.x) < W) { const mid = Math.max(40, (x + sx(prev.x)) / 2); line(Math.max(0, sx(prev.x)), gy + 17, x, gy + 17, '#cfe8da', 1); if (x - Math.max(0, sx(prev.x)) > 62) text(dist(m.x - prev.x), mid, gy + 28, '#fff', 12, 'center'); }
+      prev = m; }
+    sideBall(bx, gy, r, st.th);
+    if (!st.rolling) {                                                             // 긁히며 튀는 가루와 마찰력
+      const n = Math.round(4 + 12 * u / P.v); for (let j = 0; j < n; j++) { const f = (P.t * 90 + j * .137) % 1; dot(bx - 6 - f * r * 1.9, gy - 2 - Math.abs(Math.sin(j * 2.3)) * f * r * .7, 2.5 * (1 - f) + 1, '#ffd23f'); }
+      arrowLine(bx + r * 1.7, gy - r * .45, bx + r * .15 + 4, '#ffd23f', 5); text('마찰력', bx + r * 1.25, gy - r * .45 - 10, '#ffd23f', 13, 'center');
+    }
+    /* 긁는 속력 막대 */
+    const my = H - 24, mL = 108, mR = Math.max(mL + 60, W - 80);
+    text('긁는 속력', 10, my + 5, '#fff', 13); c.fillStyle = '#ffffff22'; c.fillRect(mL, my - 5, mR - mL, 12); c.fillStyle = '#ff7a4a'; c.fillRect(mL, my - 5, (mR - mL) * u / P.v, 12); text(`${f1(u)} m/s`, mR + 10, my + 5, u < .05 ? '#8dffb0' : '#fff', 13);
+    const round = 2 * Math.PI * RL.R, done = marks.filter(m => m.t <= P.t).length;
+    values([['상태', st.rolling ? '구름' : '미끄러짐'], ['바닥을 긁는 속력', f1(u) + ' m/s'], ['공 속력', f1(st.v) + ' m/s'], ['찍힌 도장', done + '개'], ['공 둘레', Math.round(round * 100) + ' cm'], ['구르기 시작', `${f1(i.ds)} m, ${f2(i.vs / P.v)} v₀`]]);
   },
   full(dt) {
     const i = RL.info(P.v, 0, P.muk, P.mur), end = i.end; if (P.run) { P.t = Math.min(end, P.t + dt * (P.slow || 1)); if (P.t >= end) P.run = false; }

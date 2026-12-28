@@ -2891,6 +2891,7 @@ const Art = (function () {
     else open = null;
     mode = kind;
     M = E.newMatch({ level, seed: parseInt(hex(4), 16), setup: set && set.apply });
+    box.from = M.score.slice();                                                     // 스토리는 0:0 이 아닌 점수에서 시작한다
     if (sc) M.storyCol = sc.o.col;
     if (kind !== 'tutorial') { Object.assign(M.tactics[0], preTac || {}); M.tactics[1] = E.randTactics(Math.random); if (sc) Object.assign(M.tactics[1], sc.o.tac || {}); }   // 내 작전은 고른 대로, 상대는 무작위
     cur = []; men = []; Cheer.clear(); rotFlash = 0;
@@ -4065,11 +4066,10 @@ const Art = (function () {
   /* ---------- 장소: 스토리는 장·경기에 맞는 체육관, 나머지는 기본 ---------- */
   const CROWD = { std: 0.5, home: 0.15, rain: 0.08, county: 0.5, province: 0.8, final: 1 };
   let venue = 'std';
-  function venueFor(ch, title) {
-    if (ch >= 6 && /결승|준결승/.test(title)) return 'final';
-    if (/16강|8강|4강|32강|전년도|결선/.test(title) || (ch >= 6 && /재대결|먼저 청한/.test(title))) return 'province';
-    if (/빌린|원정|예선|해윤|전지/.test(title)) return 'county';
-    return ch === 4 ? 'rain' : 'home';
+  function venueFor(ch, title) {                                                    // 장마다 기본 장소, 원정·빌린 곳과 마지막 장의 준결승부터는 따로
+    if (/원정|빌린|전지/.test(title)) return 'county';
+    if (ch === 9 && /준결승|결승|청운/.test(title)) return 'final';
+    return ['home', 'county', 'home', 'home', 'rain', 'county', 'home', 'province', 'home', 'province'][ch] || 'home';
   }
   function setVenue(v) { venue = v; Court3D.venue = v; if (Court3D.setVenue) Court3D.setVenue(v); Sfx.ambience(null); }
   const hall = () => Sfx.ambience({ crowd: CROWD[venue], rain: venue === 'rain' });
@@ -4085,7 +4085,7 @@ const Art = (function () {
   /* ---------- 중계: 다시 보기(그린 장면을 그대로 되감기) · 경기 기록 ---------- */
   let rec = [], recT = 0, rp = null, rpWhy = '', rpLast = -9, rpCount = 0, attacks = 0, box = null;
   const rpOn = () => get('replay', true) && !Fx.reduce;
-  const boxReset = () => { box = { p: {}, t: [0, 1].map(() => ({ atk: 0, blk: 0, ace: 0, dig: 0 })) }; rec = []; recT = 0; rpWhy = ''; rpLast = -9; rpCount = 0; attacks = 0; };
+  const boxReset = () => { box = { p: {}, from: [0, 0], t: [0, 1].map(() => ({ atk: 0, blk: 0, ace: 0, dig: 0 })) }; rec = []; recT = 0; rpWhy = ''; rpLast = -9; rpCount = 0; attacks = 0; };
   function boxAdd(team, i, k) {
     const no = M.lib && M.lib[team] === i ? 'L' : M.squad[team].court[i], key = team + ':' + no;
     const p = box.p[key] || (box.p[key] = { team, name: E.nameOf(M, team, i, true), no, atk: 0, blk: 0, ace: 0, dig: 0 });
@@ -4106,7 +4106,7 @@ const Art = (function () {
   function boxHtml(win) {
     if (!box) return '';
     const you = 1 - me, row = (l, a, b) => `<tr><td>${a}</td><th>${l}</th><td>${b}</td></tr>`, sum = k => row(k[1], box.t[me][k[0]], box.t[you][k[0]]);
-    const err = tm => Math.max(0, M.score[tm] - box.t[tm].atk - box.t[tm].blk - box.t[tm].ace);
+    const err = tm => Math.max(0, M.score[tm] - box.from[tm] - box.t[tm].atk - box.t[tm].blk - box.t[tm].ace);
     const best = Object.values(box.p).filter(p => p.team === (win ? me : you)).sort((a, b) => ptsOf(b) * 3 + b.dig - (ptsOf(a) * 3 + a.dig))[0];
     const top = Object.values(box.p).filter(p => p.team === me && ptsOf(p) + p.dig > 0).sort((a, b) => ptsOf(b) - ptsOf(a) || b.dig - a.dig).slice(0, 3);
     const who = best && Story.TEAM.find(x => x.n === best.name);

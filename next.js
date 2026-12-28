@@ -387,7 +387,7 @@
       h('li', null, [h('div', null, [h('b', { text: '🎬 모션그래픽' }), h('span', { text: '한 개념을 짧은 영상으로 정리했어요. 수업 전에 미리 보거나 시험 전에 복습할 때 쓰세요. 아래 재생 바로 원하는 장면을 다시 볼 수 있어요.' }), h('a', { href: '#/motion', text: ' 모션그래픽 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🎮 물리 게임' }), h('span', { text: '배구·행성 러너·디펜스·도시 건설·보드게임·이야기 게임을 한곳에 모았어요. 놀다 보면 포물선·중력·충격량 같은 법칙이 몸에 익어요. 만들고 있는 게임도 미리 볼 수 있어요.' }), h('a', { href: '#/games', text: ' 물리 게임 →' })])]),
       h('li', null, [h('div', null, [h('b', { text: '🛠 실험·코딩' }), h('span', { text: '회로 가상 실험실은 부품을 끌어다 이어 전압·전류를 재고, 아두이노 가상 실험실은 센서를 연결해 코드를 실행해요. 마이크로비트 실험실은 파이썬이나 블록으로 센서 실험을 해요. 모두 예제부터 시작하세요. 코드 작성방에서는 HTML·CSS·JS를 바로 미리 볼 수 있어요.' }), h('a', { href: '#/make', text: ' 실험·코딩 →' })])]),
-      h('li', null, [h('div', null, [h('b', { text: '🏛 메타버스 체험관' }), h('span', { text: '학교를 본뜬 3D 전시관의 운동장과 과학실을 걸어 다니며 실험 기구와 시뮬레이션을 직접 실행해 보세요.' }), h('a', { href: '#/students/museum%2Findex.html', text: ' 메타버스 체험관 →' })])])])]);
+      h('li', null, [h('div', null, [h('b', { text: '🏛 메타버스 체험관' }), h('span', { text: '학교를 본뜬 3D 전시관의 교실과 과학실을 걸어 다니며 학생 작품, 실험 기구, 시뮬레이션을 직접 실행해 보세요.' }), h('a', { href: '#/students/museum%2Findex.html', text: ' 메타버스 체험관 →' })])])])]);
 
     var tips = h('div', { class: 'panel' }, [h('h3', { text: '💡 알아 두면 좋아요' }), h('ul', { style: 'margin:0;padding-left:1.2em;color:var(--sub)' }, [
       h('li', { text: '맨 위 메뉴와 왼쪽 메뉴는 그대로 있고, 오른쪽 내용만 바뀌어요. 왼쪽 위 « 버튼으로 왼쪽 메뉴를 줄이거나 펼 수 있어요.' }),
@@ -561,7 +561,7 @@
       main = s0 ? frameNode(BASE + 'students/' + s0.path, s0.title || (s0.year + '학년도 ' + s0.semester + '학기 ' + s0.subject), hashOf(['students'])) : notFound(hashOf(['students']));
     } else {
       var wrap = h('div', { class: 'wrap' }, [h('h1', { class: 'pt', text: '🏛 메타버스 체험관' }),
-        h('p', { class: 'lead', text: '학교를 본뜬 3D 전시관에서 시뮬레이션을 걸으며 볼 수 있어요. 학생 작품은 옆 목록에서 볼 수 있고, 선생님이 확인한 작품만 올라와요.' })]);
+        h('p', { class: 'lead', text: '학교를 본뜬 3D 전시관에서 학생 작품과 시뮬레이션을 걸으며 볼 수 있어요. 학생 작품은 선생님이 확인한 작품만 올라와요.' })]);
       var g = h('div', { class: 'grid' });
       C.students.forEach(function (s) {
         g.appendChild(card({ href: hashOf(['students', s.path]), icon: s.title ? '🏛' : '🎓', thumb: s.thumb ? BASE + 'students/' + s.thumb : '', title: s.title || (s.year + '학년도 ' + s.semester + '학기 · ' + s.subject + (s.unit ? ' · ' + s.unit : '')), desc: s.desc, pills: [['작품 ' + s.count, 'a']] }));

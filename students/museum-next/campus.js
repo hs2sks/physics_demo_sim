@@ -1,4 +1,4 @@
-// 3D 전시관: 외관·운동장 + 4층(과학실). 작품 목록·썸네일·기구 모형은 ../museum/ 것을 그대로 읽는다.
+// 3D 전시관: 외관·운동장 + 1~4층. 작품 목록·썸네일·기구 모형은 ../museum/ 것을 그대로 읽는다.
 // 공개 화면에는 학교 이름·호실 번호·반 표시를 쓰지 않는다. 전시에 쓰는 방만 이름을 붙인다.
 import * as T from 'three';
 import { startLive, EMOJIS, ACTIONS, ACTION_NAMES } from '../museum/live.js?v=20261220b';
@@ -19,32 +19,39 @@ const SPORTS = [
   { id: 'sp-stickfive', t: '스틱 파이브 (5:5 필드 하키 게임)', u: '../../interdisciplinary/stick-five/index.html', thumb: '../../interdisciplinary/stick-five/thumb.jpg' },
 ];
 const isSport = w => /volleyball|field-hockey|stick-five/.test(w.u);
-// 4층 방: 복도를 따라 걷는 순서(배치도의 서→동)
-const ROOMS = [
-  { key: 'phys', name: '물리실', sub: '역학', color: '#f29e4c', fields: ['mechanics'] },
-  { key: 'bio', name: '생명과학실', sub: '생명과학', color: '#5fc48a', fields: ['biology'] },
-  { key: 'chem', name: '화학실', sub: '화학', color: '#ee6fb0', fields: ['chemistry'] },
-  { key: 'prep', name: '실험준비실', sub: '빛 · 파동 · 도플러', color: '#3fa7d6', fields: ['optics'] },
-  { key: 'research', name: '과학연구실', sub: '전자기 · 반도체 · 열 · 현대물리', color: '#b77be8', fields: ['electromagnetism', 'semiconductor', 'thermodynamics', 'modern-physics'] },
-  { key: 'earth', name: '지구과학실', sub: '지구과학', color: '#d4b035', fields: ['earth-science'] },
+// 1~4층 방: 복도를 따라 걷는 순서. 시뮬레이션은 catalog.json의 field로, 학생 작품은 works.json의 묶음으로 나눈다.
+const room = (key, name, sub, color, fields = []) => ({ key, name, sub, color, fields });
+const FLOORS = [
+  { name: '1층 · 도서관', short: '1층', rooms: [room('library', '도서관', '융합', '#c9a227', ['interdisciplinary'])] },
+  { name: '2층 · 3학년 교실과 수학실', short: '2층', rooms: [
+    room('g3', '3학년 교실', '학생 작품 · 물리학Ⅱ', '#b77be8'), room('math', '수학실', '수학', '#5fc48a', ['math']), room('computer', '컴퓨터실', '분석 도구', '#3fa7d6', ['tools'])] },
+  { name: '3층 · 2학년 교실과 미술실', short: '3층', rooms: [
+    room('g2a', '2학년 교실', '학생 작품 · 물리학', '#f29e4c'), room('g2b', '2학년 교실', '학생 작품 · 역학과 에너지', '#5fc48a'), room('art', '미술실', '복원과학 · 예술', '#ef6f6f', ['conservation'])] },
+  { name: '4층 · 과학실', short: '4층', rooms: [
+    room('phys', '물리실', '역학', '#f29e4c', ['mechanics']), room('bio', '생명과학실', '생명과학', '#5fc48a', ['biology']), room('chem', '화학실', '화학', '#ee6fb0', ['chemistry']),
+    room('prep', '실험준비실', '빛 · 파동 · 도플러', '#3fa7d6', ['optics']), room('research', '과학연구실', '전자기 · 반도체 · 열 · 현대물리', '#b77be8', ['electromagnetism', 'semiconductor', 'thermodynamics', 'modern-physics']),
+    room('earth', '지구과학실', '지구과학', '#d4b035', ['earth-science'])] },
 ];
+const ROOMS = FLOORS.flatMap(f => f.rooms);
 
 const [works, catalog] = await Promise.all([MUSEUM + 'works.json', '../../catalog.json'].map(u => fetch(u).then(r => r.json()).catch(() => null)));
 
+// 시뮬레이션 목록은 catalog.json에서 바로 만든다(새로 올린 시뮬도 저절로 전시). works.json에서는 학생 작품·기구·예술·도플러 자료만 가져온다.
 function assign() {
-  const fieldOf = new Map(catalog.sims.map(x => ['../../' + x.href, x.field]));
-  const rooms = Object.fromEntries(ROOMS.map(r => [r.key, []])), yard = [], sports = [];
-  for (const f of works.floors) for (const w of f.works) {
-    if (w.k === 's') continue;                                    // 학생 작품은 2·3층(다음 단계)
+  const rooms = Object.fromEntries(ROOMS.map(r => [r.key, []])), sports = [];
+  const all = works.floors.flatMap(f => f.works), teacher = all.filter(w => w.k !== 's');
+  for (const w of all) if (w.k === 's') rooms[w.id.startsWith('physics2-') ? 'g3' : w.id.startsWith('mechanics-energy-') ? 'g2b' : 'g2a'].push(w);
+  const lab = new Map(teacher.filter(w => w.model).map(w => [w.u, w])), seen = new Set();
+  for (const x of catalog.sims) {
+    const u = '../../' + x.href; seen.add(u);
+    if (x.wip) continue;
+    const w = lab.get(u) || { id: 'g-' + x.href.replace(/\/index\.html$/, '').replaceAll('/', '-'), t: x.title, d: x.desc || '', u, k: 't', thumb: x.thumb ? '../../' + x.thumb : undefined };
     if (isSport(w)) { sports.push(w); continue; }
-    if (/doppler/.test(w.u) && !fieldOf.has(w.u)) { rooms.prep.push(w); continue; }
-    const fd = fieldOf.get(w.u);
-    if (fd === 'interdisciplinary') { yard.push(w); continue; }
-    const r = ROOMS.find(r => r.fields.includes(fd));
-    if (r) rooms[r.key].push(w);                                  // 수학·예술·복원과학·도구는 다른 층
+    const r = ROOMS.find(r => r.fields.includes(x.field));
+    if (r) rooms[r.key].push(w); else console.warn('갈 곳 없는 분야', x.field, x.href);
   }
-  for (const s of SPORTS) if (!sports.some(w => w.u === s.u)) sports.push({ ...s, k: 't' });
-  return { rooms, yard, sports };
+  for (const w of teacher) if (!seen.has(w.u)) rooms[/doppler/.test(w.u) ? 'prep' : 'art'].push(w);   // 목록에 없는 교사 자료
+  return { rooms, sports };
 }
 
 /* ---------- 상태 ---------- */
@@ -83,16 +90,21 @@ const loader = new T.TextureLoader();
 function frame(L, zone, w, color, x, y, z, nx, nz) {
   const g = new T.Group(); g.position.set(x + nx * .03, y, z + nz * .03); g.rotation.y = Math.atan2(nx, nz); zone.group.add(g);
   box(2.24, 1.3, .06, std(0x15181c), 0, 0, 0, g);
-  const plaque = canvas(480, 270, c => {
-    const gr = c.createLinearGradient(0, 0, 480, 270); gr.addColorStop(0, color); gr.addColorStop(1, '#16202b'); c.fillStyle = gr; c.fillRect(0, 0, 480, 270);
-    c.fillStyle = '#fff'; c.font = `700 30px ${FONT}`; wrap(c, w.t, 430, 4).forEach((l, i) => c.fillText(l, 24, 80 + i * 40));
+  // 액자 그림·이름판은 그 방에 처음 가까워질 때 그린다(첫 화면을 빠르게)
+  const pic = mk(new T.PlaneGeometry(2.1, 1.18), new T.MeshBasicMaterial({ color, toneMapped: false }), 0, 0, .04, g);
+  const cap = mk(new T.PlaneGeometry(2.24, .34), new T.MeshBasicMaterial({ color: 0xf7f4ec, toneMapped: false }), 0, -.86, .04, g);
+  const paint = (o, map) => { o.material.color.set(0xffffff); o.material.map = map; o.material.needsUpdate = true; };
+  zone.load.push(() => {
+    if (!pic.material.map) paint(pic, canvas(480, 270, c => {
+      const gr = c.createLinearGradient(0, 0, 480, 270); gr.addColorStop(0, color); gr.addColorStop(1, '#16202b'); c.fillStyle = gr; c.fillRect(0, 0, 480, 270);
+      c.fillStyle = '#fff'; c.font = `700 30px ${FONT}`; wrap(c, w.t, 430, 4).forEach((l, i) => c.fillText(l, 24, 80 + i * 40));
+    }));
+    paint(cap, canvas(640, 100, c => { c.fillStyle = '#f7f4ec'; c.fillRect(0, 0, 640, 100); c.fillStyle = color; c.fillRect(0, 0, 10, 100); c.fillStyle = '#14181d'; c.font = `700 28px ${FONT}`; wrap(c, w.t, 600, 2).forEach((l, i) => c.fillText(l, 24, 40 + i * 36)); }));
   });
-  const pic = mk(new T.PlaneGeometry(2.1, 1.18), new T.MeshBasicMaterial({ map: plaque, toneMapped: false }), 0, 0, .04, g);
-  const cap = mk(new T.PlaneGeometry(2.24, .34), new T.MeshBasicMaterial({ map: canvas(640, 100, c => { c.fillStyle = '#f7f4ec'; c.fillRect(0, 0, 640, 100); c.fillStyle = color; c.fillRect(0, 0, 10, 100); c.fillStyle = '#14181d'; c.font = `700 28px ${FONT}`; wrap(c, w.t, 600, 2).forEach((l, i) => c.fillText(l, 24, 40 + i * 36)); }), toneMapped: false }), 0, -.86, .04, g);
   const meta = register(L, w, { x: x + nx * 3.1, z: z + nz * 3.1 }, Math.atan2(nx, nz));
   pic.userData = cap.userData = meta; L.hits.push(pic, cap);
   const th = w.thumb || (w.id.startsWith('g-') ? null : 'thumbs/' + w.id + '.jpg');
-  if (th) zone.load.push(() => loader.load(new URL(th, MUSEUM).href, t => { t.colorSpace = T.SRGBColorSpace; pic.material.map = t; pic.material.needsUpdate = true; }, undefined, () => { }));
+  if (th) zone.load.push(() => loader.load(new URL(th, MUSEUM).href, t => { t.colorSpace = T.SRGBColorSpace; paint(pic, t); }, undefined, () => { }));
 }
 function register(L, w, stand, yaw) { const i = L.works.push({ w, stand, yaw }) - 1; return { li: LV.indexOf(L), i }; }
 function zone(L, area, always) { const z = { area, always, group: new T.Group(), load: [], loaded: false, anims: [] }; L.group.add(z.group); L.zones.push(z); return z; }
@@ -103,13 +115,14 @@ function wall(L, p, x0, z0, x1, z1, mat, h = H) {
 }
 function door(L, meta, x, y, z, w, h, p, ry) { const o = mk(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide }), x, y, z, p); o.rotation.y = ry; o.userData = meta; L.hits.push(o); }
 
-/* ---------- 4층 ---------- */
-function buildFourth(data) {
-  const L = level('4층 과학실', '4층', { x: 3.2, z: 2, yaw: 0 }), base = zone(L, null, true), g = base.group;
+/* ---------- 1~4층 ---------- */
+// n: 층 번호(= LV 순서, 0은 야외)
+function buildFloor(data, n) {
+  const F = FLOORS[n - 1], L = level(F.name, F.short, { x: 3.2, z: 2, yaw: 0 }), base = zone(L, null, true), g = base.group;
   const CX0 = 1, CX1 = 5.5, RX = -13, D = CX0 - RX, wm = std(0xf1eee7), floorM = std(0xc9b28c);
   // 방 크기: 작품 수에 맞춘다(옆벽 4+4칸, 안쪽 벽 b칸, 많으면 위아래 두 줄)
   let z = 3.5;
-  const specs = ROOMS.map(r => {
+  const specs = F.rooms.map(r => {
     const all = data.rooms[r.key], inst = all.filter(w => w.model), pics = all.filter(w => !w.model);
     const two = pics.length > 10, b = Math.max(2, two ? Math.ceil(pics.length / 2) - 8 : pics.length - 8);
     const W = Math.max(inst.length ? 9 : 7, b * 2.5 + 1.2); // 탁자가 있는 방은 넓게
@@ -124,10 +137,12 @@ function buildFourth(data) {
   wall(L, g, CX1, zStart, CX1, zEnd, wm);
   for (let k = zStart - 3; k > zEnd + 2; k -= 3.4) { const win = mk(new T.PlaneGeometry(2.2, 1.7), flat(0x9fd4f5), CX1 - .09, 2.3, k, g); win.rotation.y = -Math.PI / 2; box(.04, 1.7, .08, std(0x8b8f94), CX1 - .11, 2.3, k, g); }
   wall(L, g, CX0, zStart, CX1, zStart, wm); wall(L, g, CX0, zEnd, CX1, zEnd, wm);
-  // 계단(복도 양 끝) → 야외
-  for (const [sz, ry] of [[zStart - .1, Math.PI], [zEnd + .1, 0]]) {
-    sign([['계단 ▼', 64], ['누르면 1층 밖으로 나가요', 26, '#cfe3f5']], 3, 2.6, '#38424d', g, 3.25, 1.3, sz, ry);
-    door(L, { go: 0, at: { x: 0, z: -46.5, yaw: Math.PI } }, 3.25, 1.3, sz + (ry ? -.02 : .02), 3, 2.6, g, ry);
+  // 계단: 들어온 쪽은 아래로, 복도 끝은 위로(4층 끝은 운동장)
+  const out = { go: 0, at: { x: 0, z: -46.5, yaw: Math.PI } };
+  const down = n === 1 ? out : { go: n - 1 }, up = n === FLOORS.length ? out : { go: n + 1 };
+  for (const [sz, ry, m] of [[zStart - .1, Math.PI, down], [zEnd + .1, 0, up]]) {
+    sign([[m.go === 0 ? '밖으로 ▼' : m.go > n ? '계단 ▲' : '계단 ▼', 64], [m.go === 0 ? '누르면 운동장으로 나가요' : `누르면 ${m.go}층으로 가요`, 26, '#cfe3f5']], 3, 2.6, '#38424d', g, 3.25, 1.3, sz, ry);
+    door(L, m, 3.25, 1.3, sz + (ry ? -.02 : .02), 3, 2.6, g, ry);
   }
   let prevZ = zStart;
   for (const s of specs) {
@@ -179,7 +194,7 @@ function buildYard(data) {
   for (let f = 0; f < 4; f++) for (let x = -13.4; x <= 13.5; x += 2.23) if (!(f === 0 && Math.abs(x) < 2.5)) { mk(new T.PlaneGeometry(1.6, 1.5), flat(0x7fb6dc), x, 1.9 + f * 3, -49.98, g); box(.07, 1.5, .03, std(0xffffff), x, 1.9 + f * 3, -49.96, g); }
   box(30.4, .35, 4.4, std(0xa8483a), 0, 13.15, -52, g);
   box(5, .25, 1.6, std(0xa8483a), 0, 3.2, -49.3, g);
-  sign([['중앙 현관', 60], ['누르면 4층 과학실로 올라가요', 28, '#cfe3f5']], 4, 2.8, '#2d3b49', g, 0, 1.45, -49.95);
+  sign([['중앙 현관', 60], ['누르면 건물 안으로 들어가요', 28, '#cfe3f5']], 4, 2.8, '#2d3b49', g, 0, 1.45, -49.95);
   door(L, { go: 1 }, 0, 1.45, -49.9, 4, 2.8, g, 0);
   area('본관', '#c9a227', rect(-15, 15, -54, -49), { x: 0, z: -44.5, yaw: 0 });
   // 화단·조회대
@@ -207,7 +222,6 @@ function buildYard(data) {
   // 전시판: 양면 기둥 없이 세운 판. 걷는 사람 쪽(+z)을 본다.
   const board = (w, color, x, z) => { for (const dx of [-.9, .9]) box(.1, 1.2, .1, std(0x3a3028), x + dx, .6, z - .08, g); box(2.4, 1.85, .08, std(0x3a3028), x, 1.6, z - .1, g); frame(L, base, w, color, x, 1.95, z - .06, 0, 1); L.block.push(rect(x - 1.2, x + 1.2, z - .2, z + .1)); };
   data.sports.forEach((w, i) => board(w, '#4cc38a', (i - (data.sports.length - 1) / 2) * 3.6, -29));
-  data.yard.forEach((w, i) => board(w, '#c9a227', [-9, -4.5, 6, 10.5][i % 4] + (i >= 4 ? 1.5 : 0), -46.5 + Math.floor(i / 4) * 8));
   sign([['운동장 · 스포츠 속 물리', 56]], 5, .8, '#2f6b45', g, 0, 3.5, -29);
 }
 
@@ -242,7 +256,7 @@ function goLevel(i, instant, at) {
     Object.assign(pos, { pitch: 0, ...(at || LV[i].spawn) });
     scene.background.set(i === 0 ? 0xbfe0f7 : 0x0d1117);
     document.querySelectorAll('#fl button').forEach(b => b.classList.toggle('on', +b.dataset.f === i));
-    history.replaceState(null, '', i ? '#f4' : '#yard'); drawMap();
+    history.replaceState(null, '', i ? '#f' + i : '#yard'); drawMap();
   };
   if (instant || RM || cur < 0) { apply(); return; }
   $('fade').classList.add('on'); setTimeout(() => { apply(); $('fade').classList.remove('on'); }, 260);
@@ -254,7 +268,7 @@ function drawMap() {
   const L = LV[cur], g = c.getContext('2d');
   const all = L.map.map(m => m.r), x0 = Math.min(...all.map(r => r.x0)), x1 = Math.max(...all.map(r => r.x1)), z0 = Math.min(...all.map(r => r.z0)), z1 = Math.max(...all.map(r => r.z1));
   // 4층은 배치도처럼 가로로(걷는 방향 -z 가 오른쪽), 야외는 본관이 위
-  const rot = cur === 1, uw = rot ? z1 - z0 : x1 - x0, vh = rot ? x1 - x0 : z1 - z0;
+  const rot = cur > 0, uw = rot ? z1 - z0 : x1 - x0, vh = rot ? x1 - x0 : z1 - z0;
   const s = Math.min((innerWidth < 600 ? innerWidth - 24 : 340) / uw, (innerHeight * .46) / vh);
   c.width = Math.ceil(uw * s); c.height = Math.ceil(vh * s);
   const P = rot ? (x, z) => [(z1 - z) * s, (x - x0) * s] : (x, z) => [(x - x0) * s, (z - z0) * s];
@@ -281,7 +295,7 @@ function init() {
   scene = new T.Scene(); scene.background = new T.Color(0x0d1117);
   cam = new T.PerspectiveCamera(68, 1, .1, 160); cam.rotation.order = 'YXZ';
   scene.add(new T.HemisphereLight(0xfff6e8, 0x7a6a58, 2.1)); const dl = new T.DirectionalLight(0xffffff, .8); dl.position.set(3, 8, 6); scene.add(dl);
-  const data = assign(); buildYard(data); buildFourth(data);
+  const data = assign(); buildYard(data); FLOORS.forEach((f, i) => buildFloor(data, i + 1));
   LV.forEach(L => { L.group.visible = false; scene.add(L.group); });
   const onsize = () => { ren.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); drawMap(); };
   addEventListener('resize', onsize);
@@ -289,12 +303,12 @@ function init() {
   if (matchMedia('(pointer:coarse),(max-width:760px)').matches) { $('map').hidden = true; $('bmap').setAttribute('aria-pressed', 'false'); }
   ready = true; onsize();
   $('fl').innerHTML = LV.map((L, i) => `<button type="button" data-f="${i}" style="--ac:#3fa7d6">${L.short}</button>`).join('');
-  $('wcount').textContent = `야외 ${LV[0].works.length}점 · 4층 ${LV[1].works.length}점`;
+  $('wcount').textContent = `작품 ${LV.reduce((a, L) => a + L.works.length, 0)}점 · 운동장과 1~4층`;
   buildList();
-  // 함께 보기: 운영 중인 전시관(0~5층)과 섞이지 않게 6·7번 층을 쓴다
-  live = startLive({ T, scene, pos, getFloor: () => cur < 0 ? -1 : 6 + cur, ui: { status: liveStatus } });
+  // 함께 보기: 야외 0, 1~4층 1~4
+  live = startLive({ T, scene, pos, getFloor: () => cur, ui: { status: liveStatus } });
   $('emobar').innerHTML = '<div class="r">' + EMOJIS.map((e, k) => `<button type="button" data-k="${k}" aria-label="이모티콘 ${e}">${e}</button>`).join('') + '</div><div class="r">' + ACTIONS.map((e, k) => `<button type="button" class="a" data-a="${k}" aria-label="동작: ${ACTION_NAMES[k]}">${e}<small>${ACTION_NAMES[k]}</small></button>`).join('') + '</div>';
-  goLevel(location.hash === '#f4' ? 1 : 0, true);
+  goLevel(+(location.hash.match(/^#f([1-4])$/) || [])[1] || 0, true);
   requestAnimationFrame(loop);
 }
 function liveStatus(st) {

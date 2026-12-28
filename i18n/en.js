@@ -646,7 +646,7 @@ window.CRI && CRI.add({
 "뢰머": "Rømer",
 "재판": "Trial",
 "새로운 두 과학 #1 — 큰 기계는 왜 약한가": "Two New Sciences #1 — Why Are Large Machines Weak?",
-"베네치아 조선소 대화로 보는 규모의 법칙: 같은 재료·비율이면 큰 것일수록 약한 까닭, 동물 뼈와 몸집, 단면적과 부피. 배속·위치 이동·배경음악 조절 가능, 해설 음성 포함 (약 357초)": "A dialogue at the Venetian shipyard shows the law of scale: why, with the same materials and proportions, larger objects are weaker; animal bones and body size; cross-sectional area and volume. Adjustable playback speed, position and background music; narration included (about 357 sec)",
+"베네치아 조선소 대화로 보는 규모의 법칙: 같은 재료·비율이면 큰 것일수록 약한 까닭, 동물 뼈와 몸집, 단면적과 부피. 해설 음성 포함 (약 357초)": "A dialogue at the Venetian shipyard shows the law of scale: why, with the same materials and proportions, larger objects are weaker; animal bones and body size; cross-sectional area and volume. Narration included (about 357 sec)",
 "새로운 두 과학": "Two New Sciences",
 "규모의 법칙": "Law of Scale",
 "단면적과 부피": "Cross-Sectional Area and Volume",

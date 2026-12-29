@@ -189,7 +189,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
 <div id="mathview">
   <nav id="m-list" aria-label="수학 단계"></nav>
   <div id="m-center">
-    <svg id="m-svg" viewBox="-1.4 -1.4 2.8 2.8" role="img" aria-label="접기 그림"></svg>
+    <svg id="m-svg" viewBox="-1.4 -1.4 2.8 2.8" role="img" aria-label="접기 그림"><g id="m-draw"></g><g id="m-handles"></g></svg>
     <div class="bar" id="m-ctl"></div>
     <div id="m-out"></div>
     <div id="m-say" aria-live="polite"></div>
@@ -2624,8 +2624,30 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     return add(a, mul(u, t));
   };
 
+  // 종이를 a→b로 한 번 접은 결과에 남은 접는 선(가장 긴 조각)
+  function creaseOf(paper, a, b) {
+    const faces = E.fold([{ p: paper, t: [1, 0, 0, 1, 0, 0] }], E.lineFromPoints(a, b), { dir: 'V', layers: 'all', grab: add(mul(a, 0.995), mul(b, 0.005)) }).faces;
+    return E.creases(faces).filter((e) => e.type !== 'F').sort((x, y) => dist(y.a, y.b) - dist(x.a, x.b))[0];
+  }
+  // 두 방향 사이의 각(0~90도)
+  const between = (u, v) => Math.acos(Math.min(1, Math.abs(u[0] * v[0] + u[1] * v[1]) / (len(u) * len(v)))) * DEG;
+
   const M = {
     dist, angleAt, mirror, meet, lineDist,
+    // 1·2단계 화면의 각도: 공식이 아니라 접힌 모양에서 잰 값
+    foldAngle(paper, p, q) { const c = creaseOf(paper, p, q); return between(sub(c.b, c.a), sub(q, p)); },
+    foldSplit(paper, V, a, b) {
+      const c = creaseOf(paper, a, b), u = sub(c.b, c.a);
+      return [between(u, sub(a, V)), between(u, sub(b, V))];
+    },
+    // 펴진 자국으로만 나뉜 면은 한 조각으로 셈
+    panels(faces) {
+      const group = faces.map((_, i) => i), top = (i) => (group[i] === i ? i : (group[i] = top(group[i])));
+      faces.forEach((f, i) => faces.forEach((g, j) => {
+        if (i < j && f.t.every((v, k) => Math.abs(v - g.t[k]) < 1e-6) && E.sharedEdges(f, g).length) group[top(j)] = top(i);
+      }));
+      return new Set(group.map((_, i) => top(i))).size;
+    },
     incenter(A, B, C) {
       const a = dist(B, C), b = dist(C, A), c = dist(A, B), s = a + b + c;
       return [(a * A[0] + b * B[0] + c * C[0]) / s, (a * A[1] + b * B[1] + c * C[1]) / s];
@@ -2738,7 +2760,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
         return {
           svg: drawFaces(folded(SQ, [[s.p, s.q]])) + poly(SQ, 'ghost') + line(...extend(...crease(s.p, s.q)), 'fold')
             + line(s.p, s.q, 'aux') + line(X, s.p, 'eq') + line(X, s.q, 'eq') + text(add(s.p, [0.05, -0.1]), 'P') + text(add(s.q, [0.05, 0.05]), 'P′') + text(add(X, [0.05, 0.05]), 'X'),
-          out: [['XP', F(dist(X, s.p))], ['XP′', F(dist(X, s.q))], ['접는 선과 PP′의 각', deg(90)]],
+          out: [['XP', F(dist(X, s.p))], ['XP′', F(dist(X, s.q))], ['접는 선과 PP′의 각', deg(M.foldAngle(SQ, s.p, s.q))]],
         };
       },
     },
@@ -2755,7 +2777,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
         return {
           svg: drawFaces(folded(SQ, [[a, b]])) + poly(SQ, 'ghost') + clipLine(SQ, V, add(V, dir(s.a / 2)), 'fold')
             + line(V, a, 'aux') + line(V, b, 'aux') + arc(V, 0.45, 0, s.a / 2, 'arc') + arc(V, 0.55, s.a / 2, s.a, 'arc2') + text(add(V, [-0.14, -0.1]), 'V') + text(add(b, [0.05, 0.05]), 'T'),
-          out: [['전체 각', deg(s.a)], ['아래 각', deg(s.a / 2)], ['위 각', deg(s.a / 2)]],
+          out: [['전체 각', deg(s.a)], ['아래 각', deg(M.foldSplit(SQ, V, a, b)[0])], ['위 각', deg(M.foldSplit(SQ, V, a, b)[1])]],
         };
       },
     },
@@ -2784,7 +2806,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
       g: 0, id: 'incenter', title: '삼각형의 내심',
       try: '세 각을 각각 반으로 접는 선을 눌러 만들어 보세요. 꼭짓점을 끌어 모양을 바꿔도 세 선은 어떻게 만날까요?',
       why: 'A의 이등분선 위의 점은 변 AB, AC에서 같은 거리, B의 이등분선 위의 점은 AB, BC에서 같은 거리예요. 두 선의 교점 I는 <b>세 변에서 모두 같은 거리</b>라서 C의 이등분선도 I를 지나요.',
-      more: 'I = (a·A + b·B + c·C)/(a+b+c) (a, b, c는 마주 보는 변의 길이). I를 중심으로 세 변에 접하는 원이 <b>내접원</b>이에요. 종이접기의 “토끼 귀 접기”가 바로 이 세 이등분선으로 삼각형을 접는 방법이에요.',
+      more: 'I = (a·A + b·B + c·C)/(a+b+c) (a, b, c는 마주 보는 변의 길이). I를 중심으로 세 변에 접하는 원이 <b>내접원</b>이에요. 종이접기의 “토끼 귀 접기”가 이 세 이등분선에, 내심에서 한 변에 내린 수선 하나를 더해 삼각형을 접는 방법이에요.',
       init: () => ({ ...triInit(), n: 0 }),
       buttons: [['이등분선 접기', (s) => { s.n = (s.n + 1) % 4; }], ['지우기', (s) => { s.n = 0; }]],
       handles: (s) => ({ A: s.A, B: s.B, C: s.C }),
@@ -2857,7 +2879,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     },
     {
       g: 1, id: 'color', title: '전개도는 두 색이면 충분',
-      try: '작품을 고르고 <b>접기 / 펴기</b>를 눌러 보세요. 펼친 전개도에서 앞면이 보이던 조각과 뒷면이 보이던 조각을 다른 색으로 칠했어요.',
+      try: '작품을 고르고 <b>접기 / 펴기</b>를 눌러 보세요. 펼친 전개도에서 접었을 때 앞면이 위를 향한 조각과 뒷면이 위를 향한 조각을 다른 색으로 칠했어요.',
       why: '접는 선 하나를 건널 때마다 종이가 한 번 뒤집혀요. 그래서 이웃한 두 조각은 늘 앞·뒤가 반대라서 <b>두 색만으로</b> 이웃이 겹치지 않게 칠할 수 있어요.',
       more: '평평하게 접은 모양에서 각 조각의 변환은 회전+평행이동(행렬식 +1) 또는 뒤집기 포함(행렬식 −1)이에요. 접는 선을 건너면 반사가 한 번 더 붙어 부호가 바뀌어요. 지도 4색 문제와 달리 여기서는 2색이면 돼요 — 모든 안쪽 꼭짓점의 선 수가 짝수라는 것(마에카와)과 같은 이야기예요.',
       init: () => ({ ex: 0, fold: false }),
@@ -2869,7 +2891,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
         const lines = E.creases(faces).filter((e) => e.type !== 'F');
         const svg = s.fold ? faces.map((f) => poly(E.shape(f).map((q) => sub(q, mx)), E.flipped(f) ? 'back' : 'front')).join('')
           : faces.map((f) => poly(f.p, E.flipped(f) ? 'back flat' : 'front flat')).join('') + lines.map((e) => line(e.a, e.b, e.type === 'M' ? 'mountain' : 'valley')).join('');
-        return { svg, out: [['작품', c.name], ['조각', faces.length], ['접힌 선', lines.length]] };
+        return { svg, out: [['작품', c.name], ['조각', M.panels(faces)], ['접힌 선', lines.length]] };
       },
     },
     {
@@ -2893,7 +2915,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
       g: 2, id: 'a4', title: 'A4 용지와 √2',
       try: '<b>가로÷세로</b>를 바꾸며 반으로 접어 보세요. 언제 반쪽이 원래와 <b>똑같은 모양</b>(닮음)이 될까요?',
       why: '비가 <b>√2 ≈ 1.414</b>일 때만 반으로 접어도 같은 모양이에요. A4(297×210 mm)의 비는 1.414…로 √2에 아주 가까운 값이에요. 그래서 A3를 반으로 자르면 A4가 돼요.',
-      more: '긴 변 r, 짧은 변 1이면 반쪽은 긴 변 1, 짧은 변 r/2. 닮음 조건 r = 1/(r/2) → r² = 2. 확인: 짧은 변을 긴 변 쪽으로 45° 접으면 그 접은 선(정사각형의 대각선)의 길이가 √2 — A4에서는 긴 변과 딱 같아요.',
+      more: '긴 변 r, 짧은 변 1이면 반쪽은 긴 변 1, 짧은 변 r/2. 닮음 조건 r = 1/(r/2) → r² = 2. 확인: 짧은 변을 긴 변 쪽으로 45° 접으면 그 접은 선(정사각형의 대각선)의 길이가 √2 — A4에서는 긴 변과 거의 같아요.',
       init: () => ({ r: 1.7, fold: true }),
       buttons: [['접기 / 펴기', (s) => { s.fold = !s.fold; }], ['√2로', (s) => { s.r = Math.SQRT2; }]],
       handles: (s) => ({ r: [1.2 * s.r - 1.2, 0.6] }),
@@ -2933,7 +2955,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
       why: '자국들은 하나의 <b>포물선에 접하는 선</b>이에요. D에서 세운 수선과 자국의 교점 T는 TF = TD, 곧 점 F와 아랫변에서 같은 거리에 있어요.',
       more: 'F=(0, p), 준선 y=−p 라 하면 D=(d,−p)를 F에 겹치는 선은 y = (d/2p)·x − d²/4p. d에 대해 미분해 지우면(포락선) x² = 4py. 자와 컴퍼스로는 곡선 전체를 그릴 수 없지만 접기는 접선을 얼마든지 만들어요.',
       init: () => ({ f: [0, -0.5], d: -0.8, seen: [-0.8] }),
-      buttons: [['많이 접기', (s) => { s.seen = []; for (let d = -2; d <= 2.001; d += 0.16) s.seen.push(d); }], ['지우기', (s) => { s.seen = [s.d]; }]],
+      buttons: [['많이 접기', (s) => { s.seen = []; for (let d = -1; d <= 1.001; d += 0.08) s.seen.push(d); }], ['지우기', (s) => { s.seen = [s.d]; }]],
       handles: (s) => ({ d: [clamp(s.d, -1, 1), -1], f: s.f }),
       move: (s, k, v) => {
         if (k === 'f') { s.f = [clamp(v[0], -0.6, 0.6), clamp(v[1], -0.8, 0.2)]; s.seen = [s.d]; return; }
@@ -3022,7 +3044,16 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
 
   function render() {
     const step = STEPS[cur], s = state(), d = step.draw(s);
-    $('m-svg').innerHTML = d.svg + Object.entries(step.handles(s)).map(([k, p]) => dot(p, 'handle', 0.06) + `<circle cx="${p[0]}" cy="${-p[1]}" r="0.14" class="grab" data-h="${k}"/>`).join('');
+    $('m-draw').innerHTML = d.svg;
+    // 손잡이는 지우지 않고 옮김: 누르고 있는 원이 사라지면 터치 끌기가 끊김
+    const hs = Object.entries(step.handles(s)), box = $('m-handles');
+    if (box.dataset.keys !== hs.map(([k]) => k).join()) {
+      box.dataset.keys = hs.map(([k]) => k).join();
+      box.innerHTML = hs.map(([k]) => `<circle r="0.06" class="handle"/><circle r="0.14" class="grab" data-h="${k}"/>`).join('');
+    }
+    hs.forEach(([, p], i) => {
+      for (const c of [box.children[2 * i], box.children[2 * i + 1]]) { c.setAttribute('cx', p[0]); c.setAttribute('cy', -p[1]); }
+    });
     $('m-out').innerHTML = d.out.map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join('');
     $('m-say').textContent = d.say || '';
   }
@@ -3072,6 +3103,8 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); };
     const svg = $('m-svg');
     const at = (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, -p.y]; };
+    // SVG 안쪽 요소에는 touch-action이 안 먹어, 손잡이를 누른 때만 스크롤을 막음
+    svg.addEventListener('touchstart', (e) => { if (e.target.dataset.h !== undefined) e.preventDefault(); }, { passive: false });
     svg.onpointerdown = (e) => {
       const step = STEPS[cur], t = e.target.dataset;
       if (t.tap !== undefined) { step.tap(state(), +t.tap); render(); return; }

@@ -57,6 +57,7 @@ html,body{height:100%;overflow:hidden;background:#2a2140;color:#fff;font-family:
       <li><b>왼쪽 아래</b>를 밀어 <b>노란 고리</b>(내가 설 자리)로 가요. 내 선수는 <b>내가 직접</b> 움직여요. 내 차례가 아닐 때는 흐린 고리(대기 자리)로 가 두면 좋아요. 코트 밖까지 쫓아갈 수 있어요.</li>
       <li>좁아지는 흰 고리가 겹쳐 <b>초록</b>이 되면 <b>오른쪽 아래</b>를 눌러요.</li>
       <li>공격: <b>위로</b> 긋기 = 깊게 · <b>좌우</b> = 그쪽 · <b>길게</b> = 강타 · <b>아래로</b> = 살짝 넘기기 · 누르기만 = 빈 곳</li>
+      <li><b>토스 고르기</b>(오른쪽 긋기): <b>위</b> = 속공(낮고 빠름) · <b>좌우</b> = 그쪽 끝(사이드) · <b>아래</b> = 네트에서 떨어진 후위 · 누르기만 = 오픈(높게). 내가 올릴 때는 칠 때 긋고, <b>짝이 올릴 때는 미리 그어서 불러요.</b> PC는 방향키 + Space.</li>
       <li>서브: 한 번 눌러 띄우고, 손에 닿을 때 다시 눌러요.</li>
     </ol>
     <p>작은 흰 고리 = 공이 떨어질 곳. <b style="color:#ff6a5e">빨간 고리는 아웃</b>이니 치지 마세요.<br>PC: WASD·방향키 이동 · <b>Space</b> 치기 · <b>Shift</b> 강타(방향키를 누른 채 치면 그쪽으로)</p>
@@ -636,11 +637,15 @@ const Beach = (function () {
     S.events.push({ type: 'toss', i: p.i });
   }
 
+  /* 긋는 방향으로 토스 고르기: 위=속공, 좌우=사이드, 아래=후위, 안 그으면 오픈 */
+  const TOSS = { open: { name: '오픈', off: 0.95, T: 1.3 }, quick: { name: '속공', off: 0.75, T: 0.78 }, side: { name: '사이드', off: 1.0, T: 1.35 }, back: { name: '후위', off: 2.8, T: 1.35 } };
+  const tossKind = g => !g || Math.hypot(g.ax, g.ay) < 0.35 ? 'open' : Math.abs(g.ay) >= Math.abs(g.ax) ? 'side' : g.ax > 0 ? 'quick' : 'back';
+
   /* 새 궤적이 생기면 다음에 누가 칠지 한 번만 정한다 */
   function plan(S, from, over) {
     const f = S.flight, nc = netCross(f), tg = whenZ(f, 0.1), g = at(f, tg);
     const netAt = nc && nc.z < NET + 0.08 && nc.t < tg ? nc.t : null;
-    S.plan = null; S.netT = null; S.held = 0;
+    S.plan = null; S.netT = null; S.held = 0; S.call = null;
     let team, i, kind, tc = null;
     if (from.block && !netAt && sideOf(g[0]) === from.team) {       // 손에 맞고 우리 쪽에 떴다: 막은 선수도 다시 칠 수 있다
       tc = whenZ(f, CZ.recv); if (tc === null) return;
@@ -707,7 +712,7 @@ const Beach = (function () {
     const wild = 1 + TUNE.tire * S.cross;
     const bad = () => (1.12 - q) * (r() - 0.5) * 2 * wild;   // 완벽해도 조금은 흩어진다
     S.touches++; S.lastBy = p.i;
-    let kind = P.kind, f, label = e === null ? '' : q >= 1 ? '완벽!' : e <= TUNE.good ? '좋아' : e > 0 && press.at < P.tc ? '빨랐다' : '늦었다';
+    let toss = null, kind = P.kind, f, label = e === null ? '' : q >= 1 ? '완벽!' : e <= TUNE.good ? '좋아' : e > 0 && press.at < P.tc ? '빨랐다' : '늦었다';
     if (dive) label = '몸을 던졌다!';
     const over = S.touches >= 3 || kind === 'atk' || kind === 'serve';
     if (over) {
@@ -736,9 +741,11 @@ const Beach = (function () {
       const sp = 2.4 * (S.hard ? TUNE.hardPass : 1), tx = MID - d * 1.5 + bad() * sp, ty = clamp(c[1] * 0.5 + 2 + (aimed ? press.ay * 2 : 0), 1.5, 6.5) + bad() * sp;
       f = aim(c, [tx, ty, CZ.set], 1.35 + (1 - q) * 0.2, S.t);
     } else {
-      /* 토스: 짝이 있는 쪽 네트 앞. 좌우로 그으면 그쪽에 올린다 */
-      const mate = S.players[p.i ^ 1], ty = clamp(aimed ? 4 + press.ay * 3 : mate.y, 1.2, 6.8) + bad() * 1.3;
-      f = aim(c, [MID - d * 0.95 + bad() * 1.3, ty, CZ.atk], 1.3, S.t);
+      /* 토스: 내가 올릴 때는 내 긋기, 짝이 나에게 올릴 때는 내가 부른 긋기 */
+      const g = p.i === 0 ? press : p.i === 1 ? S.call : null, mate = S.players[p.i ^ 1];
+      toss = tossKind(g);
+      const T = TOSS[toss], ty = (toss === 'side' ? (g.ay > 0 ? 7.1 : 0.9) : clamp(mate.y, 1.2, 6.8)) + bad() * 1.3;
+      f = aim(c, [MID - d * T.off + bad() * 1.3, ty, CZ.atk], T.T, S.t);
     }
     p.act = Object.assign(p.act || {}, { kind: P.kind, tc: Math.min(S.t, P.tc + TUNE.late), done: true, dive });
     S.flight = f; S.hard = over && hard;
@@ -746,7 +753,7 @@ const Beach = (function () {
       const x = netCross(f);
       if (kind === 'atk' && x && x.z >= NET - 0.05 && S.block.i !== null) S.block.tn = x.t; else S.block = null;
     }
-    S.events.push({ type: 'hit', i: p.i, kind: P.kind, q, label, hard });
+    S.events.push({ type: 'hit', i: p.i, kind: P.kind, q, label, hard, toss });
     plan(S, p, over);
   }
 
@@ -800,6 +807,8 @@ const Beach = (function () {
     S.t += dt;
     if (S.phase === 'over') return;
     const P = S.plan;
+    /* 짝이 토스할 차례에 긋거나 누르면 토스를 부른 것 */
+    if (P && P.i === 1 && P.kind === 'set' && x && x.at > P.born) S.call = x;
     if (S.phase === 'serve') {
       const human = S.serverIdx === 0 && !opt.bot;
       if (S.t >= S.wait && (!human || (input.press && input.press.at > S.wait - 0.3) || S.t > S.wait + 8)) toss(S);   // 한참 기다리면 알아서 띄운다
@@ -998,7 +1007,7 @@ const Game = (function () {
   const RATE = 0.85, JUMP = 0.32, DIVE_HAND = 1.48, DIG_HAND = 0.78;                                 // 게임 시간 배속, 점프 곡선의 시간 단위
   const NAMES = ['바다(나)', '모래', '파도', '해일'];
   const LOOKS = [{ hair: 2, hc: '#1c120c', skin: 0xc98a5c, band: 1 }, { hair: 1, hc: '#6b3d1c', skin: 0xdea679 }, { hair: 4, hc: '#14110f', skin: 0xb87a50 }, { hair: 0, hc: '#3a2414', skin: 0xf0bd92, gl: 1 }];
-  let told = {}, seenBlock = null;
+  let told = {}, seenBlock = null, seenSet = null;
   let S = null, press = null, stick = { x: 0, y: 0, id: null }, hit = { id: null }, keys = {}, last = 0, paused = true, popUntil = 0, dtJs = 0;
   const walk = [0, 1, 2, 3].map(() => ({ k: 0, x: 0, y: 0, face: null }));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1016,7 +1025,7 @@ const Game = (function () {
       else if (e.type === 'toss') { Sfx.play('toss'); if (e.i === 0) say('지금 치기 — 고리가 초록일 때', 1.2); else say(''); }
       else if (e.type === 'mine') { if (e.out) say('아웃될 공! 치지 마', 1); else if (e.kind !== 'serve') { const first = (told[e.kind] = (told[e.kind] || 0) + 1) <= 3;   // 처음 세 번은 무엇을 할지까지 알려 준다
         say((e.kind === 'recv' ? '내 공!' : e.kind === 'set' ? '내 토스!' : '공격!') + (first ? (e.kind === 'atk' ? ' 노란 고리로 → 원하는 쪽으로 긋기' : ' 노란 고리로 → 초록일 때 누르기') : ''), first ? 1.8 : 1); Sfx.play('tick'); } }
-      else if (e.type === 'hit') { Sfx.play(e.kind === 'atk' ? 'spike' : e.kind === 'serve' ? 'serve' : e.kind === 'set' ? 'set' : 'bump', e.hard ? 1 : 0.5); if (e.i === 0 && e.label) pop(e.label, e.q >= 1); }
+      else if (e.type === 'hit') { Sfx.play(e.kind === 'atk' ? 'spike' : e.kind === 'serve' ? 'serve' : e.kind === 'set' ? 'set' : 'bump', e.hard ? 1 : 0.5); if (e.toss && e.toss !== 'open' && e.i < 2) pop((e.i === 1 ? '짝의 ' : '') + TOSS_NAME[e.toss] + ' 토스!', false); else if (e.i === 0 && e.label) pop(e.label, e.q >= 1); }
       else if (e.type === 'block') { Sfx.play('block', 1); if (e.i === 0) pop(e.kill ? '블로킹!' : '손끝에 걸렸다', e.kill); else if (e.kill) pop(e.i === 1 ? '짝의 블로킹!' : '막혔다', e.i === 1); }
       else if (e.type === 'point') { board(); Sfx.play(e.team === 0 ? 'cheer' : 'aww'); say((e.team === 0 ? '득점! ' : '실점 ') + e.why, 1.8); }
       else if (e.type === 'over') { $('result').textContent = e.winner === 0 ? `승리! ${S.score[0]} : ${S.score[1]}` : `아쉬운 패배 ${S.score[0]} : ${S.score[1]}`; $('start').textContent = '다시 하기'; $('cover').hidden = false; }
@@ -1072,6 +1081,8 @@ const Game = (function () {
     if (S) {
       if (dt > 0) { const n = Math.ceil(dt / (1 / 120)); for (let i = 0; i < n; i++) { B.step(S, dt / n, input()); for (const e of S.events) if (e.type === 'point') S.lastWin = e.team; events(); } }
       const P = S.plan, mine = P && P.i === 0 && !P.out && S.phase === 'rally';
+      /* 토스 차례: 짝이 올릴 때는 부를 수 있다는 것을 알려 준다 */
+      if (P && P.kind === 'set' && P.i < 2 && P !== seenSet && S.phase === 'rally') { seenSet = P; if ((told.toss = (told.toss || 0) + 1) <= 6) say((P.i === 1 ? '토스 부르기' : '내 토스') + ': 긋기 ↑속공 · ↔사이드 · ↓후위', 1.4); }
       /* 상대 토스가 올라가면: 네트 앞이면 블로킹 자리(보라), 뒤면 대기 자리 */
       const K = S.block, blockOpen = S.phase === 'rally' && K && K.team === 0 && !K.tn && K.at === null, blockMine = blockOpen && S.players[0].x > 8 - E.netZone;
       if (K && K.team === 0 && K !== seenBlock) { seenBlock = K; if ((told.block = (told.block || 0) + 1) <= 3) say('상대 공격! 네트 앞 = 블로킹(칠 때 누르기) · 뒤 = 수비', 2); }
@@ -1084,6 +1095,7 @@ const Game = (function () {
 
   /* 조작: 왼쪽 반은 이동 막대, 오른쪽 반은 치기(긋는 방향으로 보낸다) */
   const pad = $('pad'), knob = $('knob'), base = $('base');
+  const TOSS_NAME = { quick: '속공', side: '사이드', back: '후위' };
   const newPress = () => { press = { at: S.t, ax: 0, ay: 0, len: 0, down: true }; };
   pad.addEventListener('pointerdown', e => {
     e.preventDefault(); if (!S || paused) return; Sfx.unlock(); try { pad.setPointerCapture(e.pointerId); } catch (x) { /* 시험용 가짜 이벤트 */ }

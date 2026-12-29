@@ -49,6 +49,7 @@ html,body{height:100%;overflow:hidden;background:#2a2140;color:#fff;font-family:
     <ol>
       <li><b>받기 → 토스 → 공격.</b> 3번 안에 상대 코트로 넘겨요. 같은 선수가 이어서 칠 수 없어요.</li>
       <li>나는 <b>바다</b>(노란 테두리), 짝 <b>모래</b>는 컴퓨터예요. 내가 받으면 짝이 토스하고 내가 공격해요. 짝이 받으면 <b>내가 토스</b>해요.</li>
+      <li><b>블로킹:</b> 상대가 토스하면 <b>네트 앞</b>(<b style="color:#c99bff">보라 고리</b>)으로 가서 <b>상대가 치는 순간</b> 눌러요. 뒤에 남으면 수비이고 짝이 네트를 맡아요. 블로킹 터치도 3번 중 1번이에요.</li>
       <li>공을 바닥에 떨어뜨리면 1점. <b>7점</b> 먼저(2점 차, 최대 11점).</li>
     </ol>
     <h2>조작</h2>
@@ -569,15 +570,24 @@ const Beach = (function () {
   /* 해 보고 바꿀 값은 여기에 모은다 */
   const TUNE = {
     mine: 0.8,                  // 짝이 이만큼(m) 넘게 더 가깝지 않으면 내가 받는다(내 몫을 늘린다)
+    mateSpeed: 4.4,             // 짝은 나보다 조금 느리다(짝에게 맡기기만 해서는 이기지 못하게)
     speed: [5.4, 4.0],          // 달리는 빠르기: 우리 팀, 상대 팀(m/s)
     reach: 1.15, dive: 2.3,     // 서야 할 자리에서 이만큼이면 받고, 여기까지는 눌러서 몸을 던진다(m)
     perfect: 0.08, good: 0.17,  // 타이밍 오차(초)
     late: 0.14, early: 0.45,    // 누름을 받아 주는 범위(초)
     autoRecv: 0.07, hold: 0.2,  // 안 눌러도 받는 시점(공이 바닥에 닿기 전), 긋는 동안 공을 멈춰 주는 최대 시간(초)
-    react: [0.24, 0.42],        // 컴퓨터 반응 시간: 짝, 상대(초)
-    sd: [0.07, 0.125],          // 컴퓨터 타이밍 흔들림: 짝, 상대(초)
+    react: [0.36, 0.42],        // 컴퓨터 반응 시간: 짝, 상대(초)
+    sd: [0.115, 0.095],          // 컴퓨터 타이밍 흔들림: 짝, 상대(초)
     hardPass: 2.3,              // 강타를 받을 때 리시브가 흩어지는 배율
     tire: 0.13,                 // 공이 네트를 넘어갈 때마다 조금씩 더 흩어진다(긴 랠리가 끝나게)
+    netZone: 2.2,               // 네트에서 이 안에 있으면 내가 블로커, 더 뒤면 짝이 블로커(m)
+    blockReach: [0.24, 0.48],   // 손에 제대로 걸리는 폭, 스치는 폭(네트를 지나는 곳과 옆으로 떨어진 거리, m)
+    blockTime: [0.07, 0.17],      // 상대가 치는 순간과의 차이(초): 완벽, 스침
+    blockTop: 3.15,              // 블로킹 손이 닿는 높이(m)
+    myBlockReach: [0.5, 0.95],  // 내 손이 닿는 폭: 방향은 치는 순간에야 정해지므로 컴퓨터보다 넓게
+    foeBlock: 0.3, mateBlock: 0.4,    // 상대·짝이 블로킹에 뛰는 비율
+    killRate: 0.45,   /* 컴퓨터가 막을 때만 */ softVsBlock: 0.5,   // 잘 걸린 블로킹이 바로 떨어지는 비율, 블로커를 보고 컴퓨터가 살짝 넘기는 비율
+    blockSd: 0.12,              // 컴퓨터 블로킹 점프의 타이밍 흔들림(초)
     winAt: 7, cap: 11,
   };
   const G = 9.8, L = 16, W = 8, MID = 8, NET = 2.43;
@@ -609,7 +619,7 @@ const Beach = (function () {
 
   function setServe(S) {
     const team = S.server, i = team * 2 + S.turn[team], d = dirOf(team), sy = 4;
-    S.phase = 'serve'; S.flight = null; S.plan = null; S.touches = 0; S.cross = 0; S.hard = false; S.land = null; S.wait = S.t + 1.1;
+    S.phase = 'serve'; S.flight = null; S.plan = null; S.block = null; S.touches = 0; S.cross = 0; S.hard = false; S.land = null; S.wait = S.t + 1.1;
     S.players.forEach(p => { p.act = null; p.vx = p.vy = 0; const h = home(p.i); p.x = h[0]; p.y = h[1]; p.to = h; });
     const p = S.players[i]; p.x = MID - d * (MID + 0.5); p.y = sy; p.to = [p.x, p.y];
     S.serverIdx = i;
@@ -632,7 +642,10 @@ const Beach = (function () {
     const netAt = nc && nc.z < NET + 0.08 && nc.t < tg ? nc.t : null;
     S.plan = null; S.netT = null; S.held = 0;
     let team, i, kind, tc = null;
-    if (!over) {
+    if (from.block && !netAt && sideOf(g[0]) === from.team) {       // 손에 맞고 우리 쪽에 떴다: 막은 선수도 다시 칠 수 있다
+      tc = whenZ(f, CZ.recv); if (tc === null) return;
+      team = from.team; kind = 'recv'; S.land = { t: tg, x: g[0], y: g[1], out: !inCourt(g[0], g[1]) };
+    } else if (!over) {
       /* 우리끼리 넘기는 공: 치는 높이에서 아직 우리 쪽이면 같은 편 차례(그 뒤에 어디 떨어지는지는 상관없다) */
       for (const k of [S.touches === 1 ? 'set' : 'atk', 'recv']) {
         const t = whenZ(f, CZ[k]); if (t === null) continue;
@@ -647,13 +660,15 @@ const Beach = (function () {
       if (netAt || sideOf(g[0]) === from.team) return;
       team = 1 - from.team; S.touches = 0; S.cross++; kind = 'recv'; tc = whenZ(f, CZ.recv);
       if (tc === null) return;
-    } else S.land = { t: tg, x: g[0], y: g[1], out: false };
+    } else if (!S.land || !from.block) S.land = { t: tg, x: g[0], y: g[1], out: false };
     const crosses = team !== from.team;
     const b = at(f, tc), c = [b[0], b[1], b[2]], d = dirOf(team), spot = [c[0] - d * HAND[kind], c[1]];
     spot[0] = team === 0 ? Math.min(MID - 0.3, spot[0]) : Math.max(MID + 0.3, spot[0]);
     if (i === undefined) {
       const a = S.players[team * 2], m = S.players[team * 2 + 1], da = Math.hypot(a.x - spot[0], a.y - spot[1]), db = Math.hypot(m.x - spot[0], m.y - spot[1]);
       i = da <= db + (team === 0 ? TUNE.mine : 0) ? a.i : m.i;
+      const B = S.block;
+      if (B && B.tn && B.team === team && B.i !== null) i = B.i ^ 1;       // 블로커는 네트 앞에 있으니 뒤의 선수가 받는다
     }
     const out = crosses && !inCourt(g[0], g[1]);
     S.plan = { i, kind, tc, c, spot, out, born: S.t, err: gauss(S.r), team };
@@ -663,10 +678,15 @@ const Beach = (function () {
     const mate = S.players[i ^ 1];
     mate.to = kind === 'recv' ? [MID - d * 1.6, clamp(c[1] + (c[1] < 4 ? 1.8 : -1.8), 1, 7)] : [MID - d * 3.4, clamp(c[1] + (c[1] < 4 ? 1.2 : -1.2), 1, 7)];
     S.players.filter(p => p.team !== team).forEach(p => { p.to = home(p.i); });
+    if (kind === 'atk') {                                            // 토스가 올라갔다: 상대편이 블로커를 정한다
+      const foe = 1 - team, d2 = dirOf(foe), net = [MID - d2 * 0.45, clamp(c[1], 0.6, 7.4)];
+      S.block = { team: foe, i: null, tc, at: null, tn: null, from: S.t, net, err: gauss(S.r), jump: foe === 1 || S.r() < TUNE.mateBlock };
+      if (foe === 1 && S.r() < TUNE.foeBlock) { const [a, b] = [S.players[2], S.players[3]]; S.block.i = a.x < b.x ? a.i : b.i; const k = S.players[S.block.i]; k.to = [net[0], net[1] + gauss(S.r) * 0.35]; S.players[S.block.i ^ 1].to = [MID - d2 * 4.6, 4 + (c[1] < 4 ? 1 : -1)]; }
+    } else if (S.block && S.block.tn && S.block.i !== null) { const k = S.players[S.block.i]; k.to = [k.x, k.y]; }
   }
 
   const point = (S, team, why) => {
-    S.score[team]++; S.phase = 'point'; S.wait = S.t + 1.9; S.plan = null;
+    S.score[team]++; S.phase = 'point'; S.wait = S.t + 1.9; S.plan = null; S.block = null;
     if (team !== S.server) { S.server = team; S.turn[team] ^= 1; }
     const a = S.score[team], b = S.score[1 - team];
     if ((a >= TUNE.winAt && a - b >= 2) || a >= TUNE.cap) S.winner = team;
@@ -681,7 +701,9 @@ const Beach = (function () {
     const dive = dist > TUNE.reach;
     if (dive) q *= 0.5;
     const b = at(S.flight, S.t), c = [b[0], b[1], Math.max(0.3, b[2])];
-    const len = press ? press.len || 0 : 0, aimed = !!press && Math.hypot(press.ax, press.ay) > 0.3, soft = aimed && press.ax < -0.5, hard = len > 0.6 && !soft;
+    const len = press ? press.len || 0 : 0, aimed = !!press && Math.hypot(press.ax, press.ay) > 0.3;
+    const dodge = p.i !== 0 && P.kind === 'atk' && S.block && S.block.team !== team && S.block.i !== null && r() < TUNE.softVsBlock;
+    const soft = (aimed && press.ax < -0.5) || dodge, hard = len > 0.6 && !soft;
     const wild = 1 + TUNE.tire * S.cross;
     const bad = () => (1.12 - q) * (r() - 0.5) * 2 * wild;   // 완벽해도 조금은 흩어진다
     S.touches++; S.lastBy = p.i;
@@ -693,8 +715,10 @@ const Beach = (function () {
       let tx, ty, T;
       if (aimed && !soft) { tx = MID + d * clamp(3.6 + press.ax * 3.6, 1.2, 7.2); ty = clamp(4 + press.ay * 4.2, 0.4, 7.6); }
       else {                                                            // 겨누지 않으면 두 수비 사이에서 먼 쪽
+        /* 뛰는 블로커가 있으면 그 손을 피해 가는 길을 더 좋게 친다 */
         let best = -1;
-        for (let k = 0; k < (p.i < 2 ? 2 : 6); k++) { const x = MID + d * (soft ? 1.3 + r() * 1.4 : 2.5 + r() * 4.5), y = 0.8 + r() * 6.4, m = Math.min(...foe.map(o => Math.hypot(o.x - x, o.y - y))); if (m > best) { best = m; tx = x; ty = y; } }
+        const K = kind === 'atk' && S.block && S.block.team !== team && S.block.i !== null ? S.players[S.block.i] : null;
+        for (let k = 0; k < (p.i < 2 ? 2 : 5); k++) { const x = MID + d * (soft ? 1.3 + r() * 1.4 : 2.5 + r() * 4.5), y = 0.8 + r() * 6.4, m = Math.min(...foe.map(o => Math.hypot(o.x - x, o.y - y))) + (K ? 2 * Math.min(1.6, Math.abs(c[1] + (y - c[1]) * (MID - c[0]) / (x - c[0]) - K.y)) : 0); if (m > best) { best = m; tx = x; ty = y; } }
         if (aimed) ty = clamp(4 + press.ay * 4.2, 0.4, 7.6);
       }
       if (kind === 'serve') { T = hard ? 1.05 : 1.4; tx = aimed ? tx : MID + d * (3.5 + r() * 3); ty = aimed ? ty : 1 + r() * 6; }
@@ -718,8 +742,50 @@ const Beach = (function () {
     }
     p.act = Object.assign(p.act || {}, { kind: P.kind, tc: Math.min(S.t, P.tc + TUNE.late), done: true, dive });
     S.flight = f; S.hard = over && hard;
+    if (S.block && S.block.tc === P.tc) {                            // 블로커가 있는 쪽으로 가는 공만 네트에서 블로킹을 본다
+      const x = netCross(f);
+      if (kind === 'atk' && x && x.z >= NET - 0.05 && S.block.i !== null) S.block.tn = x.t; else S.block = null;
+    }
     S.events.push({ type: 'hit', i: p.i, kind: P.kind, q, label, hard });
     plan(S, p, over);
+  }
+
+  /* 블로커 정하기와 점프. 우리 팀은 내가 네트 앞이면 나, 아니면 짝 */
+  function blockMove(S, input, opt) {
+    const B = S.block; if (!B || B.at !== null) return;
+    if (B.team === 0) {
+      const me = S.players[0], mate = S.players[1], near = me.x > MID - TUNE.netZone;
+      if (!B.tn) {
+        B.i = near ? 0 : B.jump ? 1 : null;
+        const open = clamp(8 - B.net[1], 2, 6), wing = [MID - 3.8, B.net[1] < 4 ? 5.4 : 2.6];      // wing = 둘 다 뒤에 있을 때 짝이 맡는 쪽
+        mate.to = near ? [MID - 4.6, open] : B.jump ? B.net : wing;
+        me.to = near || B.jump ? [MID - 4.6, open] : [MID - 3.8, B.net[1] < 4 ? 2.6 : 5.4];       // 내 대기 고리: 혼자 뒤면 빈 쪽, 둘이면 짝의 반대쪽
+      }
+      if (B.i === 0 && !opt.bot) { const x = input.press; if (x && x.at >= B.tc - 0.5 && x.at > B.from) B.at = x.at; }
+    }
+    if (B.i === null) return;
+    if (B.at === null && (B.i !== 0 || opt.bot) && B.jump && S.t >= B.tc + clamp(B.err * TUNE.blockSd, -0.2, 0.2)) B.at = S.t;
+    if (B.at !== null) S.players[B.i].act = { kind: 'block', tc: B.at, done: true };
+  }
+  /* 공이 네트를 지나는 순간 */
+  function block(S) {
+    const B = S.block, p = S.players[B.i], r = S.r; S.block = null;
+    if (B.at === null) return;
+    const b = at(S.flight, B.tn), dy = Math.abs(p.y - b[1]), e = Math.abs(B.at - B.tc), d = dirOf(B.team);
+    const reach = p.i === 0 ? TUNE.myBlockReach : TUNE.blockReach;
+    if (Math.abs(p.x - MID) > 1.2 || b[2] > TUNE.blockTop || dy > reach[1] || e > TUNE.blockTime[1]) return;
+    const kill = dy <= reach[0] && e <= TUNE.blockTime[0] && (p.i === 0 || r() < TUNE.killRate);   // 내가 정확히 막으면 바로 떨어진다
+    S.lastBy = p.i; S.hard = false;
+    if (kill) S.flight = aim(b, [MID + d * (0.8 + r() * 2), clamp(b[1] + (r() - 0.5) * 2.4, 0.3, 7.7), 0.1], 0.5, S.t);
+    else {                                                                          // 손에 맞고 튄다: 우리 쪽에 뜨거나 상대 쪽으로 넘어간다
+      const mine = r() < 0.5;
+      S.flight = aim(b, [MID + (mine ? -d : d) * (0.8 + r() * 3.2), clamp(b[1] + (r() - 0.5) * 4, 0.3, 7.7), 0.1], 1.25, S.t);
+    }
+    const own = !kill && sideOf(at(S.flight, whenZ(S.flight, 0.1))[0]) === B.team;
+    if (own) S.touches = 1;                                          // 비치발리볼: 블로킹 터치도 3번 중 1번
+    S.plan = null; S.land = null;
+    S.events.push({ type: 'block', i: p.i, kill });
+    plan(S, { team: B.team, i: p.i, block: true }, true);
   }
 
   /* dt 초 진행. input = {mx(네트 쪽 -1..1), my(오른쪽 -1..1), press} . opt.bot = 내 선수도 컴퓨터가 조종(시험용) */
@@ -740,11 +806,12 @@ const Beach = (function () {
     } else if (S.phase === 'point' && S.t >= S.wait) {
       if (S.winner !== null) { S.phase = 'over'; S.events.push({ type: 'over', winner: S.winner }); } else setServe(S);
     }
+    if (S.phase === 'rally') blockMove(S, input, opt);
     /* 선수 이동 */
     for (const p of S.players) {
       const mine = P && P.i === p.i, human = p.i === 0 && !opt.bot;
       let vx = 0, vy = 0;
-      const v = TUNE.speed[p.team];
+      const v = p.i === 1 ? TUNE.mateSpeed : TUNE.speed[p.team];
       const m = Math.hypot(input.mx || 0, input.my || 0);
       /* 내 선수는 늘 사람이 움직인다(자동 이동 없음) */
       if (human) { if (S.phase !== 'serve') { const k = m > 1 ? 1 / m : 1; vx = (input.mx || 0) * k * v; vy = (input.my || 0) * k * v; } }
@@ -757,6 +824,7 @@ const Beach = (function () {
         const dx = to[0] - p.x, dy = to[1] - p.y, dd = Math.hypot(dx, dy), s = Math.min(v, dd * 7);
         if (dd > 0.03) { vx = dx / dd * s; vy = dy / dd * s; }
       }
+      if (p.act && p.act.kind === 'block' && S.t - p.act.tc < 0.42 && S.t >= p.act.tc) { vx = 0; vy = 0; }   // 떠 있는 동안은 못 움직인다
       const k = Math.min(1, dt * 18);
       p.vx += (vx - p.vx) * k; p.vy += (vy - p.vy) * k;
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -786,6 +854,7 @@ const Beach = (function () {
         const nc = netCross(S.flight); if (nc && nc.t > S.t && nc.z < NET) S.netT = nc.t;
       }
     }
+    if (S.block && S.block.tn && S.t >= S.block.tn) block(S);
     /* 네트와 바닥 */
     if (S.netT && S.t >= S.netT) { const t = S.lastBy === undefined ? 0 : teamOf(S.lastBy), b = at(S.flight, S.netT); S.flight = { x: MID - dirOf(t) * 0.15, y: b[1], z: b[2], vx: -dirOf(t) * 0.4, vy: 0, vz: 0, t0: S.t }; S.netT = null; return point(S, 1 - t, '네트에 걸렸습니다'); }
     const b = at(S.flight, S.t);
@@ -913,8 +982,8 @@ const Court = (function () {
     ball.position.set(f.ball[0] - 8, f.ball[2], f.ball[1] - 4); ball.rotation.x += f.dt * 3; ball.rotation.z -= f.dt * 5;
     bblob.position.set(f.ball[0] - 8, 0.014, f.ball[1] - 4); bblob.scale.setScalar(1 + Math.min(1.2, f.ball[2] * 0.18));
     land.visible = !!f.land; if (f.land) { land.position.set(f.land.x - 8, 0.016, f.land.y - 4); land.material.color.set(f.land.out ? 0xff3b30 : 0xffffff); }
-    spot.visible = clockRing.visible = !!f.spot;
-    if (f.spot) { spot.position.set(f.spot[0] - 8, 0.02, f.spot[1] - 4); clockRing.position.copy(spot.position); clockRing.scale.setScalar(0.66 + 1.6 * f.clock); spot.material.color.set(f.clock < 0.12 ? 0x39e07a : 0xffe14d); }
+    spot.visible = !!f.spot; clockRing.visible = !!f.spot && f.clock !== null;
+    if (f.spot) { spot.position.set(f.spot[0] - 8, 0.02, f.spot[1] - 4); clockRing.position.copy(spot.position); clockRing.scale.setScalar(0.66 + 1.6 * f.clock); spot.material.color.set(f.clock !== null && f.clock < 0.12 ? 0x39e07a : f.block ? 0xb06cff : 0xffe14d); }
     renderer.render(scene, cam);
   }
   api.draw = draw; api.screen = screen;
@@ -929,7 +998,7 @@ const Game = (function () {
   const RATE = 0.85, JUMP = 0.32, DIVE_HAND = 1.48, DIG_HAND = 0.78;                                 // 게임 시간 배속, 점프 곡선의 시간 단위
   const NAMES = ['바다(나)', '모래', '파도', '해일'];
   const LOOKS = [{ hair: 2, hc: '#1c120c', skin: 0xc98a5c, band: 1 }, { hair: 1, hc: '#6b3d1c', skin: 0xdea679 }, { hair: 4, hc: '#14110f', skin: 0xb87a50 }, { hair: 0, hc: '#3a2414', skin: 0xf0bd92, gl: 1 }];
-  let told = {};
+  let told = {}, seenBlock = null;
   let S = null, press = null, stick = { x: 0, y: 0, id: null }, hit = { id: null }, keys = {}, last = 0, paused = true, popUntil = 0, dtJs = 0;
   const walk = [0, 1, 2, 3].map(() => ({ k: 0, x: 0, y: 0, face: null }));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -948,6 +1017,7 @@ const Game = (function () {
       else if (e.type === 'mine') { if (e.out) say('아웃될 공! 치지 마', 1); else if (e.kind !== 'serve') { const first = (told[e.kind] = (told[e.kind] || 0) + 1) <= 3;   // 처음 세 번은 무엇을 할지까지 알려 준다
         say((e.kind === 'recv' ? '내 공!' : e.kind === 'set' ? '내 토스!' : '공격!') + (first ? (e.kind === 'atk' ? ' 노란 고리로 → 원하는 쪽으로 긋기' : ' 노란 고리로 → 초록일 때 누르기') : ''), first ? 1.8 : 1); Sfx.play('tick'); } }
       else if (e.type === 'hit') { Sfx.play(e.kind === 'atk' ? 'spike' : e.kind === 'serve' ? 'serve' : e.kind === 'set' ? 'set' : 'bump', e.hard ? 1 : 0.5); if (e.i === 0 && e.label) pop(e.label, e.q >= 1); }
+      else if (e.type === 'block') { Sfx.play('block', 1); if (e.i === 0) pop(e.kill ? '블로킹!' : '손끝에 걸렸다', e.kill); else if (e.kill) pop(e.i === 1 ? '짝의 블로킹!' : '막혔다', e.i === 1); }
       else if (e.type === 'point') { board(); Sfx.play(e.team === 0 ? 'cheer' : 'aww'); say((e.team === 0 ? '득점! ' : '실점 ') + e.why, 1.8); }
       else if (e.type === 'over') { $('result').textContent = e.winner === 0 ? `승리! ${S.score[0]} : ${S.score[1]}` : `아쉬운 패배 ${S.score[0]} : ${S.score[1]}`; $('start').textContent = '다시 하기'; $('cover').hidden = false; }
     }
@@ -959,8 +1029,10 @@ const Game = (function () {
     const w = walk[p.i], a = p.act, d = B.dirOf(p.team), moved = Math.hypot(p.x - w.x, p.y - w.y), speed = dt > 0 ? moved / dt : 0;
     w.k += moved * 3.4;
     let pose = speed > 1 ? 'run' : S.phase === 'serve' ? (S.players[S.serverIdx].team === p.team ? 'stand' : 'ready') : 'ready', u = null, jump = 0, hitter = false, acting = false, touching = false;
-    const t = a ? S.t - a.tc : 0, P = S.plan;
-    if (a && a.kind === 'atk' && t > -0.9 && t < 0.55) { u = t / JUMP; jump = Math.max(0, 0.72 * (1 - u * u)); pose = u < -0.2 ? 'load' : u < 0.2 ? 'swing' : 'follow'; hitter = acting = true; }
+    const t = a ? S.t - a.tc : 0, P = S.plan, K = S.block;
+    if (K && K.i === p.i && speed < 1 && Math.abs(p.x - 8) < E.netZone) pose = 'blockReady';
+    if (a && a.kind === 'block' && t >= 0 && t < 0.55) { jump = 0.75 * Math.max(0, 1 - Math.pow((t - 0.2) / 0.2, 2)); pose = 'block'; acting = true; }
+    else if (a && a.kind === 'atk' && t > -0.9 && t < 0.55) { u = t / JUMP; jump = Math.max(0, 0.72 * (1 - u * u)); pose = u < -0.2 ? 'load' : u < 0.2 ? 'swing' : 'follow'; hitter = acting = true; }
     else if (a && a.kind === 'serve' && t > -1.2 && t < 0.6) { u = t / JUMP; pose = 'serve'; hitter = acting = true; }
     else if (a && a.kind === 'recv' && t > -0.4 && t < 0.35) {
       const pressing = p.i !== 0 || (press && press.at >= a.tc - E.early);
@@ -1000,8 +1072,11 @@ const Game = (function () {
     if (S) {
       if (dt > 0) { const n = Math.ceil(dt / (1 / 120)); for (let i = 0; i < n; i++) { B.step(S, dt / n, input()); for (const e of S.events) if (e.type === 'point') S.lastWin = e.team; events(); } }
       const P = S.plan, mine = P && P.i === 0 && !P.out && S.phase === 'rally';
+      /* 상대 토스가 올라가면: 네트 앞이면 블로킹 자리(보라), 뒤면 대기 자리 */
+      const K = S.block, blockOpen = S.phase === 'rally' && K && K.team === 0 && !K.tn && K.at === null, blockMine = blockOpen && S.players[0].x > 8 - E.netZone;
+      if (K && K.team === 0 && K !== seenBlock) { seenBlock = K; if ((told.block = (told.block || 0) + 1) <= 3) say('상대 공격! 네트 앞 = 블로킹(칠 때 누르기) · 뒤 = 수비', 2); }
       Court.draw({ w: c.clientWidth, h: c.clientHeight, dt, ball: B.ball(S), players: S.players.map(p => poseOf(p, dt)),
-        land: S.phase === 'rally' && S.plan ? S.land : null, spot: mine ? (P.kind === 'serve' ? [S.players[0].x, S.players[0].y] : P.spot) : null, clock: mine ? clamp((P.tc - S.t) / 1.0, 0, 1) : 0, guide: !mine && S.phase === 'rally' ? S.players[0].to : null });
+        land: S.phase === 'rally' && S.plan ? S.land : null, spot: mine ? (P.kind === 'serve' ? [S.players[0].x, S.players[0].y] : P.spot) : blockOpen ? K.net : null, block: !mine && blockOpen, clock: mine ? clamp((P.tc - S.t) / 1.0, 0, 1) : blockMine ? clamp(K.tc - S.t, 0, 1) : null, guide: !mine && !blockMine && S.phase === 'rally' ? S.players[0].to : null });
     }
     if (now > popUntil) $('msg').textContent = '';
     dtJs = performance.now() - t0;

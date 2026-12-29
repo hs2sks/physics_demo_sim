@@ -20,6 +20,7 @@ const SPORTS = [
   { id: 'sp-stickfive', t: '스틱 파이브 (5:5 필드 하키 게임)', u: '../../interdisciplinary/stick-five/index.html', thumb: '../../interdisciplinary/stick-five/thumb.jpg' },
 ];
 const isSport = w => /volleyball|field-hockey|stick-five/.test(w.u);
+const inGym = w => /curling/.test(w.u);                  // 운동장 대신 체육관 안에 거는 종목(2026-12-29 사용자 지시)
 // 사이트 시뮬 목록(catalog.json)에 없지만 전시하기로 한 실험 페이지(2026-12-28 사용자 지시). id가 'g-'면 썸네일 없이 제목판으로 건다.
 const EXTRA = [
   ['prep', 'leap-interferometer', '손바닥 간섭계 — 3D 조립·도면·가상실험'],
@@ -53,7 +54,7 @@ function assign() {
     const u = '../../' + x.href; seen.add(u);
     if (x.wip) continue;
     const w = lab.get(u) || { id: 'g-' + x.href.replace(/\/index\.html$/, '').replaceAll('/', '-'), t: x.title, d: x.desc || '', u, k: 't', thumb: x.thumb ? '../../' + x.thumb : undefined };
-    if (isSport(w)) { sports.push(w); continue; }
+    if (x.field === 'sports' || isSport(w)) { sports.push(w); continue; }
     const r = ROOMS.find(r => r.fields.includes(x.field));
     if (r) rooms[r.key].push(w); else console.warn('갈 곳 없는 분야', x.field, x.href);
   }
@@ -214,11 +215,20 @@ function buildYard(data) {
   oval(11.5, 8, 0xb5523d, .01); oval(9, 5.8, 0x6fae55, .02);
   area('운동장', '#4cc38a', rect(-11.5, 11.5, -36, -20), { x: 0, z: -22, yaw: 0 });
   // 학교 숲, 농구장
-  for (let x = -9; x <= 4.5; x += 2.25) { box(.3, 1.4, .3, std(0x6b4a2f), x, .7, -13, g); mk(new T.ConeGeometry(.9, 2, 10), std(0x3f7d46), x, 2.3, -13, g); L.block.push(rect(x - .2, x + .2, -13.2, -12.8)); }
+  for (let x = -9; x <= 4.5; x += 2.25) if (x !== -2.25) { box(.3, 1.4, .3, std(0x6b4a2f), x, .7, -13, g); mk(new T.ConeGeometry(.9, 2, 10), std(0x3f7d46), x, 2.3, -13, g); L.block.push(rect(x - .2, x + .2, -13.2, -12.8)); }
   plane(5, 3.4, 0xc77b4a, 9.5, .02, -14); box(.12, 3, .12, std(0x555b63), 11.8, 1.5, -14, g); box(.08, .9, 1.4, std(0xffffff), 11.7, 3, -14, g); mk(new T.TorusGeometry(.28, .03, 6, 20), flat(0xe5722f), 11.4, 2.7, -14, g).rotation.x = Math.PI / 2;
   L.block.push(rect(11.6, 12, -14.2, -13.8)); area('농구장', '#c77b4a', rect(7, 12, -15.7, -12.3), { x: 8, z: -16.5, yaw: -Math.PI / 4 });
   // 체육관·준비실·기숙사·텃밭·공연장·주차장
-  solid('체육관', 14, 6, 7, 0xcfd6dd, -2, -6.5); area('체육관', '#9fb0c2', rect(-9, 5, -10, -3), { x: -2, z: -11.3, yaw: Math.PI });
+  // 체육관(x -9~5, z -10~-3): 앞문으로 걸어 들어가는 실내, 컬링 시트를 깐다
+  const gm = std(0xcfd6dd), gymWall = (x0, z0, x1, z1) => { wall(L, g, x0, z0, x1, z1, gm, 6); L.block.push(rect(Math.min(x0, x1) - .1, Math.max(x0, x1) + .1, Math.min(z0, z1) - .1, Math.max(z0, z1) + .1)); };
+  gymWall(-9, -10, -3.5, -10); gymWall(-.5, -10, 5, -10); gymWall(-9, -3, 5, -3); gymWall(-9, -10, -9, -3); gymWall(5, -10, 5, -3);
+  L.hits.push(box(3, 3, .16, gm, -2, 4.5, -10, g), box(14.2, .16, 7.2, std(0x8d99a6), -2, 6.05, -6.5, g));
+  sign([['체육관 · 컬링', 56]], 4, .8, '#1c2833', g, -2, 4, -10.1, Math.PI);
+  plane(13.8, 6.8, 0xc99a64, -2, .005, -6.5); plane(12, 2.6, 0xeaf6fc, -2, .015, -6.5);
+  for (const hx of [-6.6, 2.6]) [[1.15, 0x2f6fd0], [.78, 0xffffff], [.42, 0xd9363e], [.13, 0xffffff]].forEach(([r, c], i) => { mk(new T.CircleGeometry(r, 40), std(c), hx, .02 + i * .004, -6.5, g).rotation.x = -Math.PI / 2; });
+  for (const [sx, sz, c] of [[2.2, -6.9, 0xd9363e], [3.1, -6.2, 0xf2cf3f], [2.9, -7.3, 0xf2cf3f], [-4.5, -6.3, 0xd9363e]]) { mk(new T.CylinderGeometry(.16, .16, .13, 20), std(0x8b9096), sx, .1, sz, g); box(.2, .07, .07, std(c), sx, .2, sz, g); }
+  for (const w of data.sports.filter(inGym)) frame(L, base, w, '#4cc38a', -2, 1.9, -3.08, 0, -1);
+  area('체육관', '#9fb0c2', rect(-9, 5, -10, -3), { x: -2, z: -11.3, yaw: Math.PI });
   solid('', 4, 3.4, 7, 0xdcd6c8, 9, -6.5); area('준비실', '#9fb0c2', rect(7, 11, -10, -3), { x: 9, z: -11.3, yaw: Math.PI });
   solid('기숙사', 21, 4, 3, 0xb98a85, 1, .8); area('기숙사', '#b98a85', rect(-9.5, 11.5, -.7, 2.3), { x: 1, z: -2, yaw: Math.PI });
   plane(24, 2.2, 0x6a4c33, 0, .02, 4.4); for (let x = -11; x <= 11; x += .9) mk(new T.SphereGeometry(.2, 8, 6), std(0x4f9a45), x, .2, 4.4, g);
@@ -230,7 +240,7 @@ function buildYard(data) {
   area('주차장', '#70757c', rect(-14.9, -12.3, -32, -2), { x: -12, z: -17, yaw: Math.PI / 2 });
   // 전시판: 양면 기둥 없이 세운 판. 걷는 사람 쪽(+z)을 본다.
   const board = (w, color, x, z) => { for (const dx of [-.9, .9]) box(.1, 1.2, .1, std(0x3a3028), x + dx, .6, z - .08, g); box(2.4, 1.85, .08, std(0x3a3028), x, 1.6, z - .1, g); frame(L, base, w, color, x, 1.95, z - .06, 0, 1); L.block.push(rect(x - 1.2, x + 1.2, z - .2, z + .1)); };
-  data.sports.forEach((w, i) => board(w, '#4cc38a', (i - (data.sports.length - 1) / 2) * 3.6, -29));
+  data.sports.filter(w => !inGym(w)).forEach((w, i, a) => board(w, '#4cc38a', (i - (a.length - 1) / 2) * 3.6, -29));
   sign([['운동장 · 스포츠 속 물리', 56]], 5, .8, '#2f6b45', g, 0, 3.5, -29);
 }
 

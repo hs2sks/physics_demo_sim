@@ -510,6 +510,8 @@
     C.groups.forEach(function (g) {
       var items = inGroup(g);
       if (!items.length) { side.push(navLink({ href: hashOf(['sims', g.key]), ic: g.icon, label: g.key, n: 0, cur: cur === g.key })); return; }
+      var fl = fieldsOf(items);
+      if (fl.length === 1 && fl[0].title === g.key) { side.push(navLink({ href: hashOf(['sims', g.key]), ic: g.icon, label: g.key, n: items.length, cur: cur === g.key && !open })); return; }   // 분야가 자기 하나뿐(스포츠·복원과학): 접지 않는다
       var d = fold({ name: 'simg', open: openG === g.key }, g.icon, g.key, items.length);
       function link(u, o) { o.href = hashOf(['sims', g.key, u]); o.cur = gk === g.key && uf === u && !open; d.appendChild(navLink(o)); }
       link('', { ic: '≡', label: '이 교과 전체', cls: 'u', n: items.length });

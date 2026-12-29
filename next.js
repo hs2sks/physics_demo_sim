@@ -422,6 +422,33 @@
     size(); draw(); addEventListener('resize', function () { size(); if (still) draw(); });
   }
 
+  /* 모션그래픽 '과학책(고전)' 책별 안내. 열쇠는 motion-graphic/index.json 의 unit */
+  var BOOKS = {
+    '『별의 전령』(1610)': [
+      ['책 소개', 'Sidereus Nuncius. 갈릴레오가 1610년 3월 베네치아에서 펴낸 짧은 라틴어 책이에요. 직접 만든 망원경으로 본 달의 울퉁불퉁한 표면, 맨눈에 안 보이던 수많은 별, 목성 둘레를 도는 별 네 개를 그림과 관측 기록으로 알렸어요.'],
+      ['왜 중요한가', '망원경 관측을 처음 책으로 알린 저작이에요. 하늘의 천체는 흠 없이 완전하다는 생각이 흔들렸고, 모든 것이 지구 둘레를 돌지는 않는다는 증거가 나왔어요. 이 발견만으로 지동설이 증명된 것은 아니지만, 하늘에 관한 주장을 관측으로 따지는 길을 넓혔어요.'],
+      ['참고 문헌', ['Galileo Galilei, Sidereus Nuncius, 베네치아 초판(1610): Smithsonian Libraries 스캔(Internet Archive), Houghton Library(Harvard) 소장본 도판', '프랑크푸르트판(1610): Wellcome Collection, CC BY 4.0', 'E. S. Carlos 영어 번역(1880)', '7편의 책이 나온 뒤 이야기는 책 밖의 일반적인 과학사 지식을 간추린 것이에요']],
+      ['만든 방법', ['갈릴레오가 1인칭으로 들려주는 각색 해설', '초판 도판을 그대로 보여 주고, 산 높이 계산 같은 내용은 도해를 새로 그려 움직임으로 설명', '해설 음성은 AI 합성 음성(Supertonic)']]
+    ],
+    '『새로운 두 과학』(1638)': [
+      ['책 소개', '갈릴레오가 종교재판 뒤 가택 연금 중에 써서 1638년 네덜란드 레이던에서 펴낸 책이에요. 살비아티·사그레도·심플리치오가 나흘 동안 대화하며 두 가지를 다뤄요. 물체가 부러지지 않고 버티는 힘(재료의 세기)과 운동(등속·가속·포물선)이에요.'],
+      ['왜 중요한가', '낙하와 포물선 운동을 수학으로 나타내고 실험과 연결해, 뒤에 뉴턴 역학이 서는 바탕이 됐어요. 크기가 커지면 같은 모양이라도 약해진다는 규모의 법칙은 지금도 공학과 생물을 설명할 때 써요.'],
+      ['참고 문헌', ['H. Crew · A. de Salvio 영어 번역 Dialogues Concerning Two New Sciences(1914, Internet Archive)', '대사는 번역본을 줄여 우리말로 옮긴 것이에요', '뒤에 밝혀진 과학과 역사는 \'책 밖 이야기\'로 표시했어요']],
+      ['만든 방법', ['코드로 그린 인물이 마주 보고 말하는 대화 애니메이션. 인물의 모습은 상상 재현', '도해와 시연 장면은 코드로 그려 움직임으로 설명', '해설 음성은 AI 합성 음성(Supertonic)', '배경 음악은 바흐 작품, Kimiko Ishizaka 연주(CC0 공개)']]
+    ],
+    '『의산문답』': [
+      ['책 소개', '조선 학자 홍대용(1731~1783)이 1765~1766년 베이징 여행 뒤에 지은 문답 형식의 글이에요. 학문을 오래 닦은 허자(虛子)가 의무려산에서 실옹(實翁)을 만나, 사람과 사물, 땅과 하늘, 중화와 오랑캐를 두고 묻고 답해요.'],
+      ['왜 중요한가', '둥근 땅이 하루에 한 번 돈다는 생각, 끝없는 우주에는 정해진 가운데가 없다는 생각을 펼쳤어요. 사람만 귀하다거나 중국만 중심이라는 생각도 되물었어요. 설명 가운데 지금 과학과 다른 것도 많아서, 무엇이 맞고 어떻게 따졌는지 견주어 보기에 좋아요.'],
+      ['참고 문헌', ['홍대용, 『담헌서』 내집 보유 「의산문답」 한문 원문(위키문헌 판)', '우리말은 원문을 바탕으로 풀어 쓴 것이고 대사 일부는 각색이에요', '아리스토텔레스·갈릴레오·코페르니쿠스 등 견주는 내용과 현대 과학은 원문에 없는 덧붙임이에요']],
+      ['만든 방법', ['수묵화풍 인물·배경 그림은 AI 생성(Higgsfield), 옛 인물의 모습은 상상 재현', '월식 그림자, 행성의 뒷걸음 같은 장면은 코드로 계산해 그린 단순화 모형', '해설 음성은 AI 합성 음성(Supertonic)', '배경 음악은 바흐 작품, Kimiko Ishizaka 연주(CC0 공개)']]
+    ]
+  };
+  function bookInfo(unit) {
+    return h('div', { class: 'panel bookinfo' }, BOOKS[unit].map(function (r) {
+      return h('div', null, [h('h3', { text: r[0] }), Array.isArray(r[1]) ? h('ul', null, r[1].map(function (t) { return h('li', { text: t }); })) : h('p', { text: r[1] })]);
+    }));
+  }
+
   /* ── 수업 자료 / 모션그래픽: 좌측 트리 + (단원별 차시 목록 | 실행 중인 자료) ── */
   var SUBJ_IC = { '물리학': '⚛️', '역학과 에너지': '⚙️', '전자 과학': '🔌', '과학책(고전)': '📜', '전자기와 양자': '🧲', '실험 활동지': '🧪' };
   function romanIc(u) { var m = /^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])/.exec(u || ''); return m ? m[1] : '·'; }
@@ -459,7 +486,10 @@
       if (sUnit) { crumb.push(' › '); crumb.push(sUnit); }
       wrap.appendChild(h('div', { class: 'crumb' }, crumb));
       wrap.appendChild(h('h1', { class: 'pt', text: sUnit || sSub || (kind === 'motion' ? '모션그래픽 전체' : '수업 자료 전체') }));
-      wrap.appendChild(h('p', { class: 'lead', text: kind === 'motion' ? '개념을 짧은 영상으로 정리했어요. 단원 순서대로 보면 수업 흐름과 맞아요. 누르면 오른쪽에서 바로 재생돼요.' : '교과 → 단원 → 차시 순서예요. 누르면 이 화면 안에서 열려요(↗ 는 새 탭).' }));
+      var books = kind === 'motion' && sSub === '과학책(고전)';
+      if (books && BOOKS[sUnit]) wrap.appendChild(bookInfo(sUnit));
+      else if (books) wrap.appendChild(h('p', { class: 'lead', text: '고전 과학책을 영상으로 풀어 봐요. 책마다 \'이 책 소개\'에서 내용과 의미, 참고 문헌, 만든 방법을 볼 수 있어요.' }));
+      else wrap.appendChild(h('p', { class: 'lead', text: kind === 'motion' ? '개념을 짧은 영상으로 정리했어요. 단원 순서대로 보면 수업 흐름과 맞아요. 누르면 오른쪽에서 바로 재생돼요.' : '교과 → 단원 → 차시 순서예요. 누르면 이 화면 안에서 열려요(↗ 는 새 탭).' }));
       var shown = 0;
       trees.forEach(function (s) {
         if (sSub && sSub !== s.name) return;
@@ -475,6 +505,7 @@
           if (u.series && u.series !== last) to.appendChild(h('h3', { class: 'series', text: last = u.series }));
           var box = h('section', { class: 'unit' });
           box.appendChild(h('h2', null, [u.name, h('small', { text: u.items.length + (kind === 'motion' ? '편' : '차시') })]));
+          if (kind === 'motion' && BOOKS[u.name] && !sUnit) box.appendChild(h('details', { class: 'bookmore' }, [h('summary', { text: '📖 이 책 소개' }), bookInfo(u.name)]));
           var list = h('div', { class: 'lessons' });
           u.items.forEach(function (x, i) { list.appendChild(lessonRow(x, i + 1)); });
           box.appendChild(list);

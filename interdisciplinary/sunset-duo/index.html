@@ -46,6 +46,9 @@ html,body{height:100%;overflow:hidden;background:#2a2140;color:#fff;font-family:
 .dot{display:inline-block;width:11px;height:11px;border-radius:6px;margin:0 5px;border:1px solid #fff}
 .sw button{width:30px;height:30px;border-radius:15px;border:2px solid #fff5;margin:0 3px;vertical-align:middle;cursor:pointer}.sw button.on{border:3px solid #ffd35a;transform:scale(1.15)}
 #walk{position:fixed;inset:0;z-index:3;touch-action:none}
+#scene{position:fixed;left:50%;top:44px;transform:translateX(-50%);z-index:4;max-width:min(94vw,640px);max-height:48vh;border-radius:14px;border:3px solid #fff;box-shadow:0 6px 24px #0008;pointer-events:none;background:#2a2140}
+@media (max-height:520px){#box{max-height:62vh;overflow:auto}#picks button{display:inline-block;width:auto;margin:3px}#face{max-height:34vh}}
+#leavebtn{pointer-events:auto;margin-left:8px;border:0;border-radius:14px;padding:5px 12px;font-size:13px;background:#8a3f52;color:#fff;cursor:pointer}
 #goal{position:fixed;left:0;right:0;top:48px;z-index:6;display:flex;justify-content:center;pointer-events:none}#goal span{background:#1b1530dd;border-radius:20px;padding:6px 14px;font-size:14px;font-weight:700;margin:0 8px;text-align:center}
 #talk{position:fixed;left:0;right:0;bottom:0;z-index:7;padding:8px max(8px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:flex;flex-direction:column;align-items:center}
 #face{width:min(200px,44vw);max-height:36vh;object-fit:cover;border-radius:16px 16px 0 0;border:3px solid #fff;border-bottom:0;align-self:flex-start;margin-left:max(6px,calc(50% - 320px))}
@@ -63,7 +66,8 @@ html,body{height:100%;overflow:hidden;background:#2a2140;color:#fff;font-family:
 <div id="msg" aria-live="polite"></div>
 <div id="menu" hidden></div>
 <div id="walk" hidden></div>
-<div id="goal" hidden><span></span></div>
+<img id="scene" alt="" hidden onerror="this.hidden=true">
+<div id="goal" hidden><span></span><button id="leavebtn">나가기</button></div>
 <div id="talk" hidden><button id="skip">건너뛰기 ⏭</button><img id="face" alt=""><div id="box" role="button" tabindex="0"><div id="who"></div><div id="line"></div><div id="picks"></div></div></div>
 <div id="pop" hidden></div>
 <div id="impact" hidden></div>
@@ -961,6 +965,103 @@ const Roster = (function () {
 if (typeof module !== 'undefined') module.exports = Roster;
 </script>
 <script>
+/* 이야기 「마지막 모래장」 자료: 인물·장소·8장 대본. 흐름은 story.js 가 STEPS 를 차례로 읽는다.
+   단계: {say 대사, bg 삽화} {go 인물, goal, then 대사} {pick 말하는 이, q, a: [{t, lines, perk}]} {day 활동 n 개} {match 경기} {town 마을 단계} {chapter 장 제목} */
+'use strict';
+const Script = (function () {
+  const WHO = { n: ['', null], sb: ['한새벽', 'sb'], da: ['오다온', 'da'], jy: ['서지연', 'jy'], ok: ['옥분 할머니', 'ok'] };
+  const L = (who, text, face = 1) => ({ who, text, face });
+  const N = t => L('n', t);
+  const PLACES = {
+    ok: { x: -7.6, z: -1.2, name: '매점' }, court: { x: 2.6, z: 3.4, name: '모래장' }, market: { x: -11.5, z: 6, name: '어시장' },
+    post: { x: -2.6, z: 7, name: '버스 정류장' }, tower: { x: 11, z: 5.6, name: '감시탑' }, pier: { x: 12, z: -4.6, name: '방파제' },
+  };
+  /* 하루 활동: 두 가지를 고른다. 새벽(조작 선수)의 능력이 조금씩 오른다(상한 6) */
+  const DAY = [
+    { at: 'market', label: '어시장 일', k: 'money', text: '얼음 상자를 날랐다. 참가비 통에 돈이 모였다.' },
+    { at: 'court', label: '모래 달리기', k: 'spd', text: '발이 빠지는 모래를 왕복했다. 발이 조금 빨라졌다.' },
+    { at: 'court', label: '토스·리시브 연습', k: 'ctl', text: '같은 높이로 백 번. 손끝이 조금 정확해졌다.' },
+    { at: 'pier', label: '방파제 점프', k: 'pow', text: '계단을 뛰어올랐다. 스파이크에 힘이 붙었다.' },
+    { at: 'ok', label: '노트 보기', k: 'blk', text: '할머니의 옛 노트에서 손 모양을 익혔다. 블로킹이 나아졌다.' },
+  ];
+  /* 상대 둘: 이름, 팀 세기(roster 의 lv), 모습 */
+  const F = (n, hair, hc, skin, out = 0) => ({ n, hair, hc, skin, out, f: 1 });
+  const FOES = {
+    kids: [F('파도', 5, '#14100d', 0xb87a50), F('해일', 7, '#3a2414', 0xdea679)],
+    lamp: [F('제이슬', 6, '#14100d', 0xf7d0ad, 2), F('국보미', 5, '#3a2414', 0xdea679)],
+    jy: [F('서지연', 7, '#3a2414', 0xf0bd92), F('모유진', 5, '#8a5a2b', 0xdea679)],
+    cityhall: [F('방소율', 6, '#3a2414', 0xc98a5c, 1), F('연태희', 5, '#14100d', 0xdea679)],
+    sando: [F('육다인', 5, '#14100d', 0xc98a5c, 3), F('설아라', 6, '#8a5a2b', 0xb87a50)],
+    nation: [F('황채운', 5, '#14100d', 0xc98a5c, 3), F('제갈린', 6, '#3a2414', 0xb87a50)],
+    world: [F('마리나', 5, '#8a5a2b', 0xf0bd92, 3), F('소피아', 6, '#6b3d1c', 0xc98a5c, 3)],
+  };
+  const M = (foe, lv, win, cap, won, lost, extra = {}) => ({ match: { foe, lv, win, cap, won, lost, ...extra } });
+
+  const STEPS = [
+    /* 1장 */
+    { chapter: '1장 · 돌아온 바다' },
+    { say: [N('팀에서 방출되고 석 달. 새벽은 고향 바다로 돌아왔다.'), N('새벽 어시장 일을 마치고 나면, 발은 늘 해수욕장으로 향한다.'), L('sb', '…여기 모래는 그대로네.')], bg: 'ch1' },
+    { go: 'ok', goal: '매점의 옥분 할머니에게 가 보자', then: [
+      L('ok', '새벽이냐? 키가 그대로네. 얼굴은 반쪽이 됐고.'), L('sb', '할머니 매점은 아직 하시네요.'), L('ok', '올해까지야. 내년 여름엔 해수욕장이 문을 닫는다더라.', 2),
+      L('sb', '…모래장도요?'), L('ok', '사람이 안 오는데 모래를 누가 채워 주겠니.', 2), L('sb', '사람이 오면요? 이 해변 이름을 달고 큰 대회에 나가면.'),
+      L('ok', '비치발리볼은 둘이 하는 거다. 혼자서는 서브밖에 못 해.'), L('ok', '저기 안전요원 아가씨 보이지? 여름 내내 혼자 공을 던지더라.')] },
+    /* 2장 */
+    { chapter: '2장 · 두 번째 사람' },
+    { go: 'court', goal: '모래장의 안전요원에게 말을 걸자', then: [L('da', '거기 조심하세요! 병 조각 아직 못 주웠어요.', 2), L('sb', '배구 해요?'), L('da', '하죠. 재미로. 왜요, 같이 치게요?')] },
+    { pick: 'sb', a: [
+      { t: '"이 해변 이름을 달고 대회에 나가고 싶어요."', perk: 'calm', lines: [L('sb', '이 해변이 문 닫기 전에, 여기 이름을 달고 대회에 나가고 싶어요.'), L('da', '…문을 닫는다고요? 여기가?', 2), L('da', '좋아요. 그런 거라면 끝까지 같이 할게요.'), L('sb', '고마워요.', 2), N('새 호흡을 얻었다 — 「같은 곳 보기」: 정확도 +1')] },
+      { t: '"이길 수 있는 짝이 필요해요."', perk: 'hard', lines: [L('sb', '이길 수 있는 짝이 필요해요. 키가 크면 더 좋고.'), L('da', '와, 솔직하네. 재미없으면 바로 그만둘 건데?', 2), L('sb', '지면 재미없을 테니, 이기면 되겠네요.', 2), L('da', '…일단 한 판 해 보고 정해요.'), N('새 기술을 얻었다 — 「끝까지 때리기」: 강타 +1')] }] },
+    { say: [L('da', '우선 이 모래장부터요. 병 줍고, 줄 새로 치고.'), N('둘은 해가 질 때까지 모래를 골랐다.'), L('ok', '말보다 공이 빠르지. 동네 애들이랑 한 판 해 봐라. 다섯 점 먼저다.')], bg: 'ch2' },
+    M('kids', -0.9, 5, 7, [L('da', '이겼다! 모래 위에서 이렇게 뛰어 본 건 처음이에요.'), L('ok', '…모래를 더 주문해야겠구나.', 2)], [L('da', '한 번 졌다고 그런 얼굴 하기예요?'), L('ok', '첫판부터 이기면 배울 게 없다.')]),
+    { town: 1 },
+    /* 3장 */
+    { chapter: '3장 · 참가비' },
+    { say: [L('da', '시 대회 참가비가 둘이 합쳐 육만 원. 유니폼까지 하면 더 들어요.'), L('sb', '어시장 일을 더 할게요.'), N('하루에 두 가지를 고를 수 있다.')] },
+    { day: 2 },
+    { say: [N('첫 시 대회. 대진표 맨 위에 아는 이름이 있었다.'), L('jy', '새벽이네. 모래까지 왔어?'), L('sb', '지연 언니…'), L('jy', '언니는 무슨. 코트에선 그냥 상대야.'), L('da', '저 사람, 누구예요?'), L('sb', '실내에서 옆자리 쓰던 사람.')], bg: 'ch3' },
+    M('jy', 0.9, 7, 11, [L('jy', '…뭐야. 언제 이렇게 늘었어.', 2), L('sb', '새벽마다요.'), N('모두가 질 거라던 경기를 가져왔다. 지연은 악수도 하지 않고 돌아갔다.')], [L('jy', '바람을 안 읽고 치니까 그렇지.'), L('sb', '…'), N('완패였다. 새벽은 돌아오는 버스에서 한마디도 하지 않았다.')], { once: true }),
+    /* 4장 */
+    { chapter: '4장 · 등 돌린 방파제' },
+    { say: [L('sb', '다온 씨, 아까 그 공은 잡았어야 해요.', 2), L('da', '나도 알아요. 그런데 새벽 씨는 내가 잘한 건 하나도 안 말하죠.', 2), L('sb', '이기고 나서 말할게요.'), L('da', '그럼 혼자 이겨 봐요.', 2)], bg: 'ch4' },
+    { go: 'ok', goal: '할머니에게 가 보자', then: [L('ok', '배구공은 혼자 띄우고 혼자 받을 수가 없어. 세 번 안에 넘기라는데, 혼자는 한 번이야.'), L('sb', '…제가 먼저 가야 하나요.'), L('ok', '방파제에 있더라.')] },
+    { go: 'pier', goal: '방파제의 다온에게 가자', then: [L('da', '…왜 왔어요.'), L('sb', '아까 두 번째 토스, 좋았어요. 내가 못 때린 거예요.'), L('da', '그걸 이제 말해요?', 2), L('sb', '늦게 말해서 미안해요.'), L('da', '좋아요. 대신 득점하면 손은 마주치기.')] },
+    { day: 2 },
+    M('lamp', -0.3, 7, 11, [L('da', '손!'), L('sb', '…손.'), N('짝, 소리가 모래장에 오래 남았다.')], [L('da', '져도 손은 마주쳐요.'), L('sb', '…알았어요.')]),
+    { town: 2 },
+    /* 5장 */
+    { chapter: '5장 · 태풍' },
+    { say: [N('밤새 태풍이 지나갔다. 아침의 모래장에는 모래가 없었다.'), L('da', '…줄도, 기둥도 다 없어요.', 2), L('ok', '올해로 끝이라는 걸 바다가 먼저 아는 게지.', 2), L('sb', '모래는 다시 나르면 돼요.')], bg: 'ch5' },
+    { go: 'post', goal: '정류장에 마을 사람들이 모였다', then: [N('어시장 사람들이 트럭을 빌려 왔다. 아이들은 양동이를 들었다.'), L('ok', '매점 지붕은 나중에 고쳐도 된다. 모래부터 부어라.'), N('그리고 버스에서, 어깨에 테이프를 감은 사람이 내렸다.'), L('jy', '팀이 해체됐어. 어깨도 이 모양이고.', 2), L('sb', '여기는 왜요.'), L('jy', '갈 데가 생각나는 곳이 여기뿐이더라.', 2), L('da', '그럼 삽부터 들어요.')] },
+    { town: 3 },
+    /* 6장 */
+    { chapter: '6장 · 셋' },
+    { say: [N('세 사람이 한 팀으로 등록했다. 코트에 서는 것은 둘이다.'), L('jy', '공격은 내가 할게. 둘 중 하나가 빠져.'), L('da', '와, 들어온 지 사흘 만에?', 2), L('sb', '어깨는요.'), L('jy', '…연달아 뛰면 안 올라가.', 2)], bg: 'ch6' },
+    { go: 'ok', goal: '할머니가 노트를 들고 기다린다', then: [L('ok', '마지막 장이다. 우리도 셋이었다.'), L('sb', '셋이요?'), L('ok', '한 자리를 두고 다투다가, 하나를 두고 배를 탔지. 그 애는 선착장에 서 있었다.', 2), L('ok', '이긴 경기는 다 잊었는데, 그 얼굴은 안 잊힌다.', 2), L('sb', '…우리는 셋 다 가요.'), N('다음 경기부터 셋 중 둘을 고를 수 있다. 지연은 연달아 뛰면 약해진다.')] },
+    { day: 2 },
+    M('cityhall', 0.2, 7, 11, [L('jy', '벤치에서 보니까 상대 블로커가 왼손이 늦어.'), L('da', '그걸 봤어요?'), L('jy', '볼 것밖에 없잖아.')], [L('jy', '괜찮아. 벤치에서 다 봤어. 다음엔 안 져.')], { squad: true }),
+    M('sando', 0.45, 7, 11, [N('셋의 이름이 처음으로 지역 신문에 실렸다.'), L('ok', '매점에 손님이 왔다. 사진을 찍더라.')], [L('sb', '한 번 더 해요.'), L('da', '당연하죠.')], { squad: true }),
+    { town: 4 },
+    /* 7장 */
+    { chapter: '7장 · 선발전' },
+    { say: [N('국가대표 선발전. 관중석에 마을 사람들이 버스 한 대를 채워 왔다.'), L('da', '저 현수막, 글씨 삐뚤어진 거 좀 봐요.'), L('sb', '…우리 해변 이름이네.'), L('jy', '울지 마. 경기 전이야.'), L('sb', '안 울어요.', 2)], bg: 'ch7' },
+    { day: 2 },
+    M('nation', 0.75, 7, 11, [N('마지막 점수가 선 안에 떨어졌다. 모래바람, 첫 국가대표.'), L('jy', '실내에서도 못 달았던 건데.'), L('da', '그래서, 좋아요 싫어요?'), L('jy', '…좋아.', 2)], [N('두 점이 모자랐다. 하지만 추천 선수 자리 하나가 비었다.'), L('sb', '다시 할 수 있대요.'), L('da', '그럼 다시 해요.')], { squad: true, must: true }),
+    /* 8장 */
+    { chapter: '8장 · 마지막 여름' },
+    { say: [N('폐장 예정일을 한 달 앞두고, 세계 대회가 이 해변에서 열리게 되었다.'), L('ok', '내가 살아서 여기에 관중석이 서는 걸 본다.', 2), L('da', '할머니, 오늘은 매점 닫고 보세요.'), L('ok', '닫긴 왜 닫아. 대목인데.')], bg: 'ch8' },
+    { day: 2 },
+    M('world', 1, 9, 13, [N('마지막 공이 모래에 떨어지고, 해변이 한꺼번에 일어섰다.'), N('폐장 안내판은 그날 저녁에 내려갔다.'), L('sb', '…웃어도 되죠, 지금은.'), L('da', '드디어!'), L('jy', '사진 찍어. 증거 남겨야 해.'), L('ok', '모래를 더 주문해야겠구나.', 2)], [N('졌다. 그런데 아무도 자리를 뜨지 않았다.'), N('폐장 안내판은 그날 저녁에 내려갔다. 내년 대회 신청서가 그 자리에 붙었다.'), L('sb', '내년에는 이겨요.'), L('da', '내년이 있네요.'), L('jy', '…있네.', 2)], { squad: true }),
+    { town: 5 },
+    { say: [N('— 끝 —'), N('처음부터 다시 하면 다른 대답을 고를 수 있습니다.')], bg: 'cover' },
+  ];
+  /* 경기 중 짧은 대사(점수가 난 뒤 가끔) */
+  const CHEER = { da: ['좋아!', '그거예요!', '손!', '다음 것도!'], jy: ['나이스.', '봤지?', '거기야.', '흐름 탔어.'], sb: ['하나 더.', '집중.', '좋아요.'] };
+  const GROAN = { da: ['괜찮아요!', '다음!', '웃고 가요.'], jy: ['바람 봐.', '서두르지 마.', '한 번 잊어.'], sb: ['내 탓이에요.', '다시.', '괜찮아요.'] };
+  return { WHO, PLACES, DAY, FOES, STEPS, CHEER, GROAN };
+})();
+if (typeof module !== 'undefined') module.exports = Script;
+</script>
+<script>
 /* 모래 코트 화면(Three.js). 선수 몸·동작은 3탄의 body3d·motion3d·figure3d 를 그대로 쓴다. 좌표: 장면 X = x-8, Z = y-4 */
 'use strict';
 const Court = (function () {
@@ -1099,37 +1200,22 @@ const Court = (function () {
 })();
 </script>
 <script>
-/* 이야기 시험판: 마을을 걸어 다니고 대화한 뒤 짧은 연습 경기를 한다.
-   대본(SCRIPT)과 마을(장애물·인물 자리)은 자료로 두고, 흐름은 next() 로 한 칸씩 넘긴다. */
+/* 이야기 모드: 마을을 걸어 다니며 대화·하루 활동을 하고 경기를 한다. 자료는 script.js 의 STEPS, 저장은 bv.story */
 'use strict';
 const Story = (function () {
   const $ = id => document.getElementById(id);
 
-  /* ---------- 대본 ---------- */
-  const WHO = { n: ['', null], sb: ['한새벽', 'sb'], da: ['오다온', 'da'], ok: ['옥분 할머니', 'ok'] };
-  const L = (who, text, face = 1) => ({ who, text, face });
-  const SCRIPT = {
-    intro: [L('n', '팀에서 방출되고 석 달. 새벽은 고향 바다로 돌아왔다.'), L('n', '새벽 어시장 일을 마치고 나면, 발은 늘 해수욕장으로 향한다.'), L('sb', '…여기 모래는 그대로네.')],
-    granny: [
-      L('ok', '새벽이냐? 키가 그대로네. 얼굴은 반쪽이 됐고.'), L('sb', '할머니 매점은 아직 하시네요.'),
-      L('ok', '올해까지야. 내년 여름엔 해수욕장이 문을 닫는다더라.', 2), L('sb', '…모래장도요?'),
-      L('ok', '사람이 안 오는데 모래를 누가 채워 주겠니.', 2), L('sb', '사람이 오면요? 이 해변 이름을 달고 큰 대회에 나가면.'),
-      L('ok', '비치발리볼은 둘이 하는 거다. 혼자서는 서브밖에 못 해.'), L('ok', '저기 안전요원 아가씨 보이지? 여름 내내 혼자 공을 던지더라.'),
-    ],
-    daon: [
-      L('da', '거기 조심하세요! 병 조각 아직 못 주웠어요.', 2), L('sb', '배구 해요?'), L('da', '하죠. 재미로. 왜요, 같이 치게요?'),
-    ],
-    pickA: [L('sb', '이 해변이 문 닫기 전에, 여기 이름을 달고 대회에 나가고 싶어요.'), L('da', '…문을 닫는다고요? 여기가?', 2), L('da', '좋아요. 그런 거라면 끝까지 같이 할게요.'), L('sb', '고마워요.', 2)],
-    pickB: [L('sb', '이길 수 있는 짝이 필요해요. 키가 크면 더 좋고.'), L('da', '와, 솔직하네. 재미없으면 바로 그만둘 건데?', 2), L('sb', '지면 재미없을 테니, 이기면 되겠네요.', 2), L('da', '…일단 한 판 해 보고 정해요.')],
-    before: [L('ok', '말보다 공이 빠르지. 동네 애들이랑 한 판 해 봐라. 다섯 점 먼저다.'), L('da', '저는 토스랑 블로킹! 공격은 맡길게요.')],
-    winA: [L('da', '이겼다! 모래 위에서 이렇게 뛰어 본 건 처음이에요.'), L('da', '이름, 정해야겠죠? 이 해변 이름으로.'), L('ok', '…모래를 더 주문해야겠구나.', 2)],
-    winB: [L('da', '이겼네요. 그런데 새벽 씨, 득점하고도 한 번도 안 웃던데?', 2), L('sb', '웃을 만큼 이긴 게 아니라서요.'), L('ok', '둘 다 고집이 세다. 잘 만났다.')],
-    loseA: [L('sb', '…졌네요.'), L('da', '문 닫기까지 아직 일 년 남았어요. 내일 또 해요.'), L('ok', '첫판부터 이기면 배울 게 없다.')],
-    loseB: [L('sb', '이래서는 안 돼요.', 2), L('da', '지금 그만두자는 거예요? 나는 이제 재밌어졌는데.', 2), L('sb', '…내일 새벽 일 끝나고 올게요.'), L('ok', '그래, 그거면 됐다.')],
-  };
+  const { WHO, PLACES, DAY, FOES, STEPS, CHEER, GROAN } = Script, R = Roster;
+
+  /* ---------- 저장 ---------- */
+  const fresh = () => ({ i: 0, up: { spd: 0, ctl: 0, pow: 0, blk: 0 }, money: 0, town: 0, fails: 0, tired: false, perk: '' });
+  let G = fresh();
+  const save = () => { try { localStorage.setItem('bv.story', JSON.stringify(G)); } catch (e) { /* 저장 못 해도 진행된다 */ } };
+  const saved = () => { try { const v = JSON.parse(localStorage.getItem('bv.story')); return v && v.i > 0 && v.i < STEPS.length ? v : null; } catch (e) { return null; } };
+  const gain = (k, n) => { if (k === 'money') G.money += 3; else G.up[k] = Math.min(6, G.up[k] + n); };
 
   /* ---------- 마을 ---------- (가로 x, 세로 z. 위쪽이 바다) */
-  const BOX = [[-11, -5.2, -5, -2.2], [4.7, -2.9, 5.3, 2.9], [-13, -7, -12, -6], [10.4, -5.4, 11.6, -4.2], [-2.4, -4.6, -1.6, -3.8]];   // 매점, 네트, 나무, 의자
+  const BOX = [[-11, -5.2, -5, -2.2], [4.7, -2.9, 5.3, 2.9], [-13, -7, -12, -6], [-2.4, -4.6, -1.6, -3.8], [-13.8, 6.6, -10.4, 8], [-4.2, 7.6, -2.6, 8.4], [11.8, 6.2, 13, 7.4]];   // 매점, 네트, 나무, 안내판, 어시장, 정류장, 감시탑
   const GX = 56, GZ = 30, CELL = 0.5, MINX = -14, MINZ = -6;
   const free = (x, z) => x > MINX && x < MINX + GX * CELL && z > MINZ && z < MINZ + GZ * CELL && !BOX.some(b => x > b[0] - 0.35 && x < b[2] + 0.35 && z > b[1] - 0.35 && z < b[3] + 0.35);
   const cell = (x, z) => [Math.floor((x - MINX) / CELL), Math.floor((z - MINZ) / CELL)];
@@ -1153,8 +1239,7 @@ const Story = (function () {
     return path.slice(1);
   }
 
-  const NPC = { ok: { x: -7.6, z: -1.2, goal: '매점의 옥분 할머니에게 가 보자' }, da: { x: 2.6, z: 3.4, goal: '모래장의 안전요원에게 말을 걸자' } };
-  let on = false, mode = 'walk', step = 'intro', pick = 'A', queue = [], after = null, path = [], keys = {};
+  let on = false, mode = 'walk', queue = [], after = null, path = [], keys = {}, goal = null;   // goal = {at, text, then}
   const me = { x: -1, z: 5.5, face: [0, -1], k: 0 };
   let V = null;                                                                       // 마을 장면(처음 들어올 때 만든다)
 
@@ -1182,16 +1267,29 @@ const Story = (function () {
       box(0.3, h, 0.3, x, h / 2, z, 0x7a5530);
       for (let k = 0; k < 6; k++) { const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.4, 2.2, 4), mat(0x2f7d45)); leaf.position.set(x + Math.cos(k * 1.047) * 0.9, h - 0.1, z + Math.sin(k * 1.047) * 0.9); leaf.rotation.set(Math.sin(k * 1.047) * 1.35, 0, -Math.cos(k * 1.047) * 1.35); scene.add(leaf); }
     }
+    /* 어시장·정류장·감시탑·방파제 */
+    box(3.2, 1.6, 1, -12.1, 0.8, 7.4, 0x3f7f9a); box(3.4, 0.14, 1.6, -12.1, 1.85, 7.2, 0xf0e6d0); sign('어시장', 2, -12.1, 2.35, 7.9);
+    box(0.12, 2.2, 0.12, -3.4, 1.1, 8, 0x55606e); sign('바닷가 정류장', 2.4, -3.4, 2.3, 8.05);
+    for (const [x, z] of [[12, 6.5], [12.8, 6.5], [12, 7.2], [12.8, 7.2]]) box(0.12, 2.6, 0.12, x, 1.3, z, 0xd8c7a0); box(1.3, 0.2, 1.1, 12.4, 2.65, 6.85, 0xe8483b);
+    for (let k = 0; k < 9; k++) box(1.1, 0.5, 1, 12.6, 0.12, -4.6 - k * 0.95, k % 2 ? 0x8d8f93 : 0x9a9ca1);
+    /* 이길수록 마을이 바뀐다: 1 새 줄, 2 파라솔, 3 모래와 사람, 4 현수막·손님, 5 관중석 */
+    const stages = [1, 2, 3, 4, 5].map(() => { const g = new THREE.Group(); scene.add(g); return g; });
+    const into = (g, m) => { stages[g - 1].add(m); return m; };
+    for (let k = 0; k < 13; k++) into(1, flat(0.34, 0.34, 0.7 + k * 0.7, 0.014, -2.8, k % 2 ? 0xe8483b : 0xf4f4f4));
+    for (const [x, z, c] of [[-4, -4.6, 0xe8483b], [1, -5, 0x2f7fb8], [8, -4.6, 0xf4a261]]) { into(2, box(0.08, 1.9, 0.08, x, 0.95, z, 0xdddddd)); const u = new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.5, 10), mat(c)); u.position.set(x, 2, z); u.castShadow = true; into(2, u); }
+    for (let k = 0; k < 6; k++) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.45, 12), mat(0xd9b06c)); h.position.set(-1 + k * 0.55 - (k % 2), 0.22, 4.6 + (k % 3) * 0.5); into(3, h); }
+    into(4, sign('모래바람 힘내라!', 5, 5, 3.1, -5.6)); for (const x of [2.5, 7.5]) into(4, box(0.1, 3, 0.1, x, 1.5, -5.65, 0x7a5530));
+    for (let r = 0; r < 3; r++) { into(5, box(10, 0.3, 0.8, 4.5, 0.3 + r * 0.45, -4.2 - r * 0.75, 0x6d5f8a)); for (let k = 0; k < 14; k++) into(5, box(0.28, 0.45, 0.28, 0 + k * 0.7 + (r % 2) * 0.3, 0.65 + r * 0.45, -4.2 - r * 0.75, [0xe8483b, 0xffd35a, 0x4d7cfe, 0xf4f4f4, 0x2a9d8f][(k * 3 + r) % 5])); }
     for (let k = 0; k < 14; k++) flat(0.16, 0.16, -4 + ((k * 37) % 90) / 10, 0.012, 1 + ((k * 53) % 50) / 10, k % 2 ? 0x5a8f6a : 0x8a8f98).rotation.z = k;   // 아직 못 주운 병과 돌
     const make = (col) => Body3D.make(THREE, scene, { scale: 1.12, small: false, low: false, col: [[col, col]], kit: [{}], stats: () => {} });
     const person = (col, n, scale) => { const who = make(col)(n, true), draw = figure(who, false), blob = new THREE.Mesh(new THREE.CircleGeometry(0.36, 20), new THREE.MeshBasicMaterial({ color: 0x5a3a18, transparent: true, opacity: 0.3, depthWrite: false })); blob.rotation.x = -Math.PI / 2; scene.add(blob);
       return (x, z, face, pose, k, look, dt) => { draw({ x: x + 8, y: z + 4, pose, k, u: null, face, team: 0, look, no: ' ', jump: 0 }, dt, null); if (scale) who.root.scale.setScalar(1.12 * scale); blob.position.set(x, 0.01, z); }; };
-    const people = { sb: person('#24366b', 0), da: person('#d23b32', 1), ok: person('#c9a46a', 2, 0.9) };
+    const people = { sb: person('#24366b', 0), da: person('#d23b32', 1), ok: person('#c9a46a', 2, 0.9), jy: person('#7a1f3d', 3) };
     const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.6, 4), new THREE.MeshBasicMaterial({ color: 0xffe14d })); arrow.rotation.x = Math.PI; scene.add(arrow);
     const dest = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 })); dest.rotation.x = -Math.PI / 2; scene.add(dest);
-    return { THREE, renderer, scene, cam, people, arrow, dest, size: '', t: 0, ray: new THREE.Raycaster(), ground: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) };
+    return { THREE, renderer, scene, cam, people, arrow, dest, stages, size: '', t: 0, ray: new THREE.Raycaster(), ground: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) };
   }
-  const LOOK = { sb: { hair: 5, hc: '#14100d', skin: 0xc98a5c }, da: { hair: 6, hc: '#6b3d1c', skin: 0xdea679 }, ok: { hair: 4, hc: '#b9b4ac', skin: 0xd6a57e, band: 1 } };
+  const LOOK = { sb: { hair: 5, hc: '#14100d', skin: 0xc98a5c }, da: { hair: 6, hc: '#6b3d1c', skin: 0xdea679 }, jy: { hair: 7, hc: '#3a2414', skin: 0xf0bd92 }, ok: { hair: 4, hc: '#b9b4ac', skin: 0xd6a57e, band: 1 } };
 
   function frame(dt) {
     const { renderer, scene, cam, people, arrow, dest } = V, c = $('gl'), w = c.clientWidth, h = c.clientHeight;
@@ -1204,26 +1302,36 @@ const Story = (function () {
       if (kx || kz) { path = []; const n = Math.hypot(kx, kz); dx = kx / n * v; dz = kz / n * v; if (!free(me.x + dx, me.z)) dx = 0; if (!free(me.x + dx, me.z + dz)) dz = 0; }
       else if (path.length) { const [tx, tz] = path[0], d = Math.hypot(tx - me.x, tz - me.z); if (d <= v) { dx = tx - me.x; dz = tz - me.z; path.shift(); } else { dx = (tx - me.x) / d * v; dz = (tz - me.z) / d * v; } }
       if (dx || dz) { moving = true; me.x += dx; me.z += dz; const n = Math.hypot(dx, dz); me.face = [dx / n, dz / n]; me.k += n * 3; }
-      const t = NPC[step]; if (t && Math.hypot(t.x - me.x, t.z - me.z) < 1.5) arrive(step);
+      if (goal) { const t = PLACES[goal.at]; if (Math.hypot(t.x - me.x, t.z - me.z) < 1.5) { const f = goal.then; goal = null; path = []; f(); } }
     }
     const look = (o, p) => { const dx = o.x - p.x, dz = o.z - p.z, n = Math.hypot(dx, dz) || 1; return n < 4 ? [dx / n, dz / n] : [0, 1]; };
+    const gran = PLACES.ok, da = met(2) ? PLACES.court : null;
     people.sb(me.x, me.z, me.face, moving ? 'run' : 'stand', moving ? me.k : V.t, LOOK.sb, dt);
-    people.da(NPC.da.x, NPC.da.z, look(me, NPC.da), 'stand', V.t + 1, LOOK.da, dt);
-    people.ok(NPC.ok.x, NPC.ok.z, look(me, NPC.ok), 'stand', V.t + 2, LOOK.ok, dt);
-    const goal = NPC[step]; arrow.visible = !!goal && mode === 'walk'; if (goal) { arrow.position.set(goal.x, 2.75 + Math.sin(V.t * 4) * 0.15, goal.z); arrow.rotation.y = V.t * 2; }
+    const dx = goal && goal.at === 'pier' ? PLACES.pier : da || PLACES.court, jx = joined() ? [PLACES.court.x + 1.4, PLACES.court.z - 0.6] : [-40, 0];
+    people.da(dx.x, dx.z, look(me, dx), 'stand', V.t + 1, LOOK.da, dt);
+    people.ok(gran.x, gran.z, look(me, gran), 'stand', V.t + 2, LOOK.ok, dt);
+    people.jy(jx[0], jx[1], look(me, { x: jx[0], z: jx[1] }), 'stand', V.t + 3, LOOK.jy, dt);
+    V.stages.forEach((g, i) => { g.visible = G.town > i; });
+    const at = goal && PLACES[goal.at]; arrow.visible = !!at && mode === 'walk'; if (at) { arrow.position.set(at.x, 2.75 + Math.sin(V.t * 4) * 0.15, at.z); arrow.rotation.y = V.t * 2; }
     dest.visible = mode === 'walk' && path.length > 0; if (dest.visible) { const e = path[path.length - 1]; dest.position.set(e[0], 0.02, e[1]); }
     /* 카메라: 주인공을 따라간다. 세로 화면은 더 멀리서. 대화 중에는 그림 위로 인물이 보이게 올려 본다 */
-    const far = Math.max(1, 0.85 / cam.aspect), lift = mode === 'talk' ? 0.22 : 0, cx = Math.max(-9, Math.min(8, me.x)), cz = Math.max(-2, Math.min(5, me.z));
+    const far = Math.max(1, 0.85 / cam.aspect), lift = mode === 'talk' ? 0.22 : 0, cx = Math.max(-10, Math.min(10, me.x)), cz = Math.max(-2, Math.min(6, me.z));
     cam.position.set(cx, 8.6 * far, cz + 10.5 * far); cam.lookAt(cx, 0.8, cz - 0.6);
     cam.setViewOffset(w, h, 0, h * lift, w, h); cam.updateProjectionMatrix();
     renderer.render(scene, cam);
     /* 길 안내: 목적지가 화면 밖이어도 글로 알려 준다 */
-    const g = $('goal'); g.hidden = !(mode === 'walk' && goal); if (goal) g.firstElementChild.textContent = '▶ ' + goal.goal + (Math.abs(goal.x - me.x) > 4 ? (goal.x < me.x ? ' (왼쪽)' : ' (오른쪽)') : '');
+    const g = $('goal'); g.hidden = !(mode === 'walk' && at); if (at) g.firstElementChild.textContent = '▶ ' + goal.text + (Math.abs(at.x - me.x) > 4 ? (at.x < me.x ? ' (왼쪽)' : ' (오른쪽)') : '');
   }
+  /* 장 번호로 누가 마을에 있는지 정한다 */
+  const chapterNo = () => STEPS.slice(0, G.i + 1).filter(s => s.chapter).length;
+  const met = n => chapterNo() >= n;
+  const joined = () => G.town >= 3;
 
   /* ---------- 대화 ---------- */
   const face = l => WHO[l.who][1] && `img/${WHO[l.who][1]}${l.face}.webp`;
-  function say(lines, then) { queue = lines.slice(); after = then; mode = 'talk'; path = []; keys = {}; $('talk').hidden = false; $('walk').hidden = true; $('skip').hidden = false; $('picks').textContent = ''; show(); }
+  const scene = name => { const e = $('scene'); e.hidden = !name; if (name) e.src = `img/${name}.webp`; };
+  function talk() { mode = 'talk'; path = []; keys = {}; $('talk').hidden = false; $('walk').hidden = true; $('picks').textContent = ''; }
+  function say(lines, then, bg) { queue = lines.slice(); after = then; talk(); $('skip').hidden = false; scene(bg); show(); }
   function show() {
     const l = queue[0], src = face(l), img = $('face');
     $('who').textContent = WHO[l.who][0]; $('line').textContent = l.text; img.hidden = !src; if (src && img.getAttribute('src') !== src) img.src = src;
@@ -1232,50 +1340,100 @@ const Story = (function () {
     if (mode !== 'talk' || $('picks').childElementCount) return;
     queue.shift(); Sfx.play('tick');
     if (queue.length) return show();
-    const f = after; after = null; f();
+    const f = after; after = null; scene(null); f();
   }
-  const walkOn = () => { mode = 'walk'; $('talk').hidden = true; $('walk').hidden = false; };
-  function choose() {
-    $('who').textContent = '한새벽'; $('line').textContent = '뭐라고 말할까?'; $('face').hidden = false; $('face').src = 'img/sb1.webp'; $('skip').hidden = true;
-    mode = 'talk'; $('talk').hidden = false;
-    for (const [k, text] of [['A', '"이 해변 이름을 달고 대회에 나가고 싶어요."'], ['B', '"이길 수 있는 짝이 필요해요."']]) {
-      const b = document.createElement('button'); b.textContent = text; b.onclick = e => { e.stopPropagation(); pick = k; $('picks').textContent = ''; say(SCRIPT['pick' + k].concat(SCRIPT.before), match); };
-      $('picks').appendChild(b);
-    }
-  }
-  function arrive(who) {
-    if (who === 'ok') say(SCRIPT.granny, () => { step = 'da'; walkOn(); });
-    else say(SCRIPT.daon, choose);
+  const walkOn = () => { mode = 'walk'; $('talk').hidden = true; $('walk').hidden = false; scene(null); };
+  /* 고르기: items = [[글, 함수]] */
+  function choose(who, line, items) {
+    talk(); after = null; $('skip').hidden = true;
+    const src = face({ who, face: 1 }); $('who').textContent = WHO[who][0]; $('line').textContent = line; $('face').hidden = !src; if (src) $('face').src = src;
+    for (const [text, f] of items) { const b = document.createElement('button'); b.textContent = text; b.onclick = e => { e.stopPropagation(); $('picks').textContent = ''; f(); }; $('picks').appendChild(b); }
   }
 
   /* ---------- 흐름 ---------- */
-  function match() {
-    on = false; mode = 'match'; step = 'match'; for (const id of ['talk', 'walk', 'goal']) $(id).hidden = true; Court.kit.reset(); hud(true);
-    Game.play({ cfg: { winAt: 5, cap: 7 }, names: ['새벽(나)', '다온', '파도', '해일'], done: (won, score) => {
-      on = true; step = 'end'; hud(false); V.size = ''; me.x = 1.2; me.z = 3.6; me.face = [1, 0];
-      say([L('n', (won ? '연습 경기 승리 ' : '연습 경기 패배 ') + score)].concat(SCRIPT[(won ? 'win' : 'lose') + pick], L('n', '시험판은 여기까지입니다. 이동과 대화 방식이 어땠는지 알려 주세요.')), leave);
-    } });
+  const done = () => { G.i++; save(); run(); };
+  function run() {
+    const s = STEPS[G.i];
+    if (!s) { try { localStorage.removeItem('bv.story'); } catch (e) { /* 무시 */ } return leave(); }
+    if (s.chapter) return say([{ who: 'n', text: s.chapter, face: 1 }], done);
+    if (s.say) return say(s.say, done, s.bg);
+    if (s.town) { G.town = s.town; return done(); }
+    if (s.go) { goal = { at: s.go, text: s.goal, then: () => say(s.then, done) }; return walkOn(); }
+    if (s.pick) return choose(s.pick, '뭐라고 말할까?', s.a.map(a => [a.t, () => { G.perk = a.perk; gain(a.perk === 'calm' ? 'ctl' : 'pow', 1); say(a.lines, done); }]));
+    if (s.day) return day(s.day, []);
+    match(s.match);
+  }
+  /* 하루 활동: 고르면 그곳까지 걸어가서 한다 */
+  function day(left, used) {
+    if (!left) return done();
+    choose('n', `오늘 무엇을 할까? (${left}번 남음) 참가비 통 ${G.money}만 원`, DAY.filter(d => !used.includes(d.label)).map(d => [`${d.label} · ${PLACES[d.at].name}`, () => {
+      goal = { at: d.at, text: `${PLACES[d.at].name}에서 ${d.label}`, then: () => { gain(d.k, 1); say([{ who: 'n', text: d.text, face: 1 }], () => day(left - 1, used.concat(d.label))); } }; walkOn();
+    }]));
+  }
+  /* 새벽의 능력: 활동으로 오른 만큼 */
+  const myAb = () => ({ spd: 1 + 0.015 * G.up.spd, ctl: 1 + 0.035 * G.up.ctl, pow: 1 + 0.02 * G.up.pow, blk: 1 + 0.035 * G.up.blk });
+  const PARTNERS = { da: { n: '다온', look: { f: 1, hair: 6, hc: '#6b3d1c', skin: 0xdea679 }, ab: { spd: 0.97, ctl: 1, pow: 1, blk: 1.18 } },
+    jy: { n: '지연', look: { f: 1, hair: 7, hc: '#3a2414', skin: 0xf0bd92 }, ab: { spd: 1.02, ctl: 1.08, pow: 1.14, blk: 1 } } };
+  function match(m) {
+    if (!m.squad) return start(m, 'da', '');
+    const tired = G.tired ? ' · 어깨가 무겁다' : '';
+    choose('n', '누구와 코트에 설까? 벤치의 한 사람은 작전을 알려 준다.', [
+      ['다온과 (블로킹·높이) — 지연이 벤치: 상대의 빈틈', () => start(m, 'da', 'jy')],
+      [`지연과 (강타${tired}) — 다온이 벤치: 기운 내기`, () => start(m, 'jy', 'da')]]);
+  }
+  function start(m, mate, bench) {
+    const p = PARTNERS[mate], ab = Object.assign({}, p.ab);
+    if (mate === 'jy' && G.tired) { ab.pow = 0.93; ab.ctl = 0.92; }
+    G.tired = mate === 'jy';
+    /* 두 번 지면 상대를 낮춘다. 벤치 작전: 지연 = 상대 정확도 낮춤, 다온 = 우리 발 빨라짐 */
+    const lv = m.lv - 0.35 * Math.max(0, G.fails - 1), foe = R.ab(lv), mine = myAb();
+    if (bench === 'jy') foe.ctl *= 0.93;
+    if (bench === 'da') { mine.spd *= 1.04; ab.spd *= 1.04; }
+    const foes = FOES[m.foe];
+    on = false; mode = 'match'; goal = null; for (const id of ['talk', 'walk', 'goal']) $(id).hidden = true; scene(null); Court.kit.reset(); hud(true);
+    Game.play({
+      cfg: { winAt: m.win, cap: m.cap, ab: [mine, ab, foe, foe] }, names: ['새벽(나)', p.n, foes[0].n, foes[1].n],
+      looks: [{ f: 1, hair: 5, hc: '#14100d', skin: 0xc98a5c, band: 1 }, p.look, ...foes], cols: ['#ff7a1a', m.foe === 'jy' ? '#7a1f3d' : '#0f9d8a'],
+      say: won => { const t = (won ? CHEER : GROAN)[Math.random() < 0.6 ? mate : 'sb']; return Math.random() < 0.45 ? `“${t[Math.floor(Math.random() * t.length)]}”` : ''; },
+      done: (won, score) => {
+        on = true; hud(false); V.size = ''; me.x = 1.2; me.z = 3.6; me.face = [1, 0];
+        const head = { who: 'n', text: (won ? '경기 승리 ' : '경기 패배 ') + score, face: 1 };
+        if (won || m.once) { G.fails = 0; return say([head].concat(won ? m.won : m.lost), done); }
+        G.fails++; save();
+        /* 꼭 이겨야 하는 경기가 아니면 져도 이야기는 이어진다 */
+        if (!m.must || G.fails >= 3) { G.fails = 0; return say([head].concat(m.lost), done); }
+        say([head].concat(m.lost), () => choose('n', '다시 도전한다.', [['한 번 더', () => match(m)], ['나중에 (첫 화면으로)', leave]]));
+      },
+    });
   }
   const hud = show => { for (const id of ['pad', 'score', 'helpbtn']) $(id).style.display = show ? '' : 'none'; };
-  function enter() {
+  function begin(state) {
     if (!V) V = build();
-    Sfx.unlock(); Game.quit(); on = true; step = 'intro'; pick = 'A'; V.size = ''; path = []; me.x = -1; me.z = 5.5; me.face = [0, -1]; hud(false); $('cover').hidden = true; $('judge').hidden = true;
-    say(SCRIPT.intro, () => { step = 'ok'; walkOn(); });
+    Sfx.unlock(); Game.quit(); on = true; G = state; goal = null; V.size = ''; path = []; me.x = -1; me.z = 5.5; me.face = [0, -1]; hud(false); $('cover').hidden = true; $('menu').hidden = true; $('judge').hidden = true; mode = 'talk';
+    run();
+  }
+  function enter() {
+    const s = saved();
+    if (!s) return begin(fresh());
+    Sfx.unlock();
+    Modes.show(`<h2>📖 마지막 모래장</h2><p>${STEPS.slice(0, s.i + 1).filter(x => x.chapter).pop().chapter}까지 저장되어 있어요.</p>${Modes.btn('go', '이어서 하기', '', 'big')}${Modes.btn('new', '처음부터')}${Modes.btn('back', '돌아가기')}`,
+      { go: () => begin(Object.assign(fresh(), s)), new: () => begin(fresh()), back: Modes.home });
   }
   function leave() {
-    on = false; mode = 'walk'; for (const id of ['talk', 'walk', 'goal']) $(id).hidden = true; Court.kit.reset(); hud(true); $('cover').hidden = false; $('quitbtn').hidden = true; $('modebtns').hidden = false; $('start').textContent = '연습 경기'; $('result').textContent = '2대2 모래 배구 · 🧪 테스터용 시험판';
+    on = false; mode = 'walk'; goal = null; for (const id of ['talk', 'walk', 'goal']) $(id).hidden = true; scene(null); Court.kit.reset(); hud(true); $('cover').hidden = false; $('quitbtn').hidden = true; $('modebtns').hidden = false; $('start').textContent = '연습 경기'; $('result').textContent = '2대2 모래 배구 · 🧪 테스터용 시험판';
   }
 
   $('storybtn').onclick = enter;
   $('box').onclick = next;
   /* 건너뛰기: 지금 대화를 끝까지 넘긴다(선택은 건너뛰지 않는다) */
-  $('skip').onclick = () => { if (mode !== 'talk' || !after) return; queue = []; const f = after; after = null; f(); };
+  $('skip').onclick = () => { if (mode !== 'talk' || !after) return; queue = []; const f = after; after = null; scene(null); f(); };
+  $('leavebtn').onclick = e => { e.stopPropagation(); leave(); };
   $('walk').addEventListener('pointerdown', e => {
     e.preventDefault(); if (!on || mode !== 'walk') return;
     const r = $('walk').getBoundingClientRect(), p = new V.THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), hit = new V.THREE.Vector3();
     V.ray.setFromCamera(p, V.cam); if (!V.ray.ray.intersectPlane(V.ground, hit)) return;
     /* 인물이나 그 머리 위를 누르면 그 앞까지 간다 */
-    const t = NPC[step], to = t && Math.hypot(t.x - hit.x, t.z - 1 - hit.z) < 2.2 ? [t.x, t.z + 1] : [hit.x, hit.z];
+    const t = goal && PLACES[goal.at], to = t && Math.hypot(t.x - hit.x, t.z - 1 - hit.z) < 2.2 ? [t.x, t.z + 1] : [hit.x, hit.z];
     path = route([me.x, me.z], to);
   });
   addEventListener('keydown', e => {
@@ -1286,7 +1444,7 @@ const Story = (function () {
   addEventListener('keyup', e => { delete keys[e.code]; });
   addEventListener('blur', () => { keys = {}; });
 
-  return { active: () => on, frame, route, free, get state() { return { on, mode, step, pick, me: [me.x, me.z] }; } };
+  return { active: () => on, frame, route, free, leave, warp() { if (goal) { const t = PLACES[goal.at]; me.x = t.x; me.z = t.z + 0.8; } },  /* 시험용 */ get state() { return { on, mode, goal: goal && goal.at, G, me: [me.x, me.z] }; } };
 })();
 </script>
 <script>
@@ -1351,7 +1509,7 @@ const Game = (function () {
         say((e.kind === 'recv' ? '내 공!' : e.kind === 'set' ? '내 토스!' : '공격!') + (first ? (e.kind === 'atk' ? ' 노란 고리로 → 원하는 쪽으로 긋기' : ' 노란 고리로 → 초록일 때 누르기') : ''), first ? 1.8 : 1); Sfx.play('tick'); } }
       else if (e.type === 'hit') { if (e.hard || e.dump) impact(e.i < 2); Sfx.play(e.kind === 'atk' ? 'spike' : e.kind === 'serve' ? 'serve' : e.kind === 'set' ? 'set' : 'bump', e.hard ? 1 : 0.5); if (e.dump) pop(e.i < 2 ? '2단 공격!' : '상대의 2단 공격!', e.i < 2); else if (e.toss && e.toss !== 'open' && e.i < 2) pop((e.i === 1 ? '짝의 ' : '') + TOSS_NAME[e.toss] + ' 토스!', false); else if (e.i === 0 && e.label) pop(e.label, e.q >= 1); }
       else if (e.type === 'block') { Sfx.play('block', 1); if (e.i === 0) pop(e.kill ? '블로킹!' : '손끝에 걸렸다', e.kill); else if (e.kill) pop(e.i === 1 ? '짝의 블로킹!' : '막혔다', e.i === 1); }
-      else if (e.type === 'point') { if (e.land) judge(e.land); board(); Sfx.play(e.team === 0 ? 'cheer' : 'aww'); say((e.team === 0 ? '득점! ' : '실점 ') + e.why, 1.8); }
+      else if (e.type === 'point') { if (e.land) judge(e.land); board(); Sfx.play(e.team === 0 ? 'cheer' : 'aww'); say((e.team === 0 ? '득점! ' : '실점 ') + e.why + (match && match.say ? ' ' + match.say(e.team === 0) : ''), 1.8); }
       else if (e.type === 'over' && match) { const s = match; match = null; const won = e.winner === 0, sc = S.score.join(' : '); setTimeout(() => { paused = true; s.done(won, sc); }, 1600); }
       else if (e.type === 'over') { $('quitbtn').hidden = true; $('modebtns').hidden = false; $('result').textContent = e.winner === 0 ? `승리! ${S.score[0]} : ${S.score[1]}` : `아쉬운 패배 ${S.score[0]} : ${S.score[1]}`; $('start').textContent = '다시 하기'; $('cover').hidden = false; }
     }
@@ -1463,7 +1621,7 @@ const Game = (function () {
   let resume = false;
   $('start').onclick = () => { if (!resume) return practice(); resume = false; paused = false; $('cover').hidden = true; $('quitbtn').hidden = true; $('modebtns').hidden = false; };
   /* 경기 중 나가기: 그 경기는 기록하지 않는다 */
-  $('quitbtn').onclick = () => { quit(); $('quitbtn').hidden = true; $('modebtns').hidden = false; $('start').textContent = '연습 경기'; };
+  $('quitbtn').onclick = () => { quit(); Story.leave(); $('quitbtn').hidden = true; $('modebtns').hidden = false; $('start').textContent = '연습 경기'; };
   $('helpbtn').onclick = () => { if (!S || !$('cover').hidden) return; resume = true; paused = true; keys = {}; $('start').textContent = '이어서 하기'; $('quitbtn').hidden = false; $('modebtns').hidden = true; $('cover').hidden = false; $('cover').scrollTop = 0; };
   $('mute').onclick = () => { $('mute').textContent = Sfx.toggle() ? '🔇' : '🔊'; };
   $('mute').textContent = Sfx.mute ? '🔇' : '🔊';

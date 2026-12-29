@@ -190,6 +190,8 @@ window.CRI && CRI.add({
 "과학책(고전)": "Classic Science Books",
 "갈릴레오 저서": "Works of Galileo",
 "홍대용 저서": "Works of Hong Dae-yong",
+"정약전 저서": "Works of Jeong Yak-jeon",
+"『자산어보』": "Jasan Eobo (Fish of Heuksan)",
 "『별의 전령』(1610)": "Sidereus Nuncius (1610)",
 "『새로운 두 과학』(1638)": "Two New Sciences (1638)",
 "실험 활동지": "Experiment Worksheets",

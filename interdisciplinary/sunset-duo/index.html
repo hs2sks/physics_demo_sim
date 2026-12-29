@@ -96,7 +96,7 @@ html,body{height:100%;overflow:hidden;background:#2a2140;color:#fff;font-family:
     <p>작은 흰 고리 = 공이 떨어질 곳. <b style="color:#ff6a5e">빨간 고리는 아웃</b>이니 치지 마세요.<br>PC: <b>방향키</b> 이동 · <b>S</b> 치기 · <b>D</b> 강타 · <b>A</b> 살짝 넘기기(방향키를 누른 채 치면 그쪽으로)</p>
   </div>
   <button id="start" disabled>불러오는 중…</button>
-  <div id="modebtns"><button id="storybtn" disabled>📖 이야기</button><button id="leaguebtn" disabled>🏆 리그</button><button id="cupbtn" disabled>🥇 컵</button><button id="clubbtn" disabled>👕 우리 팀</button></div>
+  <div id="modebtns"><button id="storybtn" disabled>📖 이야기</button><button id="leaguebtn" disabled>🏆 리그</button><button id="cupbtn" disabled>🥇 컵</button><button id="netbtn" disabled>👥 대전</button><button id="clubbtn" disabled>👕 우리 팀</button></div>
   <button id="quitbtn" hidden>경기 나가기</button>
 </div></div>
 <script>
@@ -666,6 +666,7 @@ const Beach = (function () {
   function create(seed, cfg = {}) {
     const S = { winAt: cfg.winAt || TUNE.winAt, cap: cfg.cap || TUNE.cap, ab: [0, 1, 2, 3].map(i => Object.assign({}, ONE, cfg.ab && cfg.ab[i])), t: 0, r: rng(seed), score: [0, 0], server: 0, turn: [0, 0], winner: null, phase: 'serve', events: [], flight: null, plan: null, touches: 0, land: null,
       players: [0, 1, 2, 3].map(i => ({ i, team: teamOf(i), x: home(i)[0], y: home(i)[1], vx: 0, vy: 0, to: home(i), act: null })) };
+    S.online = !!cfg.online; S.duo = !!cfg.duo; S.n = 0; if (cfg.server) S.server = cfg.server; if (cfg.turn) S.turn = cfg.turn.slice();
     setServe(S);
     return S;
   }
@@ -737,8 +738,9 @@ const Beach = (function () {
     S.players.filter(p => p.team !== team).forEach(p => { p.to = home(p.i); });
     if (kind === 'atk') {                                            // 토스가 올라갔다: 상대편이 블로커를 정한다
       const foe = 1 - team, d2 = dirOf(foe), net = [MID - d2 * 0.45, clamp(c[1], 0.6, 7.4)];
-      S.block = { team: foe, i: null, tc, at: null, tn: null, from: S.t, net, err: gauss(S.r), jump: foe === 1 || S.r() < TUNE.mateBlock };
-      if (foe === 1 && S.r() < TUNE.foeBlock) { const [a, b] = [S.players[2], S.players[3]]; S.block.i = a.x < b.x ? a.i : b.i; const k = S.players[S.block.i]; k.to = [net[0], net[1] + gauss(S.r) * 0.35]; S.players[S.block.i ^ 1].to = [MID - d2 * 4.6, 4 + (c[1] < 4 ? 1 : -1)]; }
+      S.block = { team: foe, i: null, tc, at: null, tn: null, from: S.t, net, err: gauss(S.r), jump: foe === 1 || S.r() < TUNE.mateBlock, key: S.score[0] + S.score[1] + 100 * S.cross };
+      if (S.duo) S.block.i = S.players.filter(p => p.team === foe).reduce((a, b) => Math.abs(a.x - MID) <= Math.abs(b.x - MID) ? a : b).i;
+      if (!S.duo && foe === 1 && S.r() < TUNE.foeBlock) { const [a, b] = [S.players[2], S.players[3]]; S.block.i = a.x < b.x ? a.i : b.i; const k = S.players[S.block.i]; k.to = [net[0], net[1] + gauss(S.r) * 0.35]; S.players[S.block.i ^ 1].to = [MID - d2 * 4.6, 4 + (c[1] < 4 ? 1 : -1)]; }
     } else if (S.block && S.block.tn && S.block.i !== null) { const k = S.players[S.block.i]; k.to = [k.x, k.y]; }
   }
 
@@ -806,7 +808,7 @@ const Beach = (function () {
     S.flight = f; S.hard = over && hard;
     if (S.block && S.block.tc === P.tc) {                            // 블로커가 있는 쪽으로 가는 공만 네트에서 블로킹을 본다
       const x = netCross(f);
-      if (kind === 'atk' && x && x.z >= NET - 0.05 && S.block.i !== null) S.block.tn = x.t; else S.block = null;
+      if (kind === 'atk' && x && x.z >= NET - 0.05 && (S.block.i !== null || S.online)) S.block.tn = x.t; else S.block = null;
     }
     S.events.push({ type: 'hit', i: p.i, kind: dump ? 'atk' : P.kind, q, label, hard, toss, dump });
     plan(S, p, over);
@@ -815,6 +817,15 @@ const Beach = (function () {
   /* 블로커 정하기와 점프. 우리 팀은 내가 네트 앞이면 나, 아니면 짝 */
   function blockMove(S, input, opt) {
     const B = S.block; if (!B || B.at !== null) return;
+    const N = opt.net;
+    if (N && B.team !== 0) return;                                   // 대전: 상대의 블로킹은 상대 기기가 정한다
+    if (N && N.duo) {                                                // 2:2 는 네트에 더 가까운 사람이 블로커
+      const x = input.press;
+      if (B.i === 0 && !opt.bot && x && x.at >= B.tc - 0.5 && x.at > B.from) B.at = x.at;
+      if (B.i === 0 && opt.bot && S.t >= B.tc + clamp(B.err * TUNE.blockSd, -0.2, 0.2)) B.at = S.t;
+      if (B.at !== null) S.players[B.i].act = { kind: 'block', tc: B.at, done: true };
+      return;
+    }
     if (B.team === 0) {
       const me = S.players[0], mate = S.players[1], near = me.x > MID - TUNE.netZone;
       if (!B.tn) {
@@ -861,12 +872,12 @@ const Beach = (function () {
     }
     S.t += dt;
     if (S.phase === 'over') return;
-    const P = S.plan;
+    const P = S.plan, N = opt.net, own = i => !N || N.owns(i);
     /* 짝이 토스할 차례에 긋거나 누르면 토스를 부른 것 */
     if (P && P.i === 1 && P.kind === 'set' && x && x.at > P.born) S.call = x;
     if (S.phase === 'serve') {
       const human = S.serverIdx === 0 && !opt.bot;
-      if (S.t >= S.wait && (!human || (input.press && input.press.at > S.wait - 0.3) || S.t > S.wait + 8)) toss(S);   // 한참 기다리면 알아서 띄운다
+      if (S.t >= S.wait && own(S.serverIdx) && (!human || (input.press && input.press.at > S.wait - 0.3) || S.t > S.wait + 8)) toss(S);   // 한참 기다리면 알아서 띄운다
     } else if (S.phase === 'point' && S.t >= S.wait) {
       if (S.winner !== null) { S.phase = 'over'; S.events.push({ type: 'over', winner: S.winner }); } else setServe(S);
     }
@@ -874,6 +885,7 @@ const Beach = (function () {
     /* 선수 이동 */
     for (const p of S.players) {
       const mine = P && P.i === p.i, human = p.i === 0 && !opt.bot;
+      if (!own(p.i)) { const to = N.pos[p.i]; if (to && S.phase !== 'serve') { const k = Math.min(1, dt * 10); p.x += (to[0] - p.x) * k; p.y += (to[1] - p.y) * k; } continue; }
       let vx = 0, vy = 0;
       const v = (p.i === 1 ? TUNE.mateSpeed : TUNE.speed[p.team]) * S.ab[p.i].spd;
       const m = Math.hypot(input.mx || 0, input.my || 0);
@@ -902,7 +914,9 @@ const Beach = (function () {
     }
     if (S.phase !== 'rally') return;
     /* 치기 */
-    if (S.plan) {
+    if (S.plan && !own(S.plan.i)) {
+      if (S.t >= S.plan.tc) { S.t = S.plan.tc; return; }          // 다른 기기가 칠 차례: 타점에서 소식을 기다린다
+    } else if (S.plan) {
       const Q = S.plan, p = S.players[Q.i], human = Q.i === 0 && !opt.bot, dist = Q.kind === 'serve' ? 0 : Math.hypot(p.x - Q.spot[0], p.y - Q.spot[1]);
       let press = null;
       if (human) { const x = input.press; if (x && x.at >= Q.tc - TUNE.early && x.at <= Q.tc + TUNE.late) press = x; }
@@ -918,11 +932,16 @@ const Beach = (function () {
         const nc = netCross(S.flight); if (nc && nc.t > S.t && nc.z < NET) S.netT = nc.t;
       }
     }
-    if (S.block && S.block.tn && S.t >= S.block.tn) block(S);
+    if (S.block && S.block.tn && S.t >= S.block.tn) {
+      if (N && !N.ownsBlock(S.block)) { S.t = S.block.tn; return; }
+      const had = S.events.length; block(S);
+      if (N && S.events.length === had) S.events.push({ type: 'noblock' });
+    }
     /* 네트와 바닥 */
-    if (S.netT && S.t >= S.netT) { const t = S.lastBy === undefined ? 0 : teamOf(S.lastBy), b = at(S.flight, S.netT); S.flight = { x: MID - dirOf(t) * 0.15, y: b[1], z: b[2], vx: -dirOf(t) * 0.4, vy: 0, vz: 0, t0: S.t }; S.netT = null; return point(S, 1 - t, '네트에 걸렸습니다'); }
+    if (S.netT && S.t >= S.netT) { const t = S.lastBy === undefined ? 0 : teamOf(S.lastBy); if (N && !(S.plan ? own(S.plan.i) : N.lead(t))) { S.t = S.netT; return; } const b = at(S.flight, S.netT); S.flight = { x: MID - dirOf(t) * 0.15, y: b[1], z: b[2], vx: -dirOf(t) * 0.4, vy: 0, vz: 0, t0: S.t }; S.netT = null; return point(S, 1 - t, '네트에 걸렸습니다'); }
     const b = at(S.flight, S.t);
     if (b[2] <= 0.1) {
+      if (N && !(S.plan ? own(S.plan.i) : N.lead(sideOf(b[0])))) { S.t -= dt; return; }
       const last = teamOf(S.lastBy === undefined ? S.serverIdx : S.lastBy);
       S.flight = null; S.rest = [b[0], b[1], 0.1];
       if (!inCourt(b[0], b[1])) return point(S, 1 - last, '아웃', [b[0], b[1]]);
@@ -934,6 +953,83 @@ const Beach = (function () {
   return { TUNE, create, step, ball, at, NET, L, W, dirOf };
 })();
 if (typeof module !== 'undefined') module.exports = Beach;
+</script>
+<script>
+/* 대전: 기기 사이 상태 맞추기(통신과 분리해 node 에서 시험한다).
+   자리 slot = 전체 선수 번호(0 방장, 1 방장의 짝, 2·3 상대). 각 기기에서 '나'는 늘 0번이다: 내 번호 = 전체 번호 ^ slot.
+   공을 만지는 선수를 가진 기기가 판정하고 상태를 보낸다. 받은 쪽은 도착한 순간부터 이어 간다. */
+'use strict';
+const NetCore = (function () {
+  const MOVES = ['toss', 'hit', 'block', 'noblock', 'point', 'miss'];
+  /* 1:1 은 한 기기가 자기 팀 두 명, 2:2 는 한 명씩 */
+  function make(slot, duo) {
+    const mirror = slot >> 1;
+    const lead = team => duo ? ((team ^ mirror) * 2) === slot : team === 0;   // 선수와 상관없는 판정(바닥·네트)을 맡는 기기
+    return { slot, duo, pos: [null, null, null, null],
+      owns: i => duo ? i === 0 : i < 2,
+      lead,
+      ownsBlock: B => B.team === 0 && (!duo || B.i === 0 || (B.i === null && lead(0))) };
+  }
+  /* 좌표·번호를 다른 기기 눈으로 바꾼다. 두 번 바꾸면 원래대로(보낼 때와 받을 때 같은 함수) */
+  function flip(o, s) {
+    const m = s >> 1, x = s & 1, I = i => i === null || i === undefined ? i : i ^ s, T = t => t === null || t === undefined ? t : t ^ m;
+    const P = a => a && (m ? [16 - a[0], 8 - a[1], ...a.slice(2)] : a.slice());
+    const O = a => a && Object.assign({}, a, m ? { x: 16 - a.x, y: 8 - a.y } : {});
+    const v = JSON.parse(JSON.stringify(o));
+    v.score = m ? [v.score[1], v.score[0]] : v.score;
+    v.turn = (m ? [v.turn[1], v.turn[0]] : v.turn).map(t => t ^ x);
+    v.server = T(v.server); v.winner = T(v.winner); v.serverIdx = I(v.serverIdx); v.lastBy = I(v.lastBy); v.rest = P(v.rest);
+    if (v.flight) { v.flight = O(v.flight); if (m) { v.flight.vx = -v.flight.vx; v.flight.vy = -v.flight.vy; } }
+    v.land = O(v.land);
+    if (v.plan) Object.assign(v.plan, { i: I(v.plan.i), team: T(v.plan.team), c: P(v.plan.c), spot: P(v.plan.spot) });
+    if (v.block) Object.assign(v.block, { team: T(v.block.team), i: I(v.block.i), net: P(v.block.net) });
+    const ps = [];
+    v.players.forEach((p, i) => { const q = O(p); q.i = i ^ s; q.team = q.i < 2 ? 0 : 1; q.to = P(p.to); if (q.act && q.act.c) q.act.c = P(q.act.c); if (m) { q.vx = -q.vx; q.vy = -q.vy; } ps[q.i] = q; });
+    v.players = ps;
+    v.events = v.events.map(e => Object.assign({}, e, e.i !== undefined ? { i: I(e.i) } : {}, e.team !== undefined ? { team: T(e.team) } : {}, e.land ? { land: P(e.land) } : {}));
+    return v;
+  }
+  const KEYS = ['t', 'score', 'server', 'turn', 'winner', 'phase', 'wait', 'flight', 'plan', 'touches', 'land', 'cross', 'hard', 'block', 'netT', 'lastBy', 'serverIdx', 'held', 'rest', 'players', 'n'];
+  /* 내 판정 결과를 전체 좌표로 */
+  function pack(S, events, slot) {
+    const o = { events: events.filter(e => e.type !== 'mine' && e.type !== 'serveReady' && e.type !== 'over') };
+    for (const k of KEYS) o[k] = S[k] === undefined ? null : S[k];
+    return flip(o, slot);
+  }
+  const moves = events => events.some(e => MOVES.includes(e.type));
+  /* 받은 상태를 내 경기에 옮긴다. 시간은 '지금 일어난 일'로 맞춘다. 낡은 것은 버린다(같은 번호면 방장 쪽이 이긴다) */
+  function apply(S, msg, net, from) {
+    if (msg.n < S.n || (msg.n === S.n && from > net.slot)) return false;
+    const v = flip(msg, net.slot), d = S.t - v.t, shift = (o, ...ks) => { if (o) for (const k of ks) if (typeof o[k] === 'number') o[k] += d; };
+    shift(v.flight, 't0'); shift(v.plan, 'tc', 'born'); shift(v, 'netT', 'wait'); v.players.forEach(p => shift(p.act, 'tc'));
+    const mineB = S.block, B = v.block;
+    shift(B, 'tc', 'from', 'tn', 'at');
+    /* 내가 막는 중이면 내가 뛴 시점과 누가 뛰는지는 내 것을 지킨다(상대가 친 순간 기준의 차이를 옮긴다) */
+    if (B && B.team === 0 && mineB && mineB.team === 0 && mineB.key === B.key) { B.i = mineB.i; B.at = mineB.at === null ? null : B.tc + (mineB.at - mineB.tc); B.jump = mineB.jump; }
+    for (const p of v.players) {
+      const q = S.players[p.i];
+      if (net.owns(p.i)) q.act = p.act && p.act.done ? q.act : p.act;          // 내 선수 자리는 그대로, 할 일만 받는다
+      else { net.pos[p.i] = [p.x, p.y, 0, 0]; q.act = p.act; q.to = p.to; }
+    }
+    for (const k of KEYS) if (k !== 't' && k !== 'players') S[k] = v[k] === null && (k === 'lastBy' || k === 'netT') ? (k === 'lastBy' ? undefined : null) : v[k];
+    /* 1:1: 넘어온 공은 지금 내 선수 자리를 보고 누가 받을지 다시 정한다 */
+    const Q = S.plan;
+    if (Q && !net.duo && Q.team === 0 && Q.kind === 'recv' && v.touches === 0) {
+      const far = i => Math.hypot(S.players[i].x - Q.spot[0], S.players[i].y - Q.spot[1]);
+      Q.i = far(0) <= far(1) + 0.8 ? 0 : 1; S.players[Q.i].act = { kind: Q.kind, tc: Q.tc, done: false, c: Q.c };
+    }
+    S.events.push(...v.events);
+    if (Q && Q.i === 0 && v.events.some(e => e.type !== 'miss')) S.events.push({ type: 'mine', kind: Q.kind, out: Q.out });
+    return true;
+  }
+  /* 내가 가진 선수들의 자리(전체 좌표) */
+  const positions = (S, net) => S.players.filter(p => net.owns(p.i)).map(p => { const m = net.slot >> 1; return [p.i ^ net.slot, +(m ? 16 - p.x : p.x).toFixed(2), +(m ? 8 - p.y : p.y).toFixed(2)]; });
+  const setPositions = (net, list) => { for (const [g, x, y] of list) { const i = g ^ net.slot, m = net.slot >> 1; if (i >= 0 && i < 4 && !net.owns(i) && isFinite(x) && isFinite(y)) net.pos[i] = [m ? 16 - x : x, m ? 8 - y : y]; } };
+  /* 처음 상태: 전체 0번이 첫 서브 */
+  const cfg = (slot, duo) => ({ winAt: 7, cap: 11, online: true, duo: !!duo, server: slot >> 1, turn: [slot & 1, slot & 1] });
+  return { make, flip, pack, apply, moves, positions, setPositions, cfg };
+})();
+if (typeof module !== 'undefined') module.exports = NetCore;
 </script>
 <script>
 /* 팀과 선수(모두 가상). lv = 팀 세기(-1 약 ~ +1 강). 선수: n 이름, hair 머리, hc 머리색, skin 피부, out 복장, f 여자 체형 */
@@ -1465,6 +1561,12 @@ const Game = (function () {
   let match = null;
   function play(o) { match = o; start(); }
   function quit() { match = null; paused = true; resume = false; say(''); }
+  /* 대전: 다른 기기가 보낸 상태를 내 경기에 옮긴다 */
+  function netApply(msg, from) {
+    if (!S || !match || !match.net || !NetCore.apply(S, msg, match.net, from)) return false;
+    for (const e of S.events) if (e.type === 'point') S.lastWin = e.team;
+    events(); return true;
+  }
 
   function start() {
     names = match ? match.names : NAMES; looks = match && match.looks ? match.looks : LOOKS; Court.setKits(match && match.cols || COLS);
@@ -1562,12 +1664,15 @@ const Game = (function () {
     const real = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     if (!Court.ready) return;
     if (Story.active()) { Story.frame(real); return; }
-    const c = $('gl'), t0 = performance.now(), dt = paused || document.hidden ? 0 : real * RATE * (slow > 0 ? 0.35 : 1);
+    const c = $('gl'), t0 = performance.now(), dt = paused || document.hidden ? 0 : real * RATE * (slow > 0 && !(match && match.net) ? 0.35 : 1);
     if (!paused) { slow -= real; shake -= real; }
     c.style.transform = shake > 0 ? `translate(${(Math.random() - 0.5) * shake * 40}px,${(Math.random() - 0.5) * shake * 40}px) scale(1.02)` : '';
     if (now > judgeUntil) $('judge').hidden = true;
     if (S) {
-      if (dt > 0) { const n = Math.ceil(dt / (1 / 120)); for (let i = 0; i < n; i++) { B.step(S, dt / n, input()); for (const e of S.events) if (e.type === 'point') S.lastWin = e.team; events(); } }
+      if (dt > 0) { const n = Math.ceil(dt / (1 / 120)); for (let i = 0; i < n; i++) { const net = match && match.net, t = S.t;
+        B.step(S, dt / n, input(), net ? { net } : undefined);
+        if (net) { if (NetCore.moves(S.events)) { S.n++; match.send(S, S.events); } if (S.t > t) Net.stall(0); else Net.stall(dt / n); if (!S) break; }
+        for (const e of S.events) if (e.type === 'point') S.lastWin = e.team; events(); } }
       const P = S.plan, mine = P && P.i === 0 && !P.out && S.phase === 'rally';
       if (P && P.i === 0 && P.kind === 'set' && press && press.down && press.len > E.dumpLen) say('놓으면 2단 공격!', 0.2);
       /* 토스 차례: 짝이 올릴 때는 부를 수 있다는 것을 알려 준다 */
@@ -1622,13 +1727,13 @@ const Game = (function () {
   $('start').onclick = () => { if (!resume) return practice(); resume = false; paused = false; $('cover').hidden = true; $('quitbtn').hidden = true; $('modebtns').hidden = false; };
   /* 경기 중 나가기: 그 경기는 기록하지 않는다 */
   $('quitbtn').onclick = () => { quit(); Story.leave(); $('quitbtn').hidden = true; $('modebtns').hidden = false; $('start').textContent = '연습 경기'; };
-  $('helpbtn').onclick = () => { if (!S || !$('cover').hidden) return; resume = true; paused = true; keys = {}; $('start').textContent = '이어서 하기'; $('quitbtn').hidden = false; $('modebtns').hidden = true; $('cover').hidden = false; $('cover').scrollTop = 0; };
+  $('helpbtn').onclick = () => { if (!S || !$('cover').hidden) return; if (Net.active) { if (confirm('대전에서 나갈까요?')) Net.quit(true); return; } resume = true; paused = true; keys = {}; $('start').textContent = '이어서 하기'; $('quitbtn').hidden = false; $('modebtns').hidden = true; $('cover').hidden = false; $('cover').scrollTop = 0; };
   $('mute').onclick = () => { $('mute').textContent = Sfx.toggle() ? '🔇' : '🔊'; };
   $('mute').textContent = Sfx.mute ? '🔇' : '🔊';
-  Court.load('../../vendor/three-0.186.1/build/three.module.js', $('gl'), () => { Modes.ready(); $('start').disabled = false; $('storybtn').disabled = false; $('start').textContent = '연습 경기'; S = B.create(1); Court.draw({ w: $('gl').clientWidth, h: $('gl').clientHeight, dt: 0.02, ball: B.ball(S), players: S.players.map(p => poseOf(p, 0.02)) }); S = null; }, () => { $('start').textContent = '3D 화면을 열지 못했습니다'; });
+  Court.load('../../vendor/three-0.186.1/build/three.module.js', $('gl'), () => { Modes.ready(); Net.ready(); $('start').disabled = false; $('storybtn').disabled = false; $('start').textContent = '연습 경기'; S = B.create(1); Court.draw({ w: $('gl').clientWidth, h: $('gl').clientHeight, dt: 0.02, ball: B.ball(S), players: S.players.map(p => poseOf(p, 0.02)) }); S = null; }, () => { $('start').textContent = '3D 화면을 열지 못했습니다'; });
   requestAnimationFrame(frame);
   const practice = () => { match = null; resume = false; start(); };
-  return { play, quit, practice, start, get state() { return S; }, get press() { return press; }, get jsMs() { return dtJs; } };
+  return { play, quit, practice, start, netApply, get state() { return S; }, get press() { return press; }, get jsMs() { return dtJs; } };
 })();
 </script>
 <script>
@@ -1747,6 +1852,136 @@ const Modes = (function () {
   $('clubbtn').onclick = () => { Sfx.unlock(); Game.quit(); clubEdit(); };
 
   return { home, show, club, esc, btn, ready() { for (const id of ['leaguebtn', 'cupbtn', 'clubbtn']) $(id).disabled = false; } };
+})();
+</script>
+<script>
+/* 대전 화면과 통신. 서버(/api/vb/pvp)는 메시지를 전달만 한다. 2:2 는 방장이 자리마다 방을 하나씩 만들어 중계한다 */
+'use strict';
+const Net = (function () {
+  const $ = id => document.getElementById(id), GAME = 'sunset', VER = 1;
+  const host_ = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+  const API = (host_ && new URLSearchParams(location.search).get('api')) || 'https://board.crazyray.uk/api/vb';   // ?api= 는 내 컴퓨터 시험용
+  const call = async (method, path, body) => {
+    try { const r = await fetch(API + path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(9000) });
+      return Object.assign({ ok: r.ok, status: r.status }, await r.json().catch(() => ({}))); } catch (e) { return { ok: false, status: 0 }; }
+  };
+  let R = null;   // 지금 대전: {links:[{code,key,after,slot,out,seen}], slot, duo, net, hello, started}
+
+  const link = (code, key, slot) => ({ code, key, slot, after: 0, out: Promise.resolve(), ok: Date.now(), peer: false, hello: null, flying: 0 });
+  /* 한 방으로는 순서대로 한 개씩 보낸다 */
+  function send(l, msg) {
+    const r = R;
+    l.out = l.out.then(async () => { for (let k = 0; k < 3; k++) { if (R !== r && msg.t !== 'bye') return; const a = await call('POST', '/pvp/send', { code: l.code, key: l.key, msg }); if (a.ok || a.status === 404 || msg.t === 'pos') return; await new Promise(f => setTimeout(f, 400 * (k + 1))); } });
+  }
+  const all = (msg, except) => { for (const l of R.links) if (l !== except && l.peer) send(l, msg); };
+  /* 받기: 경기 중에는 0.1초마다 겹쳐 물어 지연을 줄인다 */
+  function poll(l) {
+    const r = R, one = async () => {
+      const a = await call('GET', `/pvp/poll?code=${l.code}&key=${l.key}&after=${l.after}`);
+      if (R !== r) return;
+      if (a.ok) {
+        l.ok = Date.now(); if (a.peer) l.peer = true;
+        for (const x of a.msgs || []) { if (x.id <= l.after) continue; l.after = x.id; receive(l, x.msg); if (R !== r) return; }
+        if (l.peer && a.age > 20) return drop('상대와 연결이 끊겼습니다.');
+      } else if (a.status === 404 || Date.now() - l.ok > 20000) return drop('대전 연결이 끊겼습니다.');
+    };
+    const again = () => { if (R !== r) return; const max = r.started ? 2 : 1; if (l.flying < max) { l.flying++; one().finally(() => l.flying--); } setTimeout(again, r.started ? 130 : 700); };
+    again();
+  }
+  const isHost = () => R && R.slot === 0;
+  function receive(l, m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'bye') return drop('상대가 나갔습니다.');
+    if (m.t === 'hello' && isHost()) {
+      if (m.g !== GAME || m.v !== VER) { send(l, { t: 'bye' }); return drop('상대 화면의 버전이 달라요. 두 사람 모두 새로고침해 주세요.'); }
+      l.hello = { name: String(m.name || '선수').slice(0, 6), mate: String(m.mate || '짝').slice(0, 6), look: clean(m.look), mlook: clean(m.mlook) };
+      return lobby();
+    }
+    if (m.t === 'go' && !isHost()) { if (m.g !== GAME || m.v !== VER) return drop('상대 화면의 버전이 달라요.'); return begin(m); }
+    if (!R.started) return;
+    if (m.t === 'st') { const from = m.from | 0; if (Game.netApply(m.s, from)) R.quiet = 0; if (isHost()) all(m, l); }
+    else if (m.t === 'pos' && Array.isArray(m.p)) NetCore.setPositions(R.net, m.p);
+  }
+  /* 받은 모습 값은 아는 범위로만 */
+  const clean = l => { const o = l || {}, n = (v, max) => Number.isInteger(v) && v >= 0 && v < max ? v : 0;
+    return { f: o.f === 0 ? 0 : 1, hair: n(o.hair, 8), out: n(o.out, 4), hc: Roster.HC.includes(o.hc) ? o.hc : Roster.HC[0], skin: Roster.SKIN.includes(o.skin) ? o.skin : Roster.SKIN[0] }; };
+  const me = () => { const c = Modes.club(); return { name: c.ps[0].n, mate: c.ps[1].n, look: clean(c.ps[0]), mlook: clean(c.ps[1]), col: c.col }; };
+
+  function lobby() {
+    if (!R || R.started || !isHost()) return;
+    const who = R.links.map(l => l.hello);
+    if (who.every(Boolean)) return hostStart();
+    const label = R.duo ? ['우리 팀 짝', '상대 1', '상대 2'] : ['상대'];
+    Modes.show(`<h2>👥 ${R.duo ? '2:2' : '1:1'} 방</h2>${R.links.map((l, k) => `<p>${label[k]} 번호 <b style="font-size:30px;color:#ffd35a;letter-spacing:4px">${l.code}</b> ${who[k] ? '✅ ' + Modes.esc(who[k].name) : ''}</p>`).join('')}<p class="s">친구에게 번호를 하나씩 알려 주세요. 모두 들어오면 바로 시작합니다. 이 화면을 켜 두세요.</p>${Modes.btn('out', '방 닫기')}`, { out: () => quit(true) });
+  }
+  async function host(duo) {
+    Modes.show(`<h2>👥 방을 만드는 중…</h2>${Modes.btn('out', '취소')}`, { out: () => quit(true) });
+    const r = R = { slot: 0, duo, links: [], started: false };
+    for (const slot of duo ? [1, 2, 3] : [2]) {
+      const a = await call('POST', '/pvp/create', { nick: me().name });
+      if (R !== r) return;
+      if (!a.ok || !a.code) return drop(a.msg || '서버에 연결하지 못했습니다.');
+      const l = link(a.code, a.key, slot); r.links.push(l); poll(l);
+    }
+    lobby();
+  }
+  async function join(code) {
+    if (!/^\d{4}$/.test(code)) return menu('방 번호 4자리를 넣으세요.');
+    const r = R = { slot: -1, duo: false, links: [], started: false };
+    Modes.show(`<h2>👥 들어가는 중…</h2>${Modes.btn('out', '나가기')}`, { out: () => quit(true) });
+    const a = await call('POST', '/pvp/join', { code, nick: me().name });
+    if (R !== r) return;
+    if (!a.ok || !a.key) return drop(a.msg || '서버에 연결하지 못했습니다.');
+    const l = link(code, a.key, 0); l.peer = true; r.links.push(l); poll(l);
+    const m = me(); send(l, { t: 'hello', g: GAME, v: VER, name: m.name, mate: m.mate, look: m.look, mlook: m.mlook });
+    Modes.show(`<h2>👥 방에 들어왔습니다</h2><p>시작을 기다리는 중…</p>${Modes.btn('out', '나가기')}`, { out: () => quit(true) });
+  }
+  /* 전체 자리 0~3 의 이름과 모습 */
+  function hostStart() {
+    const m = me(), seats = [null, null, null, null];
+    seats[0] = { n: m.name, look: m.look };
+    if (R.duo) R.links.forEach(l => { seats[l.slot] = { n: l.hello.name, look: l.hello.look }; });
+    else { const h = R.links[0].hello; seats[1] = { n: m.mate, look: m.mlook }; seats[2] = { n: h.name, look: h.look }; seats[3] = { n: h.mate, look: h.mlook }; }
+    const go = { t: 'go', g: GAME, v: VER, duo: R.duo, seats, col: m.col, seed: 1 + (Date.now() % 1e8) };
+    for (const l of R.links) send(l, Object.assign({ slot: l.slot }, go));
+    begin(Object.assign({ slot: 0 }, go));
+  }
+  function begin(g) {
+    const slot = g.slot | 0; if (slot < 0 || slot > 3 || !Array.isArray(g.seats) || g.seats.length !== 4) return drop('잘못된 시작 신호입니다.');
+    R.slot = slot; R.duo = !!g.duo; R.started = true; R.quiet = 0; R.net = NetCore.make(slot, R.duo);
+    const seat = i => g.seats[i ^ slot] || {}, name = i => String(seat(i).n || '선수').slice(0, 6) + (i === 0 ? '(나)' : '');
+    const colA = /^#[0-9a-f]{6}$/i.test(g.col) ? g.col : '#ff7a1a', cols = [colA, '#0f9d8a'];
+    $('menu').hidden = true;
+    Game.play({ net: R.net, seed: g.seed + slot, cfg: NetCore.cfg(slot, R.duo), names: [0, 1, 2, 3].map(name), looks: [0, 1, 2, 3].map(i => Object.assign(clean(seat(i).look), { band: i === 0 ? 1 : 0 })), cols: slot >> 1 ? cols.reverse() : cols,
+      send: (S, events) => { const msg = { t: 'st', from: slot, s: NetCore.pack(S, events, slot) }; all(msg); },
+      done: (won, score) => { const r = R; setTimeout(() => { if (R === r) close(); }, 1500); Modes.show(`<h2>${won ? '🎉 승리' : '아쉬운 패배'} ${score}</h2>${Modes.btn('ok', '대전 처음으로', '', 'big')}`, { ok: () => menu() }); } });
+    /* 내 선수 자리를 초당 4번 알린다. 방장은 다른 자리까지 묶어 보낸다(서버의 1분당 보내기 제한 400 안) */
+    R.timer = setInterval(() => {
+      const S = Game.state; if (!R || !S) return;
+      const mine = NetCore.positions(S, R.net);
+      if (!isHost()) return all({ t: 'pos', p: mine });
+      const every = S.players.map(p => { const m = R.slot >> 1; return [p.i ^ R.slot, +(m ? 16 - p.x : p.x).toFixed(2), +(m ? 8 - p.y : p.y).toFixed(2)]; });
+      for (const l of R.links) send(l, { t: 'pos', p: every });
+    }, 260);
+  }
+  function close() { if (!R) return; clearInterval(R.timer); R = null; }
+  function quit(toMenu) { if (R) { all({ t: 'bye' }); close(); } Game.quit(); if (toMenu) menu(); }
+  function drop(why) {
+    if (R) { all({ t: 'bye' }); close(); } Game.quit();
+    Modes.show(`<h2>👥 대전</h2><p>${Modes.esc(why)}</p>${Modes.btn('ok', '대전 처음으로', '', 'big')}`, { ok: () => menu() });
+  }
+  function menu(note) {
+    close();
+    Modes.show(`<h2>👥 대전 모드</h2><p class="s">친구와 각자 폰·PC에서 겨룹니다. 7점 먼저(2점 차, 최대 11점), 선수 능력은 모두 같아요.<br>이름·모습은 「👕 우리 팀」의 선수를 씁니다(1:1은 첫째·둘째, 2:2는 첫째 선수). 실명은 쓰지 마세요.</p>
+      <p>${Modes.btn('h1', '1:1 방 만들기', '', 'big')}<br><small>한 사람이 선수 한 명을 조작, 짝은 컴퓨터</small></p><p>${Modes.btn('h2', '2:2 방 만들기', '', 'big')}<br><small>네 사람이 한 명씩</small></p>
+      <div class="card">받은 방 번호 <input id="rcode" inputmode="numeric" maxlength="4" autocomplete="off" style="width:5em"> ${Modes.btn('join', '들어가기')}${note ? `<br>${note}` : ''}</div>${Modes.btn('back', '돌아가기')}`,
+      { h1: () => host(false), h2: () => host(true), join: () => join($('rcode').value.trim()), back: Modes.home });
+  }
+  $('netbtn').onclick = () => { Sfx.unlock(); Game.quit(); menu(); };
+  addEventListener('pagehide', () => { if (R) for (const l of R.links) call('POST', '/pvp/send', { code: l.code, key: l.key, msg: { t: 'bye' } }); });
+  /* 상대 소식 없이 공이 오래 멈춰 있으면 끊는다 */
+  const stall = dt => { if (!R || !R.started) return; R.quiet += dt; if (R.quiet > 12) drop('상대의 응답이 없어 경기를 마칩니다.'); };
+  return { quit, stall, get active() { return !!(R && R.started); }, get state() { return R && { slot: R.slot, started: R.started, codes: R.links.map(l => l.code) }; }, ready() { $('netbtn').disabled = false; } };
 })();
 
 </script>

@@ -307,9 +307,9 @@ const WS_CONFIG = {
    "tab": "a",
    "name": "위에서 본 동심원",
    "section": "가상 실험 ②",
-   "desc": "실제로 보이는 모양. 곡률반경·파장·접촉 상태·광원·반사/투과를 바꾸며 고리 반경이 √m 로 커지는 것을 확인하세요.",
+   "desc": "실제로 보이는 모양. 곡률반경·파장·접촉 상태·광원·반사/투과를 바꾸며 고리 반경의 제곱이 일정한 간격으로 커지는 것을 확인하세요.",
    "misconception_title": "오개념: 고리 사이 간격은 일정하다",
-   "misconception": "고리 반경은 r_m = √(mλR) 이므로 바깥으로 갈수록 간격이 줄어든다(Δr ∝ 1/√m). 간격이 일정한 것은 쐐기(공기 쐐기)의 직선 무늬이다. 또 r² 대 m 을 그리면 직선이 된다.",
+   "misconception": "완전 접촉한 반사 무늬의 어두운 고리 반경은 r_m = √(mλR) 이므로 바깥으로 갈수록 간격이 줄어든다(Δr ∝ 1/√m). 간격이 일정한 것은 쐐기(공기 쐐기)의 직선 무늬이다. 또 r² 대 m 을 그리면 직선이 된다.",
    "formula": [
     {
      "eq_html": "r<sub>m<\/sub> = √(mλR)",
@@ -887,7 +887,7 @@ function runAnalysis(a) {
   if (rows.length) res.firstRatio = Number.isFinite(ord.dm) ? (rows[0].rpx ** 2) / ord.dm : NaN;
   if (fit && fit.b > 0) {
     res.R = fit.b * 1000 / o.lam;                    // [m]  (b: mm²/ring, λ: nm)
-    const rf = Number.isFinite(fit.sb) ? fit.sb / fit.b : 0, rs2 = a.calPx ? 2 * Math.SQRT2 / a.calPx : 0, rl = (o.dlam || 0) / o.lam;
+    const rf = fit.sb / fit.b, rs2 = a.calPx ? 2 * Math.SQRT2 / a.calPx : 0, rl = (o.dlam || 0) / o.lam;
     res.rel = { fit: rf, scale: rs2, lam: rl, tot: Math.sqrt(rf * rf + rs2 * rs2 + rl * rl) }; res.dR = res.R * res.rel.tot;
   }
   return res;
@@ -922,13 +922,18 @@ function loadFile(file, api) {
   im.onerror = () => { URL.revokeObjectURL(url); api.setNote('사진을 읽지 못했습니다 (JPG·PNG 권장).'); };
   im.src = url;
 }
+function radiusResult(an) {
+  return f1(an.R, 2) + (Number.isFinite(an.dR) ? ' ± ' + f1(an.dR, 2) + ' m' : ' m (불확도 추정 불가)');
+}
 function getAnalysis(P) {
   if (!S.img) return runAnalysis({});
   if (!S.gc || S.gc.id !== S.img.id || S.gc.ch !== P.ch) S.gc = { id: S.img.id, ch: P.ch, g: toGray(S.img, P.ch) };
+  const detection = JSON.stringify([P.ch, P.thr, P.sm, P.rfrac, P.mode]);
+  if (S.an && S.an.detection !== detection) S.excl = {};
   const key = JSON.stringify([S.img.id, S.center, S.scale, P.ch, P.thr, P.sm, P.m0, P.rfrac, P.mode, P.lam_an, P.dlam, S.excl]);
   if (S.an && S.an.key === key) return S.an.res;
   const res = runAnalysis({ img: S.img, g: S.gc.g, center: S.center, scale: S.scale, calPx: S.calPx, excl: S.excl, o: { thr: P.thr, sm: P.sm, m0: P.m0, rfrac: P.rfrac, dark: P.mode !== 'bright', lam: P.lam_an, dlam: P.dlam } });
-  S.an = { key, res }; return res;
+  S.an = { key, detection, res }; return res;
 }
 
 /* ---------- 작은 DOM 도우미 ---------- */
@@ -1015,15 +1020,19 @@ function drawTop(api) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; const L1 = 540 / fov; ctx.beginPath(); ctx.moveTo(60, 560); ctx.lineTo(60 + L1, 560); ctx.stroke(); txt(ctx, '1 mm', 60, 548, '#fff', 14, 700);
   txt(ctx, '어두운 고리 (m)', 620, 70, COL.text, 16, 700);
   txt(ctx, 'm', 620, 100, COL.dim, 13); txt(ctx, 'r_m (mm)', 680, 100, COL.dim, 13); txt(ctx, '간격 Δr (mm)', 790, 100, COL.dim, 13);
-  let prev = 0, dmax = 0; for (let m = 1; m <= 8; m++) { dmax = Math.max(dmax, PH.rDark(m, lam, R) - PH.rDark(m - 1, lam, R)); }
-  for (let m = 1; m <= 8; m++) { const r = PH.rDark(m, lam, R), dr = r - prev; prev = r; const y = 128 + (m - 1) * 52; txt(ctx, String(m), 620, y, COL.text, 15, 600); txt(ctx, f1(r, 3), 680, y, COL.text, 15, 600); ctx.fillStyle = COL.a; ctx.fillRect(790, y - 14, dr / dmax * 170, 16); txt(ctx, f1(dr, 3), 795, y - 2, '#06101f', 12, 700); }
+  const offset = (view === 'trans' ? .5 : 0) + 2 * P.eps / lam;
+  const r2 = m => (m - offset) * lam * R * 1e-3, radius = m => Math.sqrt(r2(m));
+  const first = Math.floor(offset) + 1, dmax = Math.max(radius(first), radius(first + 1) - radius(first));
+  let prev = 0;
+  for (let m = first; m <= 8; m++) { const r = radius(m), dr = r - prev; prev = r; const y = 128 + (m - 1) * 52; txt(ctx, String(m), 620, y, COL.text, 15, 600); txt(ctx, f1(r, 3), 680, y, COL.text, 15, 600); ctx.fillStyle = COL.a; ctx.fillRect(790, y - 14, dr / dmax * 170, 16); txt(ctx, f1(dr, 3), 795, y - 2, '#06101f', 12, 700); }
   txt(ctx, '→ 바깥일수록 간격이 좁아집니다', 620, 560, COL.dim, 13, 500);
-  api.setReadout([['첫 번째 어두운 고리 r₁', f1(PH.rDark(1, lam, R), 3) + ' mm'], ['r₄ / r₁', f1(PH.rDark(4, lam, R) / PH.rDark(1, lam, R), 2) + ' (√4 = 2)'], ['기울기 λR = r²/m', f1(lam * R * 1e-3, 3) + ' mm²'], ['보이는 관찰 모드', view === 'trans' ? '투과 (중심이 밝다)' : '반사 (중심이 어둡다)']]);
-  api.setNote('접촉 불완전(먼지·눌림)으로 d₀ = ' + P.eps + ' nm만큼 간격이 있으면 고리 번호만 밀리고 r²–m 직선의 기울기(λR)는 그대로입니다. 백색광(대역폭 큼)은 몇 줄 뒤 색이 흐려집니다. 파장·색은 예시입니다.');
+  const center = PH.inten(lam, P.eps, view, 0);
+  api.setReadout([['첫 번째 어두운 고리 r' + '₀₁₂₃'[first], f1(radius(first), 3) + ' mm'], ['r₄ / r₁', first === 1 ? f1(radius(4) / radius(1), 2) : '–'], ['기울기 λR = Δr²/Δm', f1(lam * R * 1e-3, 3) + ' mm²'], ['보이는 관찰 모드', (view === 'trans' ? '투과' : '반사') + ' (중심 상대 세기 ' + f1(center, 3) + ')']]);
+  api.setNote('접촉 불완전(먼지·눌림)으로 d₀ = ' + P.eps + ' nm만큼 간격이 있으면 고리 반경은 달라지지만 r²–m 직선의 기울기(λR)는 그대로입니다. 백색광(대역폭 큼)은 몇 줄 뒤 색이 흐려집니다. 수치는 λ = ' + lam + ' nm 단색광 기준입니다. 파장·색은 예시입니다.');
   ctx.restore();
-  const mk = []; for (let m = 1; m <= 8; m++) mk.push({ x: m, y: PH.rDark(m, lam, R) ** 2, col: COL.ok });
-  plot(api, { xmin: 0, xmax: 9, ymin: 0, ymax: Math.max(1, PH.rDark(8, lam, R) ** 2 * 1.1), xt: [0, 2, 4, 6, 8], yt: [], xl: 'm', yl: 'r² (mm²)', curves: [{ fn: m => m * lam * R * 1e-3, col: COL.a }], marks: mk });
-  api.chart.setHint('r² 대 m 은 원점을 지나는 직선, 기울기 = λR. 사진 분석에서 이 직선의 기울기로 R을 구합니다.');
+  const mk = []; for (let m = first; m <= 8; m++) mk.push({ x: m, y: r2(m), col: COL.ok });
+  plot(api, { xmin: 0, xmax: 9, ymin: r2(0), ymax: Math.max(1, r2(8) * 1.1), xt: [0, 2, 4, 6, 8], yt: [], xl: 'm', yl: 'r² (mm²)', curves: [{ fn: r2, col: COL.a }], marks: mk });
+  api.chart.setHint('r² 대 m 은 직선, 기울기 = λR. 사진 분석에서 이 직선의 기울기로 R을 구합니다.');
 }
 const CAMS = { clip: { n: '접사 클립렌즈', hfov: 40, dmin: 1 }, ultra: { n: '초광각 접사', hfov: 110, dmin: 2.5 }, wide: { n: '주 카메라', hfov: 70, dmin: 10 }, tele: { n: '망원 3배', hfov: 25, dmin: 25 } };
 function phoneCalc(P) {
@@ -1062,7 +1071,7 @@ function drawRings(api) {
   if (an.err) { txt(ctx, an.err, 500, 225, COL.bad, 18, 700, 'center'); api.setReadout([['상태', an.err]]); api.setNote(''); }
   else {
     const f = an.fit, rd = [['검출한 고리', an.rows.length + '개 (사용 ' + an.nUse + '개)']];
-    if (f && an.R) { rd.push(['기울기 b = λR', f1(f.b, 3) + (Number.isFinite(f.sb) ? ' ± ' + f1(f.sb, 3) : '') + ' mm²']); rd.push(['곡률반경 R', f1(an.R, 2) + ' ± ' + f1(an.dR, 2) + ' m']); rd.push(['직선성 r²(결정계수)', f1(f.r2, 4)]); rd.push(['불확도 원천(상대)', '맞춤 ' + f1(an.rel.fit * 100, 1) + '%, 눈금 ' + f1(an.rel.scale * 100, 1) + '%, λ ' + f1(an.rel.lam * 100, 1) + '%']); }
+    if (f && an.R) { rd.push(['기울기 b = λR', f1(f.b, 3) + (Number.isFinite(f.sb) ? ' ± ' + f1(f.sb, 3) : '') + ' mm²']); rd.push(['곡률반경 R', radiusResult(an)]); rd.push(['직선성 r²(결정계수)', f1(f.r2, 4)]); rd.push(['불확도 원천(상대)', '맞춤 ' + (Number.isFinite(an.rel.fit) ? f1(an.rel.fit * 100, 1) + '%' : '추정 불가') + ', 눈금 ' + f1(an.rel.scale * 100, 1) + '%, λ ' + f1(an.rel.lam * 100, 1) + '%']); }
     else rd.push(['곡률반경 R', '고리 2개 이상 필요']);
     if (S.vtruth && S.showTruth) rd.push(['(가상 사진) 정답 R', f1(S.vtruth.R, 2) + ' m, λ=' + S.vtruth.lam + ' nm']);
     api.setReadout(rd);
@@ -1088,10 +1097,10 @@ const DRAW = { learn: function () { }, cross: drawCross, top: drawTop, phone: dr
 function repSummary(P, an) {
   const lines = [], ro = [], miss = [];
   if (an && an.R) {
-    lines.push('R = ' + f1(an.R, 2) + ' ± ' + f1(an.dR, 2) + ' m   (λ = ' + P.lam_an + ' nm, 기울기 b = ' + f1(an.fit.b, 3) + ' mm²)');
+    lines.push('R = ' + radiusResult(an) + '   (λ = ' + P.lam_an + ' nm, 기울기 b = ' + f1(an.fit.b, 3) + ' mm²)');
     lines.push('사용한 고리 ' + an.nUse + '개 (m = ' + an.rows.filter(r => !S.excl[r.k]).map(r => r.m).join(', ') + ')   직선성 ' + f1(an.fit.r2, 4));
-    lines.push('불확도: 맞춤 ' + f1(an.rel.fit * 100, 1) + '% · 눈금 ' + f1(an.rel.scale * 100, 1) + '% · 파장 ' + f1(an.rel.lam * 100, 1) + '%');
-    ro.push(['곡률반경 R', f1(an.R, 2) + ' ± ' + f1(an.dR, 2) + ' m'], ['고리 수', String(an.nUse)], ['직선성', f1(an.fit.r2, 4)]);
+    lines.push('불확도: 맞춤 ' + (Number.isFinite(an.rel.fit) ? f1(an.rel.fit * 100, 1) + '%' : '추정 불가') + ' · 눈금 ' + f1(an.rel.scale * 100, 1) + '% · 파장 ' + f1(an.rel.lam * 100, 1) + '%');
+    ro.push(['곡률반경 R', radiusResult(an)], ['고리 수', String(an.nUse)], ['직선성', f1(an.fit.r2, 4)]);
   } else { lines.push('분석 결과가 아직 없습니다. ③ 사진 분석을 먼저 끝내세요.'); ro.push(['상태', '분석 결과 없음']); }
   const f = S.rep; if (!f.purpose.trim()) miss.push('목적'); if (!f.hypo.trim()) miss.push('가설(예상 R)'); if (!f.err.trim()) miss.push('오차 원인'); if (!f.concl.trim()) miss.push('결론');
   return { lines, readout: ro, note: miss.length ? '아직 비어 있는 항목: ' + miss.join(', ') : '모든 항목이 채워졌습니다. 보고서를 열어 인쇄하거나 PDF로 저장하세요.' };
@@ -1099,7 +1108,7 @@ function repSummary(P, an) {
 function reportText(P, an) {
   const f = S.rep, L = []; L.push('뉴턴 링 실험 보고서', ''); L.push('1. 목적', f.purpose || '(작성)', ''); L.push('2. 이론', 'r_m² = mλR (어두운 고리), 공기층 d = r²/2R, 경로차 2d + λ/2', ''); L.push('3. 가설(예상 R)', f.hypo || '(작성)', '');
   L.push('4. 장치·조건', '렌즈: ' + (f.lens || '(작성)'), '광원: ' + (f.light || '(작성)') + ', 분석 파장 ' + P.lam_an + ' ± ' + P.dlam + ' nm', '촬영: ' + (f.phone || '(작성)'), f.setup || '', '');
-  L.push('5. 결과'); if (an && an.R) { L.push('사용한 고리 ' + an.nUse + '개, 기울기 b = ' + f1(an.fit.b, 3) + ' mm², 직선성 ' + f1(an.fit.r2, 4)); L.push('곡률반경 R = ' + f1(an.R, 2) + ' ± ' + f1(an.dR, 2) + ' m'); L.push('', 'm\tr(mm)\tr²(mm²)\t사용'); an.rows.forEach(r => L.push(r.m + '\t' + f1(r.rmm, 3) + '\t' + f1(r.y, 3) + '\t' + (S.excl[r.k] ? '제외' : 'O'))); } else L.push('(분석 결과 없음)');
+  L.push('5. 결과'); if (an && an.R) { L.push('사용한 고리 ' + an.nUse + '개, 기울기 b = ' + f1(an.fit.b, 3) + ' mm², 직선성 ' + f1(an.fit.r2, 4)); L.push('곡률반경 R = ' + radiusResult(an)); L.push('', 'm\tr(mm)\tr²(mm²)\t사용'); an.rows.forEach(r => L.push(r.m + '\t' + f1(r.rmm, 3) + '\t' + f1(r.y, 3) + '\t' + (S.excl[r.k] ? '제외' : 'O'))); } else L.push('(분석 결과 없음)');
   L.push('', '6. 오차 원인 분석', f.err || '(작성)', '', '7. 결론·개선점', f.concl || '(작성)'); return L.join('\n');
 }
 function snapshotURL(an) {
@@ -1110,7 +1119,7 @@ function snapshotURL(an) {
 function openReport(P) {
   const an = getAnalysis(P), f = S.rep, esc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(/\n/g, '<br>');
   let tb = ''; if (an && an.rows) an.rows.forEach(r => { tb += '<tr><td>' + r.m + '</td><td>' + f1(r.rmm, 3) + '</td><td>' + f1(r.y, 3) + '</td><td>' + (S.excl[r.k] ? '제외' : 'O') + '</td></tr>'; });
-  const res = an && an.R ? '곡률반경 <b>R = ' + f1(an.R, 2) + ' ± ' + f1(an.dR, 2) + ' m</b> (기울기 b = ' + f1(an.fit.b, 3) + ' mm², 직선성 ' + f1(an.fit.r2, 4) + ', 고리 ' + an.nUse + '개)' : '(분석 결과 없음)';
+  const res = an && an.R ? '곡률반경 <b>R = ' + radiusResult(an) + '</b> (기울기 b = ' + f1(an.fit.b, 3) + ' mm², 직선성 ' + f1(an.fit.r2, 4) + ', 고리 ' + an.nUse + '개)' : '(분석 결과 없음)';
   const html = '<!doctype html><meta charset="utf-8"><title>뉴턴 링 실험 보고서</title><style>body{font-family:sans-serif;max-width:800px;margin:20px auto;padding:0 16px;line-height:1.6;color:#111}h1{font-size:1.4em}h2{font-size:1.05em;border-bottom:1px solid #999;margin-top:1.2em}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 10px;text-align:right}img{max-width:100%}.top{display:flex;justify-content:space-between}button{padding:6px 12px}@media print{button{display:none}}</style>' +
     '<div class="top"><h1>뉴턴 링 실험 보고서</h1><button onclick="print()">인쇄 / PDF 저장</button></div><div>작성자: ____________ 일자: ____________</div>' +
     '<h2>1. 목적</h2><p>' + esc(f.purpose) + '</p><h2>2. 이론</h2><p>평볼록 렌즈와 평면 유리판 사이 공기층 두께 d = r²/2R. 반사광 경로차 2d + λ/2 이므로 어두운 고리는 2d = mλ, 즉 r_m² = mλR. r²–m 직선의 기울기 = λR → R = 기울기/λ.</p>' +

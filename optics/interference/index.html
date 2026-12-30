@@ -242,22 +242,25 @@ PRESETS.forEach((p) => {
 function classify() {
   const sameLam = Math.abs(P.L1 - P.L2) < 0.25, sameF = Math.abs(P.F1 - P.F2) < 0.05;
   const ph = ((P.ph % 360) + 360) % 360;
-  if (!(sameLam && sameF)) return { key:"beat", text:"진동수·파장이 달라요", cls:"b-n", amp:null };
   const amp = Math.sqrt(P.A1*P.A1 + P.A2*P.A2 + 2*P.A1*P.A2*Math.cos(rad(ph)));
   if (P.A1 === 0 || P.A2 === 0) return { key:"one", text:"한쪽 진폭이 0", cls:"b-p", amp };
+  if (!sameF) return { key:"beat", text:"진동수가 달라요", cls:"b-n", amp:null };
+  if (!sameLam) return { key:"space", text:"파장이 달라요", cls:"b-n", amp };
   if (ph < 15 || ph > 345) return { key:"con", text:"보강간섭", cls:"b-c", amp };
-  if (Math.abs(ph - 180) < 15) return amp < 0.05 ? { key:"des", text:"완전 상쇄", cls:"b-d", amp } : { key:"par-des", text:"상쇄(부분)", cls:"b-d", amp };
+  if (Math.abs(ph - 180) < 15) return ph === 180 && P.A1 === P.A2 ? { key:"des", text:"완전 상쇄", cls:"b-d", amp } : { key:"par-des", text:"상쇄(부분)", cls:"b-d", amp };
   return { key:"mid", text:"중간 간섭", cls:"b-p", amp };
 }
 function updateReadout() {
   const c = classify(), b = $("badge"); b.textContent = c.text; b.className = "badge " + c.cls;
   const ph = ((P.ph % 360) + 360) % 360;
   let h;
-  if (c.amp != null) {
+  if (c.key === "space") {
+    h = `위치에 따라 합성 진폭이 달라집니다. x = 0에서 합성 진폭은 <b>${c.amp.toFixed(2)}</b>로 일정합니다.`;
+  } else if (c.amp != null) {
     h = `합성 진폭 A = √(A₁²+A₂²+2A₁A₂cosΔφ)<br><b>= ${c.amp.toFixed(2)}</b> (A₁+A₂ = ${(P.A1+P.A2).toFixed(1)}, |A₁−A₂| = ${Math.abs(P.A1-P.A2).toFixed(1)})<br>경로차로 환산: Δ = ${(ph/360).toFixed(2)} λ`;
   } else {
     const fb = Math.abs(P.F1 - P.F2);
-    h = `두 파동의 진동수·파장이 같지 않아 <b>위상차가 시간에 따라 계속 바뀝니다.</b><br>아래 시간 그래프의 진폭이 커졌다 작아졌다 하는 <b>맥놀이</b>를 보세요 (진동수 차 ${fb.toFixed(1)} Hz).`;
+    h = `두 파동의 진동수가 달라 <b>위상차가 시간에 따라 계속 바뀝니다.</b><br>아래 시간 그래프의 진폭이 커졌다 작아졌다 하는 <b>맥놀이</b>를 보세요 (진동수 차 ${fb.toFixed(1)} Hz).`;
   }
   $("readout").innerHTML = h;
   const k1 = (TAU / P.L1).toFixed(2), k2 = (TAU / P.L2).toFixed(2);
@@ -276,7 +279,7 @@ function checkMissions1() {
   if (c.key === "con" && Math.abs(P.A1 - P.A2) < 0.05 && P.A1 >= 0.5) m1.done("con");
   if (c.key === "des" && P.A1 >= 0.5) m1.done("des");
   if (c.key === "par-des" && Math.abs(P.A1 - P.A2) >= 0.3 && Math.min(P.A1, P.A2) >= 0.3) m1.done("par");
-  if (c.key === "beat" && Math.abs(P.F1 - P.F2) >= 0.2 && Math.abs(P.L1 - P.L2) < 0.25 && T > 0) m1.done("beat");
+  if (c.key === "beat" && Math.round(Math.abs(P.F1 - P.F2) * 10) >= 2 && Math.abs(P.L1 - P.L2) < 0.25 && T > 0) m1.done("beat");
 }
 function changed(presetId) {
   syncSliders(); updateReadout();
@@ -384,8 +387,8 @@ function counts() {
   return { con, nod };
 }
 const m2 = OG.missions($("missions2Host"), [
-  { id:"con", text:"수조를 눌러 <b>보강점</b>(경로차가 λ의 정수배)을 찾아 보기", say:"맞습니다. 두 파원에서 온 마루가 <b>같은 때</b> 도착하는 곳이지요. 경로차가 0, λ, 2λ…입니다." },
-  { id:"des", text:"<b>상쇄점</b>(경로차가 λ의 정수+½배)을 찾아 보기 — 붉은 점선 위", say:"마루와 골이 만나는 곳, 경로차가 <b>λ/2, 3λ/2…</b>입니다. 그 자리에서는 물결이 거의 움직이지 않습니다." },
+  { id:"con", text:"수조를 눌러 <b>보강점</b>(위상 보정 후 정수 배)을 찾아 보기", say:"맞습니다. 두 파원에서 온 마루가 <b>같은 때</b> 도착하는 곳이지요. (r₁−r₂)/λ − Δφ/360°가 정수입니다." },
+  { id:"des", text:"<b>상쇄점</b>(위상 보정 후 정수 + ½ 배)을 찾아 보기 — 붉은 점선 위", say:"마루와 골이 만나는 곳, (r₁−r₂)/λ − Δφ/360°가 <b>정수 + ½</b>입니다. 그 자리에서는 물결이 거의 움직이지 않습니다." },
   { id:"d", text:"<b>파원 간격 d</b>를 키워서 줄(보강선)의 개수가 늘어나는지 세어 보기", say:"간격이 커지면 경로차가 더 큰 값까지 가능해져 줄이 <b>촘촘하고 많아집니다</b>. 빛의 이중 슬릿 무늬도 같은 규칙이에요." }
 ], { title:"해 보기 (2차원)", onDone:(m, all) => guide.say(m.say + (all ? "<br><b>모두 해냈군요.</b> 아래 실제 수조 사진과 나란히 비교해 보세요." : "")) });
 let prevCon = 0;
@@ -398,7 +401,7 @@ function probeAt(x, y) {
   if (frac < 0.08) kind = "con"; else if (Math.abs(frac - .5) < 0.08) kind = "des"; else kind = "mid";
   el.className = "probe";
   el.innerHTML = `r₁ = ${r1.toFixed(1)} cm, r₂ = ${r2.toFixed(1)} cm<br>경로차 |r₁−r₂| = <b>${Math.abs(r1 - r2).toFixed(2)} cm</b> = <b>${Math.abs((r1 - r2) / Q.lam).toFixed(2)} λ</b><br>` +
-    (kind === "con" ? "→ <b style='color:#d98a00'>보강</b> (위상 보정 후 정수 배)" : kind === "des" ? "→ <b style='color:#1f6fd6'>상쇄</b> (정수 + ½ 배)" : "→ 중간 (보강도 상쇄도 아님)");
+    (kind === "con" ? "→ <b style='color:#d98a00'>보강</b> (위상 보정 후 정수 배)" : kind === "des" ? "→ <b style='color:#1f6fd6'>상쇄</b> (위상 보정 후 정수 + ½ 배)" : "→ 중간 (보강도 상쇄도 아님)");
   if (kind === "con") m2.done("con"); if (kind === "des") m2.done("des");
   drawField($("cField"));
 }
@@ -464,10 +467,11 @@ function fitAll() { draw1(); if (mode === "2d") { drawField($("cField")); redraw
 window.addEventListener("resize", fitAll);
 
 /* ───────── 루프 ───────── */
+document.addEventListener("visibilitychange", () => { lastTs = null; });
 function loop(ts) {
   if (lastTs == null) lastTs = ts;
-  const dt = Math.min((ts - lastTs) / 1000, 0.05); lastTs = ts;
-  if (mode === "1d" && playing) { T += dt * P.spd; draw1(); if (Math.abs(P.F1 - P.F2) >= 0.2 && T > 1.5) checkMissions1(); }
+  const dt = (ts - lastTs) / 1000; lastTs = ts;
+  if (mode === "1d" && playing) { T += dt * P.spd; draw1(); if (Math.round(Math.abs(P.F1 - P.F2) * 10) >= 2 && T > 1.5) checkMissions1(); }
   if (mode === "2d" && playing2) { T2 += dt * 0.6; drawField($("cField")); if (++cmpTick % 3 === 0) redrawCmp(); }
   requestAnimationFrame(loop);
 }

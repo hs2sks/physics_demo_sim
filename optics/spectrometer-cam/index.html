@@ -395,8 +395,9 @@ function makeSample() {
 /* ---------- 입력 ---------- */
 function msg(t, kind) { const m = $('msg'); m.textContent = T(t); m.className = kind || ''; }
 function resizeSrc(w, h) {
+  S.prof = null; S.bg = null; S.eff = null; $('bgClr').classList.add('hide');
   if (src.width === w && src.height === h) return;
-  src.width = w; src.height = h; cv.width = w; cv.height = h; S.W = w; S.H = h; S.prof = null; S.bg = null; $('bgClr').classList.add('hide');
+  src.width = w; src.height = h; cv.width = w; cv.height = h; S.W = w; S.H = h;
 }
 function stopStream() { if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; } S.token++; }
 function useStatic(canvasOrImg, w, h, label) {
@@ -439,12 +440,21 @@ function setupExposure() {
 }
 function startLoop() {
   const tok = S.token;
-  const loop = () => { if (tok !== S.token) return; if (!S.frozen && vid.videoWidth) { sx.drawImage(vid, 0, 0, S.W, S.H); redraw(); } requestAnimationFrame(loop); };
-  requestAnimationFrame(loop);
+  const schedule = fn => vid.requestVideoFrameCallback ? vid.requestVideoFrameCallback(fn) : requestAnimationFrame(fn);
+  let last;
+  const loop = () => {
+    if (tok !== S.token) return;
+    const frame = vid.requestVideoFrameCallback ? null : (vid.getVideoPlaybackQuality?.().totalVideoFrames ?? vid.currentTime);
+    if (!S.frozen && vid.videoWidth && (vid.requestVideoFrameCallback || frame !== last)) {
+      last = frame; sx.drawImage(vid, 0, 0, S.W, S.H); redraw(true);
+    }
+    schedule(loop);
+  };
+  schedule(loop);
 }
 
 /* ---------- 프로파일 ---------- */
-function computeProfile() {
+function computeProfile(newFrame = false) {
   const W = S.W, H = S.H, h = Math.max(1, Math.min(S.bh, H)), y0 = Math.min(H - h, Math.max(0, Math.round(S.by * H - h / 2)));
   const d = sx.getImageData(0, y0, W, h).data, cur = new Float32Array(W); let sat = false;
   for (let x = 0; x < W; x++) {
@@ -452,9 +462,16 @@ function computeProfile() {
     for (let y = 0; y < h; y++) { const i = (y * W + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; }
     r /= h; g /= h; b /= h; cur[x] = (r + g + b) / 3; if (Math.max(r, g, b) >= 250) sat = true;
   }
+  if (S.y0 !== y0 || S.h !== h) {
+    S.prof = null; S.bg = null; $('bgClr').classList.add('hide');
+  }
   S.sat = sat; S.y0 = y0; S.h = h;
-  if (!S.prof || S.prof.length !== W || S.mode !== 'live') S.prof = cur;
-  else { const a = 1 / S.avN; for (let i = 0; i < W; i++) S.prof[i] += (cur[i] - S.prof[i]) * a; }
+  if (!S.prof || S.mode !== 'live') S.frames = [cur];
+  else if (newFrame) S.frames.push(cur);
+  while (S.frames.length > S.avN) S.frames.shift();
+  S.prof = new Float32Array(W);
+  for (const frame of S.frames) for (let i = 0; i < W; i++) S.prof[i] += frame[i];
+  for (let i = 0; i < W; i++) S.prof[i] /= S.frames.length;
   const eff = new Float32Array(W);
   for (let i = 0; i < W; i++) eff[i] = Math.max(0, S.prof[i] - (S.bg && S.bg.length === W ? S.bg[i] : 0));
   S.eff = box(eff, 3);
@@ -467,7 +484,7 @@ function box(a, w) {
 function detectPeaks(raw) {
   const a = box(raw, 5), n = a.length; let mx = 0; for (let i = 0; i < n; i++) if (a[i] > mx) mx = a[i];
   const out = []; if (mx < 8) return out;
-  const thr = S.thr / 100 * mx, w = 6;
+  const thr = S.thr / 100 * mx, w = 6, peak = Math.max(...raw);
   for (let i = w; i < n - w; i++) {
     const v = a[i]; if (v < thr || a[i - 1] >= v) continue;
     let ok = true; for (let k = 1; k <= w; k++) if (a[i - k] > v || a[i + k] > v) { ok = false; break; }
@@ -478,7 +495,8 @@ function detectPeaks(raw) {
     while (l > 0 && a[l - 1] > half && i - l < 14) l--;
     while (r < n - 1 && a[r + 1] > half && r - i < 14) r++;
     let sw = 0, sxw = 0; for (let j = l; j <= r; j++) { const q = a[j] - lo; sw += q; sxw += q * j; }
-    out.push({ x: sw > 0 ? sxw / sw : i, v: v / mx });
+    const x = sw > 0 ? sxw / sw : i;
+    out.push({ x, v: raw[Math.round(x)] / peak });
   }
   out.sort((p, q) => q.v - p.v);
   const keep = []; for (const p of out) { if (keep.every(k => Math.abs(k.x - p.x) > 5)) keep.push(p); if (keep.length >= 14) break; }
@@ -618,14 +636,14 @@ function updateTable(force) {
     cs.innerHTML = T('보정 완료(' + S.nPts + '점): 평균') + ' <b>' + T(Math.abs(m).toFixed(3) + ' nm/픽셀') + '</b>' + (dn ? ' ' + T('· 보정에 쓰지 않은 선 ' + dn + '개의 평균 |Δ| =') + ' <b>' + (dsum / dn).toFixed(1) + ' nm</b> ' + T('(최대 ' + dmax.toFixed(1) + ')') : '');
   } else cs.textContent = used.length ? '보정점을 하나 더 찍으면 파장으로 바뀝니다.' : '아직 보정 전이라 위치만 픽셀로 나옵니다.';
 }
-function redraw() { computeProfile(); update(); }
+function redraw(newFrame) { computeProfile(newFrame); update(); }
 function update() {
   if (!S.eff) { computeProfile(); }
-  S.peaks = detectPeaks(S.eff); buildCal(); drawStage(); drawGraph(); updateTable(S.mode !== 'live'); renderProg();
+  S.peaks = detectPeaks(S.eff); buildCal(); drawStage(); drawGraph(); updateTable(S.mode !== 'live' || S.frozen); renderProg();
 }
 
 /* ---------- 이벤트 ---------- */
-cv.addEventListener('pointerdown', e => { setFlag('band'); const r = cv.getBoundingClientRect(); S.by = Math.max(.02, Math.min(.98, (e.clientY - r.top) / r.height)); $('by').value = Math.round(S.by * 100); $('byO').textContent = Math.round(S.by * 100); S.prof = S.mode === 'live' ? S.prof : null; redraw(); });
+cv.addEventListener('pointerdown', e => { setFlag('band'); const r = cv.getBoundingClientRect(); S.by = Math.max(.02, Math.min(.98, (e.clientY - r.top) / r.height)); $('by').value = Math.round(S.by * 100); $('byO').textContent = Math.round(S.by * 100); redraw(); });
 cv.addEventListener('pointermove', e => { if (e.buttons !== 1 || e.pointerType === 'touch') return; cv.dispatchEvent(new PointerEvent('pointerdown', e)); });
 gcv.addEventListener('click', e => {
   if (S.pick < 0) return; const r = gcv.getBoundingClientRect(), x = g2x(e.clientX - r.left);
@@ -643,13 +661,13 @@ gcv.addEventListener('mouseleave', () => { S.hover = -1; if (S.mode !== 'live') 
 $('camBtn').addEventListener('click', startCam);
 $('flipBtn').addEventListener('click', () => { S.facing = S.facing === 'environment' ? 'user' : 'environment'; startCam(); });
 $('sampleBtn').addEventListener('click', () => { loadSample(); setFlag('input'); });
-$('freezeBtn').addEventListener('click', () => { S.frozen = !S.frozen; $('freezeBtn').textContent = S.frozen ? '▶ 계속' : '⏸ 정지'; });
+$('freezeBtn').addEventListener('click', () => { S.frozen = !S.frozen; if (S.frozen) updateTable(true); $('freezeBtn').textContent = S.frozen ? '▶ 계속' : '⏸ 정지'; });
 $('fileIn').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return; const im = new Image(), u = URL.createObjectURL(f);
   im.onload = () => { S.sampleOn = false; useStatic(im, im.naturalWidth, im.naturalHeight, 'img'); setFlag('input'); URL.revokeObjectURL(u); msg('사진을 열었어요. 스펙트럼 띠가 가로로 놓였는지 확인하고, 띠 위치를 맞춰 보세요.'); };
   im.onerror = () => msg('이 파일은 사진으로 열 수 없어요.', 'err'); im.src = u; e.target.value = '';
 });
-const bind = (id, key, o, fn) => $(id).addEventListener('input', e => { const v = parseFloat(e.target.value); $(o).textContent = e.target.value; fn(v); if (id === 'by' || id === 'bh') setFlag('band'); S.prof = S.mode === 'live' ? S.prof : null; redraw(); });
+const bind = (id, key, o, fn) => $(id).addEventListener('input', e => { const v = parseFloat(e.target.value); $(o).textContent = e.target.value; fn(v); if (id === 'by' || id === 'bh') setFlag('band'); redraw(); });
 bind('by', 'by', 'byO', v => S.by = v / 100); bind('bh', 'bh', 'bhO', v => S.bh = v); bind('av', 'av', 'avO', v => S.avN = v); bind('th', 'th', 'thO', v => S.thr = v);
 $('bgBtn').addEventListener('click', () => { if (!S.prof) return; S.bg = Float32Array.from(S.prof); $('bgClr').classList.remove('hide'); redraw(); msg('지금 밝기를 배경으로 저장했어요. 이후 값에서 뺍니다.'); });
 $('bgClr').addEventListener('click', () => { S.bg = null; $('bgClr').classList.add('hide'); redraw(); });

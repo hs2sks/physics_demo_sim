@@ -187,7 +187,10 @@ function prismFaces(pr) {                      // 면 0=왼쪽(입사), 1=밑면
   return out;
 }
 const faceMidLocal = (pr, i) => { const L = prismLocal(pr); const a = L[i], b = L[(i + 1) % 3]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
-const minDevDeg = (glass, A, k = 1, lam = PIVOT) => 2 * Math.asin(nGlass(glass, lam, k) * Math.sin(A * RAD / 2)) / RAD - A;
+const minDevDeg = (glass, A, k = 1, lam = PIVOT) => {
+  const s = nGlass(glass, lam, k) * Math.sin(A * RAD / 2);
+  return s > 1 ? null : 2 * Math.asin(s) / RAD - A;
+};
 
 function refractVec(d, nrm, n1, n2) {
   const nn = dot(d, nrm) > 0 ? [-nrm[0], -nrm[1]] : nrm;
@@ -286,6 +289,7 @@ function layout(spec) {
       const r = here(), ex = lastExit(r, el.id);
       if (ex) { pos = ex.p; ang = angOf(ex.d); }
       scene.labels.push({ text: it.label, at: [el.cx, el.cy], el });
+      if (!ex) break;
     } else {                                                // screen | card | mask
       const c = add(pos, mul(u, it.dist)), el = { t: it.t, id: it.id, c, u: [...u], lo: it.lo, hi: it.hi };
       scene.els.push(el); scene.labels.push({ text: it.label, at: c, el }); pos = c;
@@ -303,7 +307,7 @@ function benchSpec(S) {
   if (S.tab === 1) {
     const chain = [...chainHead, { t: 'prism', dist: 40, rotRel: -dmin / 2 + S.rot1, id: 'P1', label: '프리즘' }];
     if (S.focus) chain.push({ t: 'lens', dist: 60, f: 120, ap: 16, id: 'L2', label: '모으는 렌즈' });
-    chain.push({ t: 'screen', dist: S.screenD, id: 'SCR', label: '스크린' });
+    chain.push({ t: 'screen', dist: S.screenD - (S.focus ? 60 : 0), id: 'SCR', label: '스크린' });
     return { ...base, chain };
   }
   if (S.tab === 2) {
@@ -320,6 +324,7 @@ function benchSpec(S) {
 // 탭 2·3 은 둘째 프리즘이 앞 프리즘에 기대 놓이므로 단계적으로 조립한다.
 function buildScene(S) {
   const spec = benchSpec(S), dmin = minDevDeg(S.glass, S.A, S.k);
+  if (dmin == null) return finish(layout({ ...spec, chain: spec.chain.slice(0, 1) }), S);
   if (S.tab === 1) return finish(layout(spec), S);
   if (S.tab === 2) {
     const sc0 = layout(spec), P1 = sc0.prisms[0];
@@ -327,6 +332,7 @@ function buildScene(S) {
     // 둘째 프리즘: 방향·간격. 'inverted' = 첫 프리즘을 180° 돌려 입사면을 평행하게, 'same' = 대표 광선에 대해 첫 프리즘과 같은 상대 자세
     if (S.p2 !== 'none') {
       const e1 = trace(sc0, PIVOT, sc0.src, unitAng(0)).ev.find((e) => e.id === 'P1' && e.kind === 'exit');
+      if (!e1) return finish(sc0, S);
       const p1rot = P1.rot, rotAbs = S.p2 === 'inverted' ? p1rot + 180 + S.rot2 : angOf(e1.d) + p1rot + S.rot2, face = S.p2 === 'inverted' ? 2 : 0;
       ch.push({ t: 'prism', planeFrom: P1, gap: S.gap, rotAbs, face, id: 'P2', label: '프리즘 ②' });
     }
@@ -455,8 +461,13 @@ function buildControls() {
   const kRow = slider('분산 과장 ×', 'k', 1, 5, 0.25, (v) => '×' + fmt(v, 2) + (v === 1 ? ' (실제)' : ''));
   const kInput = kRow.querySelector('input');
   const limitK = () => { const mk = maxK(S.glass, S.A); kInput.max = Math.min(5, mk); if (S.k > mk) { S.k = mk; kRow._sync(); } kRow.querySelector('.hint')?.remove(); if (mk < 5) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = `이 유리는 ×${mk} 보다 크게 하면 파랑이 프리즘 안에서 전반사됩니다.`; kRow.append(h); } };
-  limitK(); sel.onchange = () => { S.glass = sel.value; limitK(); update(); };
-  slider('프리즘 꼭지각', 'A', 40, 70, 1, (v) => v + '°', limitK);
+  const aRow = slider('프리즘 꼭지각', 'A', 40, 70, 1, (v) => v + '°', limitK);
+  const limitAngle = () => {
+    const max = Math.min(70, Math.floor(2 * Math.asin(1 / nGlass(S.glass, PIVOT, 1)) / RAD));
+    aRow.querySelector('input').max = max;
+    S.A = Math.min(S.A, max); aRow._sync(); limitK();
+  };
+  limitAngle(); sel.onchange = () => { S.glass = sel.value; limitAngle(); update(); };
   const rotRow = slider('프리즘 ① 자세 (최소편각에서 ±)', 'rot1', -12, 12, 0.5, (v) => (v > 0 ? '+' : '') + fmt(v) + '°');
   const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'btn'; mb.textContent = '최소편각 자세로'; mb.onclick = () => { S.rot1 = 0; rotRow._sync(); update(); }; rotRow.append(mb);
   if (S.tab === 1) {
@@ -579,7 +590,7 @@ function drawStrips(E) {
   });
 }
 
-const chief = (lam) => trace({ ...scene, els: scene.els.filter((e) => e.t !== 'mask') }, lam, scene.src, [1, 0]);   // 읽기 값은 막대와 상관없이 기하만
+const chief = (lam) => trace(scene, lam, scene.src, [1, 0]);
 const angle = (e) => Math.atan2(e.d[1], e.d[0]) * 180 / Math.PI;
 function readout(E) {
   const rd = $('#read'), rows = []; let verdict = '', cls = 'info';
@@ -588,9 +599,9 @@ function readout(E) {
   const spreadMm = () => { const a = scrU(450), b = scrU(650); return a == null || b == null ? null : Math.abs(a - b); };
   const dmin = minDevDeg(E.glass, E.A, E.k);
   const p1 = ['450', '550', '650'].map((l) => exit(+l, 'P1')); const a1 = p1.map((e) => (e ? Math.abs(angle(e)) : NaN));
-  rows.push(['프리즘 ① 꺾임 (450·550·650 nm)', a1.map((v) => fmt(v, 2) + '°').join(' · ')]);
-  rows.push(['색 사이 각도 차 (450~650 nm)', fmt(Math.abs(a1[0] - a1[2]), 3) + '°' + (E.k === 1 ? '' : ' (×' + E.k + ' 과장)')]);
-  rows.push(['이론 최소편각 (550 nm)', fmt(dmin, 2) + '°']);
+  rows.push(['프리즘 ① 꺾임 (450·550·650 nm)', a1.map((v) => Number.isFinite(v) ? fmt(v, 2) + '°' : '미도달').join(' · ')]);
+  rows.push(['색 사이 각도 차 (450~650 nm)', (!p1[0] || !p1[2] ? '–' : fmt(Math.abs(a1[0] - a1[2]), 3) + '°') + (E.k === 1 ? '' : ' (×' + E.k + ' 과장)')]);
+  rows.push(['이론 최소편각 (550 nm)', dmin == null ? '투과 불가' : fmt(dmin, 2) + '°']);
   if (S.tab === 1) {
     const sp = spreadMm(); rows.push(['스크린에서 450~650 nm 간격', sp == null ? '–' : fmt(sp, 1) + ' mm']);
     verdict = a1[0] > a1[2] ? '파랑(450 nm)이 빨강(650 nm)보다 ' + fmt(a1[0] - a1[2], 2) + '° 더 많이 꺾였습니다.' : '자세를 바꾸면 꺾임이 달라집니다.';
@@ -599,18 +610,26 @@ function readout(E) {
     if (p2e && p2e.every(Boolean)) rows.push(['프리즘 ② 뒤 색 사이 각도 차', fmt(Math.abs(angle(p2e[0]) - angle(p2e[2])), 3) + '°']);
     const sp = spreadMm(); rows.push(['스크린에서 450~650 nm 간격', sp == null ? '–' : fmt(sp, 2) + ' mm']);
     if (S.tab === 3) { const ml = rays.filter((r) => r.ev.some((e) => e.kind === 'masked')).map((r) => r.lam); rows.push(['막대가 막은 색', ml.length ? Math.min(...ml) + '~' + Math.max(...ml) + ' nm' : '없음']); }
-    if (sp != null) { if (sp < 0.05) { verdict = '✅ 모든 색이 스크린의 한 점에 모였습니다.'; cls = 'good'; } else { verdict = '색이 ' + fmt(sp, 2) + ' mm 갈라져 있습니다(합쳐지지 않음).'; cls = 'bad'; } }
+    const positions = [], colors = new Set();
+    for (const r of dense) {
+      const hit = r.ev.find(e => e.kind === 'screen');
+      if (hit) { positions.push(hit.u); colors.add(r.lam); }
+    }
+    const width = positions.length ? Math.max(...positions) - Math.min(...positions) : null;
+    const all = colors.size === WL.length;
+    E._focused = all && width < 0.05;
+    if (width == null) verdict = '스크린에 도달한 빛이 없습니다.';
+    else if (width < 0.05) { verdict = all ? '✅ 모든 색이 스크린의 한 점에 모였습니다.' : '스크린에 도달한 빛만 한 점에 모였습니다.'; cls = 'good'; }
+    else { verdict = '스크린에서 빛이 ' + fmt(width, 2) + ' mm 폭으로 퍼져 있습니다.'; cls = 'bad'; }
   }
   rd.innerHTML = rows.map((r) => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
   const v = $('#verdict'); v.textContent = verdict; v.className = 'verdict ' + cls;
   $('#legend').textContent = '파랑이 더 많이 꺾임';
-  E._sp = spreadMm();
 }
 function missions(E) {
   const d = (id) => { if (!done[id] && mis.done(id)) done[id] = 1; };
-  const sp = E._sp;
   if (S.tab === 1 && S.glass === 'SF11') d('glass');
-  if (S.tab === 2 && S.p2a === 'inverted' && sp != null && sp < 0.05 && S.rot2 === 0) d('inv');
+  if (S.tab === 2 && S.p2a === 'inverted' && E._focused && S.rot2 === 0) d('inv');
   if (S.tab === 2 && S.p2a === 'same') d('same');
   if (S.tab === 2 && S.p2a === 'inverted' && Math.abs(S.rot2) >= 3) d('rot');
   if (S.tab === 3 && S.mask === 'R' && S.p2b === 'same') d('red');

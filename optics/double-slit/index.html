@@ -170,7 +170,7 @@
         <div class="row"><label>슬릿 간격 d <b id="dv"></b></label><input id="d" type="range" min="0.10" max="1.00" step="0.01" value="0.25"></div>
         <div class="row" id="aRow"><label>슬릿 폭 a (틈 하나의 너비) <b id="av"></b></label><input id="a" type="range" min="0.02" max="0.20" step="0.01" value="0.05"></div>
         <div class="row"><label>스크린 거리 L <b id="Lv"></b></label><input id="L" type="range" min="0.5" max="3" step="0.05" value="1"></div>
-        <div class="row p"><label style="color:var(--gold)">관찰 위치 P <b id="yv"></b></label><input id="y" type="range" min="-15" max="15" step="0.05" value="3"></div>
+        <div class="row p"><label style="color:var(--gold)">관찰 위치 P <b id="yv"></b></label><input id="y" type="range" min="-15" max="15" step="any" value="3"></div>
       </div>
     </div>
     <div class="box">
@@ -338,7 +338,10 @@ const diffOn = () => tab === 3 || EMBED;
 function state(){
   const lam = +el.lam.value*1e-9, d = +el.d.value*1e-3, L = +el.L.value, y = +el.y.value*1e-3;
   const r1 = Math.hypot(L, y + d/2), r2 = Math.hypot(L, y - d/2);   // 화면에서 S1은 위쪽, y는 아래쪽이 +
-  const a = Math.min(+el.a.value*1e-3, d*0.95), on = diffOn();
+  const on = diffOn(), maxA = Math.min(20, Math.round(d*1e5)-1)/100;
+  el.a.max = maxA;
+  if (+el.a.value > maxA) el.a.value = maxA;
+  const a = +el.a.value*1e-3;
   return {lam, d, L, y, a, on, r1, r2, dl: Math.abs(r2-r1), dy: lam*L/d};
 }
 const Sy = (S, y) => { const x = Math.PI*S.a*y/(S.lam*S.L); return sinc2(x); };
@@ -392,7 +395,7 @@ function checkMissions(src){
     if (src === 'lam') { if (nm >= 640) seenR = true; if (nm <= 450) seenV = true; if (seenR && seenV) mis.done('color'); }
   } else if (tab === 3) {
     if (src === 'a' && +el.a.value <= .03) mis.done('anar');
-    if (src === 'a' || src === 'd') { const r = S.d/S.a, n = Math.round(r); if (n >= 1 && Math.abs(r-n) < .02) mis.done('miss'); }
+    if (src === 'a' || src === 'd') { const r = S.d/S.a, n = Math.round(r); if (n >= 1 && Math.abs(r-n) < 1e-9) mis.done('miss'); }
     if (src === 'lam' && nm >= 640) mis.done('lamb');
   }
 }
@@ -629,7 +632,7 @@ function drawGraph(S, rgb){
   // 밝은 줄 번호
   const pxPerOrder = Math.abs(yPos(S,1))/30*w; let step = 1; while (pxPerOrder*step < 26 && step < 20) step++;
   c.fillStyle = '#9aa7b4'; c.font = '11px system-ui'; c.textBaseline = 'alphabetic';
-  for (let m=-60; m<=60; m+=step){ const yy = yPos(S,m); if (Math.abs(yy) > 15) continue; const x = (yy+15)/30*w; if (x < 14 || x > w-14) continue;
+  for (let m=-60; m<=60; m+=step){ const yy = yPos(S,m); if (Math.abs(yy) > 15 || (S.on && Sy(S, yy*1e-3) < 1e-12)) continue; const x = (yy+15)/30*w; if (x < 14 || x > w-14) continue;
     c.fillRect(x, base, 1, 4); const t = (m>0?'+':'')+m; c.fillText(t, x - c.measureText(t).width/2, base+15); }
   const xp = (+el.y.value+15)/30*w; c.strokeStyle = '#f0a500'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(xp,6); c.lineTo(xp,base); c.stroke();
   c.fillStyle = '#9aa7b4'; c.fillText('밝기', 6, 14); c.fillText('줄 번호 m (가운데 0)', w/2-48, h-2);
@@ -638,7 +641,9 @@ function readout(S){
   const ratio = S.dl/S.lam, m = Math.round(ratio), frac = ratio - Math.floor(ratio);
   const nearInt = Math.min(frac, 1-frac) < .08, nearHalf = Math.abs(frac-.5) < .08;
   const v = $('verdict');
-  if (nearInt) { v.className = 'badge b-b'; v.textContent = `보강 간섭 → 밝다 (${m === 0 ? '가운데 밝은 줄' : m+'번째 밝은 줄'})`; }
+  if (S.on && nearInt && Sy(S, m*S.dy) < 1e-12) { v.className = 'badge b-d'; v.textContent = m+'차 밝은 줄은 회절 극소와 겹쳐 사라집니다.'; }
+  else if (S.on && Sy(S, S.y) < 1e-12) { v.className = 'badge b-d'; v.textContent = '회절 극소 → 어둡다'; }
+  else if (nearInt) { v.className = 'badge b-b'; v.textContent = `보강 간섭 → 밝다 (${m === 0 ? '가운데 밝은 줄' : m+'번째 밝은 줄'})`; }
   else if (nearHalf) { v.className = 'badge b-d'; v.textContent = `상쇄 간섭 → 어둡다 (${Math.floor(ratio) === 0 ? '가운데' : Math.floor(ratio)+'번째'}와 ${Math.floor(ratio)+1}번째 밝은 줄 사이)`; }
   else { v.className = 'badge b-m'; v.textContent = '중간 밝기 (정수배도 반정수배도 아님)'; }
   const rows = tab === 1 ? [
@@ -657,13 +662,13 @@ function readout(S){
     rows.push(['회절 첫 어두운 곳 y = λL/a', fmt(S.lam*S.L/S.a*1e3,1)+' mm']);
     rows.push(['d / a', fmt(r,2)]);
     rows.push(['곡선 가운데 안의 밝은 줄', (2*nmax+1)+'개']);
-    $('tip').innerHTML = Math.abs(r-n) < .02 && n >= 1 ? `<b>d/a = ${n}</b> → ${n}번째 밝은 줄이 회절 곡선의 어두운 곳과 겹쳐 <b>사라졌어요</b>.` : 'd/a가 정수가 아니라서 모든 밝은 줄이 보여요. 정수가 되면 일부가 사라집니다.';
+    $('tip').innerHTML = Math.abs(r-n) < 1e-9 && n >= 1 ? `<b>d/a = ${n}</b> → ${n}번째 밝은 줄이 회절 곡선의 어두운 곳과 겹쳐 <b>사라졌어요</b>.` : 'm·a/d가 양의 정수이면 m차 밝은 줄이 회절 극소와 겹쳐 사라집니다.';
   } else {
     $('tip').innerHTML = ('밝은 줄 위치는 <b>y = m·λL/d</b>입니다. 위 그래프 아래 번호가 m이에요. 슬릿을 아주 가는 선으로 본 이상적인 모형입니다(폭의 영향은 ③ 탭).');
   }
   $('rd').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
-  const app = S.d*S.y/S.L; $('eq').hidden = tab === 1;
-  $('eq').innerHTML = `경로차 Δ ≈ d·y/L<br>= ${fmt(S.d*1e3,2)} mm × ${fmt(S.y*1e3,2)} mm ÷ ${fmt(S.L,2)} m<br>= <b>${fmt(app*1e9,0)} nm</b> (정확한 값 ${fmt(S.dl*1e9,0)} nm)<br>→ Δ = <b>${fmt(ratio,2)} λ</b><br><span style="color:var(--sub)">밝은 줄: Δ = mλ ⇒ y = m·λL/d</span>`;
+  const app = Math.abs(S.d*S.y/S.L); $('eq').hidden = tab === 1;
+  $('eq').innerHTML = `경로차 Δ ≈ d·|y|/L<br>= ${fmt(S.d*1e3,2)} mm × ${fmt(Math.abs(S.y)*1e3,2)} mm ÷ ${fmt(S.L,2)} m<br>= <b>${fmt(app*1e9,0)} nm</b> (정확한 값 ${fmt(S.dl*1e9,0)} nm)<br>→ Δ = <b>${fmt(ratio,2)} λ</b><br><span style="color:var(--sub)">밝은 줄: Δ = mλ ⇒ y = m·λL/d</span>`;
 }
 function draw(src){
   if (!$('simView') || $('simView').hidden) return;

@@ -366,7 +366,7 @@ function tick(now_ms) {
         beep(1320, 0.25);             // 낙하 순간 신호음 — 이 소리에 반응해 스톱워치 시작
       }
     }
-    if (state.phase === "falling") {
+    else if (state.phase === "falling") {   // 낙하 신호를 낸 프레임에서는 시간을 더하지 않는다
       state.simTime_s += dt_s;
       const tLand = fallDuration_s(state.height_m, currentTrueG());
       while (state.nextStrobe_s <= Math.min(state.simTime_s, tLand)) {
@@ -376,7 +376,7 @@ function tick(now_ms) {
       }
       if (state.simTime_s >= tLand) { land(tLand); }
     }
-    if (state.watchRunning) {
+    if (state.watchRunning && state.phase !== "paused") {
       state.watchTime_s += dt_s;
       updateStopwatchDisplay(state.watchTime_s);
     }
@@ -553,6 +553,10 @@ function addRecord() {
 /* ── 실제 실험 (학교 건물) ── */
 function setExpHeight(h_m, label) {
   if (!(h_m > 0)) { alert("올바른 값을 입력하세요."); return; }
+  if (state.exp.trials_s.length && Math.abs(h_m - state.exp.h_m) > 1e-9) {
+    state.exp.trials_s = [];   // 높이가 다른 측정은 평균 내지 않는다
+    alert("높이가 바뀌어 이전 높이에서 잰 시간을 비웠습니다.");
+  }
   state.exp.h_m = h_m;
   $("expHDisp").textContent = `${h_m.toFixed(2)} m` + (label ? ` (${label})` : "");
   renderExpTrials();
@@ -599,7 +603,7 @@ function exportCSV() {
       r.t_s.toFixed(3), r.n, r.g_mps2.toFixed(3), hide ? "?" : err.toFixed(1)]);
   });
   const avg = meanOf(state.records.map(r => r.g_mps2));
-  rows.push(["", "평균", "", "", "", avg.toFixed(3), ""]);
+  if (new Set(state.records.map(r => r.gTrue_mps2)).size === 1) rows.push(["", "평균", "", "", "", avg.toFixed(3), ""]);
   const csv = "﻿" + rows.map(r => r.join(",")).join("\r\n");  // BOM: 엑셀 한글 호환
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -623,8 +627,9 @@ function renderRecords() {
   if (state.records.length) {
     const avg = state.records.reduce((s, r) => s + r.g_mps2, 0) / state.records.length;
     const gTrue = state.records[state.records.length - 1].gTrue_mps2;
-    $("avgG").textContent = avg.toFixed(2) + " m/s²";
-    $("avgErr").textContent = hideTruth ? "?" : (Math.abs(avg - gTrue) / gTrue * 100).toFixed(1) + " %";
+    const mixed = new Set(state.records.map(r => r.gTrue_mps2)).size > 1;   // 천체가 섞이면 평균이 뜻이 없다
+    $("avgG").textContent = mixed ? "–" : avg.toFixed(2) + " m/s²";
+    $("avgErr").textContent = mixed ? "장소가 섞임" : hideTruth ? "?" : (Math.abs(avg - gTrue) / gTrue * 100).toFixed(1) + " %";
   } else {
     $("avgG").textContent = "–"; $("avgErr").textContent = "–";
   }
@@ -693,7 +698,7 @@ function setWatchMode(mode) {
     ? "카운트다운(3·2·1) 후 공이 떨어집니다. 낙하 신호음에 Space로 스톱워치를 켜고, 착지 소리에 멈추세요. 반응 시간이 오차로 들어갑니다."
     : "광센서처럼 낙하 시간이 자동으로 정확히 측정됩니다. 수동 측정과 비교해 보세요.";
   updateStopwatchDisplay(mode === "auto" && state.phase === "landed"
-    ? fallDuration_s(state.height_m, currentTrueG()) : 0);
+    ? fallDuration_s(state.height_m, currentTrueG()) : mode === "manual" ? state.watchTime_s : 0);
 }
 
 /* ════════════════════════ 이벤트 연결 ════════════════════════ */

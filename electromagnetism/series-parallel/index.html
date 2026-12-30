@@ -2155,10 +2155,10 @@ const SIM = {
       refreshBench(c, res); renderRec(c); powerBars(c, res);
       $("swBtn").textContent = S.sw ? "🔌 스위치 열기" : "🔌 스위치 닫기"; $("swInfo").textContent = S.sw ? "닫힘 — 전류가 흐를 수 있어요" : "열림 — 회로가 끊겼어요 (전지 전압은 그대로)";
       const A = res.by.AM, V = res.by.VM, w = [];
-      if (Math.abs(A.I) >= 3) w.push("🔥 전류계가 전지를 단락시켰어요! 전류계는 저항이 거의 0이라 저항 대신 <b>병렬</b>로 달면 안 돼요. 실제라면 전지가 뜨거워지고 계기가 망가져요.");
+      if (c.am === 1 && Math.abs(A.I) >= 3) w.push("🔥 전류계가 전지를 단락시켰어요! 전류계는 저항이 거의 0이라 저항 대신 <b>병렬</b>로 달면 안 돼요. 실제라면 전지가 뜨거워지고 계기가 망가져요.");
       else if (c.am === 1) w.push("⚠️ 전류계를 병렬로 달았어요. 저항이 전류계로 '우회'되어 원래 저항에는 전류가 거의 흐르지 않아요(단락).");
-      if (c.vm === 1) w.push("⚠️ 전압계를 직렬로 달았어요. 내부 저항이 매우 커서 회로 전류가 거의 0이 되고, 전압계가 전지 전압 거의 전부를 가져가요.");
-      if (!S.sw) w.push("ℹ️ 스위치가 열려 있어요. 전류계 0 A, 전지 양단에 단 전압계는 기전력 " + c.emf.toFixed(1) + " V를 읽어요.");
+      if (c.vm === 1) w.push(c.topo === "parallel" && c.target !== 2 ? "⚠️ 전압계를 한 갈래에 직렬로 달았어요. 내부 저항이 매우 커서 그 갈래의 전류만 거의 0이 되고, 다른 갈래에는 전류가 계속 흘러요." : "⚠️ 전압계를 직렬로 달았어요. 내부 저항이 매우 커서 회로 전류가 거의 0이 되고, 전압계가 전지 전압 거의 전부를 가져가요.");
+      if (!S.sw && !(c.am === 1 && c.target === 2)) w.push("ℹ️ 스위치가 열려 있어요. 전류계 0 A, 전지 양단에 단 전압계는 기전력 " + c.emf.toFixed(1) + " V를 읽어요.");
       $("warn").innerHTML = w.map(t => `<div>${t}</div>`).join("");
       const Req = topo === "series" ? c.R1 + c.R2 : topo === "parallel" ? c.R1 * c.R2 / (c.R1 + c.R2) : c.R1;
       const rows = [["전류계 읽음", fmtA(A.I)], ["전압계 읽음", fmtV(V.V)], ["측정 대상", TGT_NAME[c.target]], ["합성 저항 (공식)", Req.toFixed(2) + " Ω"], ["전지 단자 전압", res.Vterm.toFixed(2) + " V (기전력 " + c.emf.toFixed(1) + " V)"], ["전지가 내는 전류", Math.abs(res.Ibat).toFixed(3) + " A"]];
@@ -2184,10 +2184,10 @@ const SIM = {
       const st = tapState(Math.round(P.rated || 16));
       if (!S.tapObj || S.cfgKey !== "tap") { S.cfgKey = "tap"; buildTap(api); }
       refreshTap(api, st);
-      $("tapnote").innerHTML = st.on.length ? `켜진 기구 ${st.on.length}개 · 합성 저항 R = V²/P = ${st.Req.toFixed(1)} Ω (병렬이라 기구를 꽂을수록 작아짐) · 총 전력 ${st.P} W · 총 전류 ${st.Iraw.toFixed(1)} A` : "꽂은 기구가 없어요.";
+      $("tapnote").innerHTML = st.on.length ? `켜진 기구 ${st.on.length}개 · 합성 저항 R = V²/P = ${st.Req.toFixed(1)} Ω (병렬이라 기구를 꽂을수록 작아짐) · 총 전력 ${st.P} W · 총 전류 ${st.Iraw.toFixed(1)} A${S.tap.tripped ? " (차단 전 값 — 지금은 차단기가 끊어 0 A)" : ""}` : "꽂은 기구가 없어요.";
       const mx = Math.max(st.rated, st.Iraw) * 1.05;
       $("tapbars").innerHTML = st.on.map(a => `<div class="prow"><span>${a.n}</span><i style="width:${a.P / V_HOME / mx * 100}%"></i><b>${(a.P / V_HOME).toFixed(1)} A</b></div>`).join("") + `<div class="prow tot"><span>합계 (I=I₁+I₂+…)</span><i class="${st.Iraw > st.rated ? "bad" : ""}" style="width:${st.Iraw / mx * 100}%"></i><b>${st.Iraw.toFixed(1)} A</b></div><div class="prow lim"><span>멀티탭 정격</span><i style="width:${st.rated / mx * 100}%"></i><b>${st.rated} A</b></div>`;
-      api.setReadout([["공급 전압", V_HOME + " V"], ["총 소비 전력", st.P + " W"], ["총 전류", st.Iraw.toFixed(2) + " A"], ["정격 전류", st.rated + " A"], ["상태", S.tap.tripped ? "차단기 작동(전류 0)" : st.Iraw > st.rated * 0.9 ? "위험: 정격에 근접" : "정상"]]);
+      api.setReadout([["공급 전압", V_HOME + " V"], ["총 소비 전력", st.I * V_HOME + " W"], ["총 전류", st.I.toFixed(2) + " A"], ["정격 전류", st.rated + " A"], ["상태", S.tap.tripped ? "차단기 작동(전류 0)" : st.Iraw > st.rated * 0.9 ? "위험: 정격에 근접" : "정상"]]);
       api.setNote("멀티탭의 기구들은 병렬이라 전압은 모두 220 V, 전류는 더해져요. 직렬로 들어 있는 차단기가 정격을 넘는 전류를 끊어 화재를 막아요.");
     } else {
       const N = P.nb | 0, mode = Number(P.bmode) || 0;
@@ -2367,10 +2367,13 @@ const SIM = {
     }
   }
 
+  var lastFrameT = 0;   // 화면 주사율과 상관없이 실제 경과 시간으로 진행(한 프레임 최대 1/30 s)
   function animate() {
     requestAnimationFrame(animate);
     if (api.controls) api.controls.update();
-    call("frame", 1 / 60);
+    var nowT = performance.now(), dt = lastFrameT ? Math.min((nowT - lastFrameT) / 1000, 1 / 30) : 1 / 60;
+    lastFrameT = nowT;
+    call("frame", dt);
     if (api.renderer) api.renderer.render(api.scene, api.camera);
   }
 

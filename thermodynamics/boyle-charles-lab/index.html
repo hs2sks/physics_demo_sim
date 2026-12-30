@@ -297,7 +297,9 @@ function analyzeCharles(rows,bottom){
   const pts=[];rows.forEach((r,i)=>{const t=num(r.t),top=num(r.top);
     if(isFinite(t)&&isFinite(top)&&isFinite(bottom))pts.push({i:i,t:t,l:top-bottom});});
   if(pts.length<3)return {ok:false,n:pts.length};
-  const ts=pts.map(q=>q.t),ls=pts.map(q=>q.l),f=linfit(ts,ls);
+  const ts=pts.map(q=>q.t),ls=pts.map(q=>q.l);
+  if(Math.max.apply(null,ts)-Math.min.apply(null,ts)<1e-9)return {ok:false,n:pts.length,sameT:true};
+  const f=linfit(ts,ls);
   const l0=f.a,x0=-f.a/f.b;
   const alphas=pts.map(q=>q.t>=15?(q.l-l0)/(l0*q.t):NaN);
   const use=alphas.filter(isFinite);
@@ -379,7 +381,8 @@ function analyzeBoyle(rows,Hb,Ha){
   rows.forEach((r,i)=>{const yt=num(r.yt),yb=num(r.yb),Lv=num(r.L);
     if(isFinite(yt)&&isFinite(yb)&&isFinite(Lv)){const hv=(yt-yb)*10,P=H+hv;if(P>100)pts.push({i:i,hv:hv,P:P,L:Lv,x:1000/P,pv:P*Lv});}});
   if(pts.length<3)return {ok:false,n:pts.length};
-  const f=linfit(pts.map(q=>q.x),pts.map(q=>q.L));
+  const xx=pts.map(q=>q.x);   // 압력이 모두 같으면 직선을 정할 수 없다(P×L 통계는 유지)
+  const f=Math.max.apply(null,xx)-Math.min.apply(null,xx)<1e-9?{a:NaN,b:NaN}:linfit(xx,pts.map(q=>q.L));
   const mean=pts.reduce((a,q)=>a+q.pv,0)/pts.length;
   const dev=pts.map(q=>(q.pv-mean)/mean*100);
   const sd=Math.sqrt(dev.reduce((a,d)=>a+d*d,0)/pts.length);
@@ -503,14 +506,14 @@ function charlesAnalyze(){
     const al=(a.ok&&isFinite(t)&&t>=15&&isFinite(l))?(l-a.l0)/(a.l0*t)*1000:NaN;
     const c=trs[i].cells;c[1+2+1].textContent=isFinite(al)?al.toFixed(3):'';});
   const res=el('c-res'),msg=el('c-msg'),clues=el('c-clues');
-  if(!a.ok){res.innerHTML='';clues.innerHTML='';msg.textContent=isFinite(num(el('c-bottom').value))?'아래쪽 끝 눈금과 표 3행 이상(수온·위쪽 눈금)을 입력하면 분석이 나타납니다.':'먼저 공기기둥 아래쪽 끝의 눈금을 입력하세요.';
+  if(!a.ok){res.innerHTML='';clues.innerHTML='';msg.textContent=a.sameT?'수온이 모두 같아 직선을 그을 수 없습니다. 서로 다른 온도에서 측정하세요.':isFinite(num(el('c-bottom').value))?'아래쪽 끝 눈금과 표 3행 이상(수온·위쪽 눈금)을 입력하면 분석이 나타납니다.':'먼저 공기기둥 아래쪽 끝의 눈금을 입력하세요.';
     emptyPlot(el('c-plot'),'측정값을 입력하면 그래프가 나타납니다');emptyPlot(el('c-res-plot'),'');return;}
   msg.textContent=(a.n<6?'점이 '+a.n+'개입니다. 6점 이상이 좋습니다. ':'')+(a.trange<40?'온도 범위가 '+a.trange.toFixed(0)+' ℃로 좁아 절편이 불안정합니다. 80 ℃ 가까이까지 측정해 보세요.':'');
   const bad=a.err>10;
   res.innerHTML=
    '<div><div class="k">0 ℃일 때 길이 l₀ (그래프)</div><div class="v">'+a.l0.toFixed(2)+' cm</div></div>'+
    '<div><div class="k">가로축 절편 t₀ (기준 −273.15 ℃)</div><div class="v">'+a.x0.toFixed(0)+' ℃</div></div>'+
-   '<div><div class="k">부피팽창률 α 평균 (기준 3.661)</div><div class="v">'+(a.alpha*1000).toFixed(3)+' ×10⁻³/℃</div></div>'+
+   '<div><div class="k">부피팽창률 α 평균 (기준 3.661)</div><div class="v">'+(isFinite(a.alpha)?(a.alpha*1000).toFixed(3)+' ×10⁻³/℃':'— (15 ℃ 이상에서 재세요)')+'</div></div>'+
    '<div><div class="k">α의 오차율</div><div class="v '+(bad?'bad':'ok')+'">'+fmt(a.err,1)+' %</div></div>'+
    '<div><div class="k">기울기로 구한 α = b/l₀</div><div class="v">'+(a.fit.b/a.fit.a*1000).toFixed(3)+' ×10⁻³/℃</div></div>';
   const ts=a.pts.map(p=>p.t),tmin=Math.min(-300,a.x0-20),ymax=Math.max.apply(null,a.pts.map(p=>p.l))*1.15;
@@ -618,18 +621,19 @@ function boyleAnalyze(){
    '<div><div class="k">P×L 평균 (일정해야 함)</div><div class="v">'+a.mean.toFixed(0)+'</div></div>'+
    '<div><div class="k">P×L의 편차 (표준편차)</div><div class="v '+(a.sd>1.5?'bad':'ok')+'">'+a.sd.toFixed(2)+' %</div></div>'+
    '<div><div class="k">P×L의 최대 편차</div><div class="v '+(bad?'bad':'ok')+'">'+a.maxDev.toFixed(2)+' %</div></div>'+
-   '<div><div class="k">직선이 L축과 만나는 값 (이상: 0)</div><div class="v">'+a.fit.a.toFixed(2)+' cm</div></div>';
+   '<div><div class="k">직선이 L축과 만나는 값 (이상: 0)</div><div class="v">'+(isFinite(a.fit.a)?a.fit.a.toFixed(2)+' cm':'— (압력을 바꿔 재세요)')+'</div></div>';
+  const hasFit=isFinite(a.fit.a);
   const xs=a.pts.map(q=>q.x),ys=a.pts.map(q=>q.L),xm=Math.max.apply(null,xs)*1.12,ym=Math.max.apply(null,ys)*1.15;
-  plot(el('b-plot'),{x0:0,x1:xm,y0:Math.min(0,a.fit.a*1.3),y1:ym,xl:'1/P (×10⁻³ /mmHg)',yl:'공기기둥 길이 L (cm)',
-    lines:[{x1:0,y1:0,x2:xm,y2:a.mean/1000*xm,color:'#9aa6b4',dash:[6,5],w:1.6},{x1:0,y1:a.fit.a,x2:xm,y2:a.fit.a+a.fit.b*xm,color:'#c0392b',w:2}],
-    pts:a.pts.map(q=>({x:q.x,y:q.L})),marks:[{x:0,y:a.fit.a,color:'#c0392b',text:'L축 절편 '+a.fit.a.toFixed(2)+' cm'}]});
+  plot(el('b-plot'),{x0:0,x1:xm,y0:hasFit?Math.min(0,a.fit.a*1.3):0,y1:ym,xl:'1/P (×10⁻³ /mmHg)',yl:'공기기둥 길이 L (cm)',
+    lines:[{x1:0,y1:0,x2:xm,y2:a.mean/1000*xm,color:'#9aa6b4',dash:[6,5],w:1.6},...(hasFit?[{x1:0,y1:a.fit.a,x2:xm,y2:a.fit.a+a.fit.b*xm,color:'#c0392b',w:2}]:[])],
+    pts:a.pts.map(q=>({x:q.x,y:q.L})),marks:hasFit?[{x:0,y:a.fit.a,color:'#c0392b',text:'L축 절편 '+a.fit.a.toFixed(2)+' cm'}]:[]});
   const rm=Math.max(2,Math.ceil(a.maxDev));
   plot(el('b-res-plot'),{x0:0,x1:a.n+1,y0:-rm,y1:rm,xl:'측정 순서',yl:'P×L 편차 (%)',bars:a.dev.map((d,k)=>({x:k+1,y:d,color:d>=0?'#1f6fd6':'#c0392b'}))});
   const L=[];
   L.push('P×L의 최대 편차 <b>'+a.maxDev.toFixed(2)+' %</b> — 읽기 오차만이라면 보통 1 % 안팎입니다.');
   if(isFinite(a.trend))L.push('측정 순서에 따른 P×L 변화: <b>'+(a.trend>=0?'+':'')+a.trend.toFixed(2)+' %/행</b> '+(Math.abs(a.trend)>0.4?'→ 시간·횟수가 쌓일수록 한 방향으로 변합니다.':'→ 뚜렷하지 않습니다.'));
   if(isFinite(a.vsP))L.push('압력이 클수록 P×L 변화: <b>'+(a.vsP>=0?'+':'')+a.vsP.toFixed(2)+' %/100 mmHg</b> '+(Math.abs(a.vsP)>0.5?'→ 압력(자세)에 따라 체계적으로 달라집니다.':'→ 뚜렷하지 않습니다.'));
-  L.push('L–1/P 직선의 L축 절편: <b>'+a.fit.a.toFixed(2)+' cm</b> '+(Math.abs(a.fit.a)>0.3?'→ 원점을 지나지 않습니다.':'→ 원점 근처입니다.'));
+  if(hasFit)L.push('L–1/P 직선의 L축 절편: <b>'+a.fit.a.toFixed(2)+' cm</b> '+(Math.abs(a.fit.a)>0.3?'→ 원점을 지나지 않습니다.':'→ 원점 근처입니다.'));
   if(a.rep)L.push('거의 같은 압력인 '+(a.rep.a+1)+'행과 '+(a.rep.b+1)+'행에서 L이 <b>'+(a.rep.d>=0?'+':'')+a.rep.d.toFixed(2)+' %</b> 달라졌습니다(매뉴얼 (6)의 확인).');
   L.push('기울인 직후에 바로 읽었는지, 관을 오래 잡고 있었는지, 수은이 멈춘 뒤에 읽었는지 되돌아보세요.');
   clues.innerHTML=L.map(x=>'<li>'+x+'</li>').join('');}

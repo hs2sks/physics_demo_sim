@@ -1035,8 +1035,9 @@
     $('fl-theory').addEventListener('change', e => { S.theory = e.target.checked; schedule(); });
     /* 측정 기록표: 읽은 값, (교사용) 이론값과 오차 */
     function parseVal(row) {
-      const m = String(row.val || '').replace(',', '.').match(/(-?\d*\.?\d+)\s*(mA|A|mV|V)?/i); if (!m) return null;
-      const u = (m[2] || row.du || row.u || '').toLowerCase(); return +m[1] * (u === 'ma' || u === 'mv' ? 1e-3 : 1);
+      const m = String(row.val || '').trim().replace(',', '.').match(/^([+\-−]?(?:\d+\.?\d*|\.\d+)(?:e[+\-]?\d+)?)\s*(mA|A|mV|V)?$/i); if (!m) return null;
+      const u = (m[2] || row.du || row.u || '').toLowerCase(); if (row.u && u && u.slice(-1) !== row.u.toLowerCase()) return null;   // 전류 칸에 V, 전압 칸에 A는 채점하지 않는다
+      m[1] = m[1].replace('−', '-'); return +m[1] * (u === 'ma' || u === 'mv' ? 1e-3 : 1);
     }
     const thTxt = r => r.th == null ? '-' : (r.u === 'A' ? (r.th * 1000).toFixed(2) + ' mA' : r.th.toFixed(3) + ' V');
     function errTxt(r) { const m = parseVal(r); if (r.th == null || m == null || Math.abs(r.th) < 1e-9) return '-'; return (Math.abs(Math.abs(m) - Math.abs(r.th)) / Math.abs(r.th) * 100).toFixed(1) + ' %'; }

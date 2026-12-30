@@ -508,7 +508,7 @@ function oneTrial(c, timer) {
 function stats(v) { const n = v.length, m = v.reduce((a, b) => a + b, 0) / n, s = n > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1)) : NaN; return { n, m, s }; }
 function linfit(xs, ys) {
   const n = xs.length, sx = xs.reduce((a, b) => a + b, 0), sy = ys.reduce((a, b) => a + b, 0), sxx = xs.reduce((a, b) => a + b * b, 0), sxy = xs.reduce((a, x, i) => a + x * ys[i], 0), syy = ys.reduce((a, b) => a + b * b, 0);
-  const den = n * sxx - sx * sx; if (!(n >= 2) || Math.abs(den) < 1e-12) return null;
+  const den = n * sxx - sx * sx; if (!(n >= 2) || Math.abs(den) < 1e-12 || Math.abs(n * syy - sy * sy) < 1e-12) return null;
   const b = (n * sxy - sx * sy) / den, a = (sy - b * sx) / n, r = (n * sxy - sx * sy) / Math.sqrt(den * (n * syy - sy * sy));
   return { a, b, r2: r * r };
 }
@@ -593,7 +593,7 @@ function explain(exp, xk, fit, pts) {
     out.push('가로축을 1/M 로 바꾸면 직선이 된다 — "곡선을 직선으로 펴서 읽는" 변환이다.');
   } else if (exp === 'B') out.push('이 실험은 힘이 일정해서 점이 세로로 늘어선다. 가로축을 M 이나 1/M 로 바꾸어 본다.');
   else if (exp === 'C' && xk === 'F') {
-    out.push(`걸이추만 늘리면 F 가 커질 뿐 아니라 끌려가는 질량도 함께 커진다(M = 수레 쪽 + 걸이추). 그래서 a/F = 1/M 이 계속 줄어 F–a 가 위로 휘지 않고 아래로 굽는다(R² = ${f3(fit.r2)}).`);
+    out.push(`걸이추만 늘리면 F 가 커질 뿐 아니라 끌려가는 질량도 함께 커진다(M = 수레 쪽 + 걸이추). 그래서 힘을 같은 만큼 늘려도 가속도가 늘어나는 폭이 점점 작아져 F–a 그래프가 직선이 아니라 아래로 굽는다(R² = ${f3(fit.r2)}).`);
     out.push('이 곡선을 직선 가정으로 그려 "비례한다"고 쓰면 틀린다 — 정비례는 질량이 일정할 때만 성립한다. 실험 A 처럼 추를 옮겨 총질량을 맞추어야 한다.');
   } else out.push('이 실험은 힘과 질량이 함께 바뀐다. 가로축을 F 로 하여 직선이 아님을 확인한다.');
   return out;
@@ -613,7 +613,7 @@ function drawAna(api) {
   const ro = [['기록한 점', rows.length + '개'], ['직선 기울기', fit ? f3(fit.b) : '—'], ['a축 절편', fit ? f3(fit.a) + ' m/s²' : '—'], ['R²', fit ? f3(fit.r2) : '—']];
   if (fit && xk === 'F') ro.push(['a=0 이 되는 F₀', f3(-fit.a / fit.b) + ' N']);
   api.setReadout(ro);
-  api.setNote((fit ? explain(exp, xk, fit, pts).join(' ') : '점의 x 값이 모두 같아 직선을 그을 수 없다.') + (mix ? ' ※ 기록 중에 트랙 보정·시간 측정 방법이 섞여 있다 — 비교하려면 표를 비우고 같은 조건으로 다시 모은다.' : ''));
+  api.setNote((fit ? explain(exp, xk, fit, pts).join(' ') : '점의 x 값 또는 a 값이 모두 같아 직선을 분석할 수 없다. 조건을 더 다양하게 바꾸어 재자.') + (mix ? ' ※ 기록 중에 트랙 보정·시간 측정 방법이 섞여 있다 — 비교하려면 표를 비우고 같은 조건으로 다시 모은다.' : ''));
 }
 
 /* ---------- 패널 ---------- */
@@ -644,7 +644,7 @@ function renderExp(api) {
   act('▶ 1회 측정', () => startTrial(api), '', running); act('5회 연속 측정', () => quick(api, 5), 'alt', running); act('수레 되돌리기', () => { S.pos = 0; S.anim = null; }, 'alt', running);
   root.appendChild(bar);
   if (S.stuck) root.appendChild(el('div', 'lb-warn', '수레가 움직이지 않는다. 걸이추의 힘이 마찰과 같거나 작다 — 걸이추를 늘리거나, 트랙을 기울여 마찰을 보정해 보자.'));
-  root.appendChild(el('div', 'lb-note', S.trials.length ? `이번 조건의 측정 시간(s): ${S.trials.map(t => f2(t.tm)).join(', ')}  →  평균 ${f3(st.m)} s` + (st.n > 1 ? `, 표준편차 ${f3(st.s)} s` : '') : '이 조건에서 아직 재지 않았다. 조건(슬라이더·선택)을 바꾸면 이 측정값은 비워진다.'));
+  root.appendChild(el('div', 'lb-note', S.trials.length ? `이번 조건의 측정 시간(s): ${S.trials.map(t => api.P.timer === 'gate' ? f3(t.tm) : f2(t.tm)).join(', ')}  →  평균 ${f3(st.m)} s` + (st.n > 1 ? `, 표준편차 ${f3(st.s)} s` : '') : '이 조건에서 아직 재지 않았다. 조건(슬라이더·선택)을 바꾸면 이 측정값은 비워진다.'));
   const bar2 = el('div', 'lb-bar'), b2 = el('button', 'lb-btn', '이 조건의 평균을 표에 기록'); b2.disabled = !st.n || running; b2.onclick = () => { record(api); renderExp(api); api.refresh(); }; bar2.appendChild(b2);
   const b3 = el('button', 'lb-btn warn', '표 지우기'); b3.onclick = () => { S.rows[id] = []; renderExp(api); api.refresh(); }; bar2.appendChild(b3); root.appendChild(bar2);
   const tb = el('table', 'lb-tbl'), hd = el('tr'); ['걸이추(g)', '계 질량(g)', 'F(N)', '횟수', 't̄(s)', 's(s)', 'a(m/s²)'].forEach(h => hd.appendChild(el('th', '', h))); tb.appendChild(hd);
@@ -654,7 +654,7 @@ function renderExp(api) {
 }
 function readoutExp(api) {
   const c = cond(api.scenario.id, api.P), st = stats(S.trials.map(t => t.tm)), ro = [['걸이추 m', c.mh + ' g'], ['계 전체 질량 M', c.mt + ' g'], ['힘 F = m g', f3(c.F) + ' N'], ['측정 횟수', st.n + '회']];
-  if (st.n) { const a = 2 * D / (st.m * st.m); ro.push(['평균 t̄', f3(st.m) + ' s'], ['a = 2d/t̄²', f3(a) + ' m/s²']); if (st.n > 1) ro.push(['a 의 불확실도 ≈ 2s/(t̄√n)', pc(2 * st.s / (st.m * Math.sqrt(st.n)))]); }
+  if (st.n) { const a = 2 * D / (st.m * st.m); ro.push(['평균 t̄', f3(st.m) + ' s'], ['a = 2d/t̄²', f3(a) + ' m/s²']); if (st.n > 1) ro.push(['a 의 상대 불확실도 ≈ 2s/(t̄√n)', pc(2 * st.s / (st.m * Math.sqrt(st.n)))]); }
   api.setReadout(ro);
   api.setNote(api.scenario.id === 'A' ? '추를 수레에서 걸이로 옮기면 힘만 바뀌고 계의 총질량(600 g)은 그대로다. 마찰이 있으면 작은 힘일수록 영향이 크다.' : api.scenario.id === 'B' ? '걸이추를 50 g 으로 두고 수레에 추를 더하면 힘은 같고 질량만 바뀐다.' : '걸이추를 늘리면 힘이 커지지만 끌려가는 질량도 함께 커진다. 변인이 둘이 동시에 바뀌는 설계다.');
   api.setStatus(S.anim ? '측정 중…' : S.trials.length ? `측정 ${S.trials.length}회` : '대기');
@@ -814,10 +814,13 @@ const SIM = {
     }
   }
 
+  var lastFrameT = 0;   // 화면 주사율과 상관없이 실제 경과 시간으로 진행(한 프레임 최대 1/30 s)
   function animate() {
     requestAnimationFrame(animate);
     if (api.controls) api.controls.update();
-    call("frame", 1 / 60);
+    var nowT = performance.now(), dt = lastFrameT ? Math.min((nowT - lastFrameT) / 1000, 1 / 30) : 1 / 60;
+    lastFrameT = nowT;
+    call("frame", dt);
     if (api.renderer) api.renderer.render(api.scene, api.camera);
   }
 

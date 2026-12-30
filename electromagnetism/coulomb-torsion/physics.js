@@ -98,7 +98,7 @@ export function linfit(xs, ys) {
   const mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n;
   let sxx = 0, sxy = 0, syy = 0;
   for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) ** 2; sxy += (xs[i] - mx) * (ys[i] - my); syy += (ys[i] - my) ** 2; }
-  if (sxx === 0) return null;
+  if (sxx < 1e-20) return null;
   const b = sxy / sxx; return { a: my - b * mx, b, r2: syy ? sxy * sxy / (sxx * syy) : 1 };
 }
 

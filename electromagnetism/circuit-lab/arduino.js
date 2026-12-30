@@ -62,6 +62,90 @@
     return out + s.slice(last);
   }
 
+  // 선언형이 사라지기 전에 곱셈·나눗셈을 왼쪽부터 살피고 출력할 실수식을 표시한다.
+  function numericTypes(t) {
+    const types = new Map(), lengths = new Map();
+    const real = new Set('PI HALF_PI TWO_PI sqrt pow sin cos tan atan atan2 exp log radians degrees parseFloat readTemperature readHumidity'.split(' '));
+    for (const m of t.matchAll(new RegExp('\\b(' + TYPE + ')\\s+(\\w+)', 'g'))) {
+      let name = m[2], pos = m.index + m[0].length;
+      for (;;) {
+        types.set(name, m[1]);
+        const array = /^\s*\[([^\]]+)\]/.exec(t.slice(pos));
+        if (array) lengths.set(name, array[1]);
+        if (m[1] === 'float' || m[1] === 'double') real.add(name);
+        if (/^\s*\(/.test(t.slice(pos))) break;
+        pos = exprEnd(t, pos);
+        const next = /^,\s*(\w+)\s*(?=[=,;\[])/.exec(t.slice(pos));
+        if (!next) break;
+        name = next[1]; pos += next[0].length;
+      }
+    }
+    t = t.replace(/\bsizeof\s*\(\s*(\w+)(\s*\[[^\]]+\])?\s*\)/g, (m, n, index) => {
+      const ty = types.get(n);
+      if (!ty || ty === 'String') return m;
+      const bytes = /^(byte|char|bool|boolean|u?int8_t)$/.test(ty) ? 1 : /64/.test(ty) ? 8 : /^(long|float|double|u?int32_t)$/.test(ty) ? 4 : 2;
+      if (index) return String(bytes);
+      const length = lengths.has(n) ? '(' + lengths.get(n) + ')' : 'sizeof(' + n + ')';
+      return '(' + length + '*' + bytes + ')';
+    });
+    const tokens = [...t.matchAll(/\u0001\d+\u0002|0x[\da-f]+|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|\w+(?:\.\w+)*|\+\+|--|\/=|\S/gi)];
+    const before = new Map(), after = new Map();
+    const wrap = (a, b, fn) => {
+      before.set(a, fn + '(' + (before.get(a) || ''));
+      after.set(b, (after.get(b) || '') + ')');
+    };
+    let i = 0;
+    const peek = () => tokens[i]?.[0];
+    function group(print) {
+      let fp = false, first = i, product = null, op = '', unary = null;
+      while (i < tokens.length && !/^[)\]]$/.test(peek())) {
+        const at = i, v = tokens[i++][0];
+        let f = real.has(v.split('.').pop()) || (/^[\d.]/.test(v) && !/^0x/i.test(v) && /[.e]/i.test(v));
+        if (v === '(' || v === '[') {
+          if (v === '(' && /^(float|double)$/.test(peek()) && tokens[i + 1]?.[0] === ')') {
+            i += 2; unary = { at, fp: true }; continue;
+          }
+          f = group(false); i++;
+        } else if (/^[\w.]/.test(v) && v !== 'return') {
+          while (peek() === '(' || peek() === '[') {
+            i++;
+            const inner = group(/\.(print|println)$/.test(v));
+            i++;
+            if (/^(abs|min|max|sq|constrain)$/.test(v)) f = inner;
+          }
+        } else if (product && !op && /^[*/%]$/.test(v)) {
+          op = v; continue;
+        } else if ((!product || op) && /^[+\-!~]$/.test(v)) {
+          unary = unary || { at }; continue;
+        } else {
+          if (v === ',' && print) {
+            if (fp) wrap(first, at - 1, '__fp');
+            print = false;
+          }
+          product = unary = null; op = ''; continue;
+        }
+        if (peek() === '++' || peek() === '--') i++;
+        f ||= !!unary?.fp;
+        fp ||= f;
+        if (!op) product = { at: unary?.at ?? at, fp: f };
+        else {
+          product.fp ||= f;
+          if (op === '/' && !product.fp) wrap(product.at, i - 1, '__i');
+        }
+        unary = null; op = '';
+      }
+      if (print && fp) wrap(first, i - 1, '__fp');
+      return fp;
+    }
+    group(false);
+    let last = 0, out = '';
+    tokens.forEach((m, k) => {
+      out += t.slice(last, m.index) + (before.get(k) || '') + m[0] + (after.get(k) || '');
+      last = m.index + m[0].length;
+    });
+    return out + t.slice(last);
+  }
+
   function translate(src) {
     const P = protect(src); let t = P.text;
     const lines = src.split('\n').length;
@@ -70,6 +154,9 @@
     t = t.replace(/^[ \t]*#\s*define[ \t]+(\w+)\([^\n]*/gm, (_, n) => { throw new Error('#define 매크로 함수(' + n + ')는 지원하지 않아요. 함수나 const 변수로 바꿔 주세요.'); });
     t = t.replace(/^[ \t]*#\s*define[ \t]+(\w+)[ \t]+([^\n]*)/gm, (_, n, v) => 'let ' + n + ' = ' + v + ';');
     t = t.replace(/^[ \t]*#[^\n]*/gm, '');
+
+    t = t.replace(/\((?:unsigned\s+)?(?:int|long|short|byte|word|uint\d+_t|int\d+_t)\)\s*(\w+(?:\.\w+)*(?:\([^()]*\))?|\([^()]*\))/g, '__i($1)');
+    t = numericTypes(t);
 
     // 함수 정의: 반환형 이름(매개변수) {  →  function* 이름(매개변수) {
     const fns = [];
@@ -100,10 +187,9 @@
     // 배열
     t = t.replace(/\blet\s+(\w+)\s*\[[^\]]*\]\s*=\s*\{([^}]*)\}/g, 'let $1 = [$2]');
     t = t.replace(/\blet\s+(\w+)\s*\[([^\]]+)\]\s*;/g, 'let $1 = new Array($2).fill(0);');
-    // (int) 형변환은 소수점 버림, (float) 형변환은 없애도 같다
+    // 실수형 변환은 위에서 나눗셈과 출력에 반영했다.
     t = t.replace(/\((?:float|double)\)\s*/g, '');
     t = t.replace(/\(char\)\s*(\w+)/g, '__ch($1)');
-    t = t.replace(/\((?:unsigned\s+)?(?:int|long|short|byte|word|uint\d+_t|int\d+_t)\)\s*(\w+(?:\.\w+)*(?:\([^()]*\))?|\([^()]*\))/g, '__i($1)');
 
     chars.forEach(n => { t = t.replace(new RegExp('(\\.(?:print|println|write)\\s*\\(\\s*)' + n + '(\\s*[,)])', 'g'), '$1__ch(' + n + ')$2'); });
     // 정수 변수에 대입하는 식에 나눗셈이 있으면 소수점을 버린다 (int x = a / 2; 처럼)
@@ -143,7 +229,7 @@
   }
 
   /* ---- 실행기 ---- */
-  const API_NAMES = ['pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogWrite', 'analogReference', 'millis', 'micros', 'map', 'constrain', 'min', 'max', 'abs', 'sq', 'sqrt', 'pow', 'sin', 'cos', 'tan', 'atan', 'atan2', 'exp', 'log', 'floor', 'ceil', 'round', 'radians', 'degrees', 'random', 'randomSeed', 'tone', 'noTone', 'pulseIn', 'Serial', 'Servo', 'sizeof', 'bitRead', 'bitWrite', 'lowByte', 'highByte', 'isnan', 'cli', 'sei', 'Wire', 'LiquidCrystal_I2C', 'DHT', '__ch', '__i', '__ms', '__us'];
+  const API_NAMES = ['pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogWrite', 'analogReference', 'millis', 'micros', 'map', 'constrain', 'min', 'max', 'abs', 'sq', 'sqrt', 'pow', 'sin', 'cos', 'tan', 'atan', 'atan2', 'exp', 'log', 'floor', 'ceil', 'round', 'radians', 'degrees', 'random', 'randomSeed', 'tone', 'noTone', 'pulseIn', 'Serial', 'Servo', 'sizeof', 'bitRead', 'bitWrite', 'lowByte', 'highByte', 'isnan', 'cli', 'sei', 'Wire', 'LiquidCrystal_I2C', 'DHT', '__ch', '__fp', '__i', '__ms', '__us'];
   const CONSTS = { HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 13, A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19, PI: Math.PI, HALF_PI: Math.PI / 2, TWO_PI: Math.PI * 2, DEC: 10, HEX: 16, OCT: 8, BIN: 2, DHT11: 11, DHT22: 22, DHT21: 21, NAN: NaN, true: true, false: false, NULL: 0, LSBFIRST: 0, MSBFIRST: 1 };
   const COST = { digital: 4, analog: 112, other: 2 };
 
@@ -193,8 +279,10 @@
     const isInt = v => Number.isInteger(v);
     const fmtNum = (v, a) => {
       if (typeof v === 'boolean') return v ? '1' : '0';
+      const fp = v instanceof Number;
+      if (fp) v = +v;
       if (typeof v !== 'number') return String(v);
-      if (isInt(v)) return (a === 2 || a === 8 || a === 16) ? (v >>> 0).toString(a).toUpperCase() : String(v);
+      if (!fp && isInt(v)) return (a === 2 || a === 8 || a === 16) ? (v >>> 0).toString(a).toUpperCase() : String(v);
       if (!isFinite(v)) return isNaN(v) ? 'nan' : (v > 0 ? 'inf' : '-inf');
       return v.toFixed(a >= 0 && a <= 8 && a !== undefined ? a : 2);
     };
@@ -223,7 +311,7 @@
     LP.display = function () { io.lcd && io.lcd('disp', 1); }; LP.noDisplay = function () { io.lcd && io.lcd('disp', 0); };
     LP.clear = function () { cost(2000); io.lcd && io.lcd('clear'); }; LP.home = function () { cost(2000); io.lcd && io.lcd('cur', 0, 0); };
     LP.setCursor = function (c, r) { cost(100); io.lcd && io.lcd('cur', c, r); };
-    LP.print = function (v, a) { const s = typeof v === 'number' ? fmtNum(v, a) : String(v); cost(100 * s.length); io.lcd && io.lcd('print', s); return s.length; };
+    LP.print = function (v, a) { const s = fmtNum(v, a); cost(100 * s.length); io.lcd && io.lcd('print', s); return s.length; };
     LP.println = LP.print; LP.write = function (v) { return this.print(chText(v)); };
     ['cursor', 'noCursor', 'blink', 'noBlink', 'createChar', 'scrollDisplayLeft', 'scrollDisplayRight', 'autoscroll', 'noAutoscroll', 'leftToRight', 'rightToLeft'].forEach(n => { LP[n] = function () { }; });
     function DHT(pin, type) { this.pin = pin; this.type = type; }
@@ -235,7 +323,7 @@
     const Wire = { begin() { }, setClock() { } };
     const api = Object.assign({}, consts, { Wire, LiquidCrystal_I2C, DHT, __ch: chText,
       pinMode(p, m) { cost(COST.other); io.pinMode(p | 0, m | 0); },
-      digitalWrite(p, v) { cost(COST.digital); io.digitalWrite(p | 0, v ? 1 : 0); },
+      digitalWrite(p, v) { cost(COST.digital); io.digitalWrite(p | 0, v ? 1 : 0, self.clock); },
       digitalRead(p) { cost(COST.digital); return io.digitalRead(p | 0) ? 1 : 0; },
       analogRead(p) { cost(COST.analog); p |= 0; if (p >= a0) p -= a0; return Math.max(0, Math.min(1023, Math.round(io.analogRead(p)))); },
       analogWrite(p, v) { cost(COST.digital); io.analogWrite(p | 0, Math.max(0, Math.min(255, Math.round(+v || 0)))); },
@@ -248,12 +336,12 @@
       random(a, b) { if (b === undefined) { b = a; a = 0; } return b <= a ? a : a + Math.floor(rnd() * (b - a)); }, randomSeed(s) { seed = (s >>> 0) || 1; },
       tone(p, f, d) { cost(COST.other); io.tone && io.tone(p | 0, +f, d ? d * 1000 : 0, self.clock); }, noTone(p) { cost(COST.other); io.noTone && io.noTone(p | 0); },
       pulseIn(p, lvl, timeout) {
-        const us = io.pulseIn ? io.pulseIn(p | 0, lvl ? 1 : 0) : 0, lim = timeout === undefined ? 1e6 : timeout;
+        const us = io.pulseIn ? io.pulseIn(p | 0, lvl ? 1 : 0, self.clock) : 0, lim = timeout === undefined ? 1e6 : timeout;
         if (us <= 0 || us > lim) { cost(Math.min(lim, 1e6)); return 0; } cost(us + 20); return Math.round(us);
       },
       Serial, Servo, sizeof: x => Array.isArray(x) ? x.length : 1,
       bitRead: (v, b) => (v >> b) & 1, bitWrite: (v, b, x) => x ? (v | (1 << b)) : (v & ~(1 << b)), lowByte: v => v & 255, highByte: v => (v >> 8) & 255,
-      __i: v => Math.trunc(v), __ms: v => Math.max(0, +v || 0) * 1000, __us: v => Math.max(0, +v || 0)
+      __fp: v => typeof v === 'number' ? new Number(v) : v, __i: v => Math.trunc(v), __ms: v => Math.max(0, +v || 0) * 1000, __us: v => Math.max(0, +v || 0)
     });
     // 숫자가 아닌 true/false 상수는 JS 예약어라 구조분해에서 뺀다
     delete api.true; delete api.false;

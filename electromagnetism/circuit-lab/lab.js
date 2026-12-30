@@ -1171,7 +1171,7 @@
         ng.setAttribute('transform', `rotate(${needles[p.id].ang} ${cx} ${cy})`);
       } else {
         g.appendChild(h('rect', { x: -70, y: -42, width: 140, height: 62, rx: 6, fill: '#b9d1a0', stroke: '#6d7f5a', 'stroke-width': 2 }));
-        let txt = '0.00'; if (r) { const v = rd(r); txt = Math.abs(v) > 1.1 * range ? 'OL' : fmtDigital(p, v); }
+        let txt = '0.00'; if (r) { const v = rd(r); txt = fmtDigital(p, v); }
         g.appendChild(h('text', { x: 62, y: 8, 'text-anchor': 'end', 'font-size': 30, 'font-family': 'Consolas,"Courier New",monospace', 'font-weight': 700, fill: '#1f2a14', 'pointer-events': 'none' }, txt));
       }
       g.appendChild(h('g', p.acOnly ? { transform: 'translate(66 -66)' } : { 'data-act': 'mode', style: 'cursor:pointer', transform: 'translate(66 -66)' }, h('rect', { x: -19, y: -9, width: 38, height: 18, rx: 9, fill: p.acOnly ? '#fff3c4' : '#fff' }), T(p.mode === 'AC' ? '~AC' : '=DC', 0, 4, 12, col, 'middle', 700)));
@@ -1183,7 +1183,7 @@
       return g;
     }
     function fmtDigital(p, v) {
-      const r = rangeOf(p); if (Math.abs(v) < 5e-7 * Math.max(1, r)) v = 0;
+      const r = rangeOf(p); if (Math.abs(v) > 1.1 * r) return 'OL'; if (Math.abs(v) < 5e-7 * Math.max(1, r)) v = 0;
       if (isA(p)) { if (r >= 1) return v.toFixed(3) + ' A'; if (r >= 0.3) return (v * 1000).toFixed(1) + ' mA'; return (v * 1000).toFixed(2) + ' mA'; }
       return r >= 10 ? v.toFixed(2) + ' V' : v.toFixed(3) + ' V';
     }
@@ -1591,7 +1591,7 @@
     /* ---------- 계산·패널 ---------- */
     function update() {
       if (!uno() && (ARD.run || ARD.prog)) { ARD.run = null; }
-      S.beLeft = 3; solveNow();
+      S.beLeft = 3; S.lcRest = 0; solveNow();
       msgs = diagMsgs();
       if (S.parts.length && !msgs.length && !hasDyn()) {
         const bat = S.parts.filter(p => p.type === 'bat'), sw = S.parts.filter(p => p.type === 'sw');
@@ -1605,7 +1605,7 @@
       const mt = $('fl-meters'), ms = S.parts.filter(p => isA(p) || isV(p));
       mt.innerHTML = ms.length ? '<tr><th>계기</th><th>범위</th><th>눈금/값</th></tr>' + ms.map(p => {
         const r = R && R.res[p.id], an = isAnalog(p), A = isA(p);
-        let val = an ? (S.theory && r ? (A ? (rd(r) * 1000).toFixed(2) + ' mA' : rd(r).toFixed(3) + ' V') : '눈금을 읽으세요') : (r ? (Math.abs(rd(r)) > 1.1 * rangeOf(p) ? 'OL' : fmtDigital(p, rd(r))) : '-');
+        let val = an ? (S.theory && r ? (A ? (rd(r) * 1000).toFixed(2) + ' mA' : rd(r).toFixed(3) + ' V') : '눈금을 읽으세요') : (r ? fmtDigital(p, rd(r)) : '-');
         return `<tr><td>${p.name}<br><small>${an ? '아날로그' : '디지털'}·${p.mode === 'AC' ? 'AC' : 'DC'}</small></td><td>${(A ? AR : VR)[p.range]}</td><td>${val}</td></tr>`;
       }).join('') : '<tr><td>전류계·전압계를 놓으면 여기에 표시돼요</td></tr>';
       const mb = $('fl-msgs'); mb.innerHTML = msgs.map(m => `<div class="fl-msg ${m[0]}">${m[1]}</div>`).join('');
@@ -1846,7 +1846,7 @@
       for (let k = 0; k < 2; k++) { R = hasDyn() ? analyze(S.parts, S.wires, S.dyn, 1e-6, false, S.t) : analyze(S.parts, S.wires, S.dyn, 0, false, S.t); if (!checkBlow()) break; }
       setDisp();
     }
-    function resetSim() { S.dyn = {}; S.macc = {}; S.t = 0; S.hist = []; S.beLeft = 3; if (ARD.prog && ARD.run) ardStart(); solveNow(); record(); drawChart(); }
+    function resetSim() { S.dyn = {}; S.macc = {}; S.t = 0; S.lcRest = 0; S.hist = []; S.beLeft = 3; if (ARD.prog && ARD.run) ardStart(); solveNow(); record(); drawChart(); }
     function record() {
       const m = {}; S.parts.forEach(p => { const r = R && R.res[p.id]; if (isA(p) || isV(p)) m[p.id] = r ? r.reading : 0; else if (p.type === 'acv') { m[p.id] = r ? r.Vt : 0; m['I' + p.id] = r ? r.I : 0; } else if (p.type === 'res' || p.type === 'cap' || p.type === 'coil') { m['V' + p.id] = r ? r.V : 0; m['I' + p.id] = r ? r.I : 0; } else if (p.type === 'xfmr') { m['xv1' + p.id] = r ? r.V1 : 0; m['xi1' + p.id] = r ? r.I1 : 0; m['xv2' + p.id] = r ? r.V2 : 0; m['xi2' + p.id] = r ? r.I2 : 0; } });
       S.hist.push({ t: S.t, m }); if (S.hist.length > 40000) S.hist.splice(0, 8000);
@@ -1855,10 +1855,20 @@
       const acs = S.parts.filter(p => p.type === 'acv'); const rc = S.parts.some(p => p.type === 'cap' || p.type === 'vcap' || p.type === 'coil' || p.type === 'xfmr'); let dtmax = (ardOn() && !rc && !acs.length) ? 4e-4 : 2e-4;
       if (acs.length) dtmax = Math.min(dtmax, 1 / (Math.max(...acs.map(p => p.f)) * 100));
       let adv = wall * S.speed; if (adv <= 0) return;
-      let n = Math.ceil(adv / dtmax); if (n > 150) { n = 150; if (acs.length) adv = n * dtmax; }
+      const lc = !acs.length && S.parts.some(p => p.type === 'coil') && S.parts.some(p => p.type === 'cap' || p.type === 'vcap');
+      let n = Math.ceil(adv / dtmax);
+      if (lc) {
+        adv += S.lcRest || 0;
+        n = Math.floor(adv / dtmax);
+        S.lcRest = adv - n * dtmax;
+        if (!n) return;
+        // 고배속에서 한 프레임의 계산량이 커져도 적분 간격은 유지한다.
+        n = Math.min(n, 1000);
+        adv = n * dtmax;
+      } else if (n > 150) { n = 150; if (acs.length) adv = n * dtmax; }
       const dt = adv / n, tauM = Math.max(0.05, 5 / (acs.length ? Math.min(...acs.map(p => p.f)) : 1e9)), al = 1 - Math.exp(-dt / tauM), meters = S.parts.filter(p => isA(p) || isV(p));
       for (let i = 0; i < n; i++) {
-        S.t += dt; ardAdvance(dt); const m = (S.beLeft > 0 || !acs.length) ? 'be' : 'tr'; if (S.beLeft > 0) S.beLeft--;
+        S.t += dt; ardAdvance(dt); const m = (S.beLeft > 0 || (!acs.length && !lc)) ? 'be' : 'tr'; if (S.beLeft > 0) S.beLeft--;
         R = analyze(S.parts, S.wires, S.dyn, dt, true, S.t, { m });
         S.parts.forEach(p => { if (p.type === 'res') { const r = R.res[p.id], a = S.macc['P' + p.id] || (S.macc['P' + p.id] = { m: r.P }); a.m += al * (r.P - a.m); } });
         meters.forEach(p => { const x = R.res[p.id].reading, a = S.macc[p.id] || (S.macc[p.id] = { m: x, q: x * x }); a.m += al * (x - a.m); a.q += al * (x * x - a.q); });
@@ -2073,13 +2083,15 @@
       if (!S.schem && S.parts.some(p => NEWTYPES.has(p.type))) { msgs = diagMsgs(); msgs.push(['info', '아두이노·센서·태양전지·변압기가 들어간 회로는 교과서 모양 회로도로 자동 정리하지 않아요. 보드에서 도선을 확인하세요.']); $('fl-msgs').innerHTML = msgs.map(m => `<div class="fl-msg ${m[0]}">${m[1]}</div>`).join(''); return; }
       S.schem = !S.schem; S.pending = null; schedule();
     });
-    $('fl-clear').addEventListener('click', () => { if (!S.parts.length || confirm('보드의 부품과 도선을 모두 지울까요?')) { S.parts = []; S.wires = []; S.sel = null; S.pending = null; S.cnt = { R: 0, A: 0, V: 0, B: 0 }; needles = {}; S.dyn = {}; S.t = 0; S.hist = []; update(); } });
+    $('fl-clear').addEventListener('click', () => { if (!S.parts.length || confirm('보드의 부품과 도선을 모두 지울까요?')) { S.parts = []; S.wires = []; S.sel = null; S.pending = null; S.cnt = { R: 0, A: 0, V: 0, B: 0 }; needles = {}; S.dyn = {}; S.t = 0; S.lcRest = 0; S.hist = []; update(); } });
     $('fl-hide').addEventListener('change', e => { S.hideVal = e.target.checked; save(); schedule(); });
     $('fl-theory').addEventListener('change', e => { S.theory = e.target.checked; schedule(); });
     /* 측정 기록표: 읽은 값, (교사용) 이론값과 오차 */
     function parseVal(row) {
-      const m = String(row.val || '').replace(',', '.').match(/(-?\d*\.?\d+)\s*(mA|A|mV|V)?/i); if (!m) return null;
-      const u = (m[2] || row.du || row.u || '').toLowerCase(); return +m[1] * (u === 'ma' || u === 'mv' ? 1e-3 : 1);
+      const m = String(row.val || '').replace(',', '.').match(/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(mA|A|mV|V)?\s*$/i); if (!m) return null;
+      const u = (m[2] || row.du || row.u || '').toLowerCase();
+      if (!Number.isFinite(+m[1]) || (row.u && !u.endsWith(row.u.toLowerCase()))) return null;
+      return +m[1] * (u === 'ma' || u === 'mv' ? 1e-3 : 1);
     }
     const thTxt = r => r.th == null ? '-' : (r.u === 'A' ? (r.th * 1000).toFixed(2) + ' mA' : r.th.toFixed(3) + ' V');
     function errTxt(r) { const m = parseVal(r); if (r.th == null || m == null || Math.abs(r.th) < 1e-9) return '-'; return (Math.abs(Math.abs(m) - Math.abs(r.th)) / Math.abs(r.th) * 100).toFixed(1) + ' %'; }
@@ -2265,9 +2277,13 @@ void loop() {
     function ardIO() {
       return {
         pinMode(n, m) { const q = pinOf(n); if (!q) return; ARD.dirty = true; q.u.pins[q.t] = { m: m === 1 ? 1 : m === 2 ? 2 : 0, v: 0, cfg: true }; },
-        digitalWrite(n, v) {
+        digitalWrite(n, v, now) {
           const q = pinOf(n); if (!q) return; ARD.dirty = true; const s = q.st || (q.u.pins[q.t] = { m: 0, v: 0 });
-          if (s.m === 1) { s.v = v; delete s.pwm; delete s.tone; }
+          if (s.m === 1) {
+            if (v && !s.v) { s.rise = now; delete s.trigger; }
+            if (!v && s.v && now - s.rise >= 10) s.trigger = now;
+            s.v = v; delete s.pwm; delete s.tone;
+          }
           else { if (!s.cfg) warnOnce(`digitalWrite(${n}, …) 전에 pinMode(${n}, OUTPUT);이 필요해요. 지금은 INPUT 상태라 핀이 5 V를 제대로 내보내지 못해요.`); s.m = v ? 2 : 0; }
         },
         digitalRead(n) { fresh(); const q = pinOf(n); if (!q || !R) return 0; return R.node(q.u.id + '.' + q.t) > 2.5 ? 1 : 0; },
@@ -2280,13 +2296,17 @@ void loop() {
         },
         tone(n, f, durUs) { const q = pinOf(n); if (!q || !(f > 0)) return; ARD.dirty = true; q.u.pins[q.t] = { m: 1, v: 0, cfg: true, tone: { f, until: durUs ? S.t + durUs / 1e6 : Infinity } }; },
         noTone(n) { const q = pinOf(n); if (q && q.st) { ARD.dirty = true; delete q.st.tone; q.st.v = 0; } },
-        pulseIn(n, lvl) {
+        pulseIn(n, lvl, now) {
           const q = pinOf(n); if (!q || !R || !R.nid) return 0; const net = R.nid(q.u.id + '.' + q.t);
           const so = S.parts.find(s => s.type === 'sonar' && R.nid(s.id + '.ec') === net);
           if (!so) { warnOnce(`pulseIn(${n}, …): ${n}번 핀에 초음파센서의 ECHO 단자가 연결되어 있지 않아요.`); return 0; }
           const rr = R.res[so.id]; if (!rr || rr.V < 4) { warnOnce('초음파센서에 5 V 전원(VCC·GND)이 연결되지 않아 반응이 없어요.'); return 0; }
           const tn = R.nid(so.id + '.tr');
-          if (!Object.keys(q.u.pins).some(t => q.u.pins[t].m === 1 && R.nid(q.u.id + '.' + t) === tn)) { warnOnce('초음파센서의 TRIG 단자가 아두이노의 출력(OUTPUT) 핀에 연결되어 있지 않아요.'); return 0; }
+          const pin = Object.keys(q.u.pins).find(t => q.u.pins[t].m === 1 && R.nid(q.u.id + '.' + t) === tn);
+          if (!pin) { warnOnce('초음파센서의 TRIG 단자가 아두이노의 출력(OUTPUT) 핀에 연결되어 있지 않아요.'); return 0; }
+          const tr = q.u.pins[pin];
+          if (tr.trigger == null || now - tr.trigger > 200) return 0;
+          delete tr.trigger;
           return lvl ? 2 * so.dist / 0.0343 : 0;          // 왕복 시간(µs): 소리 속력 343 m/s = 0.0343 cm/µs
         },
         servoAttach() { }, servoDetach(n) { delete ARD.servo[n]; }, servoWrite(n, a) { if (pinOf(n)) ARD.servo[n] = a; },
@@ -2919,6 +2939,11 @@ void loop() {
   delayMicroseconds(10);
   digitalWrite(TRIG, LOW);
   long us = pulseIn(ECHO, HIGH);                      // 왕복 시간(µs)
+  if (us == 0) {
+    Serial.println("측정 실패: 초음파센서의 배선을 확인하세요.");
+    delay(1000);
+    return;
+  }
   float speed = 2 * (DIST_CM / 100.0) / (us / 1000000.0);   // 왕복 거리 / 시간
   Serial.print("시간 = ");
   Serial.print(us);
@@ -3131,7 +3156,7 @@ void loop() {
 <li>핀 하나는 최대 40 mA(권장 20 mA), 5 V 단자는 약 500 mA까지입니다. 넘으면 경고가 나옵니다. <b>GND를 꼭 이어야</b> 전류가 돌아옵니다. 센서 값은 <b>분압</b>으로 바뀐다는 점(5 V × R₂/(R₁+R₂))을 계기로 확인해 보세요.</li></ol>
 <p><b>제출</b>: 위쪽 <b>📤 교사에게 제출</b>을 누르면 이름·반·제목·설명과 함께 회로(와 아두이노 코드), 회로 그림이 선생님께 전달됩니다. 다른 학생에게는 보이지 않아요.</p>
 <p>추가 부품: <b>LCD 16×2(I2C)</b>는 VCC·GND에 이어 <b>SDA·SCL</b>(UNO·Nano는 A4·A5, Mega는 20·21, Leonardo는 2·3), <b>온습도센서 DHT</b>는 VCC·GND와 DATA를 디지털 핀에 이어요. 시리얼 모니터 아래 입력창으로 <b>Serial.parseInt()·readString()</b>에 값을 보낼 수 있어요.</p>
-<p>지원하는 코드: 변수·배열·함수·if/for/while/do/switch, pinMode, digitalWrite/Read, analogRead/Write(PWM은 보드에서 ~ 표시가 있는 핀), delay, millis, map, constrain, random, tone/noTone, pulseIn, Servo(attach/write), Serial(print·println·available·read·parseInt·readString), LiquidCrystal_I2C, DHT(readTemperature·readHumidity). 지원하지 않는 것: 클래스·포인터·구조체·2차원 배열·String 메서드·그 밖의 라이브러리(병렬 LiquidCrystal 등). 정수 나눗셈은 int 변수에 저장할 때 소수점을 버립니다. 실수는 소수 둘째 자리까지 출력합니다.</p>
+<p>지원하는 코드: 변수·배열·함수·if/for/while/do/switch, pinMode, digitalWrite/Read, analogRead/Write(PWM은 보드에서 ~ 표시가 있는 핀), delay, millis, map, constrain, random, tone/noTone, pulseIn, Servo(attach/write), Serial(print·println·available·read·parseInt·readString), LiquidCrystal_I2C, DHT(readTemperature·readHumidity). 지원하지 않는 것: 클래스·포인터·구조체·2차원 배열·String 메서드·그 밖의 라이브러리(병렬 LiquidCrystal 등). 두 정수를 나누면 몫의 소수 부분을 버립니다. 실수는 소수 둘째 자리까지 출력합니다.</p>
 <h3>9. 문제가 생기면</h3><ul><li><b>선이 엉킬 때</b>: 도선을 <b>두 번 누르거나</b> 도선을 고른 뒤 [● 분기점 추가]. 분기점은 <b>끌면 옮겨지고, 누른 뒤 다른 단자를 누르면</b> 도선이 더 이어져요. 다른 단자에서 끌어 도선 위에 놓아도 생깁니다. [✨ 선 정리]는 한 단자에 몰린 선을 자동으로 모읍니다.</li><li>전류가 0: 스위치가 열렸거나 전지에서 나간 도선이 전지로 돌아오지 않은 것입니다.</li><li>"합선" 경고: 전류계를 병렬로 이었거나 도선이 전지 양쪽을 바로 이은 경우입니다. 스위치를 열고 확인하세요.</li><li>작업은 브라우저에 자동 저장됩니다. "모두 지우기"로 초기화.</li></ul>`,
       en: `<h3>1. Getting started</h3><ol><li>Drag parts from the <b>parts box</b> (left) onto the board (or tap one to auto-place it). For resistors, capacitors, coils etc., <b>pick the value first</b>, then place.</li>
 <li>Drag a part's <b>round terminal</b> onto another terminal to make a <b>wire</b> (or tap two terminals in turn). Battery (+) wires are red, (−) wires are black.</li>

@@ -235,10 +235,11 @@ function enterAnalysis() {
 function fitQ() {
   const q = rows.filter(r => r.tag === 'q' && r.Theta > 0);
   if (q.length < 3) return null;
-  return { q, fit:P.linfit(q.map(r => Math.log(r.r)), q.map(r => Math.log(r.Theta))) };
+  const fit = P.linfit(q.map(r => Math.log(r.r)), q.map(r => Math.log(r.Theta)));
+  return fit ? { q, fit } : null;
 }
 function analysisSpeech(q) {
-  const F = fitQ(); if (!F) return '';
+  const F = fitQ(); if (!F) return '점이 3개 이상(서로 다른 거리) 필요합니다.';
   const n = -F.fit.b, tr = q.map(r => r.Tr2), mean = tr.reduce((a, b) => a + b) / tr.length;
   const spread = (Math.max(...tr) - Math.min(...tr)) / mean * 100;
   return `거리 r과 비틀림각 Θ를 <b>로그 눈금</b>에 찍으면 직선이 되지요. 그 기울기가 곧 Θ ∝ r<sup>−n</sup>의 지수입니다.
@@ -258,7 +259,9 @@ function renderAnalysis() {
 
 /* ---------- 5. 전하량의 영향 ---------- */
 const Q_TARGET = 18;
+let qStart = 0;
 function enterQ() {
+  qStart = rows.length;
   s = P.createState(); P.chargeProbe(s, 1.0e-9); P.shareCharge(s); P.settle(s, 6); qTag = 'q'; osc = null;
   s.alpha = P.rad(0);
   say(`거리에 관한 법칙은 얻었으니, 이번에는 <b>전하의 크기</b>입니다. 탐침구에 <b>똑같은 크기의 전기가 없는 구</b>를 닿게 하면 전하가 반씩 나뉘어 탐침구의 전하가 <b>절반</b>이 됩니다.<br><br>
@@ -280,8 +283,10 @@ function renderQ() {
     if (Math.abs(P.readAngle(s.theta) - Q_TARGET) > 1.5) { toast(`θ가 ${Q_TARGET}°(±1.5°)에서 벗어났습니다. α를 조절하세요.`); return; }
     if (recordRow()) renderQResult();
   };
+  $('half').disabled = qTag !== 'q' || rows.length === qStart;
   $('half').onclick = async () => {
-    if (S.busy) return;
+    if (S.busy || $('half').disabled) return;
+    $('half').disabled = true;
     say(`출입구로 <b>전기가 없는 똑같은 골심구</b>를 넣어 탐침구에 닿게 합니다.`);
     await S.playWand('ball', () => { const q0 = s.qp; P.halveProbeCharge(s); qTag = 'q/2'; return (q0 / 2) / 0.6e-9; });
     renderQ();
@@ -290,13 +295,15 @@ function renderQ() {
   paintAlpha(); renderQResult(true);
 }
 function renderQResult(silent) {
-  const A = [...rows].reverse().find(r => r.tag === 'q' && Math.abs(r.theta - Q_TARGET) <= 1.5);
-  const B = [...rows].reverse().find(r => r.tag === 'q/2' && Math.abs(r.theta - Q_TARGET) <= 1.5);
+  const A = rows.slice(qStart).reverse().find(r => r.tag === 'q' && Math.abs(r.theta - Q_TARGET) <= 1.5);
+  const B = rows.slice(qStart).reverse().find(r => r.tag === 'q/2' && Math.abs(r.theta - Q_TARGET) <= 1.5);
   const el = $('qOut'); if (!el) return;
   if (!A) { el.innerHTML = ''; return; }
-  if (!B) { el.innerHTML = `<div class="note">전하 q: θ=${f1(A.theta)}°, Θ=${f0(A.Theta)}° 기록됨. 이제 전하를 절반으로 줄이세요.</div>`; if (!silent) say(`전하 q일 때 Θ = <b>${f0(A.Theta)}°</b>를 얻었습니다. 이제 탐침구 전하를 절반으로 줄이고 같은 거리에서 다시 재 봅시다.`); return; }
+  if (qTag === 'q') $('half').disabled = false;
+  if (!B && qTag === 'q') { el.innerHTML = `<div class="note">전하 q: θ=${f1(A.theta)}°, Θ=${f0(A.Theta)}° 기록됨. 이제 전하를 절반으로 줄이세요.</div>`; if (!silent) say(`전하 q일 때 Θ = <b>${f0(A.Theta)}°</b>를 얻었습니다. 이제 탐침구 전하를 절반으로 줄이고 같은 거리에서 다시 재 봅시다.`); return; }
+  if (!B || A.theta !== B.theta) { el.innerHTML = `<div class="note">θ를 ${f1(A.theta)}°로 맞춰 같은 거리에서 다시 기록하세요.</div>`; return; }
   const ratio = B.Theta / A.Theta;
-  el.innerHTML = `<div class="result">Θ(q) = ${f0(A.Theta)}°, Θ(q/2) = ${f0(B.Theta)}°<br>비 = <b>${ratio.toFixed(2)}</b> ≈ 1/2</div>`;
+  el.innerHTML = `<div class="result">Θ(q) = ${f0(A.Theta)}°, Θ(q/2) = ${f0(B.Theta)}°<br>비 = <b>${ratio.toFixed(2)}</b> (이론값 1/2)</div>`;
   if (!silent) say(`전하 하나를 절반으로 줄이니 힘이 <b>약 ${ratio.toFixed(2)}배</b>가 되었군요. 힘은 각 전하에 비례합니다.<br>
     거리 법칙과 합치면 이렇게 쓸 수 있지요.
     <span class="eq">F = k · q<sub>1</sub>q<sub>2</sub> / r²</span>
@@ -312,9 +319,10 @@ const SCEN = [
   { id:'ideal',  label:'세 가지 모두 이상적', opt:{ leak:false, tangent:false, round:false } },
 ];
 let errWait = 10, errPick = 'ideal', overlay = null, errRes = {};
+const standardAlphas = [0, 50, 120, 250, 450, 800];
 function errAlphas() {
   const q = rows.filter(r => r.tag === 'q'); const a = q.map(r => r.alpha);
-  return a.length >= 3 ? a : [0, 50, 120, 250, 450, 800];
+  return a.length >= 3 && new Set(a).size > 1 ? a : standardAlphas;
 }
 function runScenarios() {
   const al = errAlphas(); errRes = {};
@@ -322,6 +330,7 @@ function runScenarios() {
   overlay = errRes[errPick]; saveForReport();
 }
 function errSpeech() {
+  if (SCEN.some(sc => !errRes[sc.id].fit)) return '점이 3개 이상(서로 다른 거리) 필요합니다.';
   const base = errRes.actual.fit.b, eff = ['noleak', 'notan', 'fine'].map(id => ({ id, d: errRes[id].fit.b - base, label: SCEN.find(x => x.id === id).label }));
   eff.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
   return `<b>측정이 완벽하지 않은 이유</b>를 하나씩 꺼 보며 따져 봅시다. 같은 α로 실험을 다시 돌렸을 때 기울기는 <b>${base.toFixed(2)}</b>이고, 모든 요인을 이상적으로 만들면 <b>${errRes.ideal.fit.b.toFixed(2)}</b>로 −2에 닿습니다.<br><br>
@@ -332,14 +341,14 @@ function enterErr() {
   osc = null; runScenarios(); openData(innerWidth > 900); say(errSpeech());
 }
 function renderErr() {
-  const b0 = errRes.actual.fit.b;
   const mine = fitQ();
   const body = SCEN.map(sc => {
     const f = errRes[sc.id].fit;
+    if (!f) return `<tr><td>${sc.label}</td><td>—</td><td>—</td></tr>`;
     return `<tr><td><label><input type="radio" name="scn" value="${sc.id}" ${sc.id === errPick ? 'checked' : ''}> ${sc.label}</label></td><td>${f.b.toFixed(3)}</td><td>${(f.b + 2 >= 0 ? '+' : '') + (f.b + 2).toFixed(3)}</td></tr>`;
   }).join('');
   bodyEl.innerHTML = `<h2>왜 정확히 −2가 안 나올까?</h2>
-    <p>${rows.some(r => r.tag === 'q') && errAlphas().length >= 3 ? '내가 측정한 α 값들로' : '표준 α 값(0~800°)으로'} 실험을 다시 돌려, 오차 요인을 하나씩 꺼 봅니다.</p>
+    <p>${errAlphas() !== standardAlphas ? '내가 측정한 α 값들로' : '표준 α 값(0~800°)으로'} 실험을 다시 돌려, 오차 요인을 하나씩 꺼 봅니다.</p>
     <table style="font-size:.8em"><tr><th style="text-align:left">조건</th><th>기울기</th><th>−2와의 차</th></tr>${body}</table>
     ${mine ? `<div class="note">내가 측정한 기울기: <b>${mine.fit.b.toFixed(3)}</b></div>` : ''}
     <label class="sl">측정 한 번에 걸리는 시간 <b id="vWait">${errWait} s</b></label>
@@ -359,7 +368,7 @@ function renderErr() {
 function saveForReport() {
   try {
     const q = fitQ();
-    const scen = {}; for (const sc of SCEN) if (errRes[sc.id]) scen[sc.id] = errRes[sc.id].fit.b;
+    const scen = {}; for (const sc of SCEN) if (errRes[sc.id]?.fit) scen[sc.id] = errRes[sc.id].fit.b;
     localStorage.setItem('coulomb-lab-v1', JSON.stringify({
       saved: Date.now(), rows, oscRows,
       I: P.I_NEEDLE, L: P.L, theta0: P.deg(P.THETA0),
@@ -401,7 +410,7 @@ function drawPlot() {
     if (showRef && step === 4) { g.setLineDash([8, 6]); g.strokeStyle = '#7fc98a'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(Math.exp(x0)), Y(Math.exp(my - 2 * (x0 - mx)))); g.lineTo(X(Math.exp(x1)), Y(Math.exp(my - 2 * (x1 - mx)))); g.stroke(); g.setLineDash([]); }
     if (step === 4 || step === 6) { g.strokeStyle = '#d9a441'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(X(Math.exp(x0)), Y(Math.exp(F.fit.a + F.fit.b * x0))); g.lineTo(X(Math.exp(x1)), Y(Math.exp(F.fit.a + F.fit.b * x1))); g.stroke(); }
   }
-  if (step === 6 && overlay) {
+  if (step === 6 && overlay?.fit) {
     const o = overlay.rows.filter(r => r.Theta > 0);
     g.strokeStyle = '#7fc98a'; g.lineWidth = 2; g.setLineDash([]); g.beginPath();
     g.moveTo(X(Math.exp(x0)), Y(Math.exp(overlay.fit.a + overlay.fit.b * x0))); g.lineTo(X(Math.exp(x1)), Y(Math.exp(overlay.fit.a + overlay.fit.b * x1))); g.stroke();

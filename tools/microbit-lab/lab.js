@@ -97,7 +97,7 @@ while True:
     h = 0.5 * G * t * t        # h = ½gt²
     print("{:.3f},{:.2f}".format(t, h))
     display.show(Image.YES)
-    sleep(1000)
+    sleep(50)
 `,
       ts: `serial.writeLine("낙하 시간(s),계산한 높이(m)")
 basic.forever(function () {
@@ -113,7 +113,7 @@ basic.forever(function () {
     let h = 0.5 * 9.8 * t * t
     serial.writeLine("" + t + "," + h)
     basic.showIcon(IconNames.Yes)
-    basic.pause(1000)
+    basic.pause(50)
 })
 `,
     },
@@ -323,6 +323,7 @@ input.onButtonPressed(Button.A, function () {
 })
 input.onButtonPressed(Button.B, function () {
     r = 10
+    serial.writeLine("거리(cm),밝기")
     basic.showNumber(r)
 })
 `,
@@ -353,8 +354,17 @@ input.onButtonPressed(Button.B, function () {
   });
 
   /* ── 실행 ── */
-  function flash() {
-    toSim({ kind: 'flash', filesystem: { 'main.py': new TextEncoder().encode(code.value) } });
+  let running = null;
+  function stopSim() { running = null; toSim({ kind: 'stop' }); }
+  function restartMeasurement() {
+    if (running === null) return;
+    serialBreak();
+    if (cur === 'cooling') { pts = []; draw(); }
+    flash(running);
+  }
+  function flash(source = code.value) {
+    running = source;
+    toSim({ kind: 'flash', filesystem: { 'main.py': new TextEncoder().encode(source) } });
     status('✔ 실행 중');
     $('simbox').classList.remove('call');
     setTimeout(() => rigSend(), 300);
@@ -366,7 +376,7 @@ input.onButtonPressed(Button.B, function () {
     const box = $('simbox'); box.classList.remove('call'); void box.offsetWidth; box.classList.add('call');
     box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
-  $('stop').addEventListener('click', () => { toSim({ kind: 'stop' }); status('정지했어요.'); });
+  $('stop').addEventListener('click', () => { stopSim(); status('정지했어요.'); });
   $('restore').addEventListener('click', () => { if (code.value === EX[cur].py || confirm(T('고친 코드를 지우고 예제 코드로 되돌릴까요?'))) { code.value = EX[cur].py; gutter(); store(); } });
   $('down').addEventListener('click', () => {
     const a = document.createElement('a');
@@ -382,12 +392,13 @@ input.onButtonPressed(Button.B, function () {
     else if (d.kind === 'internal_error') status('시뮬레이터에 문제가 생겼어요. 새로고침해 주세요.', true);
   });
 
-  window.addEventListener('mb-upload', () => { toSim({ kind: 'stop' }); serialBreak(); status(''); });   // board.js: 실제 보드에 올리기
+  window.addEventListener('mb-upload', () => { stopSim(); serialBreak(); status(''); });   // board.js: 실제 보드에 올리기
   window.addEventListener('mb-serial', e => onSerial(e.detail));
 
   /* ── 시리얼·그래프 ── */
   let line = '', log = '', head = null, pts = [];
-  const NUM = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
+  let lightReset = null;
+  const NUM = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*,\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*$/;
   function serialBreak() { if (log && !log.endsWith('\n')) log += '\n'; line = ''; }
   function onSerial(s) {
     s = s.replace(/\r/g, '');
@@ -398,10 +409,11 @@ input.onButtonPressed(Button.B, function () {
     let changed = false;
     parts.forEach(l => {
       const m = NUM.exec(l);
-      if (m) { pts.push([+m[1], +m[2]]); if (pts.length > 600) pts.shift(); changed = true; return; }
+      if (m) { if (!Number.isFinite(+m[1]) || !Number.isFinite(+m[2])) return; pts.push([+m[1], +m[2]]); if (pts.length > 600) pts.shift(); changed = true; return; }
       const h = /^([^,=]{1,24}),([^,=]{1,24})$/.exec(l.trim());
-      if (h && !/^(Traceback|File)/.test(l)) {
+      if (h && !/^(Traceback|File)/.test(l) && !h.slice(1).some(v => /^\s*[+-]?(?:[\d.]|NaN|Infinity)/i.test(v))) {
         if (!head || head[0] !== h[1] || head[1] !== h[2]) { head = [h[1], h[2]]; pts = []; changed = true; }
+        else if (cur === 'light' && l.trim() === '거리(cm),밝기') { pts = []; changed = true; lightReset?.(); }
         else if (EX[cur].line && pts.length) { pts = []; changed = true; }      // 시간 그래프는 다시 실행하면 새로 그린다
       }
     });
@@ -494,7 +506,7 @@ input.onButtonPressed(Button.B, function () {
         msg.textContent = '떨어지는 중…';
         put({ accelerometerX: 0, accelerometerY: 0, accelerometerZ: -20 });
         timers = [setTimeout(() => put({ accelerometerZ: -2000 }), t * 1000),
-          setTimeout(() => { rest(); b.disabled = false; msg.textContent = '이론상 낙하 시간 ' + t.toFixed(3) + ' s'; }, t * 1000 + 120)];
+          setTimeout(() => { rest(); b.disabled = false; msg.textContent = '이론상 낙하 시간 ' + t.toFixed(3) + ' s'; }, t * 1000 + (running?.includes("sleep(1000)") ? 1120 : 120))];
       }]);
       const msg = info(); rest();
       return () => timers.forEach(clearTimeout);
@@ -502,26 +514,31 @@ input.onButtonPressed(Button.B, function () {
     pendulum() {
       let timer = 0;
       const rest = () => put({ accelerometerX: 0, accelerometerY: 1000, accelerometerZ: 0 });
-      const L = slider('실의 길이', 0.2, 1.5, 0.05, 1, 'm', () => timer && start());
-      const A = slider('처음 각도', 10, 30, 1, 20, '°', () => timer && start());
+      const halt = () => {
+        if (!timer) return;
+        clearInterval(timer); timer = 0; go.classList.remove('on'); rest(); restartMeasurement();
+      };
+      const L = slider('실의 길이', 0.2, 1.5, 0.05, 1, 'm', halt);
+      const A = slider('처음 각도', 10, 30, 1, 20, '°', halt);
       const start = () => {
         clearInterval(timer);
         const w = Math.sqrt(G / L.value), a = A.value * Math.PI / 180, t0 = performance.now();
         // 실 방향 센서 값 = 장력/질량 = g(cosθ + θ0² sin²ωt), 작은 진폭 근사 θ = θ0 cos ωt
         timer = setInterval(() => { const p = w * (performance.now() - t0) / 1000; put({ accelerometerY: 1000 * (Math.cos(a * Math.cos(p)) + a * a * Math.sin(p) ** 2) }); }, 20);
       };
-      const [go] = buttons(['⏯ 흔들기 시작 / 멈춤', () => { if (timer) { clearInterval(timer); timer = 0; go.classList.remove('on'); rest(); } else { start(); go.classList.add('on'); } }]);
+      const [go] = buttons(['⏯ 흔들기 시작 / 멈춤', () => { if (timer) halt(); else { start(); go.classList.add('on'); } }]);
       rest();
       return () => clearInterval(timer);
     },
     cooling() {
       const ROOM = 20; let timer = 0;
-      const T0 = slider('처음 온도', 30, 50, 1, 45, '°C', v => { halt(); put({ temperature: v }); });
-      const tau = slider('시간 상수 τ', 10, 60, 5, 20, 's', () => { halt(); put({ temperature: T0.value }); });
+      const reheat = () => { halt(); put({ temperature: T0.value }); restartMeasurement(); };
+      const T0 = slider('처음 온도', 30, 50, 1, 45, '°C', () => { if (timer || pts.length) reheat(); else put({ temperature: T0.value }); });
+      const tau = slider('시간 상수 τ', 10, 60, 5, 20, 's', () => { if (timer || pts.length) reheat(); });
       const [go] = buttons(['♨ 꺼내기 (식히기 시작)', () => {
         halt(); go.classList.add('on'); const t0 = performance.now();
         timer = setInterval(() => put({ temperature: ROOM + (T0.value - ROOM) * Math.exp(-(performance.now() - t0) / 1000 / tau.value) }), 200);
-      }], ['↺ 다시 데우기', () => { halt(); put({ temperature: T0.value }); }]);
+      }], ['↺ 다시 데우기', reheat]);
       const halt = () => { clearInterval(timer); timer = 0; go.classList.remove('on'); };
       info().textContent = '주위 온도 20 °C';
       put({ temperature: 45 });
@@ -529,8 +546,9 @@ input.onButtonPressed(Button.B, function () {
     },
     light() {
       const at = r => Math.min(255, 200 * (10 / r) ** 2);
-      slider('광원까지 거리', 10, 50, 5, 10, 'cm', r => put({ lightLevel: at(r) }));
-      put({ lightLevel: at(10) });
+      const distance = slider('광원까지 거리', 10, 50, 5, 10, 'cm', r => put({ lightLevel: at(r) }));
+      lightReset = () => { distance.set(10); put({ lightLevel: at(10) }); };
+      lightReset();
     },
   };
 
@@ -546,7 +564,7 @@ input.onButtonPressed(Button.B, function () {
   sel.addEventListener('change', () => {
     const k = sel.value;
     if (code.value !== EX[cur].py && !confirm(T('고친 코드를 지우고 예제를 불러올까요?'))) { sel.value = cur; return; }
-    toSim({ kind: 'stop' }); status(''); $('sclear').click();
+    stopSim(); status(''); $('sclear').click();
     show(k); code.value = EX[k].py; gutter(); store();
     if (!$('view-bl').hidden && mcOn) importBlocks();
   });
@@ -591,7 +609,7 @@ input.onButtonPressed(Button.B, function () {
   function tab(blocks) {
     $('view-py').hidden = blocks; $('view-bl').hidden = !blocks;
     $('tab-py').classList.toggle('on', !blocks); $('tab-bl').classList.toggle('on', blocks);
-    if (blocks) toSim({ kind: 'stop' }); else draw();
+    if (blocks) stopSim(); else draw();
   }
   $('tab-py').addEventListener('click', () => tab(false));
   $('tab-bl').addEventListener('click', () => tab(true));

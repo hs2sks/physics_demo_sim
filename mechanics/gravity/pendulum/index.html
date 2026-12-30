@@ -295,7 +295,7 @@ const state = {
   pendingMeasure: null,      // {L_m, t_s, nFixed} — 아직 기록표에 안 넣은 측정값
   thetaSamples: [],          // {t, deg} — θ-t 그래프용
   physRemainder_s: 0,
-  watchMode: "manual", watchRunning: false, watchTime_s: 0,
+  watchMode: "manual", watchRunning: false, watchTime_s: 0, watchSim: false, watchStart_ms: 0,
   records: [],               // {src, L_m, T_s, n, g_mps2, gTrue_mps2}
   exp: { L_m: null, trials_s: [] },
 };
@@ -374,8 +374,8 @@ function tick(now_ms) {
     const dtRaw_s = Math.min((now_ms - lastFrame_ms) / 1000, 0.05);
     const dt_s = dtRaw_s * state.speed;
     if (state.phase === "swinging") advancePhysics(dt_s);
-    if (state.watchRunning) {
-      state.watchTime_s += dt_s;
+    if (state.watchRunning && !(state.watchSim && state.phase === "paused")) {
+      state.watchTime_s = state.watchSim ? state.watchTime_s + dt_s : (performance.now() - state.watchStart_ms) / 1000;
       updateStopwatchDisplay(state.watchTime_s);
     }
   }
@@ -525,7 +525,7 @@ function drawT2LGraph() {
   ctx.textAlign = "center"; ctx.fillText(ax.label, (Lm + W - R) / 2, H - 6);
   ctx.textAlign = "right"; ctx.fillText(yMax.toFixed(1), Lm - 3, T + 10);
   ctx.fillText("0", Lm - 3, H - B + 4); ctx.fillText(xMax.toFixed(1), W - R, H - B + 14);
-  if (pts.length >= 2) {
+  if (pts.length >= 2 && sameGravity()) {
     // 원점 통과 최소제곱 직선: 기울기 = Σxy/Σx²
     const slope = pts.reduce((s, p) => s + p.x * p.y, 0) / pts.reduce((s, p) => s + p.x * p.x, 0);
     ctx.setLineDash([5, 4]); ctx.strokeStyle = "#d64545"; ctx.beginPath();
@@ -579,6 +579,11 @@ function addRecord() {
   clearPending();
 }
 
+function sameGravity() {
+  const first = state.records[0];
+  return state.records.every((r) => r.gTrue_mps2 === first.gTrue_mps2);
+}
+
 function renderRecords() {
   const tbody = $("recordTable").querySelector("tbody");
   tbody.innerHTML = "";
@@ -592,11 +597,11 @@ function renderRecords() {
       <td>${r.g_mps2.toFixed(2)}</td><td>${hide ? "?" : err.toFixed(1) + " %"}</td>`;
     tbody.appendChild(tr);
   });
-  if (state.records.length) {
+  if (state.records.length && sameGravity()) {
     const avg = state.records.reduce((s, r) => s + r.g_mps2, 0) / state.records.length;
-    const gTrue = state.records[state.records.length - 1].gTrue_mps2;
+    const gTrue = state.records[0].gTrue_mps2;
     $("avgG").textContent = avg.toFixed(2) + " m/s²";
-    $("avgErr").textContent = hideTruth ? "?" : (Math.abs(avg - gTrue) / gTrue * 100).toFixed(1) + " %";
+    $("avgErr").textContent = hideTruth && state.records[0].src !== "exp" ? "?" : (Math.abs(avg - gTrue) / gTrue * 100).toFixed(1) + " %";
   } else {
     $("avgG").textContent = "–"; $("avgErr").textContent = "–";
   }
@@ -612,8 +617,10 @@ function exportCSV() {
     rows.push([i + 1, r.src === "exp" ? "실험" : "시뮬레이션", r.L_m.toFixed(3),
       r.T_s.toFixed(4), r.n, r.g_mps2.toFixed(3), hide ? "?" : err.toFixed(1)]);
   });
-  const avg = state.records.reduce((s, r) => s + r.g_mps2, 0) / state.records.length;
-  rows.push(["", "평균", "", "", "", avg.toFixed(3), ""]);
+  if (sameGravity()) {
+    const avg = state.records.reduce((s, r) => s + r.g_mps2, 0) / state.records.length;
+    rows.push(["", "평균", "", "", "", avg.toFixed(3), ""]);
+  }
   const csv = "﻿" + rows.map((r) => r.join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -685,9 +692,19 @@ function resetSim(keepRecords = true) {
 
 function toggleWatch() {
   if (state.watchMode !== "manual") return;
-  if (!state.watchRunning) { state.watchTime_s = 0; state.watchRunning = true; }
-  else {
+  if (!state.watchRunning) {
+    state.watchTime_s = 0; state.watchRunning = true;
+    state.watchSim = state.phase === "swinging";
+    state.watchStart_ms = performance.now();
+    updateStopwatchDisplay(0);
+  } else {
     state.watchRunning = false;
+    if (!state.watchSim) {
+      state.watchTime_s = (performance.now() - state.watchStart_ms) / 1000;
+      updateStopwatchDisplay(state.watchTime_s);
+      return;
+    }
+    if (!(state.watchTime_s > 0) || !Number.isFinite(state.watchTime_s)) return;
     setPending({ L_m: state.length_m, t_s: state.watchTime_s, nFixed: null });
   }
 }
@@ -754,7 +771,7 @@ $("revealBtn").addEventListener("click", () => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.code === "Space" && state.watchMode === "manual" && document.activeElement.tagName !== "INPUT") {
-    e.preventDefault(); toggleWatch();
+    e.preventDefault(); if (!e.repeat) toggleWatch();
   }
 });
 
@@ -762,6 +779,7 @@ document.addEventListener("keydown", (e) => {
 $("applyExpL").addEventListener("click", () => {
   const L = parseFloat($("expL").value);
   if (!(L > 0)) { alert("진자 길이 L(m)을 입력하세요."); return; }
+  if (state.exp.L_m !== null && state.exp.L_m !== L) state.exp.trials_s = [];
   state.exp.L_m = L;
   $("expLDisp").textContent = L.toFixed(3) + " m (줄자)";
   renderExpTrials();

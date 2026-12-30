@@ -118,7 +118,7 @@
       </figure>
       <figure>
         <canvas id="graphASin" width="280" height="170"></canvas>
-        <figcaption>a–sinθ (기록) · 기울기 = g</figcaption>
+        <figcaption>a–sinθ (기록) · 마찰이 없을 때 기울기 = g</figcaption>
       </figure>
     </div>
 
@@ -127,7 +127,7 @@
         <summary>📖 물리 공식 설명</summary>
         <div class="formula-body">
           <p>빗면 위 물체에 작용하는 중력 mg를 빗면 방향과 수직 방향으로 나누면,
-          운동 방향(빗면 아래) 성분은 mg·sinθ 입니다. 마찰이 없으면 가속도는:</p>
+          운동 방향(빗면 아래) 성분은 mg·sinθ 입니다. 회전하지 않고 마찰 없이 미끄러질 때의 가속도는 다음과 같습니다.</p>
           <p class="eq">a = g·sinθ &nbsp;→&nbsp; g = a / sinθ</p>
           <p><b>갈릴레이의 아이디어:</b> 자유낙하는 너무 빨라 시간을 재기 어렵습니다.
           빗면으로 기울기를 줄이면 가속도가 g·sinθ로 <b>작아져</b> 시간을 "희석"할 수 있습니다.
@@ -210,9 +210,9 @@
     <!-- ═════ 실제 실험 ═════ -->
     <div class="panel" id="expPanel">
       <b>🖐 실제 실험 — 빗면에서 g 측정</b>
-      <p class="hint" style="margin:6px 0">책·판자로 경사면을 만들고 공/수레를 굴리세요.
+      <p class="hint" style="margin:6px 0">책·판자로 빗면을 만들고 마찰이 작은 물체를 정지 상태에서 미끄러뜨리세요.
       경사각 θ는 각도기(또는 스마트폰 각도계)로, 이동 거리 L은 줄자로 잽니다.
-      너무 매끄러운 물체보다 <b>잘 구르는 물체</b>가 좋습니다.</p>
+      공이 미끄러지지 않고 구르면 중력 위치 에너지의 일부가 회전 운동 에너지로 전환되므로 <b>g = a/sinθ</b>를 적용할 수 없습니다.</p>
       <div class="row">
         <label for="expAng">경사각 θ</label>
         <input type="number" id="expAng" step="0.5" min="1" max="89" placeholder="°"> °
@@ -260,7 +260,7 @@ const state = {
   gateTimes: [],             // 게이트별 통과 시각 (index 0..N_GATES-1)
   nextGate: 0,
   watchMode: "auto",         // auto | manual
-  watchRunning: false, watchTime_s: 0,
+  watchRunning: false, watchTime_s: 0, watchSim: false, watchStart_ms: 0,
   pendingMeasure: null,      // {theta_deg, a_mps2} 아직 기록 안 됨
   records: [],               // {src, theta_deg, a_mps2, g_mps2, gTrue_mps2}
   exp: { theta_deg: null, length_m: null, trials_s: [] },
@@ -321,7 +321,10 @@ function tick(now_ms) {
     const dtRaw_s = Math.min((now_ms - lastFrame_ms) / 1000, 0.05);
     const dt_s = dtRaw_s * state.speed;
     if (state.phase === "sliding") advance(dt_s);
-    if (state.watchRunning) { state.watchTime_s += dt_s; updateStopwatchDisplay(state.watchTime_s); }
+    if (state.watchRunning && !(state.watchSim && state.phase === "paused")) {
+      state.watchTime_s = state.watchSim ? state.watchTime_s + dt_s : (performance.now() - state.watchStart_ms) / 1000;
+      updateStopwatchDisplay(state.watchTime_s);
+    }
   }
   lastFrame_ms = now_ms;
   drawScene(); drawST2(); drawASin();
@@ -337,13 +340,16 @@ function advance(dt_s) {
     const sGate = (state.nextGate + 1) * gateSpacing_m();
     state.gateTimes[state.nextGate] = a > 0 ? Math.sqrt(2 * sGate / a) : state.simTime_s;
     state.nextGate++;
+    updateMeasureInfo();
     beep(760 + state.nextGate * 90, 0.05);
   }
-  if (state.s_m >= state.length_m) {
+  if (state.nextGate === N_GATES) {
+    state.simTime_s = state.gateTimes[N_GATES - 1];
     state.s_m = state.length_m; state.phase = "done";
     if (state.watchMode === "auto") onAutoDone();
     $("startBtn").disabled = false; $("startBtn").textContent = "▶ 미끄러뜨리기"; $("pauseBtn").disabled = true;
   }
+  if (state.watchMode === "auto") updateStopwatchDisplay(state.simTime_s);
 }
 
 function onAutoDone() {
@@ -359,8 +365,8 @@ function onAutoDone() {
 function inclineGeom() {
   const w = scene.width, h = scene.height;
   const x0 = 40, yBase = h - 46;              // 바닥 왼쪽 모서리(낮은 쪽, 각 θ)
-  const baseW = w - 100;
   const th = state.theta_deg * DEG;
+  const baseW = Math.min(w - 100, (yBase - 90) / Math.tan(th));
   const rise = baseW * Math.tan(th);
   const topX = x0 + baseW, topY = yBase - rise;  // 오른쪽 위(높은 쪽)
   const Lpx = baseW / Math.cos(th);              // 빗면(빗변) 길이 px
@@ -464,7 +470,7 @@ function drawLineGraph(cv, pts, xLabel, yLabel, slopeLabelFn) {
   ctx.textAlign = "center"; ctx.fillText(xLabel, (L + W - R) / 2, H - 6);
   ctx.textAlign = "right"; ctx.fillText(yMax.toFixed(1), L - 3, T + 10);
   ctx.fillText("0", L - 3, H - B + 4); ctx.fillText(xMax.toFixed(2), W - R, H - B + 14);
-  if (pts.length >= 2) {
+  if (pts.length >= 2 && slopeLabelFn) {
     const slope = originSlope(pts);
     if (slope != null) {
       ctx.setLineDash([5, 4]); ctx.strokeStyle = "#d64545"; ctx.beginPath();
@@ -487,15 +493,17 @@ function drawST2() {
 }
 function drawASin() {
   const pts = state.records.map((r) => ({ x: Math.sin(r.theta_deg * DEG), y: r.a_mps2, src: r.src }));
-  const hideTruth = state.gravityKey === "mystery" && !state.mysteryRevealed;
-  drawLineGraph($("graphASin"), pts, "sinθ", "a (m/s²)", (k) => `원점 통과 기울기 = ${k.toFixed(2)} m/s²` + (state.mu > 0 ? " (마찰: g보다 작음)" : " = g"));
+  const first = state.records[0];
+  const suffix = first?.src === "exp" ? "" : first?.mu > 0 ? " (마찰: g보다 작음)" : " = g";
+  drawLineGraph($("graphASin"), pts, "sinθ", "a (m/s²)",
+    sameConditions() ? (k) => `원점 통과 기울기 = ${k.toFixed(2)} m/s²` + suffix : null);
 }
 
 /* ════════════════════════ 측정 · 기록 ════════════════════════ */
 function updateStopwatchDisplay(t_s) { $("stopwatchDisp").textContent = t_s.toFixed(3) + " s"; }
 
 function setPending(theta_deg, a_mps2) {
-  state.pendingMeasure = { theta_deg, a_mps2 };
+  state.pendingMeasure = { theta_deg, a_mps2, mu: state.mu };
   $("recordBtn").disabled = false;
   $("pendingDisp").innerHTML = `📌 미기록 측정: θ = ${theta_deg}°, a = ${a_mps2.toFixed(3)} m/s² `
     + `→ g = ${gFromAccel_mps2(a_mps2, theta_deg).toFixed(2)} m/s² · "기록 추가"를 누르세요`;
@@ -506,10 +514,15 @@ function addRecord() {
   const p = state.pendingMeasure;
   if (!p) { alert("먼저 측정을 완료하세요."); return; }
   state.records.push({
-    src: "sim", theta_deg: p.theta_deg, a_mps2: p.a_mps2,
+    src: "sim", mu: p.mu, theta_deg: p.theta_deg, a_mps2: p.a_mps2,
     g_mps2: gFromAccel_mps2(p.a_mps2, p.theta_deg), gTrue_mps2: currentTrueG(),
   });
   renderRecords(); clearPending();
+}
+
+function sameConditions() {
+  const first = state.records[0];
+  return state.records.every((r) => r.gTrue_mps2 === first.gTrue_mps2 && r.src === first.src && r.mu === first.mu);
 }
 
 function renderRecords() {
@@ -520,31 +533,33 @@ function renderRecords() {
     const err = Math.abs(r.g_mps2 - r.gTrue_mps2) / r.gTrue_mps2 * 100;
     const hide = hideTruth && r.src !== "exp";
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td>${i + 1}</td><td>${r.src === "exp" ? "🖐 실험" : "💻 시뮬"}</td>
-      <td>${r.theta_deg.toFixed(0)}</td><td>${r.a_mps2.toFixed(2)}</td>
+    tr.innerHTML = `<td>${i + 1}</td><td>${r.src === "exp" ? "🖐 실험" : `💻 시뮬 (μ=${r.mu})`}</td>
+      <td>${r.theta_deg}</td><td>${r.a_mps2.toFixed(2)}</td>
       <td>${r.g_mps2.toFixed(2)}</td><td>${hide ? "?" : err.toFixed(1) + " %"}</td>`;
     tbody.appendChild(tr);
   });
-  if (state.records.length) {
+  if (state.records.length && sameConditions()) {
     const avg = state.records.reduce((s, r) => s + r.g_mps2, 0) / state.records.length;
-    const gTrue = state.records[state.records.length - 1].gTrue_mps2;
+    const gTrue = state.records[0].gTrue_mps2;
     $("avgG").textContent = avg.toFixed(2) + " m/s²";
-    $("avgErr").textContent = hideTruth ? "?" : (Math.abs(avg - gTrue) / gTrue * 100).toFixed(1) + " %";
+    $("avgErr").textContent = hideTruth && state.records[0].src !== "exp" ? "?" : (Math.abs(avg - gTrue) / gTrue * 100).toFixed(1) + " %";
   } else { $("avgG").textContent = "–"; $("avgErr").textContent = "–"; }
 }
 
 function exportCSV() {
   if (!state.records.length) { alert("저장할 기록이 없습니다."); return; }
   const hideTruth = state.gravityKey === "mystery" && !state.mysteryRevealed;
-  const rows = [["번호", "구분", "theta(deg)", "a(m/s2)", "g(m/s2)", "상대오차(%)"]];
+  const rows = [["번호", "구분", "theta(deg)", "a(m/s2)", "g(m/s2)", "상대오차(%)", "μ"]];
   state.records.forEach((r, i) => {
     const hide = hideTruth && r.src !== "exp";
     const err = Math.abs(r.g_mps2 - r.gTrue_mps2) / r.gTrue_mps2 * 100;
     rows.push([i + 1, r.src === "exp" ? "실험" : "시뮬레이션", r.theta_deg.toFixed(1),
-      r.a_mps2.toFixed(3), r.g_mps2.toFixed(3), hide ? "?" : err.toFixed(1)]);
+      r.a_mps2.toFixed(3), r.g_mps2.toFixed(3), hide ? "?" : err.toFixed(1), r.mu ?? ""]);
   });
-  const avg = state.records.reduce((s, r) => s + r.g_mps2, 0) / state.records.length;
-  rows.push(["", "평균", "", "", avg.toFixed(3), ""]);
+  if (sameConditions()) {
+    const avg = state.records.reduce((s, r) => s + r.g_mps2, 0) / state.records.length;
+    rows.push(["", "평균", "", "", avg.toFixed(3), "", ""]);
+  }
   const csv = "﻿" + rows.map((r) => r.join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -606,9 +621,18 @@ function updateMeasureInfo() {
 }
 function toggleWatch() {
   if (state.watchMode !== "manual") return;
-  if (!state.watchRunning) { state.watchTime_s = 0; state.watchRunning = true; }
-  else {
+  if (!state.watchRunning) {
+    state.watchTime_s = 0; state.watchRunning = true;
+    state.watchSim = state.phase === "sliding";
+    state.watchStart_ms = performance.now();
+    updateStopwatchDisplay(0);
+  } else {
     state.watchRunning = false;
+    if (!state.watchSim) {
+      state.watchTime_s = (performance.now() - state.watchStart_ms) / 1000;
+      updateStopwatchDisplay(state.watchTime_s);
+      return;
+    }
     // 수동: 전체 길이 통과 시간 → a = 2L/t²
     if (state.watchTime_s > 0) setPending(state.theta_deg, 2 * state.length_m / (state.watchTime_s * state.watchTime_s));
   }
@@ -664,13 +688,14 @@ $("revealBtn").addEventListener("click", () => {
   alert(`행성 X의 중력가속도 참값: ${state.mysteryG_mps2.toFixed(2)} m/s²`);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && state.watchMode === "manual" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggleWatch(); }
+  if (e.code === "Space" && state.watchMode === "manual" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); if (!e.repeat) toggleWatch(); }
 });
 
 /* 실제 실험 */
 $("applyExp").addEventListener("click", () => {
   const th = parseFloat($("expAng").value), L = parseFloat($("expLen").value);
   if (!(th > 0 && th < 90) || !(L > 0)) { alert("경사각(1~89°)과 이동 거리 L(m)을 입력하세요."); return; }
+  if (state.exp.length_m !== null && (state.exp.theta_deg !== th || state.exp.length_m !== L)) state.exp.trials_s = [];
   state.exp.theta_deg = th; state.exp.length_m = L;
   $("expDisp").textContent = `θ = ${th}°, L = ${L} m`;
   renderExpTrials();

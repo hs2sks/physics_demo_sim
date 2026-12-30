@@ -167,6 +167,10 @@ body[data-ps=l]{--dp:140px;--bh:124px;--pr:276px;--dl:140px}
   #sg-u{top:30%}
   #dtitle{font-size:13px}
 }
+@media (min-aspect-ratio:17/20) and (min-width:700px){   /* 가로 화면: 자리표는 상대를 가리지 않게 왼쪽 아래(우리 쪽)로 */
+  #hud{bottom:10px;grid-template-rows:100%}
+  #side{align-self:end;margin-bottom:var(--side-lift,0px)}
+}
 #dpad .tile.rec{box-shadow:0 0 0 3px #ffcf33aa}
 #dpad .tile.off{opacity:.28;border-style:dashed}
 #pt-u{grid-area:1/2}#pt-l{grid-area:2/1}#pt-c{grid-area:2/2}#pt-r{grid-area:2/3}#pt-d{grid-area:3/2}
@@ -2388,6 +2392,7 @@ const View = (function () {
     }
     const zoom = Cine.on && Cine.zoom() > 0.05;
     rotation(zoom ? null : st.rot);
+    document.getElementById('side').style.visibility = W < H * 0.85 && !(st.wide || st.between) ? 'hidden' : '';   // 세로 화면: 랠리·상대 서브 때는 상대를 가리므로 감춘다
     if (zoom) return;                                        // 타격 장면: 글자·표를 잠시 치운다
     labels(st.players); bubbles(st.players);
     if (st.aim) aimDraw(st.aim);
@@ -3575,7 +3580,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     showPanel(`<h2>👥 1:1 대전</h2><p>${why}</p>${tour ? '<button class="big" data-go="tour">🏆 대항전 화면으로</button>' : ''}<button class="big" data-go="home">처음 화면</button>`);
   }
   function leave(tell) { oppStyle = null; pause = 0; if (net2 && tell) send({ t: 'bye' }); net2 = null; me = 0; }   // 이미 넣은 메시지는 끝까지 보낸다
-  const PROTO = 308;                                                                   // 대전 통신 규칙 번호(다르면 서로 새로고침). 3탄은 301부터(2탄과 섞이지 않게), 303 = 선수 명단·라인업, 304 = 팀별 능력치
+  const PROTO = 309;                                                                   // 대전 통신 규칙 번호(다르면 서로 새로고침). 3탄은 301부터(2탄과 섞이지 않게), 303 = 선수 명단·라인업, 304 = 팀별 능력치
   const newNet = (role, code, key) => ({ role, code, key, after: 0, seq: 0, inbox: {}, sentSeq: 0, mine: null, mineSeq: -1, h: '', fast: false, waited: 0, fixing: 0, forceSync: false, peerV: 0, peerAt: 0, seed: 0, wantClub: false, peerTeam: null, club: null, lane: null, peer: null, started: false, ok: Date.now(), out: Promise.resolve() });
   const saveNick = () => { const i = $('nick'); if (i) put('nick', i.value.trim().slice(0, 10)); };
   let netReq = 0;                                                                     // 화면을 떠나면 올린다
@@ -4245,6 +4250,10 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     pend = null; extraHold = 0;
     if (p.kind === 'over') { rallyShow(0); return finish(); }
     if (p.kind === 'serve') rallyShow(0); else if (p.kind === 'recv') rallyShow(p.attacks || 0); else if (p.kind === 'dead') { $('stage').classList.remove('rally'); }
+    if (mode !== 'tutorial' && p.kind === 'recv' && (p.info.serve || (p.info.hitter !== undefined && !p.info.tip))) {   // 서브·강타는 빠르게. 컴퓨터가 받으면 더 빠르게, 대전은 양쪽 모두 같은 값
+      const k = !net2 && !human(p.team) ? 1.7 : 1.3;
+      p.rate *= k; p.dur = p.tap + (p.dur - p.tap) * k;                                         // 늦게 눌러도 되는 시간(초)은 그대로
+    }
     if (dr && p.kind !== 'dead' && dr.slow) p.rate *= 0.65;
     if (p.kind === 'dead') { lastScorer = scorerOf(p, prev); if (!dr && mode !== 'tutorial') { streak[p.winner]++; streak[1 - p.winner] = 0; } } else if (p.kind === 'serve') { lastScorer = null; celeb = null; }
     const near = p.kind === 'dead' ? closeCall(p, prev) : null;
@@ -5185,7 +5194,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     requestAnimationFrame(frame);
     if (window.VBPause && ph && window.VBPause(ph, t)) { last = now; if (!window.VBNoDraw && lastSt) View.draw(lastSt); return; }   // 시험용 정지
     if (M) idle = 0; else if (++idle > 40) { last = now; return; }                  // 처음·결과 화면에서는 3D 를 계속 그리지 않는다
-    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; clock += dt; rotFlash = Math.max(0, rotFlash - dt);
+    const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; clock += dt;   // 0.1: 초당 10장까지는 공이 느려지지 않는다 rotFlash = Math.max(0, rotFlash - dt);
     if (rp) return replayStep(dt);
     if (svOn() && !(sw && sw.drag)) { const pa = ph.pos[ph.team][ph.actor]; sv.y = Math.max(0.8, Math.min(8.2, (sv.y === null ? pa[1] : sv.y) + stick.x * (me ? -1 : 1) * 3.4 * dt)); }   // 서브 자리: 패드 ← → 로 엔드라인을 따라 옮긴다
     const gdt = Cine.step(dt, Fx.step(dt));                                                         // 맞는 순간 멈칫·득점 슬로모션(그리기 쪽 시간만)
@@ -5245,7 +5254,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     svUi();
     if (aim && me === 1) { aim.from = [E.L - aim.from[0], E.W - aim.from[1]]; aim.to = aim.to.map(q => [E.L - q[0], E.W - q[1]]); }
     if (P && P.kind === 'recv' && P.info.chase) { const q = P.pos[P.team][P.actor]; chaseAt = { p: me === 1 ? [E.L - q[0], E.W - q[1]] : q.slice(), until: clock + 0.9 }; }
-    lastSt = { wide: !!(M && ph && (ph.kind === 'serve' || ph.kind === 'toss') && human(ph.team)), target: dr && dr.target, chase: chaseAt && chaseAt.until > clock ? chaseAt.p : null, dt: dt || 0, players: shown, ball, trail: path2, lane, land, ring, ringWin: cueWin, aim, rot, cheer, now: clock, spin: P && P.flight && P.flight.a > 10.4 ? P.flight.a - 9.8 : 0, ...spinOf(P) };
+    lastSt = { between: !!(ph && ph.kind === 'dead'), wide: !!(M && ph && (ph.kind === 'serve' || ph.kind === 'toss') && human(ph.team)), target: dr && dr.target, chase: chaseAt && chaseAt.until > clock ? chaseAt.p : null, dt: dt || 0, players: shown, ball, trail: path2, lane, land, ring, ringWin: cueWin, aim, rot, cheer, now: clock, spin: P && P.flight && P.flight.a > 10.4 ? P.flight.a - 9.8 : 0, ...spinOf(P) };
     record3(lastSt, dt || 0);
     if (!window.VBNoDraw) View.draw(lastSt);
   }

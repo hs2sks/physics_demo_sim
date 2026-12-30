@@ -34,7 +34,7 @@
       function analyze() { return L.circuit.analyze({ V: s.V, R: s.R, closed: s.closed, wires: s.wires, kind: kind }); }
       function changed() {
         result = analyze();
-        if (s.closed && (result.short || result.over || result.reversed)) s.damaged = true;
+        if (result.short || result.over || result.reversed) s.damaged = true;   // 스위치를 우회한 배선도 판정
         draw(); if (self.onChange) self.onChange(); if (onState) onState();
       }
       function toggle() { s.closed = !s.closed; s.sel = null; changed(); }
@@ -56,7 +56,7 @@
       function line(g, a, b, w, c) { return S('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: c || '#16202b', 'stroke-width': w }, g); }
       function shownFrac() {
         if (s.fixed !== null) return s.fixed;
-        var f = result && s.closed && result.connected ? result.frac : 0;
+        var f = result && result.connected ? result.frac : 0;
         return Math.max(-0.045, Math.min(1.045, f + s.zeroOff));
       }
       function activeRange() { return s.fixed !== null ? s.fixedRange : result && result.range; }
@@ -135,7 +135,7 @@
           g.addEventListener('click', function () { term(t); });
           g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); term(t); } });
         });
-        if (s.closed && result && result.short) S('text', { x: 280, y: 200, 'font-size': 44, 'font-weight': 800, 'text-anchor': 'middle', fill: '#c8261d', stroke: '#fff', 'stroke-width': 8, 'paint-order': 'stroke', text: '💥 단락!' }, board);
+        if (result && result.short) S('text', { x: 280, y: 200, 'font-size': 44, 'font-weight': 800, 'text-anchor': 'middle', fill: '#c8261d', stroke: '#fff', 'stroke-width': 8, 'paint-order': 'stroke', text: '💥 단락!' }, board);
         if (s.marks) { var layer = S('g', {}, board); s.marks.forEach(function (m) { Lab.callout(layer, m[0], m[1], m[2], m[3], m[4], Object.assign({ fs: 16 }, m[5])); }); }
       }
       function draw() {

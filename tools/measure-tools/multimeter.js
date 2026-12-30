@@ -241,6 +241,7 @@
           if (s.dial === 'off' || s.place === 'none') return { pending: true, msg: '다이얼을 맞추고 리드를 댄 상태에서 채점하세요.' };
           var q = D.pos[s.dial], w = D.pos[best];
           function no(m) { return { ok: false, msg: m }; }
+          if (res.warn.indexOf('jack') >= 0 || res.warn.indexOf('blown') >= 0) return no('빨간 리드의 <b>단자</b>와 퓨즈를 확인하세요. 지금 표시는 측정값이 아닙니다.');
           if (kind === 'wire') { if (q.f !== 'cont' && q.f !== 'ohm') return no('이어짐은 <b>통전(•)))</b> 또는 저항 범위로 확인합니다.'); }
           else if (q.f !== w.f) return no('<b>다이얼의 종류</b>가 다릅니다. 필요한 것: ' + FNAME[w.f]);
           if (s.red !== wantRed) return no('빨간 리드의 <b>단자</b>를 확인하세요. 이 측정에는 ' + (wantRed === '10A' ? '10A' : 'VΩmA') + ' 단자를 씁니다.');

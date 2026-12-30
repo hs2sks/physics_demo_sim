@@ -140,7 +140,7 @@ $('bGo').onclick=()=>{if(playing){stop();return;}startB();$('bGo').textContent='
 function sync(){const f=clamp(+$('iF').value||1000,200,4000);$('iBig').textContent=f+' Hz';applyI();calc();}
 $('iF').oninput=()=>{$('iFs').value=clamp(+$('iF').value,300,3000);sync();};
 $('iFs').oninput=()=>{$('iF').value=$('iFs').value;sync();};
-['iL','iR','iInv','iV'].forEach(id=>$(id).oninput=applyI);
+['iL','iR','iInv','iV'].forEach(id=>$(id).oninput=()=>{applyI();calc();});
 ['bV','bPA','bPB'].forEach(id=>$(id).oninput=applyB);
 ['bA','bB'].forEach(id=>$(id).oninput=()=>{applyB();beatUI();});
 [[1,'bq1'],[2,'bq2'],[4,'bq4'],[8,'bq8'],[20,'bq20']].forEach(p=>$(p[1]).onclick=()=>{$('bA').value=440;$('bB').value=440+p[0];applyB();beatUI();});
@@ -154,9 +154,13 @@ function calc(){
  const f=clamp(+$('iF').value||1000,200,4000),d=+$('pD').value||1,L=+$('pL').value||1,v=+$('pV').value||343,lam=v/f;
  let q=[],lo=[];for(let m=0;m<12;m++){const yq=solve((m+.5)*lam,d,L);if(yq!=null)q.push([m,yq]);const yl=m>0?solve(m*lam,d,L):0;if(yl!=null&&m>0)lo.push([m,yl]);}
  $('pInfo').innerHTML='파장 λ = v/f = <b class="k">'+(lam*100).toFixed(1)+' cm</b> · 스피커 간격 d = '+(d*100).toFixed(0)+' cm → 경로차는 0 ~ '+(d*100).toFixed(0)+' cm 사이에서 변한다 ('+(d/lam).toFixed(2)+' λ까지). '+(q.length?'':'<b class="p">d가 λ/2보다 작아 소리 작은 곳이 생기지 않는다. 진동수를 낮추거나 간격을 늘려 보자.</b>');
+ const aL=$('iL').checked?1:0,aR=$('iR').checked?($('iInv').checked?-1:1):0,both=aL&&aR,inv=aR<0;
+ const half=q.map(([m,y])=>({y,p:m+.5})),whole=[{y:0,p:0},...lo.map(([m,y])=>({y,p:m}))];
+ const C=!both?[]:inv?whole:half,M=!both?[]:inv?half:whole;
+ const cell=o=>!o?'—':o.y===0?'<b>가운데 0 cm</b> (경로차 0)':'±'+(o.y*100).toFixed(0)+' cm <span class="hint">(경로차 '+o.p+' λ)</span>';
  let h='<tr><th>순서</th><th>소리 가장 작음 (상쇄)</th><th>소리 가장 큼 (보강)</th></tr>';
- h+='<tr><td>0</td><td>—</td><td><b>가운데 0 cm</b> (경로차 0)</td></tr>';
- const n=Math.max(q.length,lo.length);for(let i=0;i<Math.min(n,5);i++){h+='<tr><td>'+(i+1)+'</td><td>'+(q[i]?'±'+(q[i][1]*100).toFixed(0)+' cm <span class="hint">(경로차 '+(i+.5)+' λ)</span>':'—')+'</td><td>'+(lo[i]?'±'+(lo[i][1]*100).toFixed(0)+' cm <span class="hint">(경로차 '+(i+1)+' λ)</span>':'— <span class="hint">(경로차가 d보다 클 수 없다)</span>')+'</td></tr>';}
+ for(let i=0;i<Math.min(Math.max(C.length,M.length),6);i++)h+='<tr><td>'+i+'</td><td>'+cell(C[i])+'</td><td>'+cell(M[i])+'</td></tr>';
+ if(!both)h+='<tr><td colspan="3">스피커 하나만 켜면 간섭이 없어 위치에 따른 변화가 없습니다.</td></tr>';
  $('pTb').innerHTML=h;
  const cv=$('pCv'),c=cv.getContext('2d'),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);
  const Y=Math.max(1,L*1.2);const X=y=>W/2+y/Y*(W/2-20);
@@ -165,10 +169,10 @@ function calc(){
  c.strokeStyle='#1f6fd6';c.lineWidth=2.5;c.beginPath();
  const k=2*Math.PI/lam;
  for(let px=10;px<=W-10;px++){const y=(px-W/2)/(W/2-20)*Y;const r1=Math.hypot(L,y+d/2),r2=Math.hypot(L,y-d/2);
-  const re=Math.cos(k*r1)/Math.sqrt(r1)+Math.cos(k*r2)/Math.sqrt(r2),im=Math.sin(k*r1)/Math.sqrt(r1)+Math.sin(k*r2)/Math.sqrt(r2);
-  const A=Math.hypot(re,im)/ (2/Math.sqrt(L));const yy=H-25-A*(H-50);px===10?c.moveTo(px,yy):c.lineTo(px,yy);}
+  const re=aL*Math.cos(k*r1)+aR*Math.cos(k*r2),im=aL*Math.sin(k*r1)+aR*Math.sin(k*r2);
+  const I=(re*re+im*im)/4;const yy=H-25-I*(H-50);px===10?c.moveTo(px,yy):c.lineTo(px,yy);}
  c.stroke();
- c.setLineDash([5,5]);c.strokeStyle='#4a9be8';q.forEach(p=>{[-1,1].forEach(s=>{const x=X(s*p[1]);if(x>10&&x<W-10){c.beginPath();c.moveTo(x,10);c.lineTo(x,H-25);c.stroke();}});});c.setLineDash([]);
+ c.setLineDash([5,5]);c.strokeStyle='#4a9be8';C.forEach(p=>{[-1,1].forEach(s=>{const x=X(s*p.y);if(x>10&&x<W-10){c.beginPath();c.moveTo(x,10);c.lineTo(x,H-25);c.stroke();}});});c.setLineDash([]);
  c.fillStyle='#1c2733';c.font='13px sans-serif';c.textAlign='left';c.fillText('소리 세기(상대)',14,18);
 }
 ['pD','pL','pV'].forEach(id=>$(id).oninput=calc);

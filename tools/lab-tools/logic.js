@@ -83,7 +83,7 @@
   P.isSeries = function (s) {
     var k = P.kind(s.wires); if (k !== 'series' && k !== 'fixed') return false;
     var t = { vset: 1, ilim: 99, on: true, x: 0.5, wires: s.wires, broken: false }, o = P.solve(t);
-    return !o.short && o.iL > 0.005 && Math.abs(o.iL - o.i) < 1e-4;
+    return !o.short && o.iL > 0.005 && Math.abs(o.iL - o.i) < 1e-4 && Math.abs(o.iRh - o.i) < 1e-4;
   };
 
   /* ───── 광학 현미경: z = 초점이 맞는 기준 위치에서 재물대가 내려간 거리(mm) ───── */

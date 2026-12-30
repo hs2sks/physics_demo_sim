@@ -213,15 +213,15 @@ function seekTo(t_s) {
 
 $("extractBtn").addEventListener("click", async () => {
   const t0 = parseFloat($("tStart").value) || 0;
-  const t1 = parseFloat($("tEnd").value) || video.duration;
+  const t1 = Math.min(parseFloat($("tEnd").value) || video.duration, video.duration);   // 영상 밖 구간은 추출하지 않음
   const dt = $("dtSel").value === "custom" ? parseFloat($("dtCustom").value) : parseFloat($("dtSel").value);
-  app.slowmo = Math.max(1, parseFloat($("slowmo").value) || 1);
   if (!(dt > 0) || t1 <= t0) { alert("구간과 간격을 확인하세요."); return; }
   const n = Math.floor((t1 - t0) / dt) + 1;
   if (n > MAX_FRAMES) {
     alert(`프레임이 ${n}개나 됩니다 (최대 ${MAX_FRAMES}). 간격을 넓히거나 구간을 줄이세요.`);
     return;
   }
+  app.slowmo = Math.max(1, parseFloat($("slowmo").value) || 1);   // 검사를 통과한 뒤에만 바꿈
   app.dtVideo_s = dt;
   app.frames = []; app.marks = []; app.curFrame = 0;
   app.calibPts = []; app.scale_mPerPx = null;
@@ -399,9 +399,13 @@ function buildData() {
 function quadFit(pts) {
   const n = pts.length;
   if (n < 3) return null;
+  // 시간을 평균 중심·평균 간격 단위로 바꿔 짧은 간격에서도 풀리게 함
+  const tm = pts.reduce((a, p) => a + p.t, 0) / n;
+  const h = (Math.max(...pts.map(p => p.t)) - Math.min(...pts.map(p => p.t))) / (n - 1);
+  if (!(h > 0)) return null;
   let s0 = n, s1 = 0, s2 = 0, s3 = 0, s4 = 0, b0 = 0, b1 = 0, b2 = 0;
   for (const p of pts) {
-    const t = p.t, t2 = t * t;
+    const t = (p.t - tm) / h, t2 = t * t;
     s1 += t; s2 += t2; s3 += t2 * t; s4 += t2 * t2;
     b0 += p.v; b1 += p.v * t; b2 += p.v * t2;
   }
@@ -411,7 +415,7 @@ function quadFit(pts) {
   const D = det(M);
   if (Math.abs(D) < 1e-12) return null;
   const c2 = det([s0, s1, b0, s1, s2, b1, s2, s3, b2]) / D;
-  return { accel: 2 * c2 };
+  return { accel: 2 * c2 / (h * h) };
 }
 
 // 이웃 마루 간격으로 주기 추정 (진자 x-t 용)

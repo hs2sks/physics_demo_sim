@@ -19,8 +19,9 @@
   /* o = {len(참 길이 cm), n(타점 간격 수)} */
   T.diagnoseSpeed = function (ans, o) {
     var t = o.n / T.HZ, v = o.len / t, tol = 0.16 / t, near = function (a, b) { return Math.abs(a - b) <= tol + 1e-9; };
-    if (near(ans, v)) return { ok: true, code: 'ok' };
-    if (Math.abs(ans - o.len / ((o.n + 1) / T.HZ)) <= tol * 0.6) return { ok: false, code: 'countDots' };
+    var dots = o.len / ((o.n + 1) / T.HZ), asDots = Math.abs(ans - dots) <= 0.051 && Math.abs(ans - dots) < Math.abs(ans - v);
+    if (near(ans, v) && !asDots) return { ok: true, code: 'ok' };
+    if (asDots || Math.abs(ans - dots) <= tol * 0.6 && !near(ans, v)) return { ok: false, code: 'countDots' };
     if (Math.abs(ans - o.len / o.n) <= 0.05) return { ok: false, code: 'noTime' };
     if (Math.abs(ans * 100 - v) <= tol) return { ok: false, code: 'unit' };
     if (Math.abs(ans - o.len * t) <= 0.05) return { ok: false, code: 'multiplied' };

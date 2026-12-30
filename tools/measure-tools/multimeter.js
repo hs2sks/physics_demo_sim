@@ -252,7 +252,8 @@
           if (!easy && s.dial !== best) return no('값은 나오지만 <b>더 알맞은 범위</b>가 있습니다. OL이 되지 않는 <b>가장 작은 범위</b>가 가장 자세합니다.');
           if (hard && res.num < 0) return no('<b>− 부호</b>가 나옵니다. 빨간 리드를 (+)쪽에 대세요.');
           var shown = res.num / q.k * factor, step = Math.max(Math.abs(shown) * 0.0005, 1e-9);
-          var okv = Math.abs(Math.abs(a.v) - Math.abs(shown)) <= step;
+          var okv = Math.abs(a.v - shown) <= step;
+          if (!okv && Math.abs(a.v + shown) <= step) return { ok: false, marks: { v: false }, msg: '<b>부호</b>를 확인하세요. 표시창에 나온 부호 그대로 적습니다.' };
           var why = Math.abs(Math.abs(a.v) - Math.abs(shown) * 1000) <= step * 1000 || Math.abs(Math.abs(a.v) - Math.abs(shown) / 1000) <= step / 1000 ? '<b>단위 환산</b>을 확인하세요. 표시창 단위는 ' + res.unit + ', 답의 단위는 ' + unit + '입니다.' : '표시창의 숫자를 <b>그대로</b> 읽고 단위를 ' + unit + '(으)로 맞추세요.';
           return { ok: okv, marks: { v: okv }, msg: okv ? '정답!' : why };
         },

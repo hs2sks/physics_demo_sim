@@ -216,7 +216,7 @@ $("extractBtn").addEventListener("click", async () => {
   const t1 = Math.min(parseFloat($("tEnd").value) || video.duration, video.duration);   // 영상 밖 구간은 추출하지 않음
   const dt = $("dtSel").value === "custom" ? parseFloat($("dtCustom").value) : parseFloat($("dtSel").value);
   if (!(dt > 0) || t1 <= t0) { alert("구간과 간격을 확인하세요."); return; }
-  const n = Math.floor((t1 - t0) / dt) + 1;
+  const n = Math.floor((t1 - t0) / dt + 1e-6) + 1;   // 0.3/0.1 같은 소수 오차 보정
   if (n > MAX_FRAMES) {
     alert(`프레임이 ${n}개나 됩니다 (최대 ${MAX_FRAMES}). 간격을 넓히거나 구간을 줄이세요.`);
     return;
@@ -224,7 +224,9 @@ $("extractBtn").addEventListener("click", async () => {
   app.slowmo = Math.max(1, parseFloat($("slowmo").value) || 1);   // 검사를 통과한 뒤에만 바꿈
   app.dtVideo_s = dt;
   app.frames = []; app.marks = []; app.curFrame = 0;
-  app.calibPts = []; app.scale_mPerPx = null;
+  app.calibPts = []; app.scale_mPerPx = null; app.calibMode = false;
+  $("calibBtn").classList.remove("toggled"); $("calibInputRow").hidden = true;
+  $("calibStatus").textContent = "아직 보정 안 됨 — 그래프가 픽셀 단위로 표시됩니다";
   $("extractBtn").disabled = true;
   const scale = Math.min(1, WORK_WIDTH_PX / video.videoWidth);
   const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
@@ -357,6 +359,7 @@ $("calibApplyBtn").addEventListener("click", () => {
   if (!(d > 0) || app.calibPts.length < 2) { alert("실제 거리(m)를 입력하세요."); return; }
   const dx = app.calibPts[1].x - app.calibPts[0].x, dy = app.calibPts[1].y - app.calibPts[0].y;
   const px = Math.hypot(dx, dy);
+  if (!(px >= 1)) { alert("두 점이 같은 자리입니다. 길이를 아는 물체의 양 끝을 다시 찍으세요."); return; }
   app.scale_mPerPx = d / px;
   $("calibStatus").innerHTML = `✔ 보정 완료: ${px.toFixed(1)} px = ${d} m → <b>${(app.scale_mPerPx * 1000).toFixed(3)} mm/px</b>`;
   $("calibInputRow").hidden = true;

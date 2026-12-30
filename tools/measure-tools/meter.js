@@ -293,7 +293,7 @@
             s.wires = wired(best.id); s.closed = true; s.damaged = false; changed();
             return '예시 연결을 회로에 표시했습니다. ' + readText(result.range, shownValue());
           },
-          retry: function () { s.closed = false; s.damaged = false; changed(); }
+          retry: function () { s.closed = false; s.wires = LOOP.slice(); s.sel = null; s.damaged = false; changed(); }
         };
       };
       result = analyze(); draw();

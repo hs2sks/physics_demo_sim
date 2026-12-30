@@ -137,8 +137,8 @@
     var f1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); };
     var f0 = function (v) { return +v.toFixed(1); };
     function speedText(i, j) {
-      var len = T.length(s.m, i, j), n = j - i;
-      return '길이 <b>' + f1(len) + ' cm</b>, 시간 ' + n + '칸 × 1/60 s = <b>' + f0(n / T.HZ * 100) / 100 + ' s</b> → 평균 속력 = ' + f1(len) + ' ÷ ' + +(n / T.HZ).toFixed(3) + ' = <b>' + f0(T.speed(s.m, i, j)) + ' cm/s</b>';
+      var len = Math.round(T.length(s.m, i, j) * 10) / 10, n = j - i;   // 자로 읽는 1 mm 값으로 계산
+      return '길이 <b>' + f1(len) + ' cm</b>, 시간 ' + n + '칸 × 1/60 s = <b>' + f0(n / T.HZ * 100) / 100 + ' s</b> → 평균 속력 = ' + f1(len) + ' ÷ ' + +(n / T.HZ).toFixed(3) + ' = <b>' + f0(len / (n / T.HZ)) + ' cm/s</b>';
     }
 
     /* ───── 배우기 ───── */
@@ -238,7 +238,7 @@
         var n = easy ? 6 : [3, 4, 5, 8, 9, 10, 12][L(0, 6)], a = easy ? 6 * L(0, 6) : L(2, T.N - n - 2);
         // 칸 수가 6의 배수가 아니면 길이가 mm에 딱 떨어지지 않으므로 가장 가까운 mm를 읽는다
         showSeg([seg(a, a + n)]); if (easy) align(); drawTape();
-        var len = T.length(s.m, a, a + n), t = n / T.HZ, v = len / t;
+        var len = Math.round(T.length(s.m, a, a + n) * 10) / 10, t = n / T.HZ, v = len / t;
         var fields = easy ? [{ key: 't', label: '① 걸린 시간', unit: 's' }, { key: 'd', label: '② 이동 거리', unit: 'cm' }, { key: 'v', label: '③ 평균 속력', unit: 'cm/s' }] : [{ key: 'v', label: '구간의 평균 속력(소수 첫째 자리까지)', unit: 'cm/s' }];
         return {
           prompt: '<p>' + (easy ? '빨간 구간(' + n + '칸)을 순서대로 구하세요. 타점은 1초에 60번입니다.' : '빨간 구간의 <b>점 사이 칸 수를 세고</b>, 길이를 재어 평균 속력을 구하세요. (60 Hz)') + '</p>',

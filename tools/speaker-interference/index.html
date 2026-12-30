@@ -102,7 +102,7 @@
     <div class="panel">
       <div class="stepTitle">두 소리를 더한 모양 (이론)</div>
       <canvas id="bCv" width="860" height="200"></canvas>
-      <div class="hint">굵은 곡선이 합성파, 얇은 곡선이 포락선(소리 크기 변화). 가로 = 시간 1초.</div>
+      <div class="hint">굵은 곡선이 합성파, 얇은 곡선이 포락선(소리 크기 변화). 가로 시간은 그림 아래에 표시.</div>
     </div>
     <div class="panel">
       <div class="stepTitle">소리 실험실 앱으로 측정하기</div>
@@ -149,11 +149,11 @@ $('tabI').onclick=()=>tab('I');$('tabB').onclick=()=>tab('B');
 
 /* ---------- 예상 위치 (간섭) ---------- */
 function dPath(y,d,L){return Math.abs(Math.hypot(L,y+d/2)-Math.hypot(L,y-d/2));}   /* 경로차(양수, y≥0) */
-function solve(target,d,L){if(target>=d)return null;let a=0,b=20;for(let i=0;i<60;i++){const c=(a+b)/2;if(dPath(c,d,L)<target)a=c;else b=c;}return (a+b)/2;}
+function solve(target,d,L){return target>=d?null:target/2*Math.sqrt(1+4*L*L/(d*d-target*target));}   /* 경로차가 target 인 옆 거리(해석식) */
 function calc(){
  const f=clamp(+$('iF').value||1000,200,4000),d=+$('pD').value||1,L=+$('pL').value||1,v=+$('pV').value||343,lam=v/f;
  let q=[],lo=[];for(let m=0;m<12;m++){const yq=solve((m+.5)*lam,d,L);if(yq!=null)q.push([m,yq]);const yl=m>0?solve(m*lam,d,L):0;if(yl!=null&&m>0)lo.push([m,yl]);}
- $('pInfo').innerHTML='파장 λ = v/f = <b class="k">'+(lam*100).toFixed(1)+' cm</b> · 스피커 간격 d = '+(d*100).toFixed(0)+' cm → 경로차는 0 ~ '+(d*100).toFixed(0)+' cm 사이에서 변한다 ('+(d/lam).toFixed(2)+' λ까지). '+(q.length?'':'<b class="p">d가 λ/2보다 작아 소리 작은 곳이 생기지 않는다. 진동수를 낮추거나 간격을 늘려 보자.</b>');
+ $('pInfo').innerHTML='파장 λ = v/f = <b class="k">'+(lam*100).toFixed(1)+' cm</b> · 스피커 간격 d = '+(d*100).toFixed(0)+' cm → 경로차는 0 ~ '+(d*100).toFixed(0)+' cm 사이에서 변한다 ('+(d/lam).toFixed(2)+' λ까지). '+(q.length||$('iInv').checked?'':'<b class="p">d가 λ/2보다 작아 소리 작은 곳이 생기지 않는다. 진동수를 높이거나 간격을 늘려 보자.</b>');
  const aL=$('iL').checked?1:0,aR=$('iR').checked?($('iInv').checked?-1:1):0,both=aL&&aR,inv=aR<0;
  const half=q.map(([m,y])=>({y,p:m+.5})),whole=[{y:0,p:0},...lo.map(([m,y])=>({y,p:m}))];
  const C=!both?[]:inv?whole:half,M=!both?[]:inv?half:whole;
@@ -183,10 +183,10 @@ function drawBeat(){const cv=$('bCv'),c=cv.getContext('2d'),W=cv.width,H=cv.heig
  const a=+$('bA').value||440,b=+$('bB').value||444,df=Math.abs(a-b);const mid=H/2,amp=H/2-18;
  c.strokeStyle='#ccc';c.beginPath();c.moveTo(0,mid);c.lineTo(W,mid);c.stroke();
  /* 보기용: 시간 1초를 W px로, 진동수가 너무 크면 그리기 어려우므로 두 소리를 같은 비율(÷s)로 줄여 그림 */
- const fc=df>0?Math.max(df*8,24):30,fa=fc,fb=fc+df;   /* 차이 df는 그대로, 반송 진동수만 그림용으로 낮춤 */
- c.strokeStyle='#1f6fd6';c.lineWidth=1.5;c.beginPath();for(let x=0;x<=W;x++){const t=x/W;const y=(Math.sin(2*Math.PI*fa*t)+Math.sin(2*Math.PI*fb*t))/2;x?c.lineTo(x,mid-y*amp):c.moveTo(x,mid-y*amp);}c.stroke();
- c.strokeStyle='#d64545';c.lineWidth=2;[1,-1].forEach(sg=>{c.beginPath();for(let x=0;x<=W;x++){const t=x/W;const y=Math.abs(Math.cos(Math.PI*(fa-fb)*t));x?c.lineTo(x,mid-sg*y*amp):c.moveTo(x,mid-sg*y*amp);}c.stroke();});
- c.fillStyle='#555';c.font='12px sans-serif';c.fillText('그림은 보기 쉽게 소리 진동수를 낮춰 그렸다 (맥놀이 횟수는 실제와 같은 '+df+' Hz)',10,H-6);}
+ const fc=df>0?Math.max(df*8,24):30,fa=fc,fb=fc+df,win=df>12?12/df:1;   /* 맥놀이가 많으면 보이는 시간을 줄임 */   /* 차이 df는 그대로, 반송 진동수만 그림용으로 낮춤 */
+ c.strokeStyle='#1f6fd6';c.lineWidth=1.5;c.beginPath();for(let x=0;x<=W;x++){const t=x/W*win;const y=(Math.sin(2*Math.PI*fa*t)+Math.sin(2*Math.PI*fb*t))/2;x?c.lineTo(x,mid-y*amp):c.moveTo(x,mid-y*amp);}c.stroke();
+ c.strokeStyle='#d64545';c.lineWidth=2;[1,-1].forEach(sg=>{c.beginPath();for(let x=0;x<=W;x++){const t=x/W*win;const y=Math.abs(Math.cos(Math.PI*(fa-fb)*t));x?c.lineTo(x,mid-sg*y*amp):c.moveTo(x,mid-sg*y*amp);}c.stroke();});
+ c.fillStyle='#555';c.font='12px sans-serif';c.fillText('그림은 보기 쉽게 소리 진동수를 낮춰 그렸다 (맥놀이 진동수는 실제와 같은 '+df+' Hz · 가로 '+(win===1?'1':win.toFixed(3))+'초)',10,H-6);}
 calc();beatUI();
 if(location.hash==='#beat')tab('B');
 })();

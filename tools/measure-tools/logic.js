@@ -144,7 +144,7 @@
         if (c.kind === 'V') frac = (V['m+'] - V['m:' + rg.id]) / rg.fs;
       }
       out.range = rg; out.frac = frac; out.value = reading;
-      out.reversed = frac < -0.005; out.over = frac > 1.02;
+      out.reversed = frac < -1e-4; out.over = frac > 1.0001;
       // 위상: 도선만으로 이어진 점을 한 마디로 묶는다
       var par = {}; L.circuit.terminals(c.kind).forEach(function (t) { par[t] = t; });
       var find = function (x) { while (par[x] !== x) x = par[x]; return x; };

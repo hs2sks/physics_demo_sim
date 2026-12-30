@@ -34,6 +34,11 @@
     function toggle() { if (s.locked) return; s.on = !s.on; s.sel = null; changed(); }
     function changed() {
       r = P.solve(s);
+      if (s.watch && s.prev) {   // 정리 순서(전압 → 전원 → 도선) 확인
+        if (s.wires.length < s.prev.n && (s.prev.on || s.prev.v > 0.01)) s.badOrder = '전압을 0으로 낮추고 전원을 끈 <b>뒤에</b> 도선을 뺍니다.';
+        if (s.prev.on && !s.on && s.prev.v > 0.01) s.badOrder = '전원을 끄기 <b>전에</b> 전압부터 0으로 낮춥니다.';
+      }
+      s.prev = { on: s.on, v: s.vset, n: s.wires.length };
       if (s.on) {
         if (r.burn && !s.broken) { s.broken = true; s.damaged = true; s.justBurnt = true; r = P.solve(s); }
         if (r.rhOver || r.short) s.damaged = true;
@@ -153,8 +158,9 @@
       onBtn.disabled = s.locked;
     }
     function reset(o) {
-      Object.assign(s, { vset: 0, ilim: 1, on: false, x: 1, wires: W.series.slice(), broken: false, sel: null, locked: false, damaged: false, marks: null, pmarks: null, hideR: false, justBurnt: false }, o);
+      Object.assign(s, { vset: 0, ilim: 1, on: false, x: 1, wires: W.series.slice(), broken: false, sel: null, locked: false, damaged: false, marks: null, pmarks: null, hideR: false, justBurnt: false, watch: false, badOrder: '', prev: null }, o);
       s.wires = s.wires.map(function (w) { return w.slice(); });
+      s.prev = { on: s.on, v: s.vset, n: s.wires.length };
       r = P.solve(s); draw();
     }
     function ui(o) { b1.hidden = !o.psu; b2.hidden = !o.board; }
@@ -282,7 +288,7 @@
         retry: function () { reset(init); changed(); }
       };
     }
-    function setState(o) { Object.assign(s, o, { damaged: false, broken: false, sel: null }); if (o.wires) s.wires = o.wires.map(function (w) { return w.slice(); }); changed(); s.damaged = false; }
+    function setState(o) { Object.assign(s, o, { damaged: false, broken: false, sel: null, watch: false }); if (o.wires) s.wires = o.wires.map(function (w) { return w.slice(); }); changed(); s.damaged = false; }
     self.question = function (i) {
       var pick = function (a) { return a[Math.floor(Math.random() * a.length)]; };
       onState = function () { env.status(env.diff === 'easy' ? '' : stateText()); };
@@ -307,8 +313,8 @@
           var V = pick([9, 12]), I = pick([0.2, 0.3]), R = pick([5, 10]), real = Math.min(I, V / (R + P.RL));
           reset({ locked: true, hideR: true, vset: V, ilim: I, x: R / P.RMAX });
           q = Lab.numberQ({ prompt: '<p>설정 ' + V + ' V, 전류 제한 ' + I.toFixed(2) + ' A. 가변저항 ' + R + ' Ω과 전구 10 Ω이 직렬입니다. 전원을 켜면 <b>전원의 출력 전압</b>은 몇 V일까요?</p>', label: '출력 전압', unit: 'V', answer: Math.round(real * (R + P.RL) * 10) / 10, tol: 0.05, why: '제한이 없다면 ' + (V / (R + P.RL)).toFixed(2) + ' A → 제한 ' + I + ' A에 걸립니다(CC). 출력 전압 = ' + I + ' A × ' + (R + P.RL) + ' Ω = <b>' + (real * (R + P.RL)).toFixed(1) + ' V</b>', wrongs: [[V, '전류가 제한값을 넘는지 먼저 확인하세요.']], hint: '먼저 V ÷ R(전체)로 전류를 구해 제한값과 비교하세요.' });
-        } else q = act('<p>실험이 끝났습니다. <b>올바른 순서</b>로 정리하세요. (전압 → 전원 → 도선)</p>', { vset: 6, on: true, x: 0.5 },
-          function () { var bad = s.vset > 0.01 ? '전압 손잡이를 확인하세요.' : s.on ? '전원이 켜져 있습니다.' : s.wires.length ? '도선이 남아 있습니다.' : ''; return { ok: !bad, msg: bad || '깔끔하게 정리했습니다!' }; },
+        } else q = act('<p>실험이 끝났습니다. <b>올바른 순서</b>로 정리하세요. (전압 → 전원 → 도선)</p>', { vset: 6, on: true, x: 0.5, watch: true },
+          function () { var bad = s.badOrder ? s.badOrder : s.vset > 0.01 ? '전압 손잡이를 확인하세요.' : s.on ? '전원이 켜져 있습니다.' : s.wires.length ? '도선이 남아 있습니다.' : ''; return { ok: !bad, msg: bad || '깔끔하게 정리했습니다!' }; },
           function () { setState({ vset: 0, on: false, wires: [] }); }, '전압 0 → 전원 끄기 → 도선 분리');
         return q;
       }

@@ -582,19 +582,19 @@ tabs.beat = {
     $('bV').addEventListener('input', () => { bA.vol(volOf('bV')); bB.vol(volOf('bV')); });
   },
   estimate() {                                                // 소리 크기가 커지는 횟수 세기
-    // 화면 주사율과 상관없게 0.02 s 간격으로 다시 뽑아 평균 폭을 시간으로 고정
-    const src = this.hist; if (src.length < 30) return null;
-    const h = [];
-    for (let t = src[0].t, i = 0; t <= src[src.length - 1].t; t += 0.02) { while (i < src.length - 2 && src[i + 1].t < t) i++; const a = src[i], b = src[i + 1]; h.push({ t, v: a.v + (b.v - a.v) * Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t || 1))) }); }
-    const v = h.map(p => p.v), k = 1;
-    const sm = v.map((_, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - k); j <= Math.min(v.length - 1, i + k); j++) { s += v[j]; n++; } return s / n; });
-    const mean = sm.reduce((a, b) => a + b) / sm.length, mx = Math.max(...sm), mn = Math.min(...sm);
+    // 가운데 높이를 올라가며 지나는 때를 센다(±15 % 여유를 두어 잡음으로 두 번 세지 않음)
+    const h = this.hist; if (h.length < 30) return null;
+    const v = h.map(p => p.v), mx = Math.max(...v), mn = Math.min(...v);
     if (mx - mn < 0.25 * mx) return null;                      // 변화가 작으면 맥놀이가 아님
-    const peaks = [];
-    for (let i = 1; i < sm.length - 1; i++)
-      if (sm[i] > sm[i - 1] && sm[i] >= sm[i + 1] && sm[i] > mean && (!peaks.length || h[i].t - h[peaks[peaks.length - 1]].t > 0.1)) peaks.push(i);
-    if (peaks.length < 3) return null;
-    return (peaks.length - 1) / (h[peaks[peaks.length - 1]].t - h[peaks[0]].t);
+    const mid = (mx + mn) / 2, hy = 0.15 * (mx - mn), up = [];
+    let low = false;
+    for (let i = 0; i < h.length; i++) {
+      if (v[i] < mid - hy) low = true;
+      else if (low && v[i] > mid + hy) { up.push(h[i].t); low = false; }
+    }
+    if (up.length < 3) return null;
+    const f = (up.length - 1) / (up[up.length - 1] - up[0]), dt = (h[h.length - 1].t - h[0].t) / (h.length - 1);
+    return f * dt > 0.21 ? null : f;                           // 맥놀이 한 번에 표본이 5개 미만이면 믿을 수 없음
   },
   frame() {
     const A = num('bA'), B = num('bB'), df = Math.abs(A - B);
@@ -626,7 +626,7 @@ tabs.dop = {
       if (dTone.on) { dTone.stop(); $('dGo').textContent = '▶ 소리 내기'; $('dGo').classList.remove('on'); return; }
       await dTone.start(num('dF'), 'sine', volOf('dV')); $('dGo').textContent = '■ 멈춤'; $('dGo').classList.add('on');
     });
-    $('dF').addEventListener('input', () => dTone.freq(num('dF')));
+    $('dF').addEventListener('input', () => { dTone.freq(num('dF')); this.fRef = null; this.refAcc = null; $('dRefV').textContent = '—'; });
     $('dV').addEventListener('input', () => dTone.vol(volOf('dV')));
     $('dRef').addEventListener('click', () => {
       if (!mic) { $('dRefV').textContent = '마이크를 켜세요'; return; }
@@ -635,7 +635,7 @@ tabs.dop = {
     $('dClr').addEventListener('click', () => { this.data = []; });
     $('dCsv').addEventListener('click', () => {
       const t0 = this.data.length ? this.data[0].t : 0;
-      download('doppler.csv', '시간(s),측정 주파수(Hz),기준 주파수(Hz)\n' + this.data.filter(p => p.f != null).map(p => `${(p.t - t0).toFixed(3)},${p.f.toFixed(2)},${this.fRef ? this.fRef.toFixed(2) : ''}`).join('\n'));
+      download('doppler.csv', '시간(s),측정 주파수(Hz),기준 주파수(Hz)\n' + this.data.filter(p => p.f != null).map(p => `${(p.t - t0).toFixed(3)},${p.f.toFixed(2)},${p.ref ? p.ref.toFixed(2) : ''}`).join('\n'));
     });
     ['dMode', 'dVo', 'dVs', 'dF'].forEach(id => $(id).addEventListener('input', () => this.calc()));
   },
@@ -663,7 +663,7 @@ tabs.dop = {
     if (mic) {
       const c = this.refAcc ? f0 : this.fRef || f0, lo = c - band, hi = c + band, p = findPeak(lo, hi);   // 새 기준 측정은 입력 진동수 근처에서
       if (p.db - bandMedian(lo, hi) > 12 && p.db > -90) obs = p.f;     // 잡음보다 충분히 클 때만 인정
-      this.data.push({ t, f: obs }); while (this.data.length && this.data[0].t < t - 60) this.data.shift();
+      this.data.push({ t, f: obs, ref: this.fRef }); while (this.data.length && this.data[0].t < t - 60) this.data.shift();
     }
     if (this.refAcc) {
       if (obs != null) this.refAcc.v.push(obs);

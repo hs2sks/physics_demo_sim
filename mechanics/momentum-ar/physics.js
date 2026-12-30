@@ -48,11 +48,10 @@ const lim = END - L / 2;
 function resolve(s) {
   const { A, B } = s, e = s.e;
   const vA = A.v, vB = B.v, m = A.m + B.m;
-  s.pre = { vA, vB };
+  if (!s.collided) s.pre = { vA, vB };
   A.v = ((A.m - e * B.m) * vA + (1 + e) * B.m * vB) / m;
   B.v = ((B.m - e * A.m) * vB + (1 + e) * A.m * vA) / m;
-  s.post = { vA: A.v, vB: B.v };
-  s.evN = s.n;
+  if (!s.collided) { s.post = { vA: A.v, vB: B.v }; s.evN = s.n; }
 }
 
 export function step(s, P) {
@@ -74,7 +73,7 @@ export function step(s, P) {
   }
   A.x += A.v * DT; B.x += B.v * DT;
   // 충돌
-  if (!s.collided && P.mode !== 'sep') {
+  if (!s.coupled && P.mode !== 'sep') {
     if (B.x - A.x - L <= 0 && A.v > B.v) {
       resolve(s);
       A.x = B.x - L;                 // 겹친 만큼 되돌려 맞닿게 한다
@@ -84,8 +83,12 @@ export function step(s, P) {
   }
   // 트랙 끝 블록
   for (const c of [A, B]) {
-    if (c.x > lim) { c.x = lim; c.v = 0; }
-    if (c.x < -lim) { c.x = -lim; c.v = 0; }
+    if (c.x >= lim) { c.x = lim; c.v = 0; }
+    if (c.x <= -lim) { c.x = -lim; c.v = 0; }
+  }
+  if (s.coupled || B.x - A.x <= L) {
+    if (B.x === lim) { A.x = lim - L; if (s.coupled || A.v > 0) A.v = 0; }
+    if (A.x === -lim) { B.x = -lim + L; if (s.coupled || B.v < 0) B.v = 0; }
   }
   if (s.n % TICK_N === 0) { s.tickA.push(A.x); s.tickB.push(B.x); }
   const ka = s.evN == null ? null : Math.floor((s.evN - 1) / TICK_N);

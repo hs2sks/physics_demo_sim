@@ -958,11 +958,15 @@ const PH = {
 /* 시드 난수 (표를 다시 그려도 값이 바뀌지 않게) */
 function rng(seed) { let a = Math.imul((seed >>> 0) ^ 0x9E3779B9, 2654435761) >>> 0; a ^= a >>> 15; a = Math.imul(a, 2246822519) >>> 0; a ^= a >>> 13; const next = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; for (let i = 0; i < 4; i++) next(); return next; }
 function gauss(r) { let u = 0; while (u === 0) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * r()); }
-function stopwatch(sol, n, r) { return Math.round((n * sol.T * (1 + NOISE.kap * n * gauss(r)) + NOISE.sig * gauss(r)) * 100) / 100; }
+function stopwatch(sol, n, r) {
+  let t;
+  do { t = Math.round((n * sol.T * (1 + NOISE.kap * n * gauss(r)) + NOISE.sig * gauss(r)) * 100) / 100; } while (t <= 0);
+  return t;
+}
 
 /* 기록표 */
 const LAB = { rows: [], cnt: 0, last: null };
-const keyOf = (M, m, L) => M.toFixed(4) + '|' + m.toFixed(4) + '|' + L.toFixed(3);
+const keyOf = (M, m, L, n) => M.toFixed(4) + '|' + m.toFixed(4) + '|' + L.toFixed(3) + '|' + n;
 function addRun(M, m, L, n, eps = LAB_EPS) {
   const s = PH.sol(M, m, L, eps); if (!s) return null;
   const t = stopwatch(s, n, rng(7001 + 7919 * (LAB.cnt++)));
@@ -971,7 +975,7 @@ function addRun(M, m, L, n, eps = LAB_EPS) {
 }
 function aggregate(rows) {
   const mp = new Map();
-  rows.forEach(r => { const k = keyOf(r.M, r.m, r.L); let g = mp.get(k); if (!g) { g = { M: r.M, m: r.m, L: r.L, n: r.n, th: r.th, Ts: [] }; mp.set(k, g); } g.Ts.push(r.T); });
+  rows.forEach(r => { const k = keyOf(r.M, r.m, r.L, r.n); let g = mp.get(k); if (!g) { g = { M: r.M, m: r.m, L: r.L, n: r.n, th: r.th, Ts: [] }; mp.set(k, g); } g.Ts.push(r.T); });
   return [...mp.values()].map(g => { const k = g.Ts.length, mean = g.Ts.reduce((a, b) => a + b, 0) / k, sd = k > 1 ? Math.sqrt(g.Ts.reduce((a, b) => a + (b - mean) ** 2, 0) / (k - 1)) : NaN; return { M: g.M, m: g.m, L: g.L, n: g.n, th: g.th, k, T: mean, sd }; });
 }
 /* 예시 데이터: 가상 학생이 계열 3개를 조건당 3번씩 10회전으로 잰 결과 */
@@ -1012,7 +1016,7 @@ function linfit(xs, ys) {
   const n = xs.length, sx = xs.reduce((a, b) => a + b, 0), sy = ys.reduce((a, b) => a + b, 0);
   const sxx = xs.reduce((a, b) => a + b * b, 0), sxy = xs.reduce((a, x, i) => a + x * ys[i], 0), syy = ys.reduce((a, b) => a + b * b, 0);
   const b = (n * sxy - sx * sy) / (n * sxx - sx * sx), a = (sy - b * sx) / n;
-  const r = (n * sxy - sx * sy) / Math.sqrt((n * sxx - sx * sx) * (n * syy - sy * sy));
+  const r = ys.every(y => y === ys[0]) ? NaN : (n * sxy - sx * sy) / Math.sqrt((n * sxx - sx * sx) * (n * syy - sy * sy));
   return { a, b, r2: r * r };
 }
 const loglog = (xs, ys) => linfit(xs.map(Math.log), ys.map(Math.log)).b;
@@ -1050,7 +1054,7 @@ function arrow(ctx, x0, y0, x1, y1, col, lw = 3) {
 }
 function disc(ctx, x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
 function rrect(ctx, x, y, w, h, r, fill, stroke) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); } }
-const f1 = x => (+x).toFixed(1), f2 = x => (+x).toFixed(2), f3 = x => (+x).toFixed(3), pc = x => (100 * x).toFixed(1) + ' %';
+const f1 = x => (+x).toFixed(1), f2 = x => (+x).toFixed(2), f3 = x => Number.isFinite(+x) ? (+x).toFixed(3) : '—', pc = x => (100 * x).toFixed(1) + ' %';
 function nice(lo, hi, n = 5) { const span = (hi - lo) || 1, raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p, st = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p, a = Math.floor(lo / st + 1e-9) * st, b = Math.ceil(hi / st - 1e-9) * st, t = []; for (let v = a; v <= b + st / 1e6; v += st) t.push(+v.toPrecision(6)); return { min: a, max: b, t }; }
 function plot(api, o) { const ch = api.chart; if (ch) plotCv(ch.canvas, ch.ctx, o); }
 function plotCv(cv, c2, o) {
@@ -1125,7 +1129,7 @@ function drawRig(api, o = {}) {
 
 /* ===== ① 이론 ===== */
 function drawKin(api) {
-  const P = api.P, ctx = begin(api), R = P.rk, w = TAU / P.Tk, v = w * R, a = w * w * R, F = P.mk * a, cx = 330, cy = 320, K = 250;
+  const P = api.P, ctx = begin(api), R = P.rk, w = TAU / P.Tk, v = S.cutp ? S.cutp.v : w * R, a = S.cutp ? 0 : w * w * R, F = P.mk * a, cx = 330, cy = 320, K = 250;
   const cut = P.cut === 'cut' && S.cutp;
   txt(ctx, '위에서 본 모습 (반시계 방향 회전)', 24, 34, COL.dim, 16);
   ctx.strokeStyle = COL.line; ctx.lineWidth = 1.5; ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.arc(cx, cy, R * K, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
@@ -1138,6 +1142,12 @@ function drawKin(api) {
   if (!(cut && S.cutp.off)) { arrow(ctx, x, y, x + ux * v * 70, y + uy * v * 70, COL.ok, 4); txt(ctx, 'v', x + ux * v * 70 + 8 * (ux < 0 ? -2 : 1), y + uy * v * 70 + (uy < 0 ? -8 : 16), COL.ok, 16); disc(ctx, x, y, 11, '#ff8f7a'); }
   if (cut) txt(ctx, S.cutp.off ? '마개가 화면 밖으로 날아갔다 — "줄 유지"로 되돌리면 다시 회전' : '줄이 끊어진 뒤: 알짜힘 0 → 속도 그대로 직선(접선) 운동', 24, 585, COL.ok, 17, 700);
   else txt(ctx, `배율: v 1 m/s = 70 px,  a 1 m/s² = 20 px  (r = ${f2(R)} m,  T = ${f1(P.Tk)} s)`, 24, 585, COL.dim, 14);
+  if (cut) {
+    ctx.restore();
+    api.setReadout([['v', f2(v) + ' m/s'], ['a', '0 m/s²'], ['F = m a', '0 N']]);
+    api.setNote('줄이 끊어진 뒤: 알짜힘 0 → 속도 그대로 직선(접선) 운동');
+    return;
+  }
   rrect(ctx, 650, 70, 330, 250, 10, COL.panel, COL.line);
   [['속력 v = 2πr/T', `${f2(v)} m/s`], ['각속도 ω = 2π/T', `${f2(w)} rad/s`], ['진동수 f = 1/T', `${f2(1 / P.Tk)} Hz`], ['가속도 a = v²/r', `${f2(a)} m/s²`], ['= ω²r = 4π²r/T²', `${f2(w * w * R)} m/s²`], ['구심력 F = m a', `${f2(F)} N`]].forEach((r, i) => { txt(ctx, r[0], 668, 108 + i * 38, COL.dim, 16); txt(ctx, r[1], 960, 108 + i * 38, COL.text, 18, 700, 'right'); });
   txt(ctx, '크기(속력)는 일정, 방향은 계속 변함', 668, 350, COL.ok, 15); txt(ctx, '→ 속도가 변하므로 가속도가 있다', 668, 374, COL.ok, 15); txt(ctx, '→ 가속도의 방향 = 알짜힘의 방향 = 중심', 668, 398, COL.bad, 15);
@@ -1287,16 +1297,19 @@ function drawCollapse(api) {
   const col = { F: COL.a, r: COL.b, m: COL.c, x: COL.dim };
   txt(ctx, `세 계열을 한 그래프에: y = F,  x = m r / T²   (${mine ? '내 데이터' : '예시 데이터'}, 조건 ${conds.length}개)`, 24, 34, mine ? COL.ok : COL.b, 16, 700);
   txt(ctx, '이론: F = 4π² · (m r / T²)  →  기울기 = 4π² = ' + f2(FOUR_PI2), 24, 70, COL.text, 17, 700);
+  const ratios = pts.map(t => t.y / (FOUR_PI2 * t.x));
+  const lo = Math.min(0.85, ...ratios), hi = Math.max(1.25, ...ratios);
+  const X = v => 150 + (v - lo) / (hi - lo) * 550;
   const lbl = { F: ['계열 A', COL.a], r: ['계열 B', COL.b], m: ['계열 C', COL.c] };
   ['F', 'r', 'm'].forEach((kd, i) => {
     const q = pts.filter(t => cls(t.c) === kd), kk = q.map(t => t.y / (FOUR_PI2 * t.x)); const yy = 140 + i * 70;
     txt(ctx, lbl[kd][0], 40, yy + 5, lbl[kd][1], 16, 700);
     ctx.strokeStyle = COL.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(150, yy); ctx.lineTo(700, yy); ctx.stroke();
-    const X = v => 150 + (v - 0.85) / 0.4 * 550; ctx.strokeStyle = COL.ok; ctx.beginPath(); ctx.moveTo(X(1), yy - 22); ctx.lineTo(X(1), yy + 22); ctx.stroke();
-    kk.forEach(v => disc(ctx, X(Math.min(1.25, Math.max(0.85, v))), yy, 6, lbl[kd][1]));
+    ctx.strokeStyle = COL.ok; ctx.beginPath(); ctx.moveTo(X(1), yy - 22); ctx.lineTo(X(1), yy + 22); ctx.stroke();
+    kk.forEach(v => disc(ctx, X(v), yy, 6, lbl[kd][1]));
     if (kk.length) txt(ctx, `평균 ${f3(kk.reduce((a, b) => a + b, 0) / kk.length)}`, 720, yy + 5, COL.text, 15);
   });
-  [0.9, 1.0, 1.1, 1.2].forEach(v => txt(ctx, f1(v), 150 + (v - 0.85) / 0.4 * 550, 340, COL.dim, 13, 600, 'center')); txt(ctx, '← 각 점의 F/(4π² m r/T²) : 이론이면 1.0 →', 160, 366, COL.dim, 14);
+  Array.from({ length: 5 }, (_, i) => lo + (hi - lo) * i / 4).forEach(v => txt(ctx, f2(v), X(v), 340, COL.dim, 13, 600, 'center')); txt(ctx, '← 각 점의 F/(4π² m r/T²) : 이론이면 1.0 →', 160, 366, COL.dim, 14);
   const msg = { naive: '노트 방식: F = Mg, r = L (cosθ가 서로 상쇄)', true: '보정 방식: F = Mg cosθ, r = L cosθ', mix: '혼합: F = Mg 인데 r = L cosθ (일관성 없음)' }[P.fr];
   txt(ctx, msg, 40, 420, COL.text, 17, 700);
   txt(ctx, P.fr === 'mix' ? '→ 한쪽만 보정하면 추가 가벼울수록(θ 클수록) 점이 위로 벗어난다.' : P.fr === 'true' ? '→ 같은 θ 안에서는 일관되지만 L을 고정하고 M을 바꾸면 실제 r이 변한다(통제가 깨짐).' : '→ 실제로 r은 L cosθ로 변해도 비 F/r = Mg/L 이라 L, Mg로 충분하다.', 40, 452, COL.dim, 14);
@@ -1467,7 +1480,7 @@ function buildReportHTML(withImages) {
   let an2 = '';
   ['F', 'r', 'm'].forEach(kd => { const r = an.ser[kd]; an2 += r ? `<tr><td class="l">계열 ${SERNAME[kd][0]} (${SERNAME[kd][1]})</td><td>${r.n}</td><td>${r.fits.T.r2.toFixed(3)}</td><td>${r.fits.T2.r2.toFixed(3)}</td><td>${r.fits.inv.r2.toFixed(3)}</td><td>${r.p.toFixed(2)} (기대 ${SER[kd].exp > 0 ? '+' : ''}${SER[kd].exp})</td><td>${r.slope.toFixed(3)}</td><td>${r.exp.toFixed(3)}</td><td>${(100 * r.dev).toFixed(1)} %</td><td>${r.icpt.toFixed(3)}</td></tr>` : `<tr><td class="l">계열 ${SERNAME[kd][0]} (${SERNAME[kd][1]})</td><td colspan="9" class="l blank">데이터 3점 미만</td></tr>`; });
   h += sec('5-2. 그래프 분석 (자동 계산)', `<table><tr><th class="l">계열</th><th>점</th><th>R²(T)</th><th>R²(T²)</th><th>R²(1/T²)</th><th>로그–로그 지수 p</th><th>직선 기울기</th><th>이론 기울기</th><th>차이</th><th>절편</th></tr>${an2}</table><div class="note">직선 기울기는 A: F–1/T², B·C: 크기–T² 그래프의 값. 이론 기울기는 A: 4π²mL, B: Mg/(4π²m), C: Mg/(4π²L) (마찰·θ 무시).</div>`
-    + (an.col ? `<p><b>세 계열 통합:</b> 원점 통과 기울기 k = ${an.col.k0.toFixed(2)} (이론 4π² = ${FOUR_PI2.toFixed(2)}, 차이 ${(100 * an.col.dev).toFixed(1)} %, R² = ${an.col.r2.toFixed(3)}, 조건 ${an.col.n}개)</p>` : ''));
+    + (an.col ? `<p><b>세 계열 통합:</b> 원점 통과 기울기 k = ${an.col.k0.toFixed(2)} (이론 4π² = ${FOUR_PI2.toFixed(2)}, 차이 ${(100 * an.col.dev).toFixed(1)} %, 절편 있는 직선 R² = ${f3(an.col.r2)}, 조건 ${an.col.n}개)</p>` : ''));
   if (withImages) { try { const ch = reportCharts(an); if (ch.length) h += sec('5-3. 그래프', ch.map(c => `<div class="fig"><img src="${c.url}" alt=""><div>${esc(c.title)}</div></div>`).join('')); } catch (e) { } }
   h += `<section><h2>6. 해석</h2>` + RQ.filter(s => s.k !== 'concl').map(s => `<h3 style="font-size:14px;margin:12px 0 4px">${s.h}</h3><div class="ans">${ans(s.k)}</div>`).join('') + '</section>';
   h += sec(RQ[RQ.length - 1].h, `<div class="ans">${ans('concl')}</div>`);

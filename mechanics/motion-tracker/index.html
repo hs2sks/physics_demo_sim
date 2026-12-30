@@ -222,7 +222,7 @@ function vh() { return vid.videoHeight || 360; }
 /* ---------- 입력 장치 ---------- */
 function resetSource() {
   S.token++; S.samples = []; S.lost = 0; S.rec = false; S.det = null; S.lastDet = null; S.an = null;
-  S.cal = { pts: [], mpp: null }; S.origin = null; S.bg = null; S.lastT = -1;
+  S.cal = { pts: [], mpp: null }; S.origin = null; S.bg = null; S.lastFrame = null; S.lastT = -1;
   updRecUI(); renderAll();
 }
 function fitCanvas() {
@@ -288,6 +288,11 @@ function frameTime(meta) {
   return performance.now() / 1000;
 }
 function frame(meta) {
+  if (!meta && S.mode === 'live') {
+    const id = vid.getVideoPlaybackQuality?.().totalVideoFrames || vid.webkitDecodedFrameCount || vid.currentTime;
+    if (id === S.lastFrame) return;
+    S.lastFrame = id;
+  }
   const t = frameTime(meta);
   if (t === S.lastT) return;                        // 같은 프레임 중복 처리 방지
   const wall = performance.now();
@@ -295,8 +300,8 @@ function frame(meta) {
   S.lastWall = wall; S.lastT = t;
   S.det = detect();
   if (S.rec) {
-    if (S.det) S.samples.push({ t, x: S.det.x, y: S.det.y });
-    else S.lost++;
+    if (!S.det) S.lost++;
+    else if (!S.samples.length || t > S.samples[S.samples.length - 1].t) S.samples.push({ t, x: S.det.x, y: S.det.y });
     if (S.samples.length % 4 === 0) { S.an = analyze(); renderResults(false); }
     updRecUI();
   }
@@ -416,7 +421,7 @@ function draw() {
   if (c.length) {
     ctx.strokeStyle = '#38bdf8'; ctx.fillStyle = '#38bdf8';
     c.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, 5 * u, 0, 7); ctx.fill(); });
-    if (c.length === 2) {
+    if (c.length === 2 && S.cal.mpp) {
       ctx.beginPath(); ctx.moveTo(c[0].x, c[0].y); ctx.lineTo(c[1].x, c[1].y); ctx.stroke();
       ctx.fillText($('calLen').value + ' m', (c[0].x + c[1].x) / 2 + 6 * u, (c[0].y + c[1].y) / 2 - 6 * u);
     }
@@ -477,7 +482,7 @@ function analyze() {
   const med = dts.slice().sort((p, q) => p - q)[dts.length >> 1] || 0.033, gap = Math.max(0.15, 4 * med);
   const segS = new Array(n), segE = new Array(n), gapBefore = new Array(n).fill(false);
   for (let s = 0, i = 1; i <= n; i++) if (i === n || T[i] - T[i - 1] > gap) { for (let j = s; j < i; j++) { segS[j] = s; segE[j] = i - 1; } if (i < n) gapBefore[i] = true; s = i; }
-  const out = { t: T, xr: X, yr: Y, x: [], y: [], vx: [], vy: [], ax: [], ay: [], sp: [], n, dur, sel: { lo, hi }, w, gapBefore };
+  const out = { t: T, xr: X, yr: Y, x: [], y: [], vx: [], vy: [], ax: [], ay: [], sp: [], n, dur: T[n - 1] - T[0], sel: { lo, hi }, w, gapBefore };
   for (let i = 0; i < n; i++) {
     const len = segE[i] - segS[i] + 1; let ww = Math.min(w, len % 2 ? len : len - 1);
     if (ww < 3) { out.x.push(X[i]); out.y.push(Y[i]); out.vx.push(NaN); out.vy.push(NaN); out.ax.push(NaN); out.ay.push(NaN); out.sp.push(NaN); continue; }
@@ -497,7 +502,12 @@ function analyze() {
   };
   out.gx = gf(X); out.gy = gf(Y);
   const spv = out.sp.filter(isFinite);
-  out.spMean = spv.length ? spv.reduce((s, v) => s + v, 0) / spv.length : NaN;
+  let distance = 0, elapsed = 0;
+  for (let i = 1; i < n; i++) if (!gapBefore[i] && isFinite(out.sp[i - 1]) && isFinite(out.sp[i])) {
+    const dt = T[i] - T[i - 1];
+    distance += (out.sp[i - 1] + out.sp[i]) * dt / 2; elapsed += dt;
+  }
+  out.spMean = elapsed ? distance / elapsed : NaN;
   out.spMax = spv.length ? Math.max(...spv) : NaN;
   return out;
 }
@@ -632,7 +642,7 @@ cv.addEventListener('click', e => {
     stepOnce();
     msg(S.det ? '물체를 인식했어요. 원이 엉뚱한 곳이면 허용 범위를 줄이거나 분홍색 보기로 확인하세요.' : '이 색과 비슷한 부분을 못 찾았어요. 허용 범위를 늘려 보세요.', !S.det);
   } else if (S.click === 'cal') {
-    if (S.cal.pts.length >= 2) S.cal.pts = [];
+    if (S.cal.pts.length >= 2) { S.cal.pts = []; S.cal.mpp = null; }
     S.cal.pts.push(p);
     if (S.cal.pts.length === 2) applyCal(); else msg('보정: 두 번째 점을 눌러 주세요.');
     renderAll();
@@ -643,8 +653,9 @@ cv.addEventListener('click', e => {
 function applyCal() {
   const [a, b] = S.cal.pts, len = +$('calLen').value, d = Math.hypot(a.x - b.x, a.y - b.y);
   if (d > 2 && len > 0) { S.cal.mpp = len / d; msg('길이 보정 완료: ' + d.toFixed(0) + ' px = ' + len + ' m.'); }
+  else { S.cal.mpp = null; msg('길이 보정 실패. 두 점의 간격과 기준 길이를 확인하세요.', true); }
 }
-document.querySelectorAll('input[name=clk]').forEach(r => r.addEventListener('change', () => { S.click = r.value; if (S.click === 'cal') { S.cal.pts = []; msg('보정: 길이를 아는 두 점을 차례로 누르세요.'); } }));
+document.querySelectorAll('input[name=clk]').forEach(r => r.addEventListener('change', () => { S.click = r.value; if (S.click === 'cal') { S.cal.pts = []; S.cal.mpp = null; renderAll(); msg('보정: 길이를 아는 두 점을 차례로 누르세요.'); } }));
 function syncTrk() {
   const m = document.querySelector('input[name=trk]:checked').value;
   $('colorBox').classList.toggle('hide', m !== 'color'); $('motionBox').classList.toggle('hide', m !== 'motion');
@@ -670,7 +681,7 @@ $('playBtn').addEventListener('click', () => { if (vid.paused) vid.play(); else 
 vid.addEventListener('play', () => { $('playBtn').textContent = '⏸ 일시정지'; });
 vid.addEventListener('pause', () => { $('playBtn').textContent = '▶ 재생'; });
 let seeking = false;
-$('seek').addEventListener('input', () => { seeking = true; vid.currentTime = $('seek').value / 1000 * (vid.duration || 0); });
+$('seek').addEventListener('input', () => { if (S.rec) stopRec(); seeking = true; vid.currentTime = $('seek').value / 1000 * (vid.duration || 0); });
 vid.addEventListener('seeked', () => { seeking = false; if (S.mode === 'file' && !S.rec) { S.lastT = -1; stepOnce(); } });
 vid.addEventListener('ended', () => { if (S.mode === 'file' && S.rec) stopRec(); });
 $('autoBtn').addEventListener('click', () => {

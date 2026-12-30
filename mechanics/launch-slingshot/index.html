@@ -388,7 +388,7 @@ const WS_CONFIG = {
    "section": "슬링샷 도전 게임",
    "desc": "우주선이 행성으로 날아가고 있습니다. 슬라이더로 행성의 어디를 지나갈지 정하고 🚀 발사를 누르세요. 목표 속력(노란 눈금)을 넘기면 성공입니다. 슬라이더의 오른쪽(+)은 행성 뒤쪽, 왼쪽(−)은 앞쪽입니다.",
    "misconception_title": "오개념: 행성에 가까이만 가면 슬링샷은 저절로 된다",
-   "misconception": "뒤쪽인지 앞쪽인지, 얼마나 가까운지에 따라 가속·감속·충돌·효과 없음으로 갈린다. 게다가 실제로는 슬라이더의 이 작은 범위를 수억 km 밖에서 정확히 맞혀야 한다. 단계를 올릴수록 성공하는 위치가 좁아지고, 가벼운 행성은 성공할 수 없다.",
+   "misconception": "뒤쪽인지 앞쪽인지, 얼마나 가까운지에 따라 가속·감속·충돌·효과 없음으로 갈린다. 게다가 실제로는 슬라이더의 이 작은 범위를 수억 km 밖에서 정확히 맞혀야 한다. 목성에서 목표 속력을 높이면 성공하는 위치가 좁아지고, 5단계 지구에서는 목표에 도달할 수 없다.",
    "formula": [
     {
      "eq_html": "탈출 속력 v_esc = √2 × (그 거리에서의 원궤도 속력)",
@@ -600,13 +600,13 @@ function launchState(vr, angDeg) { // 발사점 (1, 0) AU, 접선은 +y, 바깥�
   const s = vr * VC, a = angDeg * DEG; return { x: 1, y: 0, vx: s * Math.sin(a), vy: s * Math.cos(a) };
 }
 function orbitOf(st) { // 해석적 궤도 요소
-  const r = Math.hypot(st.x, st.y), v2 = st.vx * st.vx + st.vy * st.vy, eps = 0.5 * v2 - GM / r, h = st.x * st.vy - st.y * st.vx;
+  const r = Math.hypot(st.x, st.y), v2 = st.vx * st.vx + st.vy * st.vy, energy = 0.5 * v2 - GM / r, eps = Math.abs(energy) < 1e-12 * GM / r ? 0 : energy, h = st.x * st.vy - st.y * st.vx;
   const ex = ((v2 - GM / r) * st.x - (st.x * st.vx + st.y * st.vy) * st.vx) / GM, ey = ((v2 - GM / r) * st.y - (st.x * st.vx + st.y * st.vy) * st.vy) / GM;
   const e = Math.hypot(ex, ey), p = h * h / GM, w = Math.atan2(ey, ex);
-  let kind = e < 0.004 ? '원' : e < 0.996 ? '타원' : e <= 1.004 ? '포물선' : '쌍곡선';
+  let kind = e < 1e-12 ? '원' : eps < 0 ? '타원' : eps === 0 ? '포물선' : '쌍곡선';
   if (Math.abs(h) < 1e-6) kind = eps < 0 ? '직선 낙하(타원의 극한)' : '직선 탈출';
   const out = { r, eps, h, e, p, w, kind, a: eps < 0 ? -GM / (2 * eps) : Infinity };
-  out.rp = Math.abs(h) < 1e-6 ? 0 : p / (1 + e); out.ra = e < 1 ? p / (1 - e) : Infinity; out.T = eps < 0 ? Math.pow(out.a, 1.5) : Infinity; // 케플러 제3법칙, yr
+  out.rp = Math.abs(h) < 1e-6 ? 0 : p / (1 + e); out.ra = out.a * (1 + e); out.T = eps < 0 && Math.abs(h) >= 1e-6 ? Math.pow(out.a, 1.5) : Infinity; // 케플러 제3법칙, yr
   return out;
 }
 function accel(x, y) { const r2 = x * x + y * y, r3 = r2 * Math.sqrt(r2); return [-GM * x / r3, -GM * y / r3]; }
@@ -656,7 +656,7 @@ function drawLaunch(api) {
   text(ctx, '지구 궤도(1 AU)', X(-0.72) - 40, Y(-0.72) + 18, COL.dim, 12);
   // 해석적 궤도(점선) — 원뿔곡선
   const pts = conicPoints(o, Rv * 1.25);
-  ctx.strokeStyle = o.eps < 0 ? COL.area : o.e <= 1.004 ? COL.F : COL.net; ctx.lineWidth = 2; ctx.setLineDash([2, 5]); ctx.beginPath(); let pen = false;
+  ctx.strokeStyle = o.eps < 0 ? COL.area : o.eps === 0 ? COL.F : COL.net; ctx.lineWidth = 2; ctx.setLineDash([2, 5]); ctx.beginPath(); let pen = false;
   pts.forEach(p => { if (!p) { pen = false; return; } pen ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])); pen = true; }); ctx.stroke(); ctx.setLineDash([]);
   if (o.p < 1e-9) { ctx.strokeStyle = COL.net; ctx.lineWidth = 2; ctx.setLineDash([2, 5]); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(X(Rv * 1.2), Y(0)); ctx.stroke(); ctx.setLineDash([]); }
   star(ctx, cx, cy, 10); text(ctx, '태양', cx - 14, cy + 28, COL.sun, 13);
@@ -674,7 +674,7 @@ function drawLaunch(api) {
   const dr = S.st ? Math.hypot(S.st.x, S.st.y) : 1, v2 = S.st.vx * S.st.vx + S.st.vy * S.st.vy, vk = Math.sqrt(v2) * KMS;
   const K = 0.5 * vk * vk, U = -GM * 0 - (GM / dr) * KMS * KMS, E = K + U; // MJ/kg
   api.setStatus(S.done || `t = ${f2(S.t)} yr — 거리 ${f2(dr)} AU, 속력 ${f1(vk)} km/s`);
-  const Tstr = o.T === Infinity ? '—(열린 궤도)' : (o.T < 10 ? f2(o.T) : f1(o.T)) + ' yr';
+  const Tstr = Math.abs(o.h) < 1e-6 ? '—(직선 운동)' : o.T === Infinity ? '—(열린 궤도)' : (o.T < 10 ? f2(o.T) : f1(o.T)) + ' yr';
   api.setReadout([['궤도 종류', o.kind], ['이심률 e', f3(o.e)], ['역학적 에너지 E (MJ/kg)', f1(0.5 * (P.vr * VC_KMS) ** 2 - GM * KMS * KMS)], ['v꜀ · v_esc (1 AU)', `${f1(VC_KMS)} · ${f1(VESC_KMS)} km/s`],
     ['근일점 · 원일점', `${f2(o.rp)} · ${o.ra === Infinity ? '∞' : f2(o.ra)} AU`], ['공전 주기 (제3법칙)', Tstr], ['지금 거리 · 속력', `${f2(dr)} AU · ${f1(vk)} km/s`], ['K · U (MJ/kg)', `${f1(K)} · ${f1(U)}`], ['K + U (일정)', f1(E)]]);
   api.setNote('태양만 있고 다른 천체·공기저항·행성 섭동은 없는 이체 문제이다. 에너지 E의 부호가 궤도 종류를 정한다: E<0 묶인 궤도(원·타원), E=0 포물선, E>0 쌍곡선(탈출). 속력이 v_esc 이상이면 방향과 관계없이 탈출한다(태양에 부딪히지 않는 한). 슬라이더의 1.41 v꜀는 √2 = 1.4142보다 조금 작아서 아주 긴 타원(주기 수백 년)이다. 정확한 탈출 속력은 대표 값 단추로 설정한다.');
@@ -757,9 +757,15 @@ const SIM = {
     T.push(['한 주기(해석적 T) 뒤 출발점으로 복귀', back < 2e-3, back.toExponential(1) + ' AU']);
     /* --- ② 앞쪽/뒤쪽 비교, ③ 도전 --- */
     const Ej = encSetup(ENC_PL.jup, 16), a0 = encAnalytic(Ej, 6, true), a1 = encAnalytic(Ej, 6, false), s0 = encSim(Ej, 6, true), s1 = encSim(Ej, 6, false);
-    T.push(['뒤쪽 통과는 가속, 앞쪽 통과는 감속 (해석·수치 모두)', a0.vout > 16 && a1.vout < 16 && s0.vend > 16 && s1.vend < 16, `뒤 ${f1(a0.vout)}/${f1(s0.vend)}, 앞 ${f1(a1.vout)}/${f1(s1.vend)} km/s`]);
-    T.push(['수치 경로(행성에서 100 R 떨어진 곳)와 해석적 결과가 5% 이내', Math.abs(s0.vend - a0.vout) / a0.vout < 0.05 && Math.abs(s1.vend - a1.vout) / a1.vout < 0.05, `${(100 * Math.abs(s0.vend - a0.vout) / a0.vout).toFixed(1)}%, ${(100 * Math.abs(s1.vend - a1.vout) / a1.vout).toFixed(1)}%`]);
-    const uu = Math.hypot(Ej.ux, Ej.uy), uo = [s0, s1].map(r => Math.hypot(r.s[r.s.length - 1][4] - Ej.U, r.s[r.s.length - 1][5])); T.push(['행성 기준 속력은 만남 전후 같다 (±3%)', uo.every(x => Math.abs(x - uu) / uu < 0.03), `${f1(uu)} → ${uo.map(f1).join(', ')} km/s`]);
+    // 수치 경로 끝의 속도 방향을 사용하고 남은 중력 퍼텐셜 에너지를 반영한다.
+    const [va, vb] = [s0, s1].map(run => {
+      const [, x, y, , vx, vy] = run.s[run.s.length - 1], u = Math.hypot(vx - Ej.U, vy);
+      const scale = Math.sqrt(1 - 2 * Ej.pl.gm / (Math.hypot(x, y) * u * u));
+      return Math.hypot(Ej.U + (vx - Ej.U) * scale, vy * scale);
+    });
+    T.push(['뒤쪽 통과는 가속, 앞쪽 통과는 감속 (해석·수치 모두)', a0.vout > 16 && a1.vout < 16 && va > 16 && vb < 16, `뒤 ${f1(a0.vout)}/${f1(va)}, 앞 ${f1(a1.vout)}/${f1(vb)} km/s`]);
+    T.push(['수치 경로(100 R에서 무한원 속력으로 환산)와 해석적 결과가 5% 이내', Math.abs(va - a0.vout) / a0.vout < 0.05 && Math.abs(vb - a1.vout) / a1.vout < 0.05, `${(100 * Math.abs(va - a0.vout) / a0.vout).toFixed(1)}%, ${(100 * Math.abs(vb - a1.vout) / a1.vout).toFixed(1)}%`]);
+    const uu = Math.hypot(s0.s[0][4] - Ej.U, s0.s[0][5]), uo = [s0, s1].map(r => Math.hypot(r.s[r.s.length - 1][4] - Ej.U, r.s[r.s.length - 1][5])); T.push(['행성 기준 속력은 만남 전후 같다 (±3%)', uo.every(x => Math.abs(x - uu) / uu < 0.03), `${f1(uu)} → ${uo.map(f1).join(', ')} km/s`]);
     let gmax = 0; for (const k of Object.keys(ENC_PL)) for (let v = 4; v <= 40; v += 4) for (let b = 1.2; b <= 40; b += 4) { const E2 = encSetup(ENC_PL[k], v), q = encAnalytic(E2, b, true); if (!q.crash) gmax = Math.max(gmax, (q.vout - v) / (2 * E2.U)); }
     T.push(['한 번에 얻는 속력 증가는 2U 이내', gmax <= 1 + 1e-9, '최대 ' + f3(gmax) + ' × 2U']);
     const win = (k, v, tg) => { const E2 = encSetup(ENC_PL[k], v); let n = 0; for (let b = 0.5; b <= 40; b += 0.5) { const q = encAnalytic(E2, b, true); if (!q.crash && q.vout >= tg) n++; } return n * 0.5; };
@@ -782,7 +788,7 @@ const SIM = {
     const again = gameSim({ D: 0.9, v: 9.5, ang: -1, keep: true, Tmax: 16, dtmax: 0.01 }); T.push(['게임: 같은 입력이면 같은 결과 (재현성)', again.E === ok1.E && again.t === ok1.t, '']);
     const gfin = [[0, 5, -60, 0, -180], [20, 10, 60, 0.3, 180], [10, 7.5, 0, 0.15, 0]].every(([D, v, a, dv, ph]) => { const r = gameSim({ D, v, ang: a, dvc: dv, phic: ph, keep: true, Tmax: 16, dtmax: 0.01 }); return Number.isFinite(r.E) && Number.isFinite(r.r) && r.path.every(q => Number.isFinite(q[1]) && Number.isFinite(q[2])); });
     T.push(['게임: 슬라이더 양 끝값에서 NaN·Infinity 없음', gfin, '']);
-    const fin = [[0.2, -90], [1.6, 90], [1, 0]].every(([v, a]) => { const q = orbitOf(launchState(v, a)); return [q.e, q.eps, q.p].every(Number.isFinite); }) && Object.keys(ENC_PL).every(k => [[8, 2], [40, 40], [40, 0.5]].every(([v, b]) => [true, false].every(bh => { const r = encSim(encSetup(ENC_PL[k], v), b, bh); return Number.isFinite(r.vend) && r.s.every(q => q.every(Number.isFinite)); })));
+    const fin = [[0.2, -90], [1.6, 90], [1, 0]].every(([v, a]) => { const q = orbitOf(launchState(v, a)); return [q.e, q.eps, q.p].every(Number.isFinite); }) && Object.keys(ENC_PL).every(k => [[8, 2], [40, 40], [40, 0.5]].every(([v, b]) => [true, false].every(bh => { const r = encSim(encSetup(ENC_PL[k], v), b, bh); return (r.crash ? r.vend === null : Number.isFinite(r.vend)) && r.s.every(q => q.every(Number.isFinite)); })));
     T.push(['슬라이더 양 끝값에서 NaN·Infinity 없음', fin, '']);
     return T;
   },
@@ -804,7 +810,11 @@ function encAnalytic(E, bR, behind) {
 /* 수치 경로: 행성 기준에서 RK4. 반환: 샘플 [t(s), rx, ry (km, 행성 기준), speedSun(km/s), vxSun, vySun] */
 function encSim(E, bR, behind, Lk = 100) {
   const pl = E.pl, gm = pl.gm, R = pl.R, L = Lk * R, b = bR * R, ex = E.ux / E.u, ey = E.uy / E.u, nx = -ey, ny = ex, sgn = E.th >= 0 ? 1 : -1, s = behind ? sgn : -sgn;
-  let x = -L * ex + s * b * nx, y = -L * ey + s * b * ny, vx = E.ux, vy = E.uy, t = 0; const out = [], T = 2 * L / E.u, dts = T / 420; let next = 0, crash = false, tmin = 0, dmin = 1e99;
+  // 입사 방향과 s·법선 좌표에서 이심률 벡터는 (1, β), 각운동량은 −sbu이다.
+  const beta = b * E.u ** 2 / gm, ecc = Math.hypot(1, beta), c = (b * beta / L - 1) / ecc, sn = Math.sqrt(1 - c * c);
+  const rx = (c - beta * sn) / ecc, ry = (beta * c + sn) / ecc;
+  const ve = E.u * (1 + ry / beta), vn = -s * E.u * (1 + rx) / beta;
+  let x = L * (rx * ex + s * ry * nx), y = L * (rx * ey + s * ry * ny), vx = ve * ex + vn * nx, vy = ve * ey + vn * ny, t = 0; const out = [], T = 2 * L / E.u, dts = T / 420; let next = 0, crash = false, tmin = 0, dmin = 1e99;
   const acc = (x, y) => { const r2 = x * x + y * y, r3 = r2 * Math.sqrt(r2); return [-gm * x / r3, -gm * y / r3]; };
   for (let n = 0; n < 200000; n++) {
     const d = Math.hypot(x, y); if (d < dmin) { dmin = d; tmin = t; }
@@ -817,7 +827,7 @@ function encSim(E, bR, behind, Lk = 100) {
     const x4 = x + dt * vx3, y4 = y + dt * vy3, vx4 = vx + dt * a3[0], vy4 = vy + dt * a3[1], a4 = acc(x4, y4);
     x += dt / 6 * (vx + 2 * vx2 + 2 * vx3 + vx4); y += dt / 6 * (vy + 2 * vy2 + 2 * vy3 + vy4); vx += dt / 6 * (a1[0] + 2 * a2[0] + 2 * a3[0] + a4[0]); vy += dt / 6 * (a1[1] + 2 * a2[1] + 2 * a3[1] + a4[1]); t += dt;
   }
-  const last = out[out.length - 1]; return { s: out, crash, tc: tmin, T: last[0], vend: last[3], dmin };
+  const last = out[out.length - 1]; return { s: out, crash, tc: tmin, T: last[0], vend: crash ? null : encAnalytic(E, bR, behind).vout, dmin };
 }
 /* 태양 기준 위치: 행성은 +x 방향으로 U로 움직이고 가장 가까워지는 순간 (0,0)에 있다 */
 function encSunPos(E, run, i) { const q = run.s[i]; return [E.U * (q[0] - run.tc) + q[1], q[2]]; }
@@ -849,15 +859,15 @@ function encKey(P) { return [P.ep, P.ev, P.eb].join('|'); }
 function encPrep(P) {
   const E = encSetup(ENC_PL[P.ep], P.ev); ENC.E = E; ENC.key = P.ep; ENC.A = encSim(E, P.eb, true); ENC.B = encSim(E, P.eb, false); ENC.sig = encKey(P); ENC.t = null; ENC.fin = false;
   const win = run => { const R = E.pl.R; return Math.max(run.tc - (VIEW_R * 0.9) * R / Math.max(E.vin, 3) , 0); }; ENC.ta = Math.min(win(ENC.A), win(ENC.B));
-  ENC.tb = Math.min(ENC.A.T, ENC.B.T) * 0.999;
+  ENC.tb = Math.max(ENC.A.T, ENC.B.T);
 }
-function sampleAt(run, tt) { const s = run.s; if (tt <= s[0][0]) return 0; let lo = 0, hi = s.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m][0] <= tt) lo = m; else hi = m; } return lo; }
+function sampleAt(run, tt) { const s = run.s; if (tt <= s[0][0]) return 0; if (tt >= run.T) return s.length - 1; let lo = 0, hi = s.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m][0] <= tt) lo = m; else hi = m; } return lo; }
 function camOf(w, h, R) { const top = 86, bot = 44, sc = (w * 0.47) / (VIEW_R * R); return { sc, cx: w * 0.5, cy: top + (h - top - bot) * 0.62, toX: x => w * 0.5 + x * sc, toY: y => top + (h - top - bot) * 0.62 - y * sc }; }
 function gauge(ctx, x, y, wd, label, v, v0, vmax, col, goal, goalLabel) {
   ctx.fillStyle = 'rgba(160,190,255,.18)'; ctx.fillRect(x, y, wd, 12); ctx.fillStyle = col; ctx.fillRect(x, y, wd * Math.min(1, v / vmax), 12);
   if (v0 != null) { ctx.fillStyle = '#fff'; ctx.fillRect(x + wd * v0 / vmax - 1, y - 4, 2.5, 20); }
   if (goal) { ctx.fillStyle = COL.F; ctx.fillRect(x + wd * goal / vmax - 1.5, y - 6, 3, 24); fit(ctx, goalLabel || '', x + wd * goal / vmax, y - 10, COL.F, 12, 170, 'center'); }
-  fit(ctx, label, x, y + 32, col, 19, wd * 0.62); fit(ctx, `${v.toFixed(1)} km/s`, x + wd, y + 32, COL.text, 21, wd * 0.4, 'right');
+  fit(ctx, label, x, y + 32, col, 19, wd * 0.62); fit(ctx, `${v.toFixed(goal ? 2 : 1)} km/s`, x + wd, y + 32, COL.text, 21, wd * 0.4, 'right');
 }
 /* 장면 그리기: ships=[{run,col,label,behind,speedMax}], tNow: 시뮬 시각(s) 또는 null(미리보기) */
 function drawEncScene(api, E, key, ships, tNow, opt = {}) {
@@ -880,7 +890,7 @@ function drawEncScene(api, E, key, ships, tNow, opt = {}) {
   if (pre) text(ctx, '(행성이 이 자리에 왔을 때 가장 가깝게 지나갑니다)', cm.toX(0), cm.toY(0) + Math.max(11, R * cm.sc) + 18, 'rgba(160,190,255,.7)', 12, 'center');
   // 속력 계기판
   const gw = ships.length > 1 ? (w - 48) / 2 : w - 32;
-  ships.forEach((sh, si) => { const i = pre ? 0 : sampleAt(sh.run, tNow), v = sh.run.s[i][3]; const gx = 16 + si * (gw + 16); gauge(ctx, gx, 22, gw, sh.label, v, E.vin, gmax, sh.col, opt.goal, opt.goalLabel); });
+  ships.forEach((sh, si) => { const i = pre ? 0 : sampleAt(sh.run, tNow), v = pre ? E.vin : tNow >= sh.run.T && !sh.run.crash ? sh.run.vend : sh.run.s[i][3]; const gx = 16 + si * (gw + 16); gauge(ctx, gx, 22, gw, sh.label, v, E.vin, gmax, sh.col, opt.goal, opt.goalLabel); });
   // 색 범례
   const lx = 16, ly = h - 30, lw = 150; for (let k = 0; k < lw; k++) { ctx.fillStyle = spdColor(k / lw); ctx.fillRect(lx + k, ly, 1.5, 9); } text(ctx, `느림 ${vmin.toFixed(0)}`, lx, ly - 4, COL.dim, 11); text(ctx, `빠름 ${vmax.toFixed(0)} km/s`, lx + lw, ly - 4, COL.dim, 11, 'right'); text(ctx, '경로 색 = 그 순간의 속력', lx, ly + 22, COL.dim, 11);
   return { vmin, vmax };
@@ -892,6 +902,13 @@ function drawCompare(api) {
   const ships = [{ run: A, col: '#5eead4', label: 'A호 (행성 뒤쪽)' }, { run: B, col: '#ffb86b', label: 'B호 (행성 앞쪽)' }];
   drawEncScene(api, E, ENC.key, ships, ENC.t);
   const done = ENC.t !== null && ENC.t >= ENC.tb - 1e-6, st = x => x.toFixed(1), fa = A.vend, fb = B.vend, v0 = E.vin;
+  if (A.crash || B.crash) {
+    api.setStatus('행성에 충돌');
+    api.setReadout([['행성', E.pl.name], ['두 우주선의 처음 속력', st(v0) + ' km/s'], ['A호 (뒤쪽)', '충돌'], ['B호 (앞쪽)', '충돌']]);
+    api.setNote('두 우주선 모두 행성에 충돌하므로 통과 후 속력이 없습니다.');
+    if (api.chart) drawSpeedGraph(api.chart, A, B, E, ENC.t);
+    return;
+  }
   if (done || ENC.t === null) { const ctx = api.ctx, w = api.width; const yy = api.height - 74;
     const mk = (nm, f, c, x) => { const d = f - v0; fit(ctx, `${nm} ${st(v0)} → ${st(f)} km/s  ${d >= 0 ? '▲ 빨라졌다 +' : '▼ 느려졌다 '}${st(d)}`, x, yy, c, 17, (w - 40) / 2, 'center'); };
     if (done) { ctx.fillStyle = 'rgba(15,26,51,.78)'; ctx.fillRect(8, yy - 22, w - 16, 52); mk('A호', fa, '#5eead4', w * 0.27); mk('B호', fb, '#ffb86b', w * 0.73); } }
@@ -924,10 +941,10 @@ function qStrip(P) { // 슬라이더 범위 전체의 결과 지도
 const QCOL = { crash: '#ff5d73', win: '#8be28b', weak: '#6a7894', front: '#ffb86b', short: '#ffd166' };
 function qVerdict(run, E, goal, behind, bs) {
   const v = run.vend, d = v - E.vin; if (run.crash) return { k: 'crash', t: '💥 행성에 충돌! 너무 가까웠다', c: GM_COL.bad, why: '행성 표면보다 안쪽으로 들어가면 부딪힌다. 가깝게 지날수록 많이 꺾이지만 충돌하지 않는 선까지만 가능하다.' };
-  if (v >= goal) return { k: 'win', t: `🎉 성공! ${v.toFixed(1)} km/s ≥ ${goal} km/s`, c: GM_COL.ok, why: `행성 뒤쪽으로 알맞게 가깝게 지나서 목표 속력을 넘었다. 이제 이 거리에서 태양의 중력을 벗어난다.` };
-  if (Math.abs(d) < 0.8) return { k: 'weak', t: `↗ 거의 변하지 않음 (${v.toFixed(1)} km/s)`, c: GM_COL.warn, why: '행성에서 너무 멀리 지나가서 중력의 영향이 거의 없다. 더 가깝게 지나가야 한다.' };
-  if (d < 0) return { k: 'front', t: `⤵ 느려졌다 ${E.vin.toFixed(0)} → ${v.toFixed(1)} km/s (앞쪽 통과)`, c: GM_COL.warn, why: '행성의 앞쪽으로 지나가서 행성이 뒤로 잡아당겼다. 슬라이더를 뒤쪽(+)으로 옮겨 보자.' };
-  return { k: 'short', t: `⤴ 빨라졌지만 부족 ${E.vin.toFixed(0)} → ${v.toFixed(1)} km/s (목표 ${goal})`, c: GM_COL.warn, why: '뒤쪽으로 지났지만 아직 목표에 못 미친다. 가능한 한 가깝게(충돌 직전까지) 지나가야 많이 꺾인다.' };
+  if (v >= goal) return { k: 'win', t: `🎉 성공! ${v.toFixed(2)} km/s ≥ ${goal} km/s`, c: GM_COL.ok, why: `행성 뒤쪽으로 알맞게 가깝게 지나서 목표 속력을 넘었다. 이제 이 거리에서 태양의 중력을 벗어난다.` };
+  if (Math.abs(d) < 0.8) return { k: 'weak', t: `↗ 거의 변하지 않음 (${v.toFixed(2)} km/s)`, c: GM_COL.warn, why: '행성에서 너무 멀리 지나가서 중력의 영향이 거의 없다. 더 가깝게 지나가야 한다.' };
+  if (d < 0) return { k: 'front', t: `⤵ 느려졌다 ${E.vin.toFixed(0)} → ${v.toFixed(2)} km/s (앞쪽 통과)`, c: GM_COL.warn, why: '행성의 앞쪽으로 지나가서 행성이 뒤로 잡아당겼다. 슬라이더를 뒤쪽(+)으로 옮겨 보자.' };
+  return { k: 'short', t: `⤴ 빨라졌지만 부족 ${E.vin.toFixed(0)} → ${v.toFixed(2)} km/s (목표 ${goal})`, c: GM_COL.warn, why: '뒤쪽으로 지났지만 아직 목표에 못 미친다. 가능한 한 가깝게(충돌 직전까지) 지나가야 많이 꺾인다.' };
 }
 function drawQuest(api) {
   const { ctx, P } = api; if (QUEST.sig !== P.qb + '|' + QUEST.lv || !QUEST.run) qPrep(P); const E = QUEST.E, lv = QL[QUEST.lv], run = QUEST.run, tNow = QUEST.t;
@@ -936,16 +953,17 @@ function drawQuest(api) {
   const w = api.width, h = api.height; const done = tNow !== null && tNow >= run.T - 1e-6;
   fit(ctx, `임무: ${E.pl.name} 옆을 지나 속력 ${lv[3]} km/s 이상 만들기`, 16, 76, COL.text, 15, w - 32);
   if (tNow === null || done) { ctx.fillStyle = 'rgba(15,26,51,.8)'; ctx.fillRect(8, h - 100, w - 16, 44); fit(ctx, (tNow === null ? '예상: ' : '결과: ') + v.t, w / 2, h - 71, v.c, 19, w - 32, 'center'); }
-  if (P.qh === 'on') { const strip = qStrip(P), x0 = 16, x1 = w - 16, y0 = h - 126, bw = (x1 - x0) / strip.length; strip.forEach((o, i) => { ctx.fillStyle = QCOL[o[1]]; ctx.fillRect(x0 + i * bw, y0, bw + 0.5, 8); }); const hx = x0 + (P.qb + 40) / 80 * (x1 - x0); ctx.fillStyle = '#fff'; ctx.fillRect(hx - 2, y0 - 6, 4, 20);
+  if (P.qh === 'on') { const strip = qStrip(P), x0 = 16, x1 = w - 16, y0 = h - 126, bw = (x1 - x0) / strip.length; strip.forEach((o, i) => { ctx.fillStyle = QCOL[o[1]]; ctx.fillRect(x0 + i * bw, y0, bw + 0.5, 8); }); const hx = x0 + ((P.qb + 40) * 2 + 0.5) * bw; ctx.fillStyle = '#fff'; ctx.fillRect(hx - 2, y0 - 6, 4, 20);
     text(ctx, '앞쪽(감속)', x0, y0 - 8, COL.dim, 11); text(ctx, '뒤쪽(가속)', x1, y0 - 8, COL.dim, 11, 'right'); text(ctx, '초록 = 성공', w / 2, y0 - 8, GM_COL.ok, 11, 'center'); }
   api.setStatus(tNow === null ? '슬라이더로 지나가는 위치를 고르고 🚀 발사' : done ? '비행 끝' : `비행 중 ${(tNow / 86400).toFixed(1)}일째`);
-  api.setReadout([['단계', lv[0]], ['성공 / 시도', `${QUEST.wins} / ${QUEST.tries}`], ['지금 설정', `${P.qb >= 0 ? '뒤' : '앞'}쪽, 행성 반지름 ${Math.abs(P.qb).toFixed(1)}배 거리`], ['예상 속력', `${E.vin.toFixed(0)} → ${run.vend.toFixed(1)} km/s`], ['목표 속력', `${lv[3]} km/s 이상`]].concat(QUEST.strip && QUEST.stripKey === QUEST.lv ? [['성공하는 위치 폭', QUEST.winWidth > 0 ? `행성 반지름 ${QUEST.winWidth.toFixed(1)}배 (슬라이더 전체 80배 중)` : '없음 — 이 행성으로는 불가능']] : []));
+  api.setReadout([['단계', lv[0]], ['성공 / 시도', `${QUEST.wins} / ${QUEST.tries}`], ['지금 설정', `${P.qb >= 0 ? '뒤' : '앞'}쪽, 행성 반지름 ${Math.abs(P.qb).toFixed(1)}배 거리`], ['예상 속력', run.crash ? '충돌' : `${E.vin.toFixed(0)} → ${run.vend.toFixed(2)} km/s`], ['목표 속력', `${lv[3]} km/s 이상`]].concat(QUEST.strip && QUEST.stripKey === QUEST.lv ? [['성공하는 위치 폭', QUEST.winWidth > 0 ? `행성 반지름 ${QUEST.winWidth.toFixed(1)}배 (슬라이더 전체 80배 중)` : '없음 — 이 행성으로는 불가능']] : []));
   const dist = { jup: 4.2, sat: 8.6 }[lv[1]]; let extra = '';
   if (QUEST.strip && QUEST.stripKey === QUEST.lv) { if (QUEST.winWidth === 0) extra = ' 지구는 질량이 작아서 아무리 가까이 지나가도 속력이 거의 변하지 않는다. 슬링샷에는 무거운 행성이 필요하다.'; else if (dist) { const ang = (QUEST.winWidth * E.pl.R) / (dist * 1.496e8) / DEG; extra = ` 성공하는 폭(${QUEST.winWidth.toFixed(1)} R)은 지구에서 ${dist} AU 떨어진 행성을 맞히는 과녁이라서, 쏘는 방향이 약 ${ang.toFixed(2)}°만 틀려도 놓친다.`; } }
   api.setNote(v.why + extra + ' 판정은 행성에서 충분히 멀어진 뒤의 속력(태양 기준)으로 합니다. 행성은 실제보다 조금 크게 그렸습니다.');
   const ch = api.chart; if (ch) { const cv = ch.canvas, c = ch.ctx; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = COL.bg; c.fillRect(0, 0, cv.width, cv.height); c.restore(); }
 }
 function questFrame(api, dt) { const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (!playing || !QUEST.run) return; const run = QUEST.run;
+  if (QUEST.t === run.T) { api.setPlaying(false); return; }
   if (QUEST.t === null) QUEST.t = qStart(run, QUEST.E); QUEST.t += Math.min(dt, 1 / 30) * (run.T - qStart(run, QUEST.E)) / 7; if (QUEST.t >= run.T) { QUEST.t = run.T; api.setPlaying(false); QUEST.tries++; if (qVerdict(run, QUEST.E, QL[QUEST.lv][3], QUEST.behind, api.P.qb).k === 'win') QUEST.wins++; } }
 function qStart(run, E) { return Math.max(run.tc - (VIEW_R * 0.9) * E.pl.R / Math.max(E.vin, 3), 0); }
 function compareFrame(api, dt) { const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (!playing || !ENC.A) return; if (ENC.t === null) ENC.t = ENC.ta; ENC.t += Math.min(dt, 1 / 30) * (ENC.tb - ENC.ta) / 9; if (ENC.t >= ENC.tb) { ENC.t = ENC.tb; api.setPlaying(false); } }
@@ -1037,7 +1055,7 @@ function drawInset(api, res, cl) { // 행성 기준 확대: 만남의 쌍곡선
 }
 function gameFrame(api, dt) {
   const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (!GAME.res) return;
-  if (playing) { const res = GAME.res; if (GAME.t === null) GAME.t = 0; GAME.t += Math.min(dt, 1 / 30) * api.P.gsp; if (GAME.t >= res.t) { GAME.t = res.t; api.setPlaying(false); GAME.tries++; if (res.out === 'escape') GAME.wins++; } }
+  if (playing) { const res = GAME.res; if (GAME.t === res.t) { api.setPlaying(false); return; } if (GAME.t === null) GAME.t = 0; GAME.t += Math.min(dt, 1 / 30) * api.P.gsp; if (GAME.t >= res.t) { GAME.t = res.t; api.setPlaying(false); GAME.tries++; if (res.out === 'escape') GAME.wins++; } }
 }
 function gameLaunch(api) { if (!GAME.res) gcompute(api.P); GAME.t = 0; api.setPlaying(true); }
 function runMonteCarlo(api) { // 무작위 300회 (고정 난수열): 보정 없이 날짜·방향만 무작위

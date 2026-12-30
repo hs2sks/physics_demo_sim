@@ -1176,7 +1176,7 @@ const PH = {
   /* 축 중심에서 (x, y 위쪽+)인 점을 지나는 줄의 각도. rp = 축 반지름 */
   aim(x, y, rp) { return Math.atan2(y, x) + Math.asin(Math.min(1, rp / Math.hypot(x, y))); },
   /* 특수 조건의 줄 각도(도). 임계각 cosθc = r/R 기준 */
-  caseTh(c, q) { const t = Math.acos(q) * 180 / Math.PI; return c === 'spin' ? 75 : c === 'in' ? Math.round(t / 2) : c === 'out' ? Math.round((t + 90) / 2) : Math.round(t); },
+  caseTh(c, q) { const t = Math.acos(q) * 180 / Math.PI; return c === 'spin' ? Math.max(75, Math.ceil(t + 2)) : c === 'in' ? Math.round(t / 2) : c === 'out' ? Math.round((t + 90) / 2) : Math.round(t); },
   /* 미끄러지며 중심이 멈추는 힘: F cosθ = μ (m g − F sinθ) */
   spinF(th, mu, m) { return mu * m * G / (Math.cos(th) + mu * Math.sin(th)); },
   /* 누적 회전각(시계 방향 +)과 줄이 달린 쪽(-1 왼쪽, +1 오른쪽). 같은 방향으로 계속 돈다 */
@@ -1286,7 +1286,7 @@ function drawYoyo(api) {
   });
   txt(ctx, '에너지', 520, 70, COL.text, 28);
   ctx.restore();
-  api.setReadout([['내려갈 때 가속도 a', f2(a) + ' m/s² (g의 1/' + (G / a).toFixed(0) + ')'], ['관성모멘트 I = ½MR²', (I * 1e7).toFixed(0) + ' g·cm²'], ['줄의 장력 T', f2(T) + ' N = mg의 ' + f2(s.T) + '배'], ['바닥까지 시간', f2(s.T1) + ' s'], ['바닥 회전수', (s.vb / r / (2 * Math.PI)).toFixed(0) + ' 바퀴/초']]);
+  api.setReadout([['내려갈 때 가속도 a', f2(a) + ' m/s² (g의 1/' + (G / a).toFixed(2) + ')'], ['관성모멘트 I = ½MR²', (I * 1e7).toFixed(0) + ' g·cm²'], ['줄의 장력 T', f2(T) + ' N = mg의 ' + f2(s.T) + '배'], ['바닥까지 시간', f2(s.T1) + ' s'], ['바닥 회전수', (s.vb / r / (2 * Math.PI)).toFixed(0) + ' 바퀴/초']]);
   api.setStatus({ down: '내려가는 중: 가속도 아래, 장력 < mg', turn: '바닥: 반 바퀴 도는 동안 장력이 크게 늘어남', up: '올라가는 중: 가속도는 여전히 아래, 장력 < mg', sleep: '헛돌기(슬리핑): 줄에 고리로 걸려 제자리 회전, T = mg' }[s.phase]);
   api.setNote('마찰·공기 저항·줄 두께를 무시한 이상 모형. 실제 요요는 손실이 있어 처음 높이까지 못 올라온다. 바퀴는 줄 길이에 비해 크게 그렸다. 바닥 장력은 반 바퀴 동안의 평균값(추정).');
   chartT(api, s, a, L, r, P.bottom === 'sleep');
@@ -1372,7 +1372,7 @@ function drawSpool(api) {
   const thc = Math.acos(q) * 180 / Math.PI, run = S.t > 0;
   api.setReadout([['지면 마찰력', f2(s.f) + ' N' + (s.slip ? ' (운동 마찰)' : ' (정지 마찰)')], ['수직 항력', f2(s.N) + ' N'], ['가속도 (+ = 당기는 쪽)', run ? f2(s.a) + ' m/s²' : '▶ 후 공개'], ...(top ? [] : [['임계각 cos θc = r/R', run ? thc.toFixed(1) + '°' : '▶ 후 공개']])]);
   let msg = '어느 쪽으로 갈까? 예측을 고르고 ▶';
-  if (run) { const w = acc < 0.005 ? 'stay' : s.a > 0 ? 'to' : 'away'; msg = { stay: s.slip ? '제자리에서 헛돎: 중심은 움직이지 않음' : '제자리: 줄의 연장선이 접점 P를 지나 돌림힘이 0', to: '당기는 쪽으로', away: '당기는 쪽 반대로' }[w] + (s.slip ? (w === 'stay' ? '' : ' · 미끄러지며') : w === 'stay' ? '' : ' · 굴러서') + (P.guess === 'none' ? '' : P.guess === w ? ' · 예측 맞음' : ' · 예측과 다름'); }
+  if (run) { const w = acc < 1e-9 ? 'stay' : s.a > 0 ? 'to' : 'away'; msg = { stay: s.slip ? '제자리에서 헛돎: 중심은 움직이지 않음' : '제자리: 줄의 연장선이 접점 P를 지나 돌림힘이 0', to: '당기는 쪽으로', away: '당기는 쪽 반대로' }[w] + (s.slip ? (w === 'stay' ? '' : ' · 미끄러지며') : w === 'stay' ? '' : ' · 굴러서') + (P.guess === 'none' ? '' : P.guess === w ? ' · 예측 맞음' : ' · 예측과 다름'); }
   api.setStatus(msg);
   api.setNote('실패: M = 100 g, R = 4 cm, I = ½MR²(가정). 정지·운동 마찰 계수는 같다고 둔다. 빨간 점은 줄의 연장선이 지면과 만나는 곳.');
 }
@@ -1416,13 +1416,13 @@ function preset(api) {
   const P = api.P;
   if (S.busy) return;
   if (P.case === 'free') { S.case = 'free'; return; }
-  const spin = P.case === 'spin', th = PH.caseTh(P.case, P.q), F = spin ? 0.7 : 0.2;
+  const spin = P.case === 'spin', th = PH.caseTh(P.case, P.q), F = spin ? Math.round(PH.spinF(th / RAD, 0.6, SP.m) * 20) / 20 : 0.2;
   S.busy = true;
   if (P.case !== S.case) {
     S.case = P.case; S.q = P.q;
     if (P.side !== 'bottom') api.setChoice('side', 'bottom');
     api.setParam('F', F); api.setParam('mu', 0.6); api.setParam('th', th);
-  } else if (P.q !== S.q) { S.q = P.q; api.setParam('th', th); }
+  } else if (P.q !== S.q) { S.q = P.q; api.setParam('th', th); if (spin) api.setParam('F', F); }
   else if (P.th !== th || P.side === 'top' || (spin && (P.F !== F || P.mu !== 0.6))) { S.case = 'free'; api.setChoice('case', 'free'); }
   S.busy = false;
 }

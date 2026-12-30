@@ -252,8 +252,12 @@ function renderAnalysis() {
   if (!ps.length) html += `<div class="result bad">A와 B에서 각각 기록이 있어야 합니다(3단계).</div>`;
   else {
     const g = P.meanSE(ps.map(p => p.G)), p0 = ps[0];
+    const independent = [];
+    let last = -1;
+    for (const p of ps) if (p.i > last) { independent.push(p.G); last = p.i + 1; }
+    if (independent.length > 1) g.se = P.meanSE(independent).se;
     html += `<table><tr><th>#</th><th>쌍</th><th>Δx(mm)</th><th>G (10⁻¹¹)</th></tr>${ps.map((p, i) => `<tr><td>${i + 1}</td><td>${p.a.pos}→${p.b.pos}</td><td>${f2(p.d)}</td><td>${G11(p.G)}</td></tr>`).join('')}</table>
-      <div class="result">평균 G = <b>${G11(g.m)}×10⁻¹¹</b> N·m²/kg²${ps.length > 1 ? ` (표준오차 ±${G11(g.se)})` : ''}</div>
+      <div class="result">평균 G = <b>${G11(g.m)}×10⁻¹¹</b> N·m²/kg²${independent.length > 1 ? ` (표준오차 ±${G11(g.se)})` : ''}</div>
       <p class="note">첫 쌍으로 따라가 봅니다. 사용한 κ = ${sci(k.k)} N·m/rad ${k.measured ? '(2단계 측정)' : '(2단계 미측정 — 주기 7분으로 계산한 값)'}<br>
       θ = Δx / (2ℓ) = ${f2(p0.d)} mm ÷ (2×914 mm) = ${sci(p0.theta)} rad<br>
       τ = κθ = ${sci(p0.tau)} N·m → 공 하나가 받는 힘 F = ${sci(p0.F)} N</p>`;
@@ -331,7 +335,7 @@ function drawScope() {
   g.clearRect(0, 0, W, H);
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#2a2418'); gr.addColorStop(1, '#14110b'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
   g.fillStyle = '#e8dcbc'; g.fillRect(0, H * 0.22, W, H * 0.4);              // 상아 눈금판
-  const HALF = 2.5, X = v => W / 2 + v / HALF * (W / 2 - 24);
+  const HALF = Math.max(2.5, Math.ceil(Math.abs(P.mm(s.th)) * 2) / 2), X = v => W / 2 + v / HALF * (W / 2 - 24);
   g.strokeStyle = '#2a1a0a'; g.fillStyle = '#2a1a0a'; g.textAlign = 'center'; g.font = '20px sans-serif';
   for (let v = -HALF; v <= HALF + 1e-9; v += 0.5) {
     const whole = Math.abs(v - Math.round(v)) < 1e-9; g.lineWidth = whole ? 3 : 1.6;
@@ -368,7 +372,7 @@ const drawAll = () => { drawScope(); drawChart(); };
 
 /* ---------- 실시간 읽기 값 ---------- */
 function paintLive() {
-  const stat = Math.abs(s.om) < 1e-6 && !P.moving(s) ? '<span class="st-ok">정지</span>' : P.moving(s) ? '<span class="st-move">큰 공 이동 중</span>' : '<span class="st-move">흔들리는 중</span>';
+  const stat = Math.abs(s.om) < 1e-6 && !P.moving(s) && Math.abs(P.mm(s.th - P.zeroShift(s) - P.gravTorque(s.th, s.beam) / P.KAPPA)) < P.READ_RES / 2 ? '<span class="st-ok">정지</span>' : P.moving(s) ? '<span class="st-move">큰 공 이동 중</span>' : '<span class="st-move">흔들리는 중</span>';
   const pos = s.pos === 'none' ? '치워 둠' : '위치 ' + s.pos;
   const mins = Math.floor(clock / 60), sec = Math.floor(clock % 60);
   $('live').innerHTML = `<span>큰 공</span><span>${pos}</span><span>팔 끝 위치</span><span>${P.readMM(s) >= 0 ? '+' : ''}${P.readMM(s).toFixed(2)} mm</span><span>상태</span><span>${stat}</span><span>경과 시간</span><span>${mins}분 ${String(sec).padStart(2, '0')}초</span>`;

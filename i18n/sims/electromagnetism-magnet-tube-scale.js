@@ -301,6 +301,20 @@ window.CRI && CRI.add({
 "A · 관 무게만": "A · Tube weight only",
 "B · 관 + 자석 무게": "B · Tube + magnet weight",
 "C · 그 사이": "C · In between",
-"D · M+m보다 큼": "D · Greater than M+m"
+"D · M+m보다 큼": "D · Greater than M+m",
+"메타버스 체험관": "Metaverse Gallery",
+"물리 게임": "Physics Game",
+"실험·코딩": "Lab & Code",
+"읽을거리": "Readings",
+"홈으로": "Home",
+"g입니다.": "g.",
+"더 빨리 떨어지고, 평균 눈금은 M + m에 더 가깝다": "Falls faster, and the average reading is closer to M + m",
+"더 빨리 떨어지고, 평균 눈금은 M에 더 가깝다": "Falls faster, and the average reading is closer to M",
+"세로 홈이 와전류를 줄여 자석이 더 빨리 떨어집니다. 낙하 중 평균 눈금은": "The vertical slit reduces eddy currents, so the magnet falls faster. During the fall, the average reading",
+"에 더 가깝습니다.": "is closer to.",
+"에 이르러 일정하게 내려가는 동안 저울의 평균 눈금은": "While falling at a constant speed after reaching , the scale's average reading is",
+"이론값은 관 M(": "The theoretical value is tube M (",
+"이번에는 일정한 속력으로 낙하하는 구간이 짧거나 없습니다.": "This time, the interval of falling at a constant speed is short or nonexistent.",
+"종단 속력에서는 자기력의 크기가 자석의 무게와 같습니다.": "At terminal speed, the magnitude of the magnetic force equals the weight of the magnet."
 });
 window.CRI && CRI.auto();

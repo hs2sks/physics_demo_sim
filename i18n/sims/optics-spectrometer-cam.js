@@ -198,6 +198,9 @@ window.CRI && CRI.add({
 "생각해 보기: 형광등, LED, 백열등의 스펙트럼은 어떻게 다를까요? (선 스펙트럼과 연속 스펙트럼)": "Think about it: how do the spectra of a fluorescent lamp, an LED and an incandescent bulb differ? (line spectrum vs continuous spectrum)",
 "🔬 측정하러 가기": "🔬 Go measure",
 "◀ 이전": "◀ Previous",
-"다음 ▶": "Next ▶"
+"다음 ▶": "Next ▶",
+"\" aria-label=\"파장 nm\">": "\" aria-label=\"Wavelength nm\">",
+"지금 할 일: ② 파장 눈금 보정에서 청색 선({N0})과 녹색 선({N1})의 찍기를 차례로 누르고, 그래프의 해당 봉우리를 누르세요.": "Next step: In ② Wavelength Calibration, click Pick for the blue line ({N0}) and green line ({N1}) in order, then click the corresponding peaks on the graph.",
+"지금 할 일: 표의 Δ(측정값 − 기준값)를 보세요. {N0}점째({N1})를 넣으면 오차가 어떻게 달라지는지도 비교해 보세요.": "Next step: Check Δ(Measured − Reference) in the table. Compare how the error changes when including point {N0} ({N1})."
 });
 window.CRI && CRI.auto();

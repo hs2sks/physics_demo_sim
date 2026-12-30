@@ -159,6 +159,24 @@ window.CRI && CRI.add({
 "sim_js에 SIM 객체가 정의되지 않았습니다": "The SIM object is not defined in sim_js",
 "{N0} 단계/초": "{N0} steps/s",
 "출력 순서 → {N0} · {N1} · {N2} · {N3} · {N4} · {N5} · {N6} · {N7} (디지털 값)": "Output order → {N0} · {N1} · {N2} · {N3} · {N4} · {N5} · {N6} · {N7} (digital values)",
-"{N0} 개": "{N0} e⁻"
+"{N0} 개": "{N0} e⁻",
+"ADC: 단조 증가, 최대 전하 = 최댓값": "ADC: Monotonically increasing, max charge = max value",
+"C 를 절반으로 하면 이득 {N0}배": "Halving C gives {N0}× gain",
+"CTE = {N0} 이면 완벽 이동 (꼬리 없음)": "CTE = {N0}: Perfect transfer (no tail)",
+"QE: 한계 파장 이상 {N0}, 가시광선({N1} nm) 최대": "QE: {N0} above cutoff wavelength, maximum in visible light ({N1} nm)",
+"Si 한계 파장 = hc/E_g ≈ {N0} nm": "Si cutoff wavelength = hc/E_g ≈ {N0} nm",
+"{N0}상 전송: 선두 묶음 = CTE^({N1}n)": "{N0}-phase transfer: Leading packet = CTE^({N1}n)",
+"{N0}상 전송: 전하 보존 (읽은 양 포함)": "{N0}-phase transfer: Charge conserved (including readout)",
+"광자가 전자를 만들 조건 (Si: E_g = {N0} eV → λ &lt; {N1} nm)": "Condition for photon to generate electron (Si: E_g = {N0} eV → λ &lt; {N1} nm)",
+"모든 검증 통과": "All checks passed",
+"물리 검증 ===": "Physics check ===",
+"물리 검증 항목 없음": "No physics checks",
+"변환 이득 = q/C: {N0} fF → {N1} µV/e⁻ (소스 팔로어 전)": "Conversion gain = q/C: {N0} fF → {N1} µV/e⁻ (before source follower)",
+"슬라이더 양 끝값에서 NaN·Infinity 없음": "No NaN or Infinity at the slider end values",
+"일부 검증 실패 — 콘솔 확인 필요": "Some checks failed — see console",
+"읽는 시간 = 화소 수 / 클럭: {N0}만 화소, {N1} MHz → {N2} s": "Readout time = Pixel count / Clock: {N0} × 10⁴ pixels, {N1} MHz → {N2} s",
+"전하량은 노출 시간에 비례 (포화 전)": "Charge is proportional to exposure time (before saturation)",
+"최대 전하 용량에서 포화 (넘침)": "Saturates at maximum charge capacity (overflow)",
+"프레임 읽기: 모든 화소를 한 번씩 읽는다 (복원 가능)": "Frame readout: Reads all pixels once (restorable)"
 });
 window.CRI && CRI.auto();

@@ -309,7 +309,6 @@ window.CRI && CRI.add({
 "노트북 {N0}W": "Laptop {N0} W",
 "차단기 올리기(복구)": "Reset breaker (restore)",
 "켜진 기구 {N0}개 · 합성 저항 R = V²/P = {N1} Ω (병렬이라 기구를 꽂을수록 작아짐) · 총 전력 {N2} W · 총 전류 {N3} A": "Appliances on: {N0} · equivalent resistance R = V²/P = {N1} Ω (parallel, so it gets smaller as more are plugged in) · total power {N2} W · total current {N3} A",
-"켜진 기구 {N0}개 · 합성 저항 R = V²/P = {N1} Ω (병렬이라 기구를 꽂을수록 작아짐) · 총 전력 {N2} W · 총 전류 {N3} A (차단 전 값 — 지금은 차단기가 끊어 {N4} A)": "Appliances on: {N0} · equivalent resistance R = V²/P = {N1} Ω (parallel, so it gets smaller as more are plugged in) · total power {N2} W · total current {N3} A (value before the breaker tripped — now {N4} A)",
 "전기주전자": "Electric kettle",
 "전자레인지": "Microwave oven",
 "합계 (I=I₁+I₂+…)": "Total (I=I₁+I₂+…)",
@@ -477,7 +476,6 @@ window.CRI && CRI.add({
 "② 장식 전구줄 (순서가 뒤섞임)": "② Decorative Bulb String (order scrambled)",
 "③ 헤어드라이어 속 혼합 배선": "③ Mixed Wiring Inside a Hair Dryer",
 "⚠️ 전류계를 병렬로 달았어요. 저항이 전류계로 '우회'되어 원래 저항에는 전류가 거의 흐르지 않아요(단락).": "⚠️ You connected the ammeter in parallel. The current 'detours' through the ammeter, so almost no current flows through the original resistor (short circuit).",
-"⚠️ 전압계를 한 갈래에 직렬로 달았어요. 내부 저항이 매우 커서 그 갈래의 전류만 거의 0이 되고, 다른 갈래에는 전류가 계속 흘러요.": "⚠️ You connected the voltmeter in series in one branch. Its internal resistance is very large, so only that branch current becomes almost 0; current still flows in the other branch.",
 "⚠️ 전압계를 직렬로 달았어요. 내부 저항이 매우 커서 회로 전류가 거의 0이 되고, 전압계가 전지 전압 거의 전부를 가져가요.": "⚠️ You connected the voltmeter in series. Its internal resistance is very large, so the circuit current becomes almost 0 and the voltmeter takes almost all of the battery voltage.",
 "가장 단순한 회로(저항 1개)에서 계기 연결법을 익힙니다. 올바른 연결과 잘못된 연결, 스위치를 열고 닫을 때의 값을 비교하세요. 전지의 내부 저항 r을 키우면 전류가 클수록 전지 단자 전압이 떨어지는 것도 볼 수 있어요.": "Learn how to connect the meters in the simplest circuit (one resistor). Compare the values for correct and incorrect connections and with the switch open and closed. If you increase the battery's internal resistance r, you can also see the battery's terminal voltage drop as the current gets larger.",
 "같다(균형)! V_C = V_D 이므로 R₅에는 전류가 0.": "Equal (balanced)! Since V_C = V_D, the current through R₅ is 0.",
@@ -829,6 +827,10 @@ window.CRI && CRI.add({
 "펌프에서 나온 물이 두 관으로 갈라졌다가 다시 만납니다. 관의 굵기(단면적)가 {N0}/R 에 비례해 그려져 있어요. 두 모임점의 수위 차는 같고, 굵은 관(작은 저항)으로 더 많이 흐릅니다. 단계 ①②③으로 {N1}/R = {N2}/R₁ + {N3}/R₂ 를 이끌어 보세요.": "Water from the pump splits into two pipes and then meets again. The thickness (cross-section) of each pipe is drawn in proportion to {N0}/R. The water-level difference between the two junctions is the same, and more flows through the thick pipe (small resistance). Derive {N1}/R = {N2}/R₁ + {N3}/R₂ through steps ①②③.",
 "회로를 열고 닫는다. 열면 전류는 {N0}이 되지만 전지의 전압(기전력)은 그대로다. 배선을 바꾸거나 측정하기 전에 열어 두면 단락·감전 위험을 줄이고 전지가 낭비되지 않는다.": "It opens and closes the circuit. When open, the current becomes {N0}, but the battery’s voltage (emf) stays the same. Leaving it open before rewiring or measuring reduces the risk of short circuits and shocks and keeps the battery from being wasted.",
 "후진 오일러,": "Backward Euler,",
-"🔥 전류계가 전지를 단락시켰어요! 전류계는 저항이 거의 {N0}이라 저항 대신": "🔥 The ammeter shorted the battery! An ammeter has almost {N0} resistance, so don’t connect it in parallel in place of a resistor."
+"🔥 전류계가 전지를 단락시켰어요! 전류계는 저항이 거의 {N0}이라 저항 대신": "🔥 The ammeter shorted the battery! An ammeter has almost {N0} resistance, so don’t connect it in parallel in place of a resistor.",
+"⚠️ 전압계를 한 갈래에 직렬로 달았어요. 내부 저항이 매우 커서 그 갈래의 전류만 거의 {N0}이 되고, 다른 갈래에는 전류가 계속 흘러요.": "⚠️ A voltmeter is connected in series with a branch. Due to its very high internal resistance, current in that branch drops to nearly {N0}, while current continues to flow through other branches.",
+"꽂은 기구가 없어요.": "No devices plugged in.",
+"물리 검증 ===": "Physics check ===",
+"배치 계획: 모든 부품 생성": "Layout Plan: Create all components"
 });
 window.CRI && CRI.auto();

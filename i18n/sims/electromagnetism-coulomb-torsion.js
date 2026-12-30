@@ -267,6 +267,8 @@ window.CRI && CRI.add({
 "복사가 막혀 있습니다.": "Copying is blocked.",
 "저사양 모드: 그림자·유리 효과를 껐습니다.": "Low-spec mode: shadows and glass effects are off.",
 "고화질 모드로 바꿨습니다.": "Switched to high-quality mode.",
-"토크 = κ · φ": "Torque = κ · φ"
+"토크 = κ · φ": "Torque = κ · φ",
+"번호,전하,alpha_deg,theta_deg,Theta_deg,r_cm,Theta_r{N0}": "No.,Charge,alpha_deg,theta_deg,Theta_deg,r_cm,Theta_r{N0}",
+"전하 q/{N0}": "Charge q/{N0}"
 });
 window.CRI && CRI.auto();

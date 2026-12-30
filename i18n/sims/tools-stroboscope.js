@@ -98,6 +98,12 @@ window.CRI && CRI.add({
 "찍은 위치가 없습니다.": "There are no marked positions.",
 "추출 중…": "Extracting…",
 "프레임": "Frame",
-"프레임이 {N0}개나 됩니다 (최대 {N1}). 간격을 넓히거나 구간을 줄이세요.": "That is {N0} frames (maximum {N1}). Widen the interval or shorten the range."
+"프레임이 {N0}개나 됩니다 (최대 {N1}). 간격을 넓히거나 구간을 줄이세요.": "That is {N0} frames (maximum {N1}). Widen the interval or shorten the range.",
+"— 자유낙하 영상이라면 {N0} m/s²와 비교해 보세요 (아래 방향 +)": "— For free-fall videos, compare with {N0} m/s² (downward +)",
+"길이를 아는 물체의 양 끝을 화면에서 차례로 클릭하세요 ({N0}점)": "Click both ends of an object of known length in sequence on the screen ({N0} points)",
+"다중섬광사진.png": "strobe_photo.png",
+"두 점이 같은 자리입니다. 길이를 아는 물체의 양 끝을 다시 찍으세요.": "The two points are in the same position. Click both ends of the object of known length again.",
+"스트로보_분석.csv": "strobe_analysis.csv",
+"위치를 {N0}개 이상 찍으면 피팅 결과가 나옵니다.": "Mark at least {N0} positions to see the fitting results."
 });
 window.CRI && CRI.auto();

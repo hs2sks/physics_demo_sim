@@ -328,6 +328,15 @@ window.CRI && CRI.add({
 "슬라이더를 {N0}개월까지 옮겨 보세요. 그리고": "Move the slider out to {N0} months. Then calculate c, switching between",
 "오늘날의 정밀한 자료": "today's precise data",
 "와": "and",
-"제 시대의 자료": "the data of my era"
+"제 시대의 자료": "the data of my era",
+"※ 편향각을 과장해 표시합니다(최대 {N0} px).": "※ Deflection angle is exaggerated (max {N0} px).",
+"처음 최소": "First minimum",
+"처음으로 최소": "First reaches minimum",
+"거리와 톱니 수를 확인하세요.": "Check the distance and number of teeth.",
+"거울 사이 거리를 확인하세요.": "Check the distance between the mirrors.",
+"거의 정확한 값": "a nearly exact value",
+"이 나옵니다. 제 시대에는 식의 시각을 정확히 재기 어려워 지연을 길게 잡았던 것이지요.": "is obtained. In my time, it was difficult to accurately measure eclipse times, so I estimated a longer delay.",
+"측정 실패 (반응 시간 &gt;&gt; 빛의 왕복 시간)": "Measurement failed (reaction time &gt;&gt; light round-trip time)",
+"현대의 정밀한 지연({N0}분)을 쓰면": "Using the modern precise delay ({N0} min),"
 });
 window.CRI && CRI.auto();

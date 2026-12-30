@@ -124,6 +124,10 @@ window.CRI && CRI.add({
 "기울기 {N0} → g = {N1} m/s²": "Slope {N0} → g = {N1} m/s²",
 "기울기 {N0}": "Slope {N0}",
 "점들이 직선 위에 있나요? 축을 바꿔 보세요": "Are the points on a straight line? Try changing the axes",
-"먼저 주기를 측정하세요.": "Measure the period first."
+"먼저 주기를 측정하세요.": "Measure the period first.",
+"A→B→A로 다시 O를 지나야 {N0}주기": "Passing O again via A→B→A completes {N0} period",
+"단진자_g측정_기록.csv": "Simple_Pendulum_g_Measurement_Record.csv",
+"백지에 그린 연직선": "Vertical line drawn on blank paper",
+"왕복횟수": "Number of Oscillations"
 });
 window.CRI && CRI.auto();

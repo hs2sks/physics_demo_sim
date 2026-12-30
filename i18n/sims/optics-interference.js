@@ -206,6 +206,16 @@ window.CRI && CRI.add({
 "면 상쇄입니다.": ", it is destructive.",
 "※ 역사 기록을 바탕으로 재구성한 설명이며, 실제 발언이 아닙니다. · 초상: H. P. Briggs 작 〈Thomas Young〉(Wikimedia Commons, CC BY-SA 4.0)": "※ This is an explanation reconstructed from historical records, not actual statements. · Portrait: “Thomas Young” by H. P. Briggs (Wikimedia Commons, CC BY-SA 4.0)",
 "사진: Psgs123xyz, 물결 수조의 두 파원 간섭 (Wikimedia Commons, CC0)": "Photo: Psgs123xyz, interference of two sources in a ripple tank (Wikimedia Commons, CC0)",
-"경로차 |r₁−r₂| =": "Path difference |r₁−r₂| ="
+"경로차 |r₁−r₂| =": "Path difference |r₁−r₂| =",
+"(위상 보정 후 정수 + ½ 배)을 찾아 보기 — 붉은 점선 위": "Find (integer + ½ multiple after phase correction) — on the red dashed line",
+"(위상 보정 후 정수 배)을 찾아 보기": "Find (integer multiple after phase correction)",
+"— 진폭을 다르게 하고 위상차를 {N0}°로 → 합성 진폭이 |A₁−A₂|": "— Set different amplitudes and a phase difference of {N0}° → Resultant amplitude is |A₁−A₂|",
+"도착하는 곳이지요. (r₁−r₂)/λ − Δφ/{N0}°가 정수입니다.": "is where they arrive. (r₁−r₂)/λ − Δφ/{N0}° is an integer.",
+"마루와 골이 만나는 곳, (r₁−r₂)/λ − Δφ/{N0}°가": "Where crests meet troughs, (r₁−r₂)/λ − Δφ/{N0}° is",
+"만들기 — 진폭 같게, 위상차 {N0}°로 두고 합성 진폭이 A₁+A₂가 되는지 확인": "Create — Set equal amplitudes, phase difference to {N0}°, and verify if resultant amplitude is A₁+A₂",
+"만들기 — 진폭을 같게 하고 위상차를 {N0}°로 → 합성파가 평평해짐": "Create — Set equal amplitudes and phase difference to {N0}° → Resultant wave flattens",
+"입니다. {N0}년대 초, 모두가 뉴턴을 믿어": ". In the early {N0}s, everyone believed in Newton,",
+"입니다. 제가 {N0}년에 보여 드린 바로 그 그림이지요. 두 파원에서 퍼진 물결이 만나,": ". This is the very diagram I showed in {N0}. Ripples spreading from two sources meet,",
+"진동수가 달라요": "Frequencies are different"
 });
 window.CRI && CRI.auto();

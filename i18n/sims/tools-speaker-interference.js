@@ -81,6 +81,11 @@ window.CRI && CRI.add({
 "이 기기에서 B 재생": "Play B on this device",
 "파장 λ = v/f =": "Wavelength λ = v/f =",
 "한 기기로: A·B를 모두 체크하면 두 소리가 섞여 맥놀이가 들린다. 두 기기로: 한 대는 A만, 다른 한 대는 B만 체크해 동시에 재생한다(진동수가 거의 맞으니 서로 가까이 둔다). 빠른 선택:": "With one device: check both A and B and the two sounds mix, so you hear beats. With two devices: check only A on one and only B on the other and play them at the same time (the frequencies are almost equal, so keep the devices close together). Quick select:",
-"d가 λ/2보다 작아 소리 작은 곳이 생기지 않는다. 진동수를 낮추거나 간격을 늘려 보자.": "Because d is smaller than λ/2, no quiet spots form. Lower the frequency or increase the separation."
+"d가 λ/2보다 작아 소리 작은 곳이 생기지 않는다. 진동수를 낮추거나 간격을 늘려 보자.": "Because d is smaller than λ/2, no quiet spots form. Lower the frequency or increase the separation.",
+"굵은 곡선이 합성파, 얇은 곡선이 포락선(소리 크기 변화). 가로 시간은 그림 아래에 표시.": "The thick curve is the resultant wave, and the thin curve is the envelope (loudness variation). Time is shown below the graph.",
+"그림은 보기 쉽게 소리 진동수를 낮춰 그렸다 (맥놀이 진동수는 실제와 같은 {N0} Hz · 가로 {N1}초)": "Sound frequency is lowered for clarity (beat frequency matches actual {N0} Hz · horizontal {N1} s)",
+"cm → 경로차는 {N0} ~": "cm → Path difference is {N0} ~",
+"d가 λ/{N0}보다 작아 소리 작은 곳이 생기지 않는다. 진동수를 높이거나 간격을 늘려 보자.": "Since d is less than λ/{N0}, no quiet spots are formed. Try increasing the frequency or spacing.",
+"스피커 하나만 켜면 간섭이 없어 위치에 따른 변화가 없습니다.": "With only one speaker on, there is no interference and no variation with position."
 });
 window.CRI && CRI.auto();

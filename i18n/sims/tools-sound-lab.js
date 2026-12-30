@@ -232,6 +232,9 @@ window.CRI && CRI.add({
 "가장 큰 봉우리:": "Largest peak:",
 "여러 봉우리가 보이면 낮은 쪽부터 배음 번호 n = {N0}, {N1}, {N2}…입니다. 이 주파수를 「소리 속력」 탭 ②에 넣으면 v를 구할 수 있습니다.": "If several peaks appear, they are harmonic numbers n = {N0}, {N1}, {N2}… starting from the lowest. Enter this frequency in ② of the ‘Speed of sound’ tab to find v.",
 "{N0} Hz (훑는 중)": "{N0} Hz (sweeping)",
-"순정율: 도를 1로 두고 9/8, 5/4, 4/3, 3/2, 5/3, 15/8, 2 의 정수비로 만듭니다. 화음이 맑게 울리지만 조(調)를 바꾸면 안 맞습니다. 두 방식의 음을 번갈아 들어 보세요.": "Just intonation: with C set to 1, the other notes are made from the integer ratios 9/8, 5/4, 4/3, 3/2, 5/3, 15/8, 2. Chords ring pure, but it goes out of tune if you change key. Listen to the notes of the two systems alternately."
+"순정율: 도를 1로 두고 9/8, 5/4, 4/3, 3/2, 5/3, 15/8, 2 의 정수비로 만듭니다. 화음이 맑게 울리지만 조(調)를 바꾸면 안 맞습니다. 두 방식의 음을 번갈아 들어 보세요.": "Just intonation: with C set to 1, the other notes are made from the integer ratios 9/8, 5/4, 4/3, 3/2, 5/3, 15/8, 2. Chords ring pure, but it goes out of tune if you change key. Listen to the notes of the two systems alternately.",
+"반사음을 찾지 못했습니다. 파형에서 반사음 위치를 눌러 빨간 선을 옮기거나 다시 녹음하세요.": "Reflected sound not found. Tap the reflected sound location on the waveform to move the red line, or record again.",
+"순정율: 도를 {N0}로 두고 {N1}/{N2}, {N3}/{N4}, {N5}/{N6}, {N7}/{N8}, {N9}/{N10}, {N11}/{N12}, {N13} 의 정수비로 만듭니다. 화음이 맑게 울리지만 조(調)를 바꾸면 안 맞습니다. 두 방식의 음을 번갈아 들어 보세요.": "Just Intonation: Setting Do to {N0}, notes are produced with integer ratios of {N1}/{N2}, {N3}/{N4}, {N5}/{N6}, {N7}/{N8}, {N9}/{N10}, {N11}/{N12}, {N13}. Chords sound pure, but go out of tune when changing keys. Listen to both tuning systems alternately.",
+"시간(s),측정 주파수(Hz),기준 주파수(Hz)": "Time(s),Measured Frequency(Hz),Reference Frequency(Hz)"
 });
 window.CRI && CRI.auto();

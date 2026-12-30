@@ -123,7 +123,6 @@ window.CRI && CRI.add({
 "최근 측정 t = {N0} s": "Latest measurement t = {N0} s",
 "평균 t̄": "Mean t̄",
 "a 의 불확실도 ≈ {N0}s/(t̄√n)": "Uncertainty of a ≈ {N0}s/(t̄√n)",
-"a 의 상대 불확실도 ≈ {N0}s/(t̄√n)": "Relative uncertainty of a ≈ {N0}s/(t̄√n)",
 "측정 {N0}회": "Measurement {N0}",
 "C. 걸이추만 늘리기 — 수레 + 도르래 + 걸이추 (옆에서 본 모습, 직접 그린 도식)": "C. Only increase the hanging mass — cart + pulley + hanging mass (side view, hand-drawn diagram)",
 "수레 쪽을 {N0} g 로 두고 걸이추만 늘린다. 힘도 커지지만 끌려가는 질량도 함께 커진다.": "Keep the cart side at {N0} g and only increase the hanging mass. The force grows, but the mass being pulled grows with it.",
@@ -162,7 +161,6 @@ window.CRI && CRI.add({
 "일부 검증 실패 — 콘솔 확인 필요": "Some checks failed — check the console",
 "절편이 거의 {N0} → 원점을 지나는 정비례다.": "The intercept is almost {N0} → direct proportion through the origin.",
 "점의 x 값이 모두 같아 직선을 그을 수 없다.": "All the points have the same x value, so a line cannot be drawn.",
-"점의 x 값 또는 a 값이 모두 같아 직선을 분석할 수 없다. 조건을 더 다양하게 바꾸어 재자.": "All the points have the same x value or the same a value, so a line cannot be analyzed. Measure with more varied conditions.",
 "점이 하나뿐이다. 조건을 바꾸어 더 기록하자.": "There is only one point. Change the condition and record more.",
 "직선 기울기": "Slope of line",
 "💡 흔한 오개념": "💡 Common misconception",
@@ -186,11 +184,18 @@ window.CRI && CRI.add({
 "이 실험은 힘이 일정해서 점이 세로로 늘어선다. 가로축을 M 이나 1/M 로 바꾸어 본다.": "In this experiment the force is constant, so the points line up vertically. Try changing the horizontal axis to M or 1/M.",
 "이 실험은 힘이 일정해서 점이 세로로 늘어선다. 가로축을 M 이나 1/M 로 바꾸어 본다. ※ 기록 중에 트랙 보정·시간 측정 방법이 섞여 있다 — 비교하려면 표를 비우고 같은 조건으로 다시 모은다.": "In this experiment the force is constant, so the points line up vertically. Try changing the horizontal axis to M or 1/M. ※ Track compensation and timing methods are mixed in the records — to compare, clear the table and collect again under the same condition.",
 "걸이추만 늘리면 F 가 커질 뿐 아니라 끌려가는 질량도 함께 커진다(M = 수레 쪽 + 걸이추). 그래서 a/F = 1/M 이 계속 줄어 F–a 가 위로 휘지 않고 아래로 굽는다(R² = {0}). 이 곡선을 직선 가정으로 그려 \"비례한다\"고 쓰면 틀린다 — 정비례는 질량이 일정할 때만 성립한다. 실험 A 처럼 추를 옮겨 총질량을 맞추어야 한다.": "If you only increase the hanging mass, F grows and the mass being pulled grows with it (M = cart side + hanging mass). So a/F = 1/M keeps decreasing, and F–a bends downward instead of upward (R² = {0}). If you draw this curve as a straight line and write “proportional,” it is wrong — direct proportion holds only when the mass is constant. As in experiment A, you must move weights to keep the total mass constant.",
-"걸이추만 늘리면 F 가 커질 뿐 아니라 끌려가는 질량도 함께 커진다(M = 수레 쪽 + 걸이추). 그래서 힘을 같은 만큼 늘려도 가속도가 늘어나는 폭이 점점 작아져 F–a 그래프가 직선이 아니라 아래로 굽는다(R² = {0}). 이 곡선을 직선 가정으로 그려 \"비례한다\"고 쓰면 틀린다 — 정비례는 질량이 일정할 때만 성립한다. 실험 A 처럼 추를 옮겨 총질량을 맞추어야 한다.": "If you only increase the hanging mass, F grows and the mass being pulled grows with it (M = cart side + hanging mass). So each equal increase in force adds less acceleration than the one before, and the F–a graph is not a straight line but bends downward (R² = {0}). If you draw this curve as a straight line and write “proportional,” it is wrong — direct proportion holds only when the mass is constant. As in experiment A, you must move weights to keep the total mass constant.",
 "걸이추만 늘리면 F 가 커질 뿐 아니라 끌려가는 질량도 함께 커진다(M = 수레 쪽 + 걸이추). 그래서 a/F = 1/M 이 계속 줄어 F–a 가 위로 휘지 않고 아래로 굽는다(R² = {0}). 이 곡선을 직선 가정으로 그려 \"비례한다\"고 쓰면 틀린다 — 정비례는 질량이 일정할 때만 성립한다. 실험 A 처럼 추를 옮겨 총질량을 맞추어야 한다. ※ 기록 중에 트랙 보정·시간 측정 방법이 섞여 있다 — 비교하려면 표를 비우고 같은 조건으로 다시 모은다.": "If you only increase the hanging mass, F grows and the mass being pulled grows with it (M = cart side + hanging mass). So a/F = 1/M keeps decreasing, and F–a bends downward instead of upward (R² = {0}). If you draw this curve as a straight line and write “proportional,” it is wrong — direct proportion holds only when the mass is constant. As in experiment A, you must move weights to keep the total mass constant. ※ Track compensation and timing methods are mixed in the records — to compare, clear the table and collect again under the same condition.",
-"걸이추만 늘리면 F 가 커질 뿐 아니라 끌려가는 질량도 함께 커진다(M = 수레 쪽 + 걸이추). 그래서 힘을 같은 만큼 늘려도 가속도가 늘어나는 폭이 점점 작아져 F–a 그래프가 직선이 아니라 아래로 굽는다(R² = {0}). 이 곡선을 직선 가정으로 그려 \"비례한다\"고 쓰면 틀린다 — 정비례는 질량이 일정할 때만 성립한다. 실험 A 처럼 추를 옮겨 총질량을 맞추어야 한다. ※ 기록 중에 트랙 보정·시간 측정 방법이 섞여 있다 — 비교하려면 표를 비우고 같은 조건으로 다시 모은다.": "If you only increase the hanging mass, F grows and the mass being pulled grows with it (M = cart side + hanging mass). So each equal increase in force adds less acceleration than the one before, and the F–a graph is not a straight line but bends downward (R² = {0}). If you draw this curve as a straight line and write “proportional,” it is wrong — direct proportion holds only when the mass is constant. As in experiment A, you must move weights to keep the total mass constant. ※ Track compensation and timing methods are mixed in the records — to compare, clear the table and collect again under the same condition.",
 "이 실험은 힘과 질량이 함께 바뀐다. 가로축을 F 로 하여 직선이 아님을 확인한다. ※ 기록 중에 트랙 보정·시간 측정 방법이 섞여 있다 — 비교하려면 표를 비우고 같은 조건으로 다시 모은다.": "In this experiment the force and the mass change together. Set the horizontal axis to F and check that it is not a straight line. ※ Track compensation and timing methods are mixed in the records — to compare, clear the table and collect again under the same condition.",
 "점의 x 값이 모두 같아 직선을 그을 수 없다. ※ 기록 중에 트랙 보정·시간 측정 방법이 섞여 있다 — 비교하려면 표를 비우고 같은 조건으로 다시 모은다.": "All the points have the same x value, so a line cannot be drawn. ※ Track compensation and timing methods are mixed in the records — to compare, clear the table and collect again under the same condition.",
-"점의 x 값 또는 a 값이 모두 같아 직선을 분석할 수 없다. 조건을 더 다양하게 바꾸어 재자. ※ 기록 중에 트랙 보정·시간 측정 방법이 섞여 있다 — 비교하려면 표를 비우고 같은 조건으로 다시 모은다.": "All the points have the same x value or the same a value, so a line cannot be analyzed. Measure with more varied conditions. ※ Track compensation and timing methods are mixed in the records — to compare, clear the table and collect again under the same condition."
+"C 는 직선이 아님(R²": "C is not linear (R²",
+"Three.js를 불러오지 못했습니다 (인터넷 연결 확인)": "Could not load Three.js (check your internet connection)",
+"a 의 상대 불확실도 ≈ {N0}s/(t̄√n)": "Relative uncertainty of a ≈ {N0}s/(t̄√n)",
+"linfit 정확성": "Linear Fit Accuracy",
+"m 이 커지면 분모도 커져, a 는 m 에 정비례하지 않고 점점 완만해진다. 최대 a &lt; g.": "As m increases, the denominator also increases, so a is not directly proportional to m and gradually levels off. Maximum a &lt; g.",
+"sim_js에 SIM 객체가 정의되지 않았습니다": "The SIM object is not defined in sim_js",
+"┄ 이상적 예측(마찰 없음)": "┄ Ideal prediction (no friction)",
+"물리 검증 ===": "Physics check ===",
+"시뮬레이션 오류 (": "Simulation error (",
+"점의 x 값 또는 a 값이 모두 같아 직선을 분석할 수 없다. 조건을 더 다양하게 바꾸어 재자.": "Cannot fit a line because all points have identical x or a values. Vary the conditions and measure again."
 });
 window.CRI && CRI.auto();

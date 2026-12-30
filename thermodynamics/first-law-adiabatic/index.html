@@ -243,7 +243,7 @@ const WS_CONFIG = {
    "tab": "pump",
    "name": "자전거 펌프가 뜨거워지는 이유",
    "section": "일상 속 열역학 과정",
-   "desc": "펌프를 빠르게 누르면 속 공기는 어떻게 될까요? 압축 후 길이를 정하고 ⬇ 펌프 누르기를 눌러 보세요. 손이 한 일(−W)이 어디로 가는지 장부에서 찾아보세요.",
+   "desc": "펌프를 빠르게 누르면 속 공기는 어떻게 될까요? 압축 후 길이를 정하고 ⬇ 펌프 누르기를 눌러 보세요. 외부가 기체에 한 일(−W)이 어디로 가는지 장부에서 찾아보세요.",
    "misconception_title": "오개념: 펌프가 뜨거워지는 건 마찰열 때문이다",
    "misconception": "마찰도 있지만, 마찰이 전혀 없는 이 시뮬레이션에서도 공기를 빠르게 압축하면 온도가 오른다. 바깥이 기체에 한 일(W<0)이 내부 에너지로 쌓이기 때문(ΔU=−W>0). 실제 펌프에서 마찰과 압축의 기여 비율은 알 수 없음(확실하지 않음).",
    "formula": [
@@ -375,12 +375,13 @@ function fj(x){return Math.abs(x)<0.005?'0.00 J':(x>0?'+':'−')+Math.abs(x).toF
 function tcol(Tk){const t=Math.max(0,Math.min(1,(Tk-200)/260));return[Math.round(80+175*t),Math.round(170-100*t),Math.round(255-190*t)];}
 function rgba(Tk,a){const c=tcol(Tk);return'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
 const PART=[];(function(){let a=12345;function rnd(){a=(a*1664525+1013904223)>>>0;return a/4294967296;}for(let i=0;i<40;i++){const th=rnd()*6.283;PART.push({x:rnd(),y:rnd(),vx:Math.cos(th),vy:Math.sin(th)});}})();
-function stepParts(dt,Tk){const sp=0.9*Math.sqrt(Tk/293.15);PART.forEach(function(p){p.x+=p.vx*sp*dt;p.y+=p.vy*sp*dt;if(p.x<0){p.x=-p.x;p.vx=Math.abs(p.vx);}if(p.x>1){p.x=2-p.x;p.vx=-Math.abs(p.vx);}if(p.y<0){p.y=-p.y;p.vy=Math.abs(p.vy);}if(p.y>1){p.y=2-p.y;p.vy=-Math.abs(p.vy);}});}
+const PART_B=PART.map(p=>({...p}));
+function stepParts(dt,Tk,parts=PART,ys=1){const sp=0.9*Math.sqrt(Tk/293.15);parts.forEach(function(p){p.x+=p.vx*sp*dt;p.y+=p.vy*sp*dt*ys;if(p.x<0){p.x=-p.x;p.vx=Math.abs(p.vx);}if(p.x>1){p.x=2-p.x;p.vx=-Math.abs(p.vx);}if(p.y<0){p.y=-p.y;p.vy=Math.abs(p.vy);}if(p.y>1){p.y=2-p.y;p.vy=-Math.abs(p.vy);}});}
 function drawCyl(ctx,cx,yb,w,hM,frac,Tk,o){o=o||{};const h=hM*frac,x0=cx-w/2,yt=yb-h,rod=o.rod===undefined?40:o.rod;
  ctx.fillStyle='rgba(255,255,255,.04)';ctx.fillRect(x0,yb-hM,w,hM);ctx.fillStyle=rgba(Tk,.22);ctx.fillRect(x0,yt,w,h);
  ctx.strokeStyle=COL.dim;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x0,yb-hM-6);ctx.lineTo(x0,yb);ctx.lineTo(x0+w,yb);ctx.lineTo(x0+w,yb-hM-6);ctx.stroke();
  ctx.fillStyle='#c9d4ee';ctx.fillRect(x0+2,yt-12,w-4,12);if(rod>0){ctx.fillRect(cx-4,yt-12-rod,8,rod);if(o.handle)ctx.fillRect(cx-36,yt-20-rod,72,8);}
- const c=tcol(Tk);ctx.fillStyle='rgb('+c[0]+','+c[1]+','+c[2]+')';PART.forEach(function(p){ctx.beginPath();ctx.arc(x0+6+p.x*(w-12),yb-6-p.y*Math.max(h-12,0),4,0,6.283);ctx.fill();});
+ const c=tcol(Tk);ctx.fillStyle='rgb('+c[0]+','+c[1]+','+c[2]+')';(o.parts||PART).forEach(function(p){ctx.beginPath();ctx.arc(x0+6+p.x*(w-12),yb-6-p.y*Math.max(h-12,0),4,0,6.283);ctx.fill();});
  if(o.fog>0){ctx.fillStyle='rgba(255,255,255,'+Math.min(.4,o.fog)+')';for(let i=0;i<26;i++){const u=(i*0.618)%1,v=(i*0.382+0.13)%1;ctx.beginPath();ctx.arc(x0+8+u*(w-16),yb-8-v*Math.max(h-16,0),6+(i%3)*2,0,6.283);ctx.fill();}}
 }
 function drawBottle(ctx,x0,popS,fogA){
@@ -424,7 +425,7 @@ function buildUI(api){const c=api.custom;if(!c)return;c.innerHTML='';const id=ap
  names.forEach(function(n){const b=mk('button',n[1],function(){S.pred=n[0];Object.keys(pb).forEach(function(k){pb[k].style.background=k===n[0]?'#2b4a8a':'#16264a';});});pb[n[0]]=b;c.appendChild(b);});
  c.appendChild(document.createElement('br'));
  c.appendChild(mk('button',id==='bottle'?'② 🍾 뚜껑 열기':'② ⬇ 펌프 누르기',function(){if(S.phase==='ready'){S.phase='open';S.s=0;api.setPlaying&&api.setPlaying(true);setMsg('');}}));
- c.appendChild(mk('button','↺ 다시',function(){api.reset?SIM.reset(api):0;}));
+ c.appendChild(mk('button','↺ 다시',function(){SIM.reset(api);}));
  const msg=document.createElement('div');msg.style.cssText='margin-top:6px;font-size:13px;color:#5eead4;min-height:36px';c.appendChild(msg);S.ui={msg:msg,pb:pb};
 }
 function dBottle(api){
@@ -451,7 +452,7 @@ function dPump(api){
  const ty=yb-hM*r-12-60-20;arrow(ctx,130,ty-50,130,ty-8,COL.b,5);txt(ctx,'누르는 힘 F',130,ty-58,COL.b,14,700,'center');
  txt(ctx,'밸브 닫힘 (단순화)',130,yb+24,COL.dim,13,600,'center');txt(ctx,'T = '+(a.T-K0).toFixed(1)+' °C',130,yb+48,'#fff',16,700,'center');
  txt(ctx,'공기 기둥 '+(30*r).toFixed(1)+' cm (처음 30)',230,90,COL.dim,15,600);
- txt(ctx,'손이 한 일 = −W = '+(a.W<0?'+':'−')+Math.abs(a.W).toFixed(2)+' J',230,125,COL.b,15,700);
+ txt(ctx,'외부가 기체에 한 일 = −W = '+(a.W<0?'+':'−')+Math.abs(a.W).toFixed(2)+' J',230,125,COL.b,15,700);
  txt(ctx,'압축이면 W<0 (바깥이 일을 해 줌)',230,160,COL.dim,13,600);
  ledger(ctx,520,30,450,a,sc,'에너지 장부 (펌프 속 공기 기준)',true);
  txt(ctx,'막대 길이 = 최종 값 기준 · 분자 속도 ∝ √T (화면용)',520,285,COL.dim,12,600);
@@ -464,9 +465,10 @@ function dPump(api){
 function dCmp(api){
  const P=api.P,m=cModel(P.rc,P.tc0,P.pc0),tt=(S.t%6)/6,s=tt<.5?tt*2:2-tt*2,rs=1+s*(m.rEnd-1);
  const A=PH.st(m.mol,m.T1,m.P1,m.V1,rs,1),B=PH.st(m.mol,m.T1,m.P1,m.V1,rs,GAM),FA=PH.st(m.mol,m.T1,m.P1,m.V1,m.rEnd,1),FB=PH.st(m.mol,m.T1,m.P1,m.V1,m.rEnd,GAM);
- stepParts(S.dt,(A.T+B.T)/2);S.dt=0;const sc=Math.max(Math.abs(FA.W),Math.abs(FB.W),Math.abs(FA.dU),Math.abs(FB.dU),Math.abs(FA.Q),1e-6),ctx=begin(api),fr=rs/Math.max(1,m.rEnd);
+ const fr=rs/Math.max(1,m.rEnd),ys=88/(200*fr-12);
+ stepParts(S.dt,A.T,PART,ys);stepParts(S.dt,B.T,PART_B,ys);S.dt=0;const sc=Math.max(Math.abs(FA.W),Math.abs(FB.W),Math.abs(FA.dU),Math.abs(FB.dU),Math.abs(FA.Q),1e-6),ctx=begin(api);
  txt(ctx,'등온 (T 일정)',120,34,COL.a,17,700,'center');txt(ctx,'단열 (Q = 0)',370,34,COL.b,17,700,'center');
- drawCyl(ctx,120,300,100,200,fr,A.T,{rod:30});drawCyl(ctx,370,300,100,200,fr,B.T,{rod:30});
+ drawCyl(ctx,120,300,100,200,fr,A.T,{rod:30});drawCyl(ctx,370,300,100,200,fr,B.T,{rod:30,parts:PART_B});
  txt(ctx,(A.T-K0).toFixed(1)+' °C',120,324,'#fff',15,700,'center');txt(ctx,(B.T-K0).toFixed(1)+' °C',370,324,'#fff',15,700,'center');
  ledger(ctx,10,350,240,A,sc,'등온 장부',false);ledger(ctx,260,350,240,B,sc,'단열 장부',false);
  txt(ctx,'같은 부피 변화 V₂/V₁ = '+P.rc.toFixed(1),520,40,COL.text,17,700);

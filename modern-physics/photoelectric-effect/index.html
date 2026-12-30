@@ -501,7 +501,7 @@
       <div class="kpi"><span>한계진동수 f₀</span><b id="mF0">–</b><small>×10¹⁴ Hz (x절편)</small></div>
       <div class="kpi"><span>일함수 Φ</span><b id="mPhi">–</b><small>eV (−y절편)</small></div>
     </div>
-    <p class="hint" id="mEmpty">아직 기록이 없어요. <a href="#" data-tab="sim">🕹 시뮬레이션</a>에서 ⚡측정 모드로 3점 이상 기록해 보세요.</p>
+    <p class="hint" id="mEmpty">아직 기록이 없거나 기울기를 구할 수 없어요. <a href="#" data-tab="sim">🕹 시뮬레이션</a>에서 ⚡측정 모드로 3점 이상 기록해 보세요.</p>
   </section>
 
   <section class="card" style="margin-top:14px">
@@ -777,15 +777,15 @@ function spawnPhoton() {
 function spawnElectron() {
   const k0 = kMax_eV(state.freq14, currentWf());
   if (k0 <= 0) return;
-  const surface = Math.random() < 0.4;
-  const k = surface ? k0 : k0 * (0.1 + Math.random() * 0.7);
+  const surface = state.mode === "basic" && Math.random() < 0.4;
+  const k = surface ? k0 : k0 * Math.random();
   const y = CATH.cy + (Math.random() - 0.5) * 2 * CATH.half * 0.9;
-  state.electrons.push({ x: cathX(y) - 4, y, vx: -3.4 * Math.sqrt(k) - 0.4, vy: (Math.random() - 0.5) * 0.9, k, kmax: surface });
+  const x = cathX(y) - 4;
+  state.electrons.push({ x, y, gap: x - AX, vx: -ELECTRON_SPEED * Math.sqrt(k), k, kmax: surface });
 }
 function updateParticles() {
   const wf = currentWf();
   const emits = kMax_eV(state.freq14, wf) > 0 && state.inten > 0;
-  const v0 = stoppingVoltage_V(state.freq14, wf);
   for (let i = state.photons.length - 1; i >= 0; i--) {
     const p = state.photons[i]; p.x += p.vx; p.y += p.vy;
     if (p.x >= cathX(p.y)) { state.photons.splice(i, 1); if (emits && Math.random() < 0.9) spawnElectron(); }
@@ -793,10 +793,9 @@ function updateParticles() {
   const field = state.mode === "volt" ? state.volt_V : 0;
   for (let i = state.electrons.length - 1; i >= 0; i--) {
     const e = state.electrons[i];
-    if (field < 0 && v0 > 0) e.vx += (-field) / v0 * 0.05 * 3.4;       // 역방향: 뒤로 미는 힘
-    else if (field > 0) e.vx -= field * 0.02 * 3.4;                     // 순방향: 양극으로 끄는 힘
-    e.x += e.vx; e.y += e.vy;
-    if (e.y < 200 || e.y > 320) e.vy *= -1;
+    const ax = -field * ELECTRON_SPEED ** 2 / (2 * e.gap);
+    e.x += e.vx + ax / 2;
+    e.vx += ax;
     if (e.x >= cathX(e.y)) { state.electrons.splice(i, 1); continue; }  // 되돌아와 음극에 흡수
     if (e.x <= AX) { state.electrons.splice(i, 1); state.flash = 1; continue; }  // 양극에 도달 → 전류
   }
@@ -1030,7 +1029,7 @@ function drawScene() {
   // 전류계
   instrument(c, 592, 445, 212, 103, "피코(나노) 전류계");
   const nA = state.cur * 0.9;
-  display(c, 604, 480, 188, 56, nA < 0.05 ? "0.0" : nA.toFixed(1), "nA", state.cur > 0.05 ? "#4ade80" : "#f87171");
+  display(c, 604, 480, 188, 56, nA < 0.05 ? "0.0" : nA.toFixed(1), "nA", nA >= 0.05 ? "#4ade80" : "#f87171");
   terminal(c, 626, 447, "#ef4444"); terminal(c, 770, 447, "#111827");
   badge(c, "7", 814 - 11, 456);
 
@@ -1133,7 +1132,10 @@ function drawIVGraph() {
 
 // 금속별 측정 묶음 (Φ가 다른 점을 한 직선에 섞지 않는다)
 function groupMeas(metal) { return state.measurements.filter(m => m.metal === (metal || currentMetalName())); }
-function groupFit(metal) { return linearFit(groupMeas(metal).map(m => ({ x: m.f14, y: m.v0 }))); }
+function groupFit(metal) {
+  const fit = linearFit(groupMeas(metal).map(m => ({ x: m.f14, y: m.v0 })));
+  return fit && Number.isFinite(fit.slope) && fit.slope > 1e-9 ? fit : null;
+}
 
 // V₀–f 측정 그래프 (canvas 크기에 맞춰 그림 — 보고서용 큰 그림에도 사용)
 function drawVfGraph(cv, metal) {
@@ -1204,11 +1206,11 @@ function updateUI() {
   $("freqVal").textContent = state.freq14.toFixed(2);
   $("intenVal").textContent = state.inten;
   $("colorHint").textContent = "색: " + colorLabel(state.freq14);
-  $("wfVal").textContent = wf.toFixed(2);
+  const hideWf = state.wfKey === "mystery" && !state.mysteryRevealed;
+  $("wfVal").textContent = hideWf ? "???" : wf.toFixed(2);
   $("voltVal").textContent = state.volt_V.toFixed(2);
 
   $("cE").textContent = E.toFixed(2) + " eV";
-  const hideWf = state.wfKey === "mystery" && !state.mysteryRevealed;
   $("cPhi").textContent = hideWf ? "??? eV" : wf.toFixed(2) + " eV";
   $("cK").textContent = K > 0 ? K.toFixed(2) + " eV" : "0 (방출 안 됨)";
   $("cK").className = "v big" + (K > 0 ? "" : " zero");
@@ -1253,11 +1255,13 @@ function updateExplanation() {
   } else if (state.mode === "basic") {
     t = `<b>광전자 방출 중:</b> 광자 에너지(${E.toFixed(2)} eV) &gt; 일함수라 전자가 즉시 튀어나옵니다. <span style="color:#0891b2;font-weight:600">청록 전자</span>는 표면에서 손실 없이 나온 K<sub>max</sub>=${K.toFixed(2)} eV 전자, <span style="color:#d97706;font-weight:600">주황 전자</span>는 금속 속에서 충돌로 에너지를 잃고 느리게 나온 전자입니다. 세기를 바꾸면 <b>전자 수</b>만 변하고 속도(K<sub>max</sub>)는 그대로임을 확인하세요.`;
   } else {
-    if (state.volt_V > 0.02) {
+    if (state.volt_V > 0) {
       t = `<b>순방향 전압:</b> 집전판이 전자를 끌어당겨 느린 전자까지 모두 도달 → 전류가 포화값에 이릅니다.`;
     } else if (state.volt_V <= -v0 + 1e-9) {
-      t = `<b>저지전압 도달 (V ≤ −V₀):</b> 가장 빠른 전자마저 막혀 전류가 0이 됩니다. 이때 |V| = V₀ = ${v0.toFixed(2)} V이고, eV₀ = K<sub>max</sub>이므로 이 값으로 전자의 최대 운동에너지를 알 수 있습니다.`;
-    } else if (state.volt_V < -0.02) {
+      t = `<b>저지전압 도달 (V ≤ −V₀):</b> 가장 빠른 전자마저 막혀 전류가 0이 됩니다. 이때 |V| ≥ V₀ = ${v0.toFixed(2)} V이고, eV₀ = K<sub>max</sub>이므로 이 값으로 전자의 최대 운동에너지를 알 수 있습니다.`;
+    } else if (state.cur * 0.9 < 0.05) {
+      t = "광전류가 전류계의 표시 한계보다 작습니다. 전류계가 처음 0을 가리키는 역전압의 크기로 저지전압을 추정하세요.";
+    } else if (state.volt_V < 0) {
       t = `<b>역방향 전압:</b> 느린 전자부터 되돌아가 전류가 줄어듭니다. 아직 0이 아니므로 저지전압 V₀=${v0.toFixed(2)} V보다 약합니다. 더 낮춰 전류가 0이 되는 지점을 찾으세요.`;
     } else {
       t = `<b>전압 0 V:</b> 방출된 전자의 초기 속도로 일부가 집전판에 도달해 전류가 흐릅니다.`;
@@ -1274,6 +1278,7 @@ function currentMetalName() {
 }
 
 function recordMeasurement() {
+  if (state.inten <= 0) { alert("광원을 켜고 측정하세요."); return; }
   const wf = currentWf();
   const v0True = stoppingVoltage_V(state.freq14, wf);
   if (v0True <= 0) { alert("이 진동수에서는 전자가 방출되지 않아 저지전압을 측정할 수 없습니다."); return; }
@@ -1283,10 +1288,12 @@ function recordMeasurement() {
     if ($("noiseChk").checked) v0 = Math.max(0.01, v0 + (Math.random() * 2 - 1) * 0.05);
   } else {
     const cur = photocurrent(state.freq14, wf, state.inten, state.volt_V);
-    if (cur > 0.5) { alert("아직 전류가 흐릅니다. 전압을 더 낮춰 전류가 0이 되는 지점(저지전압)에서 기록하세요."); return; }
+    if (state.volt_V >= 0 || cur * 0.9 >= 0.05) { alert("아직 전류가 흐릅니다. 전압을 더 낮춰 전류가 0이 되는 지점(저지전압)에서 기록하세요."); return; }
+    const prev = photocurrent(state.freq14, wf, state.inten, state.volt_V + 0.05);
+    if (prev * 0.9 < 0.05) { alert("역전압의 크기를 줄여 전류계가 처음 0을 가리키는 지점을 찾으세요."); return; }
     v0 = -state.volt_V;                   // 학생이 멈춘 전압의 크기 (판단 오차 포함)
   }
-  state.measurements.push({ f14: state.freq14, v0, metal: currentMetalName() });
+  state.measurements.push({ f14: state.freq14, v0, metal: currentMetalName(), inten: state.inten, measMode: state.measMode, noiseEnabled: $("noiseChk").checked });
   updateUI();
 }
 
@@ -1561,10 +1568,11 @@ function reportMetrics() {
 function methodText() {
   const fs = state.measurements.map(x => x.f14), fr = fs.length ? `${Math.min(...fs).toFixed(2)}~${Math.max(...fs).toFixed(2)}` : "(측정 전)";
   const metals = [...new Set(state.measurements.map(x => x.metal))].join(", ") || "(측정 전)";
-  return `광전관의 광음극에 단색광을 비추고, 집전판에 역방향 전압을 걸어 광전류가 0이 되는 전압을 저지전압 V₀로 기록했다. 사용한 금속: ${metals}. 진동수 범위: ${fr} ×10¹⁴ Hz. 빛의 세기: ${state.inten}%. 측정 방식: ${state.measMode === "auto" ? "자동(" + ($("noiseChk").checked ? "눈금 읽기 오차 포함" : "오차 없음") + ")" : "수동(전압 슬라이더로 전류 0 지점 찾기)"}. 측정한 (f, V₀)로 최소제곱 직선을 그려 기울기에서 h를 구했다.`;
+  const conditions = [...new Set(state.measurements.map(m => `빛의 세기: ${m.inten}%. 측정 방식: ${m.measMode === "auto" ? "자동(" + (m.noiseEnabled ? "눈금 읽기 오차 포함" : "오차 없음") + ")" : "수동(전압 슬라이더로 전류 0 지점 찾기)"}.`))].join(" ");
+  return `광전관의 광음극에 단색광을 비추고, 집전판에 역방향 전압을 걸어 광전류가 0이 되는 전압을 저지전압 V₀로 기록했다. 사용한 금속: ${metals}. 진동수 범위: ${fr} ×10¹⁴ Hz. ${conditions} 측정한 (f, V₀)로 최소제곱 직선을 그려 기울기에서 h를 구했다.`;
 }
 function calcRowsHTML(m) {
-  if (!m.ok) return `<span class="k" style="grid-column:1/3">분석 금속의 점이 2개 이상 필요합니다. (현재 금속: ${m.metal}, ${m.n}점)</span>`;
+  if (!m.ok) return `<span class="k" style="grid-column:1/3">서로 다른 진동수에서 다시 측정해 양의 기울기를 확인하세요. (현재 금속: ${m.metal}, ${m.n}점)</span>`;
   return [["분석 금속", m.metal + ` (${m.n}점)`], ["기울기 h/e", m.slope.toFixed(3) + " V/(×10¹⁴ Hz)"], ["측정한 h", m.h.toExponential(2) + " J·s"], ["참값 대비 오차", m.err.toFixed(1) + " %"], ["한계진동수 f₀", m.f0.toFixed(2) + " ×10¹⁴ Hz"], ["추정 일함수 Φ", m.phi.toFixed(2) + " eV"]]
     .map(([k, v]) => `<span class="k">${k}</span><span class="v">${v}</span>`).join("");
 }

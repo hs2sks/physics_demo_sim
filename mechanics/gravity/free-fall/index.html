@@ -376,8 +376,9 @@ function tick(now_ms) {
       }
       if (state.simTime_s >= tLand) { land(tLand); }
     }
-    if (state.watchRunning && state.phase !== "paused") {
-      state.watchTime_s += dt_s;
+    if (state.watchRunning && !(state.watchSim && state.phase === "paused")) {
+      // 화면의 공을 잴 때는 시뮬 시간, 실제 낙하를 잴 때는 실제 시간(배속과 무관)
+      state.watchTime_s = state.watchSim ? state.watchTime_s + dt_s : (performance.now() - state.watchStart_ms) / 1000;
       updateStopwatchDisplay(state.watchTime_s);
     }
   }
@@ -553,7 +554,7 @@ function addRecord() {
 /* ── 실제 실험 (학교 건물) ── */
 function setExpHeight(h_m, label) {
   if (!(h_m > 0)) { alert("올바른 값을 입력하세요."); return; }
-  if (state.exp.trials_s.length && Math.abs(h_m - state.exp.h_m) > 1e-9) {
+  if (state.exp.trials_s.length && state.exp.h_m !== null && Math.abs(h_m - state.exp.h_m) > 1e-9) {
     state.exp.trials_s = [];   // 높이가 다른 측정은 평균 내지 않는다
     alert("높이가 바뀌어 이전 높이에서 잰 시간을 비웠습니다.");
   }
@@ -682,8 +683,14 @@ function updateWatchButton() {
 
 function toggleWatch() {
   if (state.watchMode !== "manual") return;
-  if (!state.watchRunning) { state.watchTime_s = 0; state.watchRunning = true; }
-  else state.watchRunning = false;
+  if (!state.watchRunning) {
+    state.watchTime_s = 0; state.watchRunning = true;
+    state.watchSim = state.phase === "countdown" || state.phase === "falling";
+    state.watchStart_ms = performance.now();
+  } else {
+    state.watchRunning = false;
+    if (!state.watchSim) { state.watchTime_s = (performance.now() - state.watchStart_ms) / 1000; updateStopwatchDisplay(state.watchTime_s); }
+  }
   updateWatchButton();
 }
 

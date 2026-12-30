@@ -244,6 +244,8 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
 .up{color:#ffcf33}
 #introArt svg{display:block;margin:6px auto;height:clamp(190px,52vh,500px);max-width:100%}
 @media (orientation:landscape) and (max-height:520px){#intro>div{max-width:760px;display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center}#introArt{grid-column:1;grid-row:1/4;padding-left:56px}#introArt svg{height:calc(100vh - 40px)}.hero{display:flex;align-items:center;justify-content:center;gap:18px}.hero svg{width:auto;height:52vh;margin:0}.hero .logo{margin:0}}
+#panel .to .tac summary{cursor:pointer;font-size:14px;font-weight:800;margin-top:8px}#panel .to .tac summary::after{content:' ⓘ';opacity:.6}#panel .to .opt button.on::before{content:'✓ '}
+@media (orientation:portrait) and (max-width:560px){.hero img.cover{max-height:28vh}}
 /* 2탄: 스와이프 조작. 패드·단추는 감추고(타이밍 소리에 쓰여 요소는 남긴다) 화면 가장자리에 안내만 */
 #pads{visibility:hidden!important;pointer-events:none}
 #ctlBtn,#szBtn,#opBtn{display:none}
@@ -1731,7 +1733,7 @@ const Court3D = (function () {
       const v = VENUES[name] ? name : 'std'; if (v === venue) return; venue = v; const T = VENUES[v];
       scene.background.set(T.bg); if (scene.fog) scene.fog.color.set(T.bg);
       hemi.intensity = T.light; sun.intensity = sun0 * T.light / 1.25; outer.material.color.set(T.floor);
-      apron.material.map = wood(T.apron[0], T.apron[1], T.apron[2], 7, 5); apron.material.needsUpdate = true;
+      if (apron.material.map) apron.material.map.dispose(); apron.material.map = wood(T.apron[0], T.apron[1], T.apron[2], 7, 5); apron.material.needsUpdate = true;
       signs.forEach((q, i) => { const k = T.signs[i < 2 ? i : 2 + (i - 2) % 3]; if (q.m.material.map) q.m.material.map.dispose(); q.m.material.map = tex(Math.round(q.w * 90), 72, (g, W, Hh) => paint(g, W, Hh, k[0], k[1])); q.m.material.needsUpdate = true; });
       body.count = face.count = Math.round(seats.length * T.crowd);
     };
@@ -1794,6 +1796,7 @@ const Court3D = (function () {
 
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 18), new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: 0x222211, map: tex(512, 256, (g, w, h) => { g.fillStyle = '#ffd83d'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d4fb8'; for (let i = 0; i < 6; i++) { g.beginPath(); const x = i * w / 6; g.moveTo(x, 0); g.bezierCurveTo(x + 90, h * 0.3, x - 20, h * 0.7, x + 70, h); g.lineTo(x + 104, h); g.bezierCurveTo(x + 14, h * 0.7, x + 124, h * 0.3, x + 34, 0); g.fill(); } }) }));
     ball.castShadow = true; scene.add(ball);
+    const ballRim = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 18), new THREE.MeshBasicMaterial({ color: 0x10101a, side: THREE.BackSide })); ball.add(ballRim);
     const bblob = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false })); bblob.rotation.x = -Math.PI / 2; scene.add(bblob);
     const lane = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.6), new THREE.MeshBasicMaterial({ color: 0x2ea0ff, transparent: true, opacity: 0.45, depthWrite: false })); lane.rotation.x = -Math.PI / 2; scene.add(lane);
     const land = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.45, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false })); land.rotation.x = -Math.PI / 2; scene.add(land);
@@ -1877,6 +1880,7 @@ const Court3D = (function () {
       netWave(st.dt || 0); aimCam();
       st.players.forEach((p, n) => people[n](p, st.dt || 0, st.ball)); unblock();
       const b = st.ball; ball.position.set(b[0] - 9, Math.max(0.17, b[2]), b[1] - 4.5); ball.quaternion.setFromAxisAngle(spinAxis.set(st.head[1], 0, -st.head[0]), st.now * st.turn); bblob.position.set(b[0] - 9, 0.02, b[1] - 4.5);
+      const bpx = 0.17 * renderer.domElement.clientHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(ball.position)), big = Math.min(1.3, Math.max(1, 10 / bpx)); ball.scale.setScalar(big); ballRim.scale.setScalar(1 + Math.max(0.18, 2.5 / (bpx * big)));
       lane.visible = st.lane !== null && st.lane !== undefined; if (lane.visible) lane.position.set(-0.6, 0.006, E.LANE[st.lane] - 4.5);
       land.visible = !!st.land; if (st.land) land.position.set(st.land[0] - 9, 0.016, st.land[1] - 4.5);
       if (!low && (st.cheer || cheering)) { seat(st.now, st.cheer); cheering = !!st.cheer; }
@@ -3120,8 +3124,8 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     if (x.t === 'desync') { if (n.role === 'host' && M) sendSync(); return; }
     if (n.role === 'guest') {
       if (x.t === 'to' && M) {
-        if (x.ok === true) openPanel(!!x.quick); else if (x.ok === false) flash('지금은 안 돼요. 다음 서브 전에!', false); else if (x.peer) { flash('상대 작전타임', true); hint('상대 작전타임 중 (최대 30초). 잠시 기다려요.'); }
-        else if (x.done) { for (const k of ['skill', 'serveType', 'squad', 'tactics', 'miss']) M[k] = x.m[k]; if (x.msg) flash(x.msg, false); hint('경기를 계속합니다.'); timeoutButton(); }
+        if (x.ok === true) openPanel(!!x.quick); else if (x.ok === false) flash('지금은 안 돼요. 다음 서브 전에!', false); else if (x.peer) { pause = clock + 33; flash('상대 작전타임', true); hint('상대 작전타임 중 (최대 30초). 잠시 기다려요.'); }
+        else if (x.done) { pause = 0; for (const k of ['skill', 'serveType', 'squad', 'tactics', 'miss']) M[k] = x.m[k]; if (x.msg) flash(x.msg, false); hint('경기를 계속합니다.'); timeoutButton(); }
       }
       return;
     }
@@ -3183,6 +3187,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     const n = net2; if (!n || n.role !== 'guest' || !M || !x.ph || !x.m) return;
     E.restore(M, x.m); M.r.set(x.rs);
     if (x.seq === n.seq && x.h === n.h) return;                                      // 같은 장면이면 상태·난수만
+    if (x.seq <= n.seq) { n.sentSeq = -1; n.mineSeq = -1; }
     M.ph = x.ph; n.seq = x.seq - 1; enter(x.ph);
   }
   function drop(why) {
@@ -3193,10 +3198,12 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
   const PROTO = 308;                                                                   // 대전 통신 규칙 번호(다르면 서로 새로고침). 3탄은 301부터(2탄과 섞이지 않게), 303 = 선수 명단·라인업, 304 = 팀별 능력치
   const newNet = (role, code, key) => ({ role, code, key, after: 0, seq: 0, inbox: {}, sentSeq: 0, mine: null, mineSeq: -1, h: '', fast: false, waited: 0, fixing: 0, forceSync: false, peerV: 0, peerAt: 0, seed: 0, wantClub: false, peerTeam: null, club: null, lane: null, peer: null, started: false, ok: Date.now(), out: Promise.resolve() });
   const saveNick = () => { const i = $('nick'); if (i) put('nick', i.value.trim().slice(0, 10)); };
+  let netReq = 0;                                                                     // 화면을 떠나면 올린다
   async function hostRoom(club) {
-    saveNick();
+    saveNick(); const req = ++netReq;
     showPanel('<h2>👥 1:1 대전</h2><p class="s">방을 만드는 중…</p><button data-go="home">취소</button>');
     const r = await call('POST', '/pvp/create', { nick: nickName() });
+    if (req !== netReq) return;
     if (!r.ok || !r.code) return pvpError(r);
     net2 = newNet('host', r.code, r.key); net2.wantClub = !!club;
     showPanel(`<h2>👥 ${club ? '친선전 ' : ''}방 번호</h2><p class="code">${r.code}</p><p>상대가 <b>1:1 대전 → 번호 입력</b>으로 들어오면 바로 시작합니다.</p><p class="s">이 화면을 켜 두세요.</p><button data-go="home">방 닫기</button>`);
@@ -3206,7 +3213,8 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     saveNick();
     const code = $('code').value.trim();
     if (!/^\d{4}$/.test(code)) { $('pmsg').textContent = '방 번호 4자리를 넣으세요.'; return; }
-    const r = await call('POST', '/pvp/join', { code, nick: nickName() });
+    const req = ++netReq, r = await call('POST', '/pvp/join', { code, nick: nickName() });
+    if (req !== netReq) return;
     if (!r.ok || !r.key) { $('pmsg').textContent = r.msg || '서버에 연결하지 못했습니다(1:1 대전 준비 중일 수 있어요).'; return; }
     net2 = newNet('guest', code, r.key); net2.peer = r.peer;
     showPanel(`<h2>👥 1:1 대전</h2><p><b>${esc(r.peer)}</b> 님의 방에 들어왔습니다. 시작을 기다리는 중…</p><button data-go="home">나가기</button>`);
@@ -3372,7 +3380,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     if (kind !== 'story' && (preFoe === null || preFoe === UI.pick().t)) preFoe = randomFoe();
     const vs = () => { const a = Roster.clubs[UI.pick().t], b = Roster.clubs[preFoe]; return `<div class="vs"><b style="border-bottom:5px solid ${a.col}">${a.name}</b><em>VS</em><b style="border-bottom:5px solid ${b.col}">${b.name}</b></div>${UI.teamNote(preFoe).replace('<b>', '<b>상대 ')}`; };
     const draw = () => { showPanel(`<div class="to">${kind === 'story' ? vsCard() : vs()}<button class="green" data-pt="squad">👕 선발·자리 바꾸기</button><h2>📋 경기 전 작전</h2><p class="s">상대 팀 작전은 경기마다 달라지고, 상대도 작전타임에 바꿉니다. 경기 중에는 작전타임으로 고칠 수 있어요.</p>
-      ${TAC_ROWS.map(([k, t, list]) => `<small>${t}</small><div class="opt">${list.map(([v, l]) => `<button data-pt="${k}" data-v="${v}" class="${preTac[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`).join('')}
+      ${TAC_ROWS.map(([k, t, list]) => `<details class="tac"><summary>${t.split(' — ')[0]}</summary><small>${t.split(' — ')[1]}</small></details><div class="opt">${list.map(([v, l]) => `<button data-pt="${k}" data-v="${v}" class="${preTac[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`).join('')}
       <button class="big" data-pt="go">경기 시작 ▶</button></div>`, kind === 'story' ? storyMenu : home);
       $('panel').onclick = e => { const b = e.target.closest('[data-pt]'); if (!b) return; const k = b.dataset.pt;
         if (k === 'go') { put('tac', preTac); $('panel').onclick = null; $('over').hidden = true; start(kind, level, true); return; }
@@ -3383,7 +3391,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
   }
   function start(kind, level, ready) {
     if (!ready && kind !== 'tutorial') return preMatch(kind, level);
-    closeTimeout(); pause = 0; endDrill(); me = 0; net2 = null; tut = kind === 'tutorial' ? new Set() : null; card = false; $('coach').hidden = true;
+    netReq++; closeTimeout(); pause = 0; endDrill(); me = 0; net2 = null; tut = kind === 'tutorial' ? new Set() : null; card = false; $('coach').hidden = true;
     streak = [0, 0]; mpKey = ''; lastScorer = null; celeb = null; $('stage').classList.remove('mp'); Cutin.hide();
     if (kind === 'tutorial') level = 1;
     const sc = kind === 'story' ? storyMatch() : null, set = sc && Story.setup(sc.s, sc.s.ch, sc.s.m);
@@ -3580,8 +3588,12 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     else if (g.kind === 'pick') { if (g.mine) preview(g); else if (Math.hypot(g.dx, g.dy) >= 40) swPick(g); }
     else if (Math.hypot(g.dx, g.dy) >= swStrong()) swCommit(g);
   }
+  function dropSwipe() {                                                              // 취소된 긋기는 실행하지 않는다
+    const g = sw; if (!g) return; clearTimeout(g.timer); sw = null; preview(null); if (g.kind === 'serve') stick = { x: 0, y: 0 };
+  }
   function swUp(e) {
     const g = sw; if (!g || e.pointerId !== g.id) return;
+    if (e.type === 'pointercancel') return dropSwipe();
     g.dx = e.clientX - g.x0; g.dy = e.clientY - g.y0; sw = null;
     if (g.done) return;
     if (g.kind === 'serve') { if (g.ph !== ph) return; stick = { x: 0, y: 0 }; if (!g.drag && e.type === 'pointerup') tap('sw'); }
@@ -3945,6 +3957,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     const before = ph, after = E.resolve(M, net2 ? lockInput() : input());
     if (mode === 'story') Story.count(tally, before, after, M.lib && M.lib[0], Story.lineOf(loadStory()));
     boxCount(before, after); bossNote(before, after);
+    if (M.winner !== null && mode === 'league' && open && !open.res) open.res = record(open, M.score[me], M.score[1 - me], false);
     if (dr && !dr.over && before.kind === DRILL[dr.kind][1] && (dr.kind !== 'serve' || before.team === 0)) judged(before, after);
     enter(after);
   };
@@ -4178,7 +4191,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     if (isTour) { reportTour(a, b); setTimeout(() => { if (!M && !net2 && !$('over').hidden && $('panel').querySelector('[data-go="tour"]')) tourScreen(); }, 6000); }   // 결과를 잠깐 보여 준 뒤 다음 라운드를 기다리는 대회 화면으로
     let html = `<h2>${win ? '🏆 승리!' : '아쉬운 패배'} ${a} : ${b}</h2>`;
     if (mode === 'league') {
-      const r = record(open, a, b, false);
+      const r = open.res || record(open, a, b, false);
       if (r) html += `<p>리그 점수 <b>${r.delta > 0 ? '+' : ''}${r.delta}</b>${r.promoted ? `<br>🎊 <b>${E.LEAGUES[r.league - 1]} 리그로 승급!</b>` : ''}</p>`;
       const s = state();
       html += `<p>${E.LEAGUES[s.league - 1]} 리그 · ${s.points}점${s.league < 5 ? ` / ${E.PROMOTE}점` : ''}</p>`;
@@ -4200,7 +4213,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
   const COVER = '<img class="cover" src="cover.webp" width="900" height="1200" alt="솔내고 주장 강태오가 뛰어올라 스파이크하는 만화 장면">';
   const coverFallback = box => { const img = box.querySelector('img.cover'); if (img) img.onerror = () => { img.outerHTML = Art.hero(Cheer.color); }; };
   function home() {
-    tourOn = false; M = null; Sfx.ambience(null); showReset(); ctlText(); Fx.clear(); Music.stop(); closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
+    netReq++; tourOn = false; M = null; Sfx.ambience(null); showReset(); ctlText(); Fx.clear(); Music.stop(); closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
     $('panel').onclick = null;
     const sv = loadStory(), chNow = Story.CH[sv.ch];
     showPanel(`<div class="hero">${COVER}<h1 class="logo">스파이크 <em>식스</em> <sup>3</sup></h1></div>
@@ -4304,7 +4317,8 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
   async function tourJoin() {
     const code = $('tcode').value.trim(), name = $('tname').value.trim();
     if (!/^\d{4}$/.test(code) || name.length < 2) { $('tmsg').textContent = '번호 4자리와 팀 이름(2자 이상)을 넣으세요.'; return; }
-    const r = await call('POST', '/t/join', { code, name });
+    const req = ++netReq, r = await call('POST', '/t/join', { code, name });
+    if (req !== netReq) return;
     if (!r.ok || !r.key) { $('tmsg').textContent = r.msg || '서버에 연결하지 못했습니다.'; return; }
     tour = { code, key: r.key, name: r.name, color: r.color, mode: r.mode }; put('tour', tour); tourSt = null; tourScreen();
   }
@@ -4331,7 +4345,8 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     poll();
   }
   async function reportTour(a, b) {
-    for (let k = 0; k < 4; k++) { const r = await call('POST', '/t/report', { code: tour.code, key: tour.key, score: [a, b] }); if (r.ok || r.status === 400 || r.status === 404) return r; await new Promise(f => setTimeout(f, 800)); }
+    const body = { code: tour.code, key: tour.key, score: [a, b] };
+    for (let k = 0; k < 4; k++) { const r = await call('POST', '/t/report', body); if (r.ok || r.status === 400 || r.status === 404) return r; await new Promise(f => setTimeout(f, 800)); }
   }
   function renderTour() {
     const s = tourSt, col = c => c === 'b' ? '<b style="color:#4aa3ff">청</b>' : c === 'w' ? '<b>백</b>' : '';
@@ -4408,7 +4423,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
   $('ctlBtn').onclick = () => { put('ctl', easy() ? 'hard' : 'easy'); ctlText(); };
   for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, e => { if (holding === e.pointerId) release(); });
   $('tap').addEventListener('contextmenu', e => e.preventDefault());                // 길게 눌러도 메뉴가 뜨지 않게
-  window.addEventListener('blur', () => { release(); keysHeld.clear(); });
+  window.addEventListener('blur', () => { dropSwipe(); release(); keysHeld.clear(); stick = { x: 0, y: 0 }; });
   $('mute').onclick = () => { $('mute').textContent = Sfx.toggle() ? '🔇' : '🔊'; };
   $('mute').textContent = Sfx.mute ? '🔇' : '🔊';
   document.addEventListener('pointerdown', () => Sfx.unlock(), { once: true });
@@ -4707,7 +4722,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
       ${top.length ? `<p class="s">우리 팀: ${top.map(p => `${esc(p.name)} ${ptsOf(p)}점·디그 ${p.dig}`).join(' / ')}</p>` : ''}`;
   }
   function record3(st, dt) {                                                          // 최근 3.5초의 그린 장면
-    if (!M || dr || net2 || card || (ph && ph.kind === 'dead' && hold > 0.9)) return;
+    if (!M || dr || net2 || card || !rpOn() || (ph && ph.kind === 'dead' && hold > 0.9)) return;
     rec.push({ dt, st: Object.assign({}, st, { players: st.players.map(p => Object.assign({}, p, { face: p.face && p.face.slice() })), ball: st.ball.slice(), trail: st.trail.map(a => a.slice()) }) });
     recT += dt; while (rec.length > 2 && (recT > 3.5 || rec.length > 480)) recT -= rec.shift().dt;
   }

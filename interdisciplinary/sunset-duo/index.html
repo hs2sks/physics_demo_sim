@@ -679,21 +679,27 @@ const Beach = (function () {
     mine: 0.8,                  // 짝이 이만큼(m) 넘게 더 가깝지 않으면 내가 받는다(내 몫을 늘린다)
     mateSpeed: 4.4,             // 짝은 나보다 조금 느리다(짝에게 맡기기만 해서는 이기지 못하게)
     speed: [5.4, 4.0],          // 달리는 빠르기: 우리 팀, 상대 팀(m/s)
-    reach: 1.15, dive: 2.3,     // 서야 할 자리에서 이만큼이면 받고, 여기까지는 눌러서 몸을 던진다(m)
+    reach: 1.15, dive: 2.0,     // 서야 할 자리에서 이만큼이면 받고, 여기까지는 눌러서 몸을 던진다(m)
+    aiDive: [1.48, 1.95],          // 컴퓨터가 몸을 던지는 거리: 짝, 상대
+    autoReach: 0.9, autoHard: false,   // 안 눌러도 받아지는 거리, 강타도 안 누르고 받을 수 있는지
+    shank: [0.16, 0.39, 0.68],           // 강타를 받다 튕겨 나가는 비율: 완벽, 좋아, 그 밖(몸 던지기 포함)
+    skill: 2,                   // 팀 실력(발·정확도)이 컴퓨터 수비에 반영되는 세기
+    foeShank: 0.55,              // 상대의 튕겨 나감 비율 배수
+    blockT: 0.8, blockLag: 0.25, blockWide: 1.6,   // 블로킹에 스친 공의 비행 시간(초), 그 뒤 컴퓨터가 늦게 움직이는 시간, 코트 밖으로 튀는 여유(m)
     perfect: 0.08, good: 0.17,  // 타이밍 오차(초)
     late: 0.14, early: 0.45,    // 누름을 받아 주는 범위(초)
     autoRecv: 0.07, hold: 0.2,  // 안 눌러도 받는 시점(공이 바닥에 닿기 전), 긋는 동안 공을 멈춰 주는 최대 시간(초)
     react: [0.36, 0.42],        // 컴퓨터 반응 시간: 짝, 상대(초)
-    sd: [0.115, 0.095],          // 컴퓨터 타이밍 흔들림: 짝, 상대(초)
+    sd: [0.12, 0.09],          // 컴퓨터 타이밍 흔들림: 짝, 상대(초)
     hardPass: 2.3,              // 강타를 받을 때 리시브가 흩어지는 배율
-    tire: 0.13,                 // 공이 네트를 넘어갈 때마다 조금씩 더 흩어진다(긴 랠리가 끝나게)
+    tire: 0.36,                 // 공이 네트를 넘어갈 때마다 조금씩 더 흩어진다(긴 랠리가 끝나게)
     netZone: 2.2,               // 네트에서 이 안에 있으면 내가 블로커, 더 뒤면 짝이 블로커(m)
     blockReach: [0.24, 0.48],   // 손에 제대로 걸리는 폭, 스치는 폭(네트를 지나는 곳과 옆으로 떨어진 거리, m)
     blockTime: [0.07, 0.17],      // 상대가 치는 순간과의 차이(초): 완벽, 스침
     blockTop: 2.96,              // 블로킹 손이 닿는 높이(m)
-    myBlockReach: [0.5, 0.95],  // 내 손이 닿는 폭: 방향은 치는 순간에야 정해지므로 컴퓨터보다 넓게
+    myBlockReach: [0.36, 0.7],  // 내 손이 닿는 폭: 방향은 치는 순간에야 정해지므로 컴퓨터보다 넓게
     dumpLen: 0.75, foeDump: 0.08,  // 2단 공격: 이보다 길게 긋기(0~1), 상대가 쓰는 비율
-    foeBlock: 0.3, mateBlock: 0.4,    // 상대·짝이 블로킹에 뛰는 비율
+    foeBlock: 0.5, mateBlock: 0.4,    // 상대·짝이 블로킹에 뛰는 비율
     killRate: 0.45,   /* 컴퓨터가 막을 때만 */ softVsBlock: 0.5,   // 잘 걸린 블로킹이 바로 떨어지는 비율, 블로커를 보고 컴퓨터가 살짝 넘기는 비율
     blockSd: 0.12,              // 컴퓨터 블로킹 점프의 타이밍 흔들림(초)
     winAt: 7, cap: 11,
@@ -730,8 +736,8 @@ const Beach = (function () {
 
   function setServe(S) {
     const team = S.server, i = team * 2 + S.turn[team], d = dirOf(team), sy = 4;
-    S.phase = 'serve'; S.flight = null; S.plan = null; S.block = null; S.touches = 0; S.cross = 0; S.hard = false; S.land = null; S.wait = S.t + 1.1;
-    S.players.forEach(p => { p.act = null; p.vx = p.vy = 0; const h = home(p.i); p.x = h[0]; p.y = h[1]; p.to = h; });
+    S.phase = 'serve'; S.flight = null; S.plan = null; S.block = null; S.touches = 0; S.cross = 0; S.hard = false; S.spike = false; S.rebound = false; S.land = null; S.wait = S.t + 1.1;
+    S.players.forEach(p => { p.act = null; p.air = null; p.vx = p.vy = 0; const h = home(p.i); p.x = h[0]; p.y = h[1]; p.to = h; });
     const p = S.players[i]; p.x = MID - d * (MID + 0.5); p.y = sy; p.to = [p.x, p.y];
     S.serverIdx = i;
     S.events.push({ type: 'serveReady', i });
@@ -854,6 +860,9 @@ const Beach = (function () {
       /* 받아서 토스 자리로 */
       const sp = 2.4 * (S.hard ? TUNE.hardPass : 1), tx = MID - d * 1.5 + bad() * sp, ty = clamp(c[1] * 0.5 + 2 + (aimed ? press.ay * 2 : 0), 1.5, 6.5) + bad() * sp;
       f = aim(c, [tx, ty, CZ.set], 1.35 + (1 - q) * 0.2, S.t);
+      if (S.spike && r() < TUNE.shank[dive || q < 0.72 ? 2 : q < 1 ? 1 : 0] * (team ? TUNE.foeShank : 1) / S.ab[p.i].ctl ** TUNE.skill) {   // 강타에 밀려 옆으로 튄다: 짝이 못 쫓으면 실점
+        f = aim(c, [c[0] - d * (r() * 3), c[1] + (r() < 0.5 ? -1 : 1) * (3 + r() * 3), CZ.set], 0.9, S.t); label = '튕겨 나갔다!';
+      }
     } else {
       /* 토스: 내가 올릴 때는 내 긋기, 짝이 나에게 올릴 때는 내가 부른 긋기 */
       const g = p.i === 0 ? press : p.i === 1 ? S.call : null, mate = S.players[p.i ^ 1];
@@ -862,7 +871,7 @@ const Beach = (function () {
       f = aim(c, [MID - d * T.off + bad() * 1.3, ty, CZ.atk], T.T, S.t);
     }
     p.act = Object.assign(p.act || {}, { kind: dump ? 'dump' : P.kind, tc: Math.min(S.t, P.tc + TUNE.late), done: true, dive });
-    S.flight = f; S.hard = over && hard;
+    S.flight = f; S.hard = over && hard; S.spike = S.hard && kind !== 'serve'; S.rebound = false;
     if (S.block && S.block.tc === P.tc) {                            // 블로커가 있는 쪽으로 가는 공만 네트에서 블로킹을 본다
       const x = netCross(f);
       if (kind === 'atk' && x && x.z >= NET - 0.05 && (S.block.i !== null || S.online)) S.block.tn = x.t; else S.block = null;
@@ -880,7 +889,7 @@ const Beach = (function () {
       const x = input.press;
       if (B.i === 0 && !opt.bot && x && x.at >= B.tc - 0.5 && x.at > B.from) B.at = x.at;
       if (B.i === 0 && opt.bot && S.t >= B.tc + clamp(B.err * TUNE.blockSd, -0.2, 0.2)) B.at = S.t;
-      if (B.at !== null) S.players[B.i].act = { kind: 'block', tc: B.at, done: true };
+      if (B.at !== null) { S.players[B.i].act = { kind: 'block', tc: B.at, done: true }; S.players[B.i].air = B.at; }
       return;
     }
     if (B.team === 0) {
@@ -895,7 +904,7 @@ const Beach = (function () {
     }
     if (B.i === null) return;
     if (B.at === null && (B.i !== 0 || opt.bot) && B.jump && S.t >= B.tc + clamp(B.err * TUNE.blockSd, -0.2, 0.2)) B.at = S.t;
-    if (B.at !== null) S.players[B.i].act = { kind: 'block', tc: B.at, done: true };
+    if (B.at !== null) { S.players[B.i].act = { kind: 'block', tc: B.at, done: true }; S.players[B.i].air = B.at; }
   }
   /* 공이 네트를 지나는 순간 */
   function block(S) {
@@ -905,11 +914,13 @@ const Beach = (function () {
     const reach = (p.i === 0 ? TUNE.myBlockReach : TUNE.blockReach).map(v => v * S.ab[p.i].blk);
     if (Math.abs(p.x - MID) > 1.2 || b[2] > TUNE.blockTop || dy > reach[1] || e > TUNE.blockTime[1]) return;
     const kill = dy <= reach[0] && e <= TUNE.blockTime[0] && (p.i === 0 || r() < TUNE.killRate);   // 내가 정확히 막으면 바로 떨어진다
-    S.lastBy = p.i; S.hard = false;
+    S.lastBy = p.i; S.hard = false; S.spike = false;
     if (kill) S.flight = aim(b, [MID + d * (0.8 + r() * 2), clamp(b[1] + (r() - 0.5) * 2.4, 0.3, 7.7), 0.1], 0.5, S.t);
     else {                                                                          // 손에 맞고 튄다: 우리 쪽에 뜨거나 상대 쪽으로 넘어간다
       const mine = r() < 0.5;
-      S.flight = aim(b, [MID + (mine ? -d : d) * (0.8 + r() * 3.2), clamp(b[1] + (r() - 0.5) * 4, 0.3, 7.7), 0.1], 1.25, S.t);
+      const wide = TUNE.blockWide;
+      S.flight = aim(b, [MID + (mine ? -d : d) * (0.8 + r() * 3.2), clamp(b[1] + (r() - 0.5) * (4 + 2 * wide), 0.3 - wide, 7.7 + wide), 0.1], TUNE.blockT, S.t);
+      S.rebound = true;
     }
     const own = !kill && sideOf(at(S.flight, whenZ(S.flight, 0.1))[0]) === B.team;
     if (own) S.touches = 1;                                          // 비치발리볼: 블로킹 터치도 3번 중 1번
@@ -951,13 +962,13 @@ const Beach = (function () {
       else if (S.phase !== 'serve') {
         let to = p.to;
         if (mine && P.kind !== 'serve') {
-          const react = P.kind === 'recv' ? TUNE.react[p.team] : 0.12;
+          const react = P.kind === 'recv' ? TUNE.react[p.team] + (S.rebound ? TUNE.blockLag : 0) : 0.12;
           to = S.t - P.born < react ? [p.x, p.y] : P.out ? [p.x, p.y] : P.spot;
         }
         const dx = to[0] - p.x, dy = to[1] - p.y, dd = Math.hypot(dx, dy), s = Math.min(v, dd * 7);
         if (dd > 0.03) { vx = dx / dd * s; vy = dy / dd * s; }
       }
-      if (p.act && p.act.kind === 'block' && S.t - p.act.tc < 0.42 && S.t >= p.act.tc) { vx = 0; vy = 0; }   // 떠 있는 동안은 못 움직인다
+      if (p.air != null && S.t >= p.air && S.t - p.air < 0.42) { vx = 0; vy = 0; }   // 떠 있는 동안은 못 움직인다
       const k = Math.min(1, dt * 18);
       p.vx += (vx - p.vx) * k; p.vy += (vy - p.vy) * k;
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -981,10 +992,11 @@ const Beach = (function () {
         const e = clamp((Q.err === undefined ? 0 : Q.err) * TUNE.sd[p.team] / S.ab[p.i].ctl, -0.3, TUNE.late * 0.9);
         if (S.t >= Q.tc + e) { const hard = Math.abs(e) < 0.08 && S.r() < 0.6; press = { at: Q.tc + e, ax: 0, ay: 0, len: hard ? 0.8 : 0 }; if (p.i < 2 && Q.kind === 'atk') press.len = 0.8; }
       }
-      const reach = dist <= TUNE.reach || (press && dist <= TUNE.dive);
+      const reach = dist <= TUNE.reach || (press && dist <= (human ? TUNE.dive : TUNE.aiDive[p.team] * S.ab[p.i].spd ** TUNE.skill));
       if (S.t >= Q.tc && press && reach && (!press.down || Q.kind === 'recv')) return contact(S, press, dist);
       if (S.t >= Q.tc + (Q.kind === 'recv' && !press ? TUNE.autoRecv : TUNE.late)) {
-        if (reach && !Q.out) return contact(S, null, dist);              // 안 눌러도 자리에 있으면 약하게 넘긴다(서브 포함)
+        const auto = Q.kind !== 'recv' || press || (dist <= TUNE.autoReach && (TUNE.autoHard || !S.spike));
+        if (reach && auto && !Q.out) return contact(S, null, dist);      // 안 눌러도 자리에 있으면 약하게 넘긴다(서브 포함, 강타는 눌러야 받는다)
         S.plan = null; S.events.push({ type: 'miss', i: Q.i, out: Q.out });
         const nc = netCross(S.flight); if (nc && nc.t > S.t && nc.z < NET) S.netT = nc.t;
       }
@@ -1046,7 +1058,7 @@ const NetCore = (function () {
     v.events = v.events.map(e => Object.assign({}, e, e.i !== undefined ? { i: I(e.i) } : {}, e.team !== undefined ? { team: T(e.team) } : {}, e.land ? { land: P(e.land) } : {}));
     return v;
   }
-  const KEYS = ['t', 'score', 'server', 'turn', 'winner', 'phase', 'wait', 'flight', 'plan', 'touches', 'land', 'cross', 'hard', 'block', 'netT', 'lastBy', 'serverIdx', 'held', 'rest', 'players', 'n'];
+  const KEYS = ['t', 'score', 'server', 'turn', 'winner', 'phase', 'wait', 'flight', 'plan', 'touches', 'land', 'cross', 'hard', 'spike', 'rebound', 'block', 'netT', 'lastBy', 'serverIdx', 'held', 'rest', 'players', 'n'];
   /* 내 판정 결과를 전체 좌표로 */
   function pack(S, events, slot) {
     const o = { events: events.filter(e => e.type !== 'mine' && e.type !== 'serveReady' && e.type !== 'over') };
@@ -1235,6 +1247,7 @@ const Scenery = (function () {
   }
 
   /* 내려다보는 시점이라 실제 수평선은 화면 밖이다. 먼 풍경은 화면 비율에 맞춰 그린다. */
+  const seaH = .062;
   function panorama(g, aspect, horizon, small) {
     const rnd = random(35), w = 1600 * aspect, h = 1600 * horizon;
     const sx = w * (aspect < 1 ? 0.229 : 0.205), sy = h * 0.68, r = h * 0.255;
@@ -1256,7 +1269,8 @@ const Scenery = (function () {
     oval(g, sx, sy, r, r, '#fffdd5');
     oval(g, sx - r, sy + r * .54, 2.2 * r, r * .061, '#ffcc92b0');
 
-    g.fillStyle = gradient(g, h, h + 420, [[0, '#c18694'], [.07, '#887ea1'], [.26, '#478fa9'], [.65, '#51b6bc'], [1, '#93d7c4']]);
+    const sea = 1600 * seaH;
+    g.fillStyle = gradient(g, h, h + sea, [[0, '#c48e98'], [.27, '#888aa5'], [.65, '#64a4b5'], [.91, '#8ec9c1'], [1, '#fff1cd']]);
     g.fillRect(0, h, w, 800 - h);
     /* 층층이 겹치는 섬과 작은 등대 */
     function island(x, width, height, color) {
@@ -1279,9 +1293,9 @@ const Scenery = (function () {
     g.fillRect(lx, h * .74, h * .06, h * .05);
     island(lx, w * .056, h * .12, '#725877');
     /* 윤슬을 짧게 끊어서 공의 둥근 실루엣과 구분한다. */
-    for (let i = 0; i < (small ? 660 : 1500); i++) {
-      const t = rnd() ** 2, y = h + 2 + t * 340, a = (2 + rnd() * 22) * (.46 + t);
-      const x = sx + (rnd() + rnd() + rnd() - 1.5) * (r * 2 + t * 210);
+    for (let i = 0; i < (small ? 180 : 400); i++) {
+      const t = rnd() ** 2, y = h + 2 + t * sea, a = (2 + rnd() * 22) * (.46 + t);
+      const x = sx + (rnd() + rnd() + rnd() - 1.5) * (r * 2 + t * 95);
       g.globalAlpha = (.2 + rnd() * .79) * (1 - t);
       oval(g, x, y, a, .7 + rnd() * 1.7, rnd() < .42 ? '#fff4b4' : '#ffab75');
     }
@@ -1329,7 +1343,7 @@ const Scenery = (function () {
     ripples.renderOrder = -4;
     const projection = new T.Vector3();
     let width = 0, height = 0;
-    let skyH = 0.1;
+    let skyH;
     /* 하늘·물결 판을 화면에 붙인다. 카메라가 옮겨 가도(서브 ↔ 랠리) 매번 다시 놓는다. 투영 행렬의 상하 여백까지 반영 */
     function place(cam, m, d, top, bottom) {
       const e = cam.projectionMatrix.elements;
@@ -1338,25 +1352,12 @@ const Scenery = (function () {
       m.position.set(d * e[8] / e[0], d * (1 - top - bottom + e[9]) / e[5], -d);
       m.position.applyQuaternion(cam.quaternion).add(cam.position);
     }
-    function pin(cam) { place(cam, backdrop, 150, 0, .5); place(cam, ripples, 149, skyH, .5); }
-    function resize(cam, w, h) {
+    function resize(w, h) {
       width = w; height = h;
-      const aspect = w / h;
-      const bank = (1 - projection.set(9.6, 0, 0).project(cam).y) * .5;
-      const horizon = Math.max(.033, Math.min(bank - .01, .11, Math.max(.068, 43 / h)));
-      panorama(sky.image.getContext('2d'), aspect, horizon, small);
+      skyH = w < h ? .064 : .048;
+      panorama(sky.image.getContext('2d'), w / h, skyH, small);
       sky.needsUpdate = true;
-      skyH = horizon; pin(cam);
-      ripple.repeat.set(aspect * 1.65, 2.6);
-      /* 포말이 가장 멀리 밀려갔을 때에도 수평선 위로 번지지 않게 한다. */
-      for (let i = 0; i < foamPosition.count; i++) {
-        projection.fromBufferAttribute(foamPosition, i);
-        projection.x += .22 + .55;
-        projection.project(cam);
-        const fade = ((1 - projection.y) * .5 - horizon) * 120;
-        foamColor.setW(i, Math.min(1, Math.max(0, fade)));
-      }
-      foamColor.needsUpdate = true;
+      ripple.repeat.set(w / h * 1.65, .58);
     }
 
     /* 바닥 그림자는 모래에 한 번 구워 두고, 움직이는 선수만 같은 그라데이션을 공유한다. */
@@ -1364,6 +1365,7 @@ const Scenery = (function () {
     const shade = (x, z, rx, rz, strength) => shadows.push([x, z, rx, rz, strength]);
     for (const z of [-4.7, 4.7]) shade(0, z, .36, .36, .48);
     props(T, mesh, texture, shade, small);
+    const cheer = spectators(T, mesh, texture, shade, small);
     const sand = texture(2048, 2048, g => paintSand(g, shadows, small));
     const contact = texture(128, 128, g => {
       const k = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -1381,88 +1383,204 @@ const Scenery = (function () {
       };
     }
 
-    /* 해안선을 따라 모래와 포말의 정점 간격을 맞춘다. 중앙은 서브 공간을 둔다. */
-    const rows = small ? 144 : 288;
-    function strip(offsets, water) {
-      const xyz = [], uv = [], rgb = [], indices = [], n = offsets.length;
-      for (let i = 0; i <= rows; i++) {
-        const z = i === 0 ? -90 : i === rows ? 90 : (i / rows - .5) * 48;
-        const t = Math.min(1, Math.max(0, (Math.abs(z) - 5.1) / 6.8));
-        const shore = 9.43 - 8.95 * t * t * (3 - 2 * t) + .11 * sin(z * 1.8) + .08 * sin(z * 3.1);
-        for (let j = 0; j < n; j++) {
-          const x = j === 0 && !water ? -90 : shore + offsets[j];
-          xyz.push(x, 0, z);
-          if (water) {
-            uv.push(z / 6, j / (n - 1)); rgb.push(1, 1, 1, 1);
-          } else {
-            uv.push((z + 16) / 32, (x + 20) / 32);
-            const wet = j < 2 ? 0 : j === 2 ? .55 : 1;
-            rgb.push(1 - .38 * wet, 1 - .37 * wet, 1 - .19 * wet);
-          }
-          if (i < rows && j < n - 1) {
-            const a = i * n + j;
-            indices.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
-          }
-        }
+    /* 모래의 끝만 움직인다. 랠리 때 카메라가 당겨져도 관중 발밑까지는 모래다. */
+    const rows = small ? 48 : 96;
+    const xyz = [], uv = [], colors = [], indices = [];
+    for (let i = 0; i <= rows; i++) {
+      const z = i === 0 ? -90 : i === rows ? 90 : (i / rows - .5) * 52;
+      const edge = .12 * sin(z * 1.4) + .07 * sin(z * 3.2);
+      for (const dx of [-90, -.65, -.28, -.1, 0]) {
+        const x = dx === -90 ? dx : 14 + edge + dx;
+        xyz.push(x, 0, z);
+        uv.push((z + 16) / 32, (x + 16) / 32);
       }
-      const geo = new T.BufferGeometry();
-      geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
-      geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-      geo.setAttribute('color', new T.Float32BufferAttribute(rgb, water ? 4 : 3));
-      geo.setIndex(indices);
-      if (!water) geo.computeVertexNormals();
-      return geo;
+      colors.push(1, 1, 1,  1, 1, 1,  .83, .81, .75,  1.23, 1.58, 1.64,  .83, 1.5, 1.65);
+      if (i < rows) for (let j = 0; j < 4; j++) {
+        const a = i * 5 + j;
+        indices.push(a, a + 5, a + 1, a + 1, a + 5, a + 6);
+      }
     }
-    const beach = mesh(strip([0, -1.05, -.64, 0], false), new T.MeshStandardMaterial({ map: sand, roughness: 1, vertexColors: true }));
+    const ground = new T.BufferGeometry();
+    const position = new T.Float32BufferAttribute(xyz, 3), sandUV = new T.Float32BufferAttribute(uv, 2);
+    ground.setAttribute('position', position);
+    ground.setAttribute('uv', sandUV);
+    ground.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    ground.setIndex(indices); ground.computeVertexNormals();
+    const beach = mesh(ground, new T.MeshStandardMaterial({ map: sand, roughness: 1, vertexColors: true }));
     beach.receiveShadow = true;
-    const foam = texture(1024, 256, (g, w, h) => {
-      const wash = gradient(g, 0, h, [[0, '#75cfc600'], [.39, '#8dd7cfca'], [.77, '#dcf5dada'], [1, '#fffbe700']]);
-      const edge = x => 189 + 9 * sin(x * tau / w * 3) + 5 * cos(x * tau / w * 7) + 3 * sin(x * tau / w * 21);
-      g.fillStyle = wash;
-      g.beginPath(); g.moveTo(0, 0);
-      for (let x = 0; x <= w; x++) g.lineTo(x, edge(x));
-      g.lineTo(w, 0); g.fill();
-      for (let i = 0; i < (small ? 1150 : 2300); i++) {
-        const x = rnd() * w, a = 1 + rnd() ** 3 * 20, b = 1 + rnd() * 4;
-        const y = edge(x) + 3 - rnd() ** 3 * 54 - (i % 4 === 0 ? 90 + sin(x * tau / w * 2) * 18 : 0);
-        oval(g, x, y, a, b, i % 6 ? '#fff9e6ac' : '#5eb7bf70', sin(x * .02) * .21);
-      }
-    });
-    foam.wrapS = T.RepeatWrapping;
-    const surf = mesh(strip([-.77, -.22, .33, .88, 1.43], true), new T.MeshBasicMaterial({ map: foam, transparent: true, vertexColors: true, depthWrite: false }));
-    const foamPosition = surf.geometry.attributes.position, foamColor = surf.geometry.attributes.color;
-    surf.renderOrder = -3;
     let time = 0;
     function update(cam, w, h, dt) {
-      if (w !== width || h !== height) resize(cam, w, h);
-      pin(cam);
+      if (w !== width || h !== height) resize(w, h);
       time += dt;
-      ripple.offset.set(time * .028, time * .061);
-      ripples.material.opacity = .63 + .15 * sin(time * 2.4);
-      surf.position.set(.17 * sin(time * 1.57) + .05 * sin(time * 2.8), .004, 0);
-      foam.offset.x = .039 * sin(time * .93);
+      cheer(time);
+      const bank = skyH + seaH;
+      place(cam, backdrop, 150, 0, .5);
+      place(cam, ripples, 149, skyH, bank);
+      ripple.offset.set(time * .008, time * .012);
+      ripples.material.opacity = .24 + .04 * sin(time * 1.4);
+
+      // 화면의 물가에서 모래 평면(Y=0)까지 광선을 내려 카메라 이동과 화면 오프셋을 반영한다.
+      cam.updateMatrixWorld();
+      projection.set(0, 1 - 2 * bank, 0).unproject(cam).sub(cam.position);
+      const shore = Math.max(13.25, cam.position.x - cam.position.y * projection.x / projection.y);
+      const shift = shore - 14 + .055 * sin(time * 1.25);
+      for (let i = 0; i < position.count; i++) {
+        if (i % 5 === 0) continue;
+        const x = xyz[i * 3] + shift;
+        position.setX(i, x);
+        sandUV.setY(i, (x + 16) / 32);
+      }
+      position.needsUpdate = sandUV.needsUpdate = true;
     }
     return { shadow, update };
+  }
+
+  /* 모두 같은 텍스처와 메시를 쓰고 발은 고정한 채 위쪽 두 정점만 들썩인다.
+     장면 X = 경기 x - 8, Z = 경기 y - 4. 이동 경계는 X ±11.2, Z ±6.6이다. */
+  function spectators(T, mesh, texture, shade, small) {
+    const rnd = random(436), people = [];
+    function group(x, z, side, count, stagger = .23) {
+      const front = Math.ceil(count / 2);
+      for (let i = 0; i < count; i++) {
+        const sit = i < front, row = sit ? 0 : 1;
+        const rowSize = sit ? front : count - front;
+        const along = (i % front - (rowSize - 1) / 2) * .91 + rnd() * .1;
+        const X = x + (side ? along + row * .42 : row * .82) + rnd() * .1;
+        const Z = z + (side ? side * (row * 1.04 + rnd() * .16) : along + row * stagger * Math.sign(z));
+        const size = .88 + rnd() * .17;
+        people.push({ X, Z, side, sit, size, phase: rnd() * tau, speed: 1.8 + rnd() * 1.4 });
+        shade(X, Z, sit ? .48 : .33, sit ? .58 : .41, .39);
+        shade(X + .26, Z + .26, .54, .71, .14);
+      }
+    }
+    for (const side of [-1, 1]) {
+      for (const [x, n] of [[-6.1, 4], [-3.1, 5], [.25, 4], [3.45, 6], [6.8, 4], [9.55, 4]]) {
+        group(x + rnd() * .48, side * (7.35 + rnd() * .14), side, small ? n - 2 : n);
+      }
+      group(11.83, side * (small ? 5.55 : 5.93), 0, small ? 4 : 5);
+      // 세로 화면에서는 가운데 서브 안내 양옆으로 뒷줄을 더 벌린다.
+      group(11.53, side * (small ? 3.14 : 2.91), 0, small ? 3 : 5, small ? .94 : .23);
+    }
+    people.sort((a, b) => b.X - a.X);
+    const rows = Math.ceil(people.length / 8);
+    const atlas = texture(1024, rows * 192, g => {
+      people.forEach(({ X, side, sit }, i) => {
+        g.save();
+        g.translate(i % 8 * 128 + 64, Math.floor(i / 8) * 192);
+        g.scale((side ? -side : rnd() < .5 ? 1 : -1) * 1.2, 1.2);
+        spectator(g, rnd, sit, side);
+        g.restore();
+        if (X > 5) {
+          g.save();
+          g.globalCompositeOperation = 'source-atop';
+          g.fillStyle = side ? '#d1aaa12b' : '#d1aaa161';
+          g.fillRect(i % 8 * 128, Math.floor(i / 8) * 192, 128, 192);
+          g.restore();
+        }
+      });
+    });
+    const xyz = [], uv = [], indices = [];
+    people.forEach(({ X, Z, size }, i) => {
+      const u = i % 8 / 8, v = 1 - Math.floor(i / 8) / rows, j = i * 4;
+      for (const y of [0, 1.92]) for (const dz of [-.64, .64]) xyz.push(X, size * y, Z + size * dz);
+      uv.push(u, v - 1 / rows, u + .125, v - 1 / rows, u, v, u + .125, v);
+      indices.push(j, j + 1, j + 2, j + 2, j + 1, j + 3);
+    });
+    const geo = new T.BufferGeometry(), pos = new T.Float32BufferAttribute(xyz, 3);
+    geo.setAttribute('position', pos);
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    geo.setIndex(indices);
+    const crowd = mesh(geo, new T.MeshBasicMaterial({ map: atlas, transparent: true, alphaTest: .18 }));
+    crowd.renderOrder = -2;
+    return time => {
+      people.forEach(({ phase, speed }, i) => {
+        const dy = .029 * sin(phase + speed * time);
+        for (let j = i * 4 + 2; j < i * 4 + 4; j++) pos.setY(j, xyz[j * 3 + 1] + dy);
+      });
+      pos.needsUpdate = true;
+    };
+  }
+
+  /* 앞줄은 무릎을 세우고 앉고, 뒷줄은 박수를 치거나 손을 든다. */
+  function spectator(g, rnd, sit, side) {
+    const pick = colors => colors[Math.floor(rnd() * colors.length)];
+    const shirt = pick(['#d45953', '#4c8ea3', '#edba53', '#ab7194', '#faf0cb', '#5376af', '#79a782', '#e68868']);
+    const pants = pick(['#4a455e', '#785469', '#524055', '#47637c']);
+    const hair = pick(['#482e36', '#723d30', '#372c3d', '#64382e', '#ac6839']);
+    const skin = pick(['#f2ad77', '#c67e56', '#ffbf85', '#995639', '#db9160']);
+    const shade = '#50243c50', light = '#fff2ce80';
+    const hip = sit ? 146 : 86, x = side ? (sit ? -12 : -4) : 0;
+    const wave = !sit && rnd() < .42;
+    g.lineCap = g.lineJoin = 'round';
+    function line(color, width, ...coords) {
+      g.beginPath(); g.moveTo(coords[0], coords[1]);
+      for (let j = 2; j < coords.length; j += 2) g.lineTo(coords[j], coords[j + 1]);
+      g.strokeStyle = color; g.lineWidth = width; g.stroke();
+    }
+    for (const dir of [-1, 1]) {
+      const leg = x + dir * 8, knee = sit ? (side ? 20 + dir * 6 : dir * 19) : leg * 1.3;
+      const foot = sit ? (side ? knee + 10 : dir * 8) : knee + dir * 3;
+      const y = sit ? 119 + dir * 3 : 120 + dir;
+      line(skin, 11, leg, hip, knee, y, foot, 150);
+      line(shade, 4, leg + 4, hip, knee + 4, y, foot + 3, 150);
+      line(skin, 8, foot, 152, foot + (side ? 7 : dir * 6), 152);
+      line(pants, 16, leg, hip, leg + (knee - leg) * .61, hip + (y - hip) * .61);
+    }
+    g.translate(x, hip);
+    if (side) g.rotate((sit ? .08 : 0) + (rnd() - .5) * .17);
+    oval(g, 0, 1, 16, 9, pants);
+    const long = rnd() < .36;
+    if (long) oval(g, -6, -55, 14, 22, hair);
+    line(skin, 11, 0, -60, 0, -44);
+    line(shirt, 31, 0, -35, 0, -12);
+    line(shirt, 8, -13, -5, 13, -5);
+    if (rnd() < .32) for (const y of [-21, -15]) line(light, 3, -14, y, 14, y);
+    line(shade, 7, -11, -37, -11, -6);
+    line(light, 3, 9, -43, 13, -29);
+    for (const dir of [-1, 1]) {
+      const lift = wave && dir === 1;
+      const elbow = lift ? 28 : side ? 10 + dir * 5 : dir * 22;
+      const hand = lift ? 33 : side ? 32 + dir * 4 : dir * (sit ? 17 : 4);
+      const y = sit ? -24 : -37 + rnd() * 8;
+      const arm = [dir * 14, -40, elbow, lift ? -55 : -19, hand, lift ? -73 : y];
+      line(shade, 10, ...arm); line(skin, 8, ...arm);
+      oval(g, hand, lift ? -74 : y, 5, 6, skin);
+      line(shirt, 13, dir * 13, -40, dir * 13 + (elbow - dir * 13) * .33, lift ? -46 : -33);
+    }
+    g.translate(side ? 4 : 0, -63);
+    g.rotate((rnd() - .5) * .3);
+    oval(g, 0, 0, 13, 15, skin);
+    oval(g, -1, -5, 14, 12, hair);
+    oval(g, -9, 0, 5, 10, hair);
+    oval(g, side ? 7 : 2, 3, 9, 10, skin);
+    oval(g, side ? -3 : -10, 4, 3, 4, skin);
+    const glasses = rnd() < .26;
+    for (const eye of side ? [11] : [-4, 6]) oval(g, eye, 2, glasses ? 5 : 1.5, glasses ? 4 : 2, '#362839');
+    line('#954f49', 1.7, side ? 10 : -1, 8, side ? 13 : 4, 7);
+    if (rnd() < .29) {
+      oval(g, -1, -10, 15, 9, shirt);
+      line('#fff1c3', 4, -5, -5, 19, -5);
+    } else if (long) oval(g, -10, -14, 7, 7, hair);
   }
 
   function paintSand(g, shadows, small) {
     const rnd = random(796);
     g.fillStyle = '#e4c9a3'; g.fillRect(0, 0, 2048, 2048);
     /* 캔버스 오른쪽이 +Z, 위가 +X. 1 m = 64 px */
-    g.translate(1024, 768); g.scale(64, 64);
+    g.translate(1024, 1024); g.scale(64, 64);
     const light = g.createLinearGradient(-11, -4, 11, 3);
     light.addColorStop(0, '#ffa6658c'); light.addColorStop(.34, '#ffdda400');
     light.addColorStop(.68, '#97618700'); light.addColorStop(1, '#91618466');
-    g.fillStyle = light; g.fillRect(-16, -12, 32, 32);
+    g.fillStyle = light; g.fillRect(-16, -16, 32, 32);
     for (let i = 0; i < (small ? 44000 : 94000); i++) {
-      const z = rnd() * 32 - 16, x = rnd() * 28 - 11;
+      const z = rnd() * 32 - 16, x = rnd() * 30 - 15;
       const outer = Math.abs(z) > 4.65 || Math.abs(x) > 8.8;
       const l = .012 + rnd() ** 3 * .048;
       g.fillStyle = rnd() < .5 ? (outer ? '#a670413b' : '#92634124') : '#fff9e358';
       g.fillRect(z, x, l, l * .67);
     }
     for (let i = 0; i < (small ? 1450 : 3000); i++) {
-      const z = rnd() * 29 - 14.5, x = rnd() * 24 - 10;
+      const z = rnd() * 29 - 14.5, x = rnd() * 28 - 14;
       const outer = Math.abs(z) > 4.5 || Math.abs(x) > 8.6;
       const angle = .18 * sin(z * .7 + x) + .12 * rnd(), a = .06 + rnd() ** 2 * .53;
       oval(g, z, x, a, .017, outer ? '#b779492c' : '#ae785611', angle);
@@ -1606,14 +1724,14 @@ const Scenery = (function () {
       const board = mesh(new T.PlaneGeometry(1.84, .46), new T.MeshBasicMaterial({ map: sign }));
       board.rotation.y = -Math.PI / 2; board.position.set(x - 1.1, 2.57, z + .16);
     }
-    kiosk(.83, -8.59);
-    palm(-1.55, 8.56, 3.48, -.62);
-    palm(-4.7, -9.05, 4.12, .63);
-    parasol(.44, 8.24, 0xe76656);
-    parasol(-3.03, -8.39, 0x349eae);
+    kiosk(7.68, -11.48);
+    palm(1.9, 10.92, 3.55, -.32);
+    palm(-1.54, -10.4, 4.12, .39);
+    parasol(6.1, 10.89, 0xe76656);
+    parasol(2.48, -10.79, 0x349eae);
     if (!small) {
-      palm(-2.84, 10.06, 3.04, .48);
-      parasol(-4.9, 8.6, 0xffad50);
+      palm(9.3, 12.86, 2.86, .31);
+      parasol(-1.1, 10.65, 0xffad50);
     }
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
@@ -2471,7 +2589,7 @@ const Modes = (function () {
 /* 대전 화면과 통신. 서버(/api/vb/pvp)는 메시지를 전달만 한다. 2:2 는 방장이 자리마다 방을 하나씩 만들어 중계한다 */
 'use strict';
 const Net = (function () {
-  const $ = id => document.getElementById(id), GAME = 'sunset', VER = 2;
+  const $ = id => document.getElementById(id), GAME = 'sunset', VER = 3;
   const host_ = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
   const API = (host_ && new URLSearchParams(location.search).get('api')) || 'https://board.crazyray.uk/api/vb';   // ?api= 는 내 컴퓨터 시험용
   const call = async (method, path, body) => {

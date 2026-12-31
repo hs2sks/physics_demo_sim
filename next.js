@@ -295,7 +295,7 @@
   /* ── 물리 게임: 만든 게임과 만드는 중인 게임을 한 곳에 ── */
   // local = 이 사이트 안의 게임(오른쪽 내용 영역에서 실행), full = 셸 밖 전체 화면으로 연다
   var GAMES = [
-    { id: 'volleyball3', ic: '🏐', t: '스파이크 식스 3 (Spike Six 3)', d: '6인제 남자 배구. 스토리 모드 〈마지막 여섯〉 10장과 선수 레벨, 만화풍 타격 장면, 긋기 길이로 고르는 토스(속공·시간차·후위).', full: 'interdisciplinary/volleyball-match-3/index.html' },
+    { id: 'volleyball3', ic: '🏐', t: '스파이크 식스 (Spike Six)', d: '6인제 남자 배구. 스토리 모드 〈마지막 여섯〉 10장과 선수 레벨, 만화풍 타격 장면, 긋기 길이로 고르는 토스(속공·시간차·후위).', full: 'interdisciplinary/volleyball-match-3/index.html' },
     // 숨김(2026-12-28) 2탄: { id: 'volleyball2', ic: '🏐', t: '스파이크 식스 2 (Spike Six 2)', d: '6인제 배구의 빠른 버전. 토스·공격 전개가 빨라졌고, 토스 칸을 제때 고르지 않으면 실점.', full: 'interdisciplinary/volleyball-match-2/index.html' },
     { id: 'sunset-duo', ic: '🏖', t: '선셋 듀오', d: '2대2 모래 배구. 내 선수를 직접 움직여 받고 토스하고 공격한다. 리그·컵·이야기·친구 대전. 폰은 세로로.', full: 'interdisciplinary/sunset-duo/index.html' },
     { id: 'curling', ic: '🥌', t: '얼음길 여덟 돌 (컬링)', d: '실제 경기 규칙의 4인제 컬링. 규칙 튜토리얼, 컴퓨터 3단계, 1:1 대전(한 폰 번갈아·서로의 폰). 마찰·휨·충돌을 던지며 익혀요.', full: 'mechanics/curling-game/index.html' },

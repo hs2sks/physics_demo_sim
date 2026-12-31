@@ -16,7 +16,7 @@ if (window.top !== window) $('home').style.display = 'none';
 const SPORTS = [
   { id: 'sp-volleyball', t: '배구 속 물리학', u: '../../mechanics/volleyball-impulse/index.html', thumb: '../../mechanics/volleyball-impulse/thumb.jpg' },
   { id: 'sp-hockey', t: '필드 하키 속 물리학', u: '../../mechanics/field-hockey/index.html', thumb: '../../mechanics/field-hockey/thumb.jpg' },
-  { id: 'sp-volleyball3', t: '스파이크 식스 3 (6인제 배구 게임)', u: '../../interdisciplinary/volleyball-match-3/index.html', thumb: '../../interdisciplinary/volleyball-match-3/thumb.jpg' },
+  { id: 'sp-volleyball3', t: '스파이크 식스 (6인제 배구 게임)', u: '../../interdisciplinary/volleyball-match-3/index.html', thumb: '../../interdisciplinary/volleyball-match-3/thumb.jpg' },
   { id: 'sp-stickfive', t: '스틱 파이브 (5:5 필드 하키 게임)', u: '../../interdisciplinary/stick-five/index.html', thumb: '../../interdisciplinary/stick-five/thumb.jpg' },
 ];
 const isSport = w => /volleyball|field-hockey|stick-five/.test(w.u);

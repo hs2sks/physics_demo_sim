@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b1522">
-<title>스파이크 식스 3 (Spike Six 3)</title>
+<title>스파이크 식스 (Spike Six)</title>
 <meta name="description" content="빠른 전개의 6인제 배구 게임. 5개 리그 승급과 랭킹, 1:1 대전, 학급 대회.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -166,10 +166,6 @@ body[data-ps=l]{--dp:140px;--bh:124px;--pr:276px;--dl:140px}
   #svsel button{flex:1;padding:10px 2px;font-size:13px}
   #sg-u{top:30%}
   #dtitle{font-size:13px}
-}
-@media (min-aspect-ratio:17/20) and (min-width:700px){   /* 가로 화면: 자리표는 상대를 가리지 않게 왼쪽 아래(우리 쪽)로 */
-  #hud{bottom:10px;grid-template-rows:100%}
-  #side{align-self:end;margin-bottom:var(--side-lift,0px)}
 }
 #dpad .tile.rec{box-shadow:0 0 0 3px #ffcf33aa}
 #dpad .tile.off{opacity:.28;border-style:dashed}
@@ -354,7 +350,7 @@ ul.chap{list-style:none;padding:0!important}ul.chap li{display:grid;grid-templat
   <a href="../../index.html" target="_top" aria-label="홈으로">🏠 홈</a>
   <div>
     <div id="introArt"></div>
-    <h1 class="logo">스파이크 <em>식스</em> <sup>3</sup></h1>
+    <h1 class="logo">스파이크 <em>식스</em></h1>
     <div class="go">
       <div id="loadbar" role="progressbar" aria-label="불러오는 중"><i></i></div>
       <p id="loadtext" aria-live="polite">경기장 짓는 중…</p>
@@ -2131,7 +2127,7 @@ const Court3D = (function () {
       renderer.setPixelRatio(low ? 1 : Math.min(small ? 1.5 : 2, window.devicePixelRatio || 1)); renderer.setSize(w, h, false);
       const tall = w / h < 0.85, el = tall ? 0.86 : 0.47, target = V(0, 0.8, 0);
       cam.aspect = w / h; cam.fov = 30;
-      /* wide: 서버(엔드라인 1.7 m 뒤)의 발과 토스까지 / tight: 코트 선 바로 바깥까지(랠리·수비) */
+      /* 늘 전체 화면: 양쪽 서버(엔드라인 1.7 m 뒤)의 발과 토스까지 담는다 */
       const solve = (keep, hi0, lo0, el) => {
         const place = d => {
           cam.position.set(target.x - d * Math.cos(el), target.y + d * Math.sin(el), 0); cam.lookAt(target); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -2143,36 +2139,20 @@ const Court3D = (function () {
         const r = place(hi);
         return { pos: cam.position.clone(), off: (r.y0 + r.y1) / 2 - (hi0 + h - lo0) / 2 };
       };
-      views = {
-        wide: solve(tall ? [[-9, 0, -4.7], [-9, 0, 4.7], [9, 0, -4.5], [9, 0, 4.5], [0, 3.4, 0], [10.7, 2, 0], [-11.25, 0, 0], [-10.7, 2.4, -2], [-10.7, 2.4, 2]]
-          : [[-11.25, 0, -4.5], [-11.25, 0, 4.5], [9, 0, -4.5], [9, 0, 4.5], [0, 4.5, 0], [10.7, 2.4, 0], [-10.7, 2.4, -4.1], [-10.7, 2.4, 4.1]], top, bottom, tall ? 0.68 : el),
-        tight: solve([[-9.6, 0, -4.5], [-9.6, 0, 4.5], [9, 0, -4.5], [9, 0, 4.5], [0, 3.4, 0], [-9.2, 2, 2], [-7, 1.9, -4.4]], Math.min(top, tall ? 125 : 40), 36, el),
-      };
-      base = { pos: views.tight.pos.clone(), look: target.clone(), off: views.tight.off }; wideK = -1;
+      const view = solve(tall ? [[-9, 0, -4.7], [-9, 0, 4.7], [9, 0, -4.5], [9, 0, 4.5], [0, 3.4, 0], [10.7, 2, 0], [-11.25, 0, 0], [-10.7, 2.4, -2], [-10.7, 2.4, 2]]
+          : [[-11.25, 0, -4.5], [-11.25, 0, 4.5], [9, 0, -4.5], [9, 0, 4.5], [0, 4.5, 0], [10.7, 2.4, 0], [-10.7, 2.4, -4.1], [-10.7, 2.4, 4.1]], top, bottom, tall ? 0.68 : el);
+      base = { pos: view.pos.clone(), look: target.clone(), off: view.off };
     }
-    let views = null, wideK = -1, wideT = 0;
-    function zoomStep(wide, dt) {                                                    // 두 자리 사이를 부드럽게
-      const to = wide ? 1 : 0;
-      wideK = wideK < 0 || calm ? to : wideK + (to - wideK) * Math.min(1, dt * 7);
-      base.pos.lerpVectors(views.tight.pos, views.wide.pos, wideK); base.off = views.tight.off + (views.wide.off - views.tight.off) * wideK;
-    }
-    /* 타격 장면 카메라: 기본 자리에서 api.cine 쪽으로 pull 만큼. close = 맞는 순간(옆에서 가까이), 아니면 뒤에서 조금만 */
+    /* 기본 자리에서 api.cine 쪽으로 pull 만큼 */
     function aimCam() {
       const c = api.cine, k = c ? c.pull : 0;
-      cam.position.copy(base.pos); const look = base.look.clone(); let off = base.off;
-      if (k) {
-        const at = V(c.x - 9, c.z, c.y - 4.5);
-        if (c.close) {
-          const side = at.z > 0 ? -1 : 1, dist = Ht > W ? 1.25 : 1;                  // 코트 안쪽 옆에서. 세로 화면은 조금 더 멀리
-          const to = at.clone().add(V(-5.2 * dist, 0.5, side * 5.8 * dist));
-          cam.position.lerp(to, k); look.lerp(at.clone().add(V(0.5, 0, 0)), k); off *= 1 - k;
-        } else { cam.position.lerp(at, 0.2 * k); look.lerp(at, 0.2 * k); }
-      }
-      cam.fov = (30 - 1.4 * punch) * (1 + 0.2 * chK);                                 // 공격 때 살짝 당기고, 코트 밖으로 쫓아가면 넓게 보며 따라간다
+      cam.position.copy(base.pos); const look = base.look.clone(), off = base.off;
+      if (k) { const at = V(c.x - 9, c.z, c.y - 4.5); cam.position.lerp(at, 0.2 * k); look.lerp(at, 0.2 * k); }   // 아슬아슬한 착지만 살짝 당긴다
+      cam.fov = 30 * (1 + 0.2 * chK);                                 // 코트 밖으로 쫓아가면 넓게 보며 따라간다
       if (chK > 0.001) { cam.position.x += chD[0] * chK; cam.position.z += chD[1] * chK; look.x += chD[0] * chK; look.z += chD[1] * chK; }
       cam.lookAt(look); cam.setViewOffset(W, Ht, 0, off, W, Ht); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     }
-    let punch = 0, shake = 0, shakeT = 0, chK = 0, chD = [0, 0];
+    let shake = 0, shakeT = 0, chK = 0, chD = [0, 0];
     const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const netPos = mesh.geometry.attributes.position, net0 = Float32Array.from(netPos.array);
     api.shakeNet = power => { if (!calm) { shake = Math.max(shake, power); shakeT = 0; } };
@@ -2208,8 +2188,7 @@ const Court3D = (function () {
     }
     const spinAxis = new THREE.Vector3(1, 0, 0);                   // 앞회전 축 = 위 × 진행 방향
     api.render = (w, h, top, bottom, st) => {
-      watch(); fit(w, h, top, bottom); zoomStep(!!st.wide, st.dt || 0);
-      const hot = !calm && st.players.some(p => p.hitter && !p.sv && p.jump > 0.12); punch += ((hot ? 1 : 0) - punch) * Math.min(1, (st.dt || 0) * (hot ? 7 : 3));
+      watch(); fit(w, h, top, bottom);
       if (st.chase) { const x = st.chase[0] - 9, z = st.chase[1] - 4.5; chD = [0.8 * Math.min(0, x + 9), 0.8 * (Math.max(0, z - 4) + Math.min(0, z + 4))]; }   // 코트 밖으로 벗어난 만큼
       chK += ((st.chase ? 1 : 0) - chK) * Math.min(1, (st.dt || 0) * 6);
       netWave(st.dt || 0); aimCam();
@@ -3487,7 +3466,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
       if (n.role === 'host' && r.peer && !n.started) {
         if (!n.peerAt) n.peerAt = Date.now();
         if (n.peerV === PROTO) { n.started = true; startPvp(); }
-        else if (n.peerV || Date.now() - n.peerAt > 6000) return drop('상대 화면의 버전이 달라요. 두 사람 모두 스파이크 식스 3으로 들어와 새로고침해 주세요.');
+        else if (n.peerV || Date.now() - n.peerAt > 6000) return drop('상대 화면의 버전이 달라요. 두 사람 모두 스파이크 식스로 들어와 새로고침해 주세요.');
       }
     } else if (r.status === 404 || Date.now() - n.ok > 25000) return drop('대전 연결이 끊겼습니다.');
   }
@@ -3496,8 +3475,8 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     if (x.t === 'bye') return drop('상대가 나갔습니다.');
     if (x.t === 'style') { oppStyle = { c: idx(x.c, COLORS.length, 1), p: idx(x.p, PHRASES.length, 0) }; applyStyle(); return; }
     if (x.t === 'hello') { n.peerV = x.v; n.peerTeam = x.team; n.peerCard = x.card; return; }
-    if (x.t === 'ph') return drop('상대 화면의 버전이 달라요. 두 사람 모두 스파이크 식스 3으로 들어와 새로고침해 주세요.');
-    if (x.t === 'start') { if (n.role !== 'guest') return; if (x.v !== PROTO) return drop('상대 화면의 버전이 달라요. 두 사람 모두 스파이크 식스 3으로 들어와 새로고침해 주세요.'); n.seed = x.seed >>> 0; n.club = !n.tour && Array.isArray(x.club) ? x.club : null; n.peerCard = x.card; if (!M) startPvp(); return; }
+    if (x.t === 'ph') return drop('상대 화면의 버전이 달라요. 두 사람 모두 스파이크 식스로 들어와 새로고침해 주세요.');
+    if (x.t === 'start') { if (n.role !== 'guest') return; if (x.v !== PROTO) return drop('상대 화면의 버전이 달라요. 두 사람 모두 스파이크 식스로 들어와 새로고침해 주세요.'); n.seed = x.seed >>> 0; n.club = !n.tour && Array.isArray(x.club) ? x.club : null; n.peerCard = x.card; if (!M) startPvp(); return; }
     if (x.t === 'in') {                                                              // 상대가 낸 입력(장면 번호·장면 요약 표시와 함께)
       if (typeof x.seq !== 'number' || x.seq < n.seq) return;
       n.inbox[x.seq] = x;
@@ -3607,7 +3586,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
   }
   const pvpError = r => showPanel(`<h2>👥 1:1 대전</h2><p>${esc(r.msg || '서버에 연결하지 못했습니다. 1:1 대전은 준비 중일 수 있어요.')}</p><button class="big" data-go="home">처음 화면</button>`);
   function pvpMenu() {
-    showPanel(`<h2>👥 대전 모드 (1:1)</h2><p class="s">친구와 각자 폰·PC에서 겨룹니다. 리그 점수에는 들어가지 않습니다. 두 사람 모두 스파이크 식스 3으로 들어오세요.</p>
+    showPanel(`<h2>👥 대전 모드 (1:1)</h2><p class="s">친구와 각자 폰·PC에서 겨룹니다. 리그 점수에는 들어가지 않습니다. 두 사람 모두 스파이크 식스로 들어오세요.</p>
       <p><input id="nick" maxlength="10" placeholder="별명(실명 X)" value="${esc(get('nick', '') || oldNick() || '')}" style="font-size:18px;width:11em"></p>
       <button class="big" data-go="host">방 만들기 (클럽 팀 대결)</button>
       <button data-go="squad-pvp">👕 내 클럽 팀·라인업 고르기</button>
@@ -4422,7 +4401,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     near += (want - near) * Math.min(1, dt * 9);
     if (near < 0.005) near = 0;
     const z = Cine.zoom(), st = Cine.state;
-    Court3D.cine = z > 0.001 && st ? { x: st.hx, y: st.hy, z: 2.45, pull: z, close: true } : near && nearAt ? { x: nearAt[0], y: nearAt[1], z: 1.6, pull: near, close: false } : null;
+    Court3D.cine = near && nearAt ? { x: nearAt[0], y: nearAt[1], z: 1.6, pull: near, close: false } : null;
     if (want > 0.3 && sent === null) gapGlow();
   }
   /* 큰 타격 뒤: 꼬리를 그리고, 공이 코트에 꽂히면 한 번만 충격 */
@@ -4638,7 +4617,7 @@ TeamUI.TRIM = ['#f4f6fa', '#ffd83d', '#111111', '#ff5252', '#40c4ff', '#69f0ae']
     netReq++; tourOn = false; M = null; Sfx.ambience(null); showReset(); ctlText(); Fx.clear(); Music.stop(); closeTimeout(); pause = 0; endDrill(); Cheer.clear(); if (net2) leave(true); me = 0; card = false; $('coach').hidden = true; tapLabel(''); clearPad(); hint(''); const s = state(), pf = get('profile', null);
     $('panel').onclick = null;
     const sv = loadStory(), chNow = Story.CH[sv.ch];
-    showPanel(`<div class="hero">${COVER}<h1 class="logo">스파이크 <em>식스</em> <sup>3</sup></h1></div>
+    showPanel(`<div class="hero">${COVER}<h1 class="logo">스파이크 <em>식스</em></h1></div>
       <button class="menu main" data-go="story"><b>📖 스토리 모드 〈마지막 여섯〉</b><span>${chNow ? `${sv.ch + 1}장 ${chNow.t} · ${sv.m + 1}/${chNow.m.length}경기` : '완결'}</span></button>
       <div class="menu2"><button class="menu" data-go="league"><b>🏆 리그전</b><span>${E.LEAGUES[s.league - 1]} · ${s.points}점 · ${s.wins}승 ${s.losses}패</span></button>
       <button class="menu" data-go="learn"><b>🔰 배우기</b><span>처음이라면 여기부터</span></button>

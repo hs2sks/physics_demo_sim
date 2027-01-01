@@ -191,6 +191,8 @@ window.CRI && CRI.add({
 "갈릴레오 저서": "Works of Galileo",
 "홍대용 저서": "Works of Hong Dae-yong",
 "정약전 저서": "Works of Jeong Yak-jeon",
+"다윈 저서": "Works of Darwin",
+"『종의 기원』(1859)": "On the Origin of Species (1859)",
 "『자산어보』": "Jasan Eobo (Fish of Heuksan)",
 "『별의 전령』(1610)": "Sidereus Nuncius (1610)",
 "『새로운 두 과학』(1638)": "Two New Sciences (1638)",

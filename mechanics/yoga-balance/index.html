@@ -201,6 +201,32 @@ function r3dRig(THREE) {
       const o = rig.mesh(to, tubes.get(key), m, [0, 0, 0], [1, len, 1]); o.position.copy(V(...a)).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
       if (caps) { rig.ball(to, m, a, r0); rig.ball(to, m, b, r1); } return o;
     },
+    /* 타원 고리를 아래에서 위로 이은 겉면. rings = [{y, rx, rz, x, m(위 띠의 재질), w([[뼈번호, 비중]…], 스키닝일 때)}] */
+    loft(rings, n = 18) {
+      const g = new THREE.BufferGeometry(), pos = [], idx = [], si = [], sw = [], mats = [];
+      for (const r of rings) for (let k = 0; k < n; k++) {
+        const a = k / n * Math.PI * 2; pos.push((r.x || 0) + r.rx * Math.cos(a), r.y, r.rz * Math.sin(a));
+        if (r.w) for (let j = 0; j < 4; j++) { si.push(r.w[j]?.[0] || 0); sw.push(r.w[j]?.[1] || 0); }
+      }
+      let last = null;
+      for (let i = 0; i < rings.length - 1; i++) {
+        const m = rings[i].m; if (m !== last) { mats.push(m); g.addGroup(idx.length, 0, mats.length - 1); last = m; }
+        for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + (k + 1) % n; idx.push(a, a + n, b, b, a + n, b + n); }
+        g.groups[g.groups.length - 1].count = idx.length - g.groups[g.groups.length - 1].start;
+      }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+      if (si.length) { g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); }
+      g.computeVertexNormals(); return { geo: g, mats };
+    },
+    /* 관절에서 -y 로 뻗는 팔다리 마디(양 끝 둥글게). profile = [[관절에서의 거리, 반지름, 아래쪽 띠의 재질, x 치우침]…] */
+    limb(to, profile) {
+      const first = profile[0], end = profile[profile.length - 1], cap = [88, 60, 30].map(a => [Math.cos(a * R3D_D), Math.sin(a * R3D_D)]), rings = [];
+      const ring = (y, r, m, x = 0) => rings.push({ y, rx: r, rz: r, x, m });
+      cap.forEach(([c, sn]) => ring(-end[0] - end[1] * sn, end[1] * c, profile[profile.length - 2][2], end[3]));
+      for (let i = profile.length - 1; i >= 0; i--) { const [t, r, m, x] = profile[i]; ring(-t, r, i ? profile[i - 1][2] : m, x); }
+      cap.slice().reverse().forEach(([c, sn]) => ring(-first[0] + first[1] * sn, first[1] * c, first[2], first[3]));
+      const { geo, mats } = rig.loft(rings, 14); return rig.mesh(to, geo, mats);
+    },
     world(name, offset = [0, 0, 0]) { group.updateWorldMatrix(true, true); return joints[name].localToWorld(V(...offset)); },
   };
   return rig;
@@ -236,40 +262,54 @@ function r3dMirrorPose(q = {}) {
     let w = v;
     if (['heading', 'hips', 'twist', 'side', 'headYaw', 'hipSide'].includes(k)) w = neg(v);
     else if (k === 'at') w = [v[0], -v[1]]; else if (k === 'look') w = z3(v); else if (k === 'gaze') w = [-v[0], v[1]];
-    else if (/^(arm|leg)[RL]$/.test(k) && v) w = { ...v, ...(v.to && { to: z3(v.to) }), ...(v.pole && { pole: z3(v.pole) }), ...(v.flat && { flat: [v.flat[0], -v.flat[1]] }) };
+    else if (/^(arm|leg)[RL]$/.test(k) && v) w = { ...v, ...(v.to && { to: z3(v.to) }), ...(v.pole && { pole: z3(v.pole) }), ...(v.flat && { flat: [v.flat[0], -v.flat[1]] }), ...(v.forearm && { forearm: [v.forearm[0], -v.forearm[1]] }), ...(v.swing && { swing: [v.swing[0], -v.swing[1]] }) };
     o[swap(k)] = w;
   }
   return o;
 }
 
 /* ---------- 사람 ---------- */
+/* 옷: sport 반팔·반바지(기본), long 긴팔·긴바지, hanbok 저고리·바지. 머리: short(기본), pony 묶은 머리, bun 상투 */
+const R3D_OUTFITS = ['sport', 'long', 'hanbok'], R3D_HAIR = ['short', 'pony', 'bun'];
 const R3D_HUMAN = { hipY: 0.95, thigh: 0.46, shin: 0.46, upper: 0.33, fore: 0.36, ankleY: 0.07 };
 const R3D_FINGERS = [[0.03, [0.038, 0.025, 0.021]], [0.01, [0.043, 0.028, 0.022]], [-0.01, [0.04, 0.026, 0.022]], [-0.029, [0.031, 0.021, 0.019]]];   // [x 위치, 마디 길이]: 검지~새끼
 function r3dHuman(THREE, opt = {}) {
   const rig = r3dRig(THREE), H = R3D_HUMAN, V = rig.V, m = rig.mat;
-  const skin = m(opt.skin || 0xeab58c, 0.65), shirt = m(opt.shirt || 0xff7a3d, 0.55), short = m(opt.shorts || 0x24345c, 0.7), hair = m(0x2c2118, 0.8), dark = m(0x1b1f2a, 0.5), white = m(0xf6f7fa, 0.35), shoe = m(0xf3f5f8, 0.35), sole = m(0x30384a), lip = m(0x8a3f3a, 0.5);
+  const outfit = opt.outfit || 'sport', hairStyle = opt.hairStyle || 'short';
+  if (!R3D_OUTFITS.includes(outfit) || !R3D_HAIR.includes(hairStyle)) throw new Error('r3dHuman: 모르는 outfit·hairStyle ' + outfit + ' ' + hairStyle);
+  const hanbok = outfit === 'hanbok', covered = outfit !== 'sport';
+  const skin = m(opt.skin || 0xeab58c, 0.65), shirt = m(opt.shirt || (hanbok ? 0x3f6f8f : 0xff7a3d), 0.55), short = m(opt.shorts || (hanbok ? 0xe9e4d6 : 0x24345c), 0.7), hair = m(0x2c2118, 0.8), dark = m(0x1b1f2a, 0.5), white = m(0xf6f7fa, 0.35), shoe = m(0xf3f5f8, 0.35), sole = m(0x30384a), lip = m(0x8a3f3a, 0.5), tieBand = m(0x2c3550, 0.6);
   const all = { x: [-180, 180], y: [-180, 180], z: [-180, 180] }, detail = [], coarse = [];
   rig.add('pelvis', null, [0, H.hipY, 0], all);
   rig.add('spine1', 'pelvis', [0, 0.12, 0], { x: [-12, 12], y: [-15, 15], z: [-30, 20] });
   rig.add('spine2', 'spine1', [0, 0.12, 0], { x: [-12, 12], y: [-20, 20], z: [-30, 20] });
   rig.add('chest', 'spine2', [0, 0.14, 0], { x: [-12, 12], y: [-15, 15], z: [-25, 20] });
-  rig.add('neck', 'chest', [0, 0.18, 0], { x: [-25, 25], y: [-40, 40], z: [-35, 35] });
-  rig.add('head', 'neck', [0, 0.1, 0], { x: [-20, 20], y: [-45, 45], z: [-30, 30] });
-  /* 몸통: 관절마다 납작한 통 한 토막씩. 이음 지름을 맞춰 매끈하게 잇고, 비틀 때 토막마다 조금씩 돈다 */
-  const slab = (joint, mm, y0, y1, r0, r1) => { const g = new THREE.Group(); g.scale.set(0.74, 1, 1.18); rig.joints[joint].add(g); rig.seg(g, mm, [0, y0, 0], [0, y1, 0], r0, r1, false); return g; };
-  rig.ball('pelvis', short, [0, 0.0, 0], [0.095, 0.1, 0.14]);
-  slab('pelvis', short, 0, 0.12, 0.122, 0.11);
-  slab('spine1', shirt, -0.01, 0.125, 0.112, 0.11);
-  slab('spine2', shirt, -0.005, 0.145, 0.11, 0.135);
-  slab('chest', shirt, -0.005, 0.11, 0.135, 0.15);
-  rig.ball('chest', shirt, [0, 0.11, 0], [0.111, 0.065, 0.177]);
-  [['spine1', 0.111], ['spine2', 0.109], ['chest', 0.133]].forEach(([n, r]) => rig.ball(n, shirt, [0, 0, 0], [r * 0.74, r * 0.55, r * 1.18]));   // 크게 굽혀도 마디 사이가 벌어지지 않게
+  rig.add('neck', 'chest', [0, 0.18, 0], { x: [-25, 25], y: [-40, 40], z: [-55, 55] });
+  rig.add('head', 'neck', [0, 0.1, 0], { x: [-20, 20], y: [-45, 45], z: [-55, 55] });
+  /* 몸통: 골반~어깨를 한 겉면으로 만들고 척추 관절 4개에 나눠 붙인다(굽히고 비틀어도 이음새가 없다). 아직 쉬는 자세일 때 묶어야 한다 */
+  const spine = ['pelvis', 'spine1', 'spine2', 'chest'], joint = [0, 0.12, 0.24, 0.38], waist = hanbok ? 0.15 : 0.12;
+  const weight = y => { for (let i = 1; i < 4; i++) { const u = (y - joint[i] + 0.05) / 0.1; if (u < 1) return u <= 0 ? [[i - 1, 1]] : [[i - 1, 1 - u], [i, u]]; } return [[3, 1]]; };
+  const trunk = [[-0.095, 0.012, 0.03], [-0.075, 0.062, 0.095], [-0.045, 0.088, 0.128], [0, 0.095, 0.142], [0.06, 0.086, 0.137], [0.12, 0.082, 0.13], [0.15, 0.082, 0.13], [0.19, 0.083, 0.132], [0.24, 0.082, 0.13], [0.29, 0.09, 0.143], [0.33, 0.094, 0.149], [0.385, 0.1, 0.159], [0.44, 0.108, 0.172], [0.49, 0.111, 0.177], [0.525, 0.095, 0.158], [0.548, 0.058, 0.105], [0.558, 0.012, 0.03]];
+  const body = rig.loft(trunk.map(([y, rx, rz]) => ({ y: H.hipY + y, rx, rz, m: y < waist ? short : shirt, w: weight(y) })), 24);
+  const torso = new THREE.SkinnedMesh(body.geo, body.mats); torso.castShadow = true; torso.frustumCulled = false; rig.group.add(torso);
+  rig.group.updateMatrixWorld(true); torso.bind(new THREE.Skeleton(spine.map(n => rig.joints[n])), new THREE.Matrix4());
+  if (hanbok) {   // 동정(흰 깃)과 고름
+    const trim = m(0xf6f7fa, 0.6), tie = m(opt.tie || 0x9c2f3b, 0.6);
+    [-1, 1].forEach(s => [[0.062, 0.17, 0.05], [0.092, 0.14, 0.041], [0.109, 0.11, 0.032], [0.113, 0.07, 0.014], [0.104, 0.03, -0.006]].reduce((a, b) => { rig.seg('chest', trim, [a[0], a[1], s * a[2]], [b[0], b[1], s * b[2]], 0.009, 0.009, false); return b; }));   // 가슴 겉면을 따라 꺾는다
+    rig.ball('chest', tie, [0.113, 0.025, 0.02], [0.012, 0.018, 0.022]);
+    [0.012, 0.034].forEach((z, i) => rig.seg('spine2', tie, [0.108, 0.155, z], [0.104, 0.01 + i * 0.035, z + 0.012], 0.01, 0.014, false));
+  }
+  if (outfit === 'long') rig.seg('neck', shirt, [0, -0.03, 0], [0, 0.05, 0], 0.064, 0.056, false);
   rig.seg('neck', skin, [0, -0.02, 0], [0, 0.1, 0], 0.048, 0.043, false);
   /* 머리와 얼굴 (머리 관절에서 0.11 위가 머리 중심) */
   const face = new THREE.Group(); face.position.set(0, 0.11, 0); rig.joints.head.add(face);
   rig.ball(face, skin, [0, 0, 0], [0.098, 0.12, 0.094]);
   const cap = rig.mesh(face, new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, [-0.008, 0.008, 0], [0.108, 0.128, 0.105]); cap.rotation.z = 0.45;
   [-1, 1].forEach(s => rig.ball(face, skin, [-0.005, -0.005, s * 0.095], [0.018, 0.028, 0.012]));
+  rig.ball(face, skin, [0.03, -0.083, 0], [0.052, 0.034, 0.056]);   // 턱
+  if (hairStyle === 'pony') { rig.ball(face, hair, [-0.105, 0.035, 0], 0.035); rig.seg(face, hair, [-0.115, 0.03, 0], [-0.15, -0.12, 0], 0.036, 0.012); }
+  if (hairStyle === 'bun') { rig.ball(face, hair, [-0.015, 0.138, 0], [0.042, 0.038, 0.042]); }
+  [-1, 1].forEach(s => coarse.push(rig.ball(face, dark, [0.092, 0.014, s * 0.033], [0.005, 0.009, 0.008])));   // 작게 볼 때의 눈
   rig.seg(face, skin, [0.092, 0.008, 0], [0.108, -0.022, 0], 0.008, 0.011, false); rig.ball(face, skin, [0.104, -0.023, 0], 0.011);
   const eyes = [-1, 1].map(s => {
     const c = new THREE.Group(); c.position.set(0.078, 0.014, s * 0.033); face.add(c);
@@ -288,8 +328,19 @@ function r3dHuman(THREE, opt = {}) {
     rig.add('elbow' + S, 'shoulder' + S, [0, -H.upper, 0], { z: [0, 155] });
     rig.add('wrist' + S, 'elbow' + S, [0, -H.fore, 0], { x: [-90, 90], y: [-90, 90], z: [-30, 30] });
     rig.seg('clav' + S, shirt, [0, 0, 0], [0.02, 0, s * 0.165], 0.045, 0.062);
-    rig.seg('shoulder' + S, skin, [0, 0, 0], [0, -H.upper, 0], 0.048, 0.036); rig.seg('shoulder' + S, shirt, [0, 0.01, 0], [0, -0.16, 0], 0.064, 0.05);
-    rig.seg('elbow' + S, skin, [0, 0, 0], [0, -H.fore, 0], 0.037, 0.024);
+    const U = H.upper, F = H.fore, A = 'shoulder' + S, B = 'elbow' + S;
+    if (hanbok) {   // 배래: 팔꿈치 아래가 둥글게 넓고 손목에서 좁다
+      rig.limb(A, [[0, 0.064, shirt], [U, 0.058, shirt]]);
+      rig.limb(B, [[0, 0.058, shirt], [0.14, 0.072, shirt, 0.0], [0.26, 0.062, shirt], [F - 0.04, 0.036, shirt]]);
+      rig.limb(B, [[F - 0.07, 0.03, skin], [F, 0.024, skin]]);
+    } else if (covered) {
+      rig.limb(A, [[0, 0.062, shirt], [0.12, 0.057, shirt], [U, 0.046, shirt]]);
+      rig.limb(B, [[0, 0.046, shirt], [0.09, 0.047, shirt], [F - 0.05, 0.036, short], [F - 0.015, 0.033, short]]);
+      rig.limb(B, [[F - 0.04, 0.027, skin], [F, 0.024, skin]]);
+    } else {
+      rig.limb(A, [[0, 0.064, shirt], [0.16, 0.05, shirt], [0.16, 0.044, skin], [U, 0.036, skin]]);
+      rig.limb(B, [[0, 0.037, skin], [0.09, 0.04, skin], [F, 0.024, skin]]);
+    }
     const digits = new THREE.Group(); rig.joints['wrist' + S].add(digits); detail.push(digits);
     rig.ball('wrist' + S, skin, [0, -0.047, 0], [0.042, 0.05, 0.016]);
     const mitt = rig.ball('wrist' + S, skin, [0, -0.11, -s * 0.006], [0.038, 0.048, 0.014]); coarse.push(mitt);
@@ -303,8 +354,17 @@ function r3dHuman(THREE, opt = {}) {
     rig.add('knee' + S, 'hip' + S, [0, -H.thigh, 0], { z: [-162, 0] });
     rig.add('ankle' + S, 'knee' + S, [0, -H.shin, 0], all);
     rig.add('toe' + S, 'ankle' + S, [0.11, -0.045, 0], { z: [-10, 70] });
-    rig.seg('hip' + S, skin, [0, 0, 0], [0, -H.thigh, 0], 0.078, 0.052); rig.seg('hip' + S, short, [0, 0.01, 0], [0, -0.26, 0], 0.092, 0.074);
-    rig.seg('knee' + S, skin, [0, 0, 0], [0, -H.shin, 0], 0.052, 0.033);
+    const T = H.thigh, N = H.shin, C = 'hip' + S, D = 'knee' + S;
+    if (hanbok) {   // 바지통이 넓고 발목에서 대님으로 묶는다
+      rig.limb(C, [[0, 0.1, short], [0.16, 0.108, short], [T, 0.085, short]]);
+      rig.limb(D, [[0, 0.085, short], [0.2, 0.094, short], [N - 0.09, 0.05, tieBand], [N - 0.06, 0.042, short], [N - 0.01, 0.046, short]]);
+    } else if (covered) {
+      rig.limb(C, [[0, 0.092, short], [0.14, 0.086, short], [T, 0.062, short]]);
+      rig.limb(D, [[0, 0.062, short], [0.13, 0.062, short, -0.004], [N - 0.02, 0.046, short]]);
+    } else {
+      rig.limb(C, [[0, 0.092, short], [0.26, 0.074, short], [0.26, 0.066, skin], [T, 0.052, skin]]);
+      rig.limb(D, [[0, 0.052, skin], [0.13, 0.055, skin, -0.006], [N, 0.033, skin]]);
+    }
     rig.seg('ankle' + S, shoe, [-0.025, -0.028, 0], [0.105, -0.04, 0], 0.043, 0.038); rig.seg('toe' + S, shoe, [0, 0.005, 0], [0.055, 0.002, 0], 0.036, 0.028);
     rig.ball('ankle' + S, sole, [0.045, -0.062, 0], [0.11, 0.012, 0.046]);
   });
@@ -323,6 +383,14 @@ function r3dHuman(THREE, opt = {}) {
   /* 팔: {to:[월드], at:'wrist'|'palm', pole:[x,y,z]} 또는 {raise 드는 각(0 내림~180 위), plane 드는 방향(0 앞, 90 옆, 120 뒤쪽 옆), turn 바깥 돌림, elbow} */
   function setArm(S, s, a, yawQ) {
     rig.rot('clav' + S, -s * (a.shrug || 0), s * -(a.reach || 0), 0);
+    if (a.forearm) {   // 아래팔을 바닥에: forearm = 팔꿈치→손 방향 [x,z], swing = 어깨에서 팔꿈치가 벗어나는 방향 [x,z]
+      rig.group.updateWorldMatrix(true, true);
+      const Sh = rig.world('shoulder' + S), drop = r3dClamp(Sh.y - 0.04, -H.upper, H.upper), sw = V(...[a.swing?.[0] ?? 1, 0, a.swing?.[1] ?? 0]).normalize(), E = Sh.clone().addScaledVector(sw, Math.sqrt(H.upper * H.upper - drop * drop)); E.y -= drop;
+      const f = V(a.forearm[0], 0, a.forearm[1]).normalize(), Wr = E.clone().addScaledVector(f, H.fore); Wr.y = 0.025;
+      r3dIK(rig, 'shoulder' + S, 'elbow' + S, 'wrist' + S, Wr, E.clone().sub(Sh), 1);
+      const Y = f.clone().negate(), Z = V(0, s, 0), hq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Y.clone().cross(Z), Y, Z));
+      rig.joints['wrist' + S].quaternion.copy(rig.joints['elbow' + S].getWorldQuaternion(new THREE.Quaternion()).invert().multiply(hq)); return 0;
+    }
     if (a.to && a.flat) {   // flat = 손끝 방향 [x,z]: 손바닥을 바닥과 나란히, to 는 손바닥 가운데
       const f = V(a.flat[0], 0, a.flat[1]).normalize(), Y = f.clone().negate(), Z = V(0, s, 0), X = Y.clone().cross(Z), hq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
       const want = V(...a.to), miss = r3dIK(rig, 'shoulder' + S, 'elbow' + S, 'wrist' + S, want.clone().addScaledVector(f, -0.06), V(...(a.pole || [-0.6, -0.5, s * 0.6])).applyQuaternion(yawQ), 1);
@@ -366,10 +434,11 @@ function r3dHuman(THREE, opt = {}) {
     [['R', 1], ['L', -1]].forEach(([S, s]) => {
       miss['arm' + S] = setArm(S, s, q['arm' + S] || { raise: 9, plane: 65, elbow: 14 }, chestYaw);
       const w = q['wrist' + S] || {}; rig.rot('wrist' + S, s * (w.flex || 0), -s * (w.turn || 0), w.dev || 0); setHand(S, s, q['hand' + S] || 'relaxed');
-      if (a_palm(q['arm' + S])) miss['arm' + S] = setArm(S, s, q['arm' + S], chestYaw);   // 손목을 돌린 뒤 손바닥 위치를 다시 맞춘다
+      if (a_palm(q['arm' + S]) || q['arm' + S]?.forearm) miss['arm' + S] = setArm(S, s, q['arm' + S], chestYaw);   // 손목을 돌린 뒤 손바닥 위치를 다시 맞춘다
       const foot = V(0.02, H.ankleY, s * 0.13).applyQuaternion(yawQ);
       miss['leg' + S] = setLeg(S, s, q['leg' + S] || { to: [x + foot.x, H.ankleY, z + foot.z] }, yawQ, yaw);
     });
+    torso.boundingBox = torso.boundingSphere = null;   // 자세가 바뀌면 다시 계산하게
     setFace(q.face, gaze); miss.clamped = rig.clamps.slice(); return miss;
   }
   const a_palm = a => a && a.to && a.at === 'palm';
@@ -396,10 +465,15 @@ function r3dCom(h) {
 }
 /* 겉면 꼭짓점을 관절별로 모은다(보이는 것만). 바닥에 닿은 곳·뚫고 들어간 곳 계산용 */
 function r3dSurface(h) {
-  const r = h.rig, T = r.THREE, names = new Map(Object.entries(r.joints).map(([n, o]) => [o, n])), out = {}; r.group.updateWorldMatrix(true, true);
+  const r = h.rig, T = r.THREE, names = new Map(Object.entries(r.joints).map(([n, o]) => [o, n])), out = {}; r.group.updateWorldMatrix(true, true); r.group.updateMatrixWorld(true);
   r.group.traverseVisible(o => {
     if (!o.isMesh) return; let j = o; while (j && !names.has(j)) j = j.parent; const n = names.get(j), a = o.geometry.attributes.position, v = new T.Vector3();
-    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); (out[n] ||= []).push(v.x, v.y, v.z); }
+    const si = o.isSkinnedMesh && o.geometry.attributes.skinIndex, sw = si && o.geometry.attributes.skinWeight;
+    for (let i = 0; i < a.count; i++) {
+      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);   // 스키닝 겉면은 뼈를 따라간 위치, 비중이 큰 관절에 넣는다
+      let key = n; if (si) { let k = 0; for (let j = 1; j < 4; j++) if (sw.getComponent(i, j) > sw.getComponent(i, k)) k = j; key = names.get(o.skeleton.bones[si.getComponent(i, k)]); }
+      (out[key] ||= []).push(v.x, v.y, v.z);
+    }
   });
   return out;
 }

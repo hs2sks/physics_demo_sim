@@ -128,12 +128,12 @@ details.fold h2{display:none}
     <section class="card"><h2>헷갈리기 쉬운 점</h2>
       <ul>
         <li class="wrong">“78 ℃에서 에탄올만 나온다” → 물도 함께 증발합니다. 처음에 받는 술에도 물이 섞여 있습니다.</li>
-        <li class="wrong">“끓는 동안 온도는 일정하다” → 순물질일 때의 이야기입니다. 혼합물은 끓는 동안 온도가 점점 올라갑니다.</li>
+        <li class="wrong">“끓는 동안 온도는 일정하다” → 일정한 압력에서 순물질의 끓는점은 일정하지만, 이 모형의 술은 에탄올 비율이 낮아져 끓는 동안 온도가 점점 올라갑니다.</li>
         <li class="wrong">“증발하면 분자가 커지거나 쪼개진다” → 분자는 그대로이고, 사이 거리와 움직임만 달라집니다.</li>
       </ul>
     </section>
     <section class="card"><h2>실험실 증류 장치와 비교</h2>
-      <table><tbody><tr><td>아궁이</td><td>가열 맨틀·알코올램프</td></tr><tr><td>솥</td><td>둥근바닥 플라스크</td></tr><tr><td>소줏고리 몸통</td><td>가지 달린 연결관</td></tr><tr><td>찬물 대야</td><td>냉각기</td></tr><tr><td>받는 병</td><td>삼각 플라스크</td></tr></tbody></table>
+      <table><tbody><tr><td>아궁이</td><td>가열 맨틀</td></tr><tr><td>솥</td><td>둥근바닥 플라스크</td></tr><tr><td>소줏고리 몸통</td><td>가지 달린 연결관</td></tr><tr><td>찬물 대야</td><td>냉각기</td></tr><tr><td>받는 병</td><td>삼각 플라스크</td></tr></tbody></table>
       <p class="small">소줏고리는 <b>한 번</b> 끓여 식히는 단순 증류입니다. 끓는점 범위별로 여러 곳에서 받는 장치는 <a href="../fractional-distillation/">원유 분별 증류탑</a>에서 볼 수 있습니다.</p>
     </section>
     <section class="card"><h2>실물 사진</h2>
@@ -188,7 +188,7 @@ function step(s, dt) {
   s.rate = RATE[s.heat];
   const c = s.caught, out = c * (1 - REFLUX), leak = 1 - c;
   const got = collected(s), i = Math.floor(vol(got.e, got.w) / CUP);
-  if (i >= 3) { s.done = true; s.boiling = false; s.rate = 0; return s; }
+  if (i >= 3 || dW * (out + leak) >= s.w) { s.done = true; s.heat = 0; s.boiling = false; s.rate = 0; return s; }
   s.e -= dE * (out + leak); s.w -= dW * (out + leak);
   s.cups[i].e += dE * out; s.cups[i].w += dW * out;
   s.lostE += dE * leak; s.lostW += dW * leak;
@@ -368,7 +368,7 @@ function drawStill() {
     for (const r of runs) { g.globalAlpha = r.i < 0 && Math.abs(r.x - CX) < COLLAR ? .3 : 1; mol(r.x, r.y, r.k); } // 목 뒤를 돌아가는 동안은 흐리게
     g.globalAlpha = 1;
     tag(CX - 262, 300, "③ 맺힘", CX - 100, 222); tag(CX - 262, 470, "② 증발", CX - 110, LIQ); tag(CX - 262, 632, "① 가열", CX - 90, 646); tag(CX + 300, 340, "④ 모임", CX + 225, 408);
-    if (sim.done) note("세 잔(처음 술의 3분의 1)을 받았습니다. 불을 뺍니다."); else if (sim.caught < .95) note("대야 물이 뜨거워 증기가 새고 있습니다. 찬물을 가세요!"); else if (sim.heat && !sim.boiling) note("데우는 중 · 아직 끓지 않습니다");
+    if (sim.done) note(sim.cups.reduce((v, c) => v + vol(c.e, c.w), 0) < 3 * CUP ? "솥에 액체가 거의 남지 않아 불을 껐습니다." : "세 잔(처음 술의 3분의 1)을 받았습니다. 불을 뺍니다."); else if (sim.caught < .95) note("대야 물이 뜨거워 증기가 새고 있습니다. 찬물을 가세요!"); else if (sim.heat && !sim.boiling) note("데우는 중 · 아직 끓지 않습니다");
   }
   if (view === "explore") PARTS.forEach((p, i) => { g.beginPath(); g.arc(...p.at, 17, 0, 7); g.fillStyle = i === part ? "#1f3a68" : "#fff"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#1f3a68"; g.stroke(); g.fillStyle = i === part ? "#fff" : "#1f3a68"; g.font = "bold 17px sans-serif"; g.textAlign = "center"; g.fillText(i + 1, p.at[0], p.at[1] + 6); });
 }
@@ -429,7 +429,7 @@ function newZoom() {
     heat: { liq: fluid(30, 70, 880, 655), bub: [], next: 0 },
     evap: { liq: fluid(30, 430, 880, 735), gas: [], next: 0 },
     lid: { cold: Array.from({ length: 66 }, (_, i) => ({ hx: 30 + (i % 22) * 40, hy: 50 + Math.floor(i / 22) * 40, dx: 0, dy: 0 })), gas: [], stuck: [], fall: [], next: 0 },
-    pipe: { flow: Array.from({ length: 150 }, (_, i) => ({ u: i / 150, v: rnd(-26, 26), k: "w" })), cup: [], pool: [] },
+    pipe: { flow: Array.from({ length: 150 }, (_, i) => ({ u: i / 150, v: rnd(-26, 26), k: null })), cup: [], pool: [] },
   };
   fill(Z.heat.liq.list, x); fill(Z.evap.liq.list, x); fill(Z.pipe.flow, sim.y || bubble(x).y);
 }
@@ -499,11 +499,11 @@ const DRAW = {
     line(P, 110, CLAY); line(P, 74, "#f8f0e8");
     const frac = got.e + got.w > 0 ? got.e / (got.e + got.w) : sim.y;
     for (const p of z.flow) {
-      if (on) { p.u += dt * .16 * sim.heat; if (p.u >= 1) { p.u -= 1; p.k = kind(frac); } }
+      if (on) { if (p.k === null) p.k = kind(sim.y); p.u += dt * .16 * sim.heat; if (p.u >= 1) { p.u -= 1; p.k = kind(sim.y); } }
       const i = p.u < .65 ? 0 : 1, u = i ? (p.u - .65) / .35 : p.u / .65, a = P[i], b = P[i + 1];
-      if (on || got.e) mol(a[0] + (b[0] - a[0]) * u + rnd(-1, 1), a[1] + (b[1] - a[1]) * u + p.v + 6, p.k, R[p.k] * ZS);
+      if (p.k !== null) mol(a[0] + (b[0] - a[0]) * u + rnd(-1, 1), a[1] + (b[1] - a[1]) * u + p.v + 6, p.k, R[p.k] * ZS);
     }
-    if (on && Math.random() < dt * 6 * sim.heat) z.cup.push({ x: 650 + rnd(-10, 10), y: 440, k: kind(frac), v: 0 });
+    if (on && Math.random() < dt * 6 * sim.heat) z.cup.push({ x: 650 + rnd(-10, 10), y: 440, k: kind(sim.y), v: 0 });
     for (const p of z.cup) { p.v += 400 * dt; p.y += p.v * dt; mol(p.x, p.y, p.k, R[p.k] * ZS); }
     z.cup = z.cup.filter((p) => p.y < 560);
     line([[540, 540], [540, 720], [760, 720], [760, 540]], 6, "#868e96");
@@ -511,7 +511,7 @@ const DRAW = {
     while (z.pool.length < want) { const i = z.pool.length, x = 556 + (i % cols) * 190 / (cols - 1), y = 704 - Math.floor(i / cols) * STEP * .9; z.pool.push({ x, y, k: kind(frac) }); }
     for (const p of z.pool) mol(p.x + rnd(-1.5, 1.5), p.y + rnd(-1.5, 1.5), p.k, R[p.k] * ZS);
     info.push("방울이 모여 다시 액체가 됩니다");
-    info.push(`모은 술: 분자 100개 중 에탄올 ${Math.round(frac * 100)}개 (부피로는 ${Math.round(abv(frac, 1 - frac))}%)`);
+    if (got.e + got.w > 0) info.push(`모은 술: 분자 100개 중 에탄올 ${Math.round(frac * 100)}개 (부피로는 ${Math.round(abv(frac, 1 - frac))}%)`);
   },
 };
 const ZOOM_TEXT = {
@@ -568,14 +568,14 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function redraw() { render(0); panel(); explain(); }
-function reset(a = sim.a0) { const h = sim.heat || 2; sim = create(a); sim.heat = h; gas = []; drops = []; falls = []; runs = []; bubbles = []; hist = []; lastHist = -1; fill(liquid, potX()); newZoom(); graph(); redraw(); }
+function reset(a = sim.a0) { const h = sim.heat || 2; sim = create(a); sim.heat = h; emit = 0; gas = []; drops = []; falls = []; runs = []; bubbles = []; hist = []; lastHist = -1; fill(liquid, potX()); newZoom(); graph(); redraw(); }
 function setView(v) { if (v === "run" && view !== "run") asm = reduce ? 0 : 1; view = v; zoom = null; redraw(); }
 function setZoom(z) { if (view !== "run") view = "run"; asm = 0; zoom = z; redraw(); }
 $$("[data-view]").forEach((b) => b.onclick = () => setView(b.dataset.view));
 $$("[data-zoom]").forEach((b) => b.onclick = () => setZoom(b.dataset.zoom));
-$$("[data-heat]").forEach((b) => b.onclick = () => { sim.heat = +b.dataset.heat; redraw(); });
+$$("[data-heat]").forEach((b) => b.onclick = () => { if (sim.done) return; sim.heat = +b.dataset.heat; if (!sim.heat) sim.boiling = false; redraw(); });
 $$("[data-abv]").forEach((b) => b.onclick = () => reset(+b.dataset.abv));
-$("#water").onclick = () => { sim.Tlid = 15; redraw(); };
+$("#water").onclick = () => { sim.Tlid = 15; sim.caught = 1; redraw(); };
 $("#back").onclick = () => setZoom(null);
 $("#pause").onclick = () => { paused = !paused; $("#pause").textContent = paused ? "▶ 재생" : "⏸ 멈춤"; };
 $("#reset").onclick = () => reset();

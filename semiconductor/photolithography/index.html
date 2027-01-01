@@ -33,7 +33,7 @@
   .side-col { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
 
   #sceneWrap { position: relative; width: 100%; aspect-ratio: 16/10; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #16233a, #060a12 75%); }
-  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
   #hoverHint { position:absolute; left:8px; bottom:8px; color:#9fb3d9; font-size:0.78em; background:rgba(6,10,18,0.55); padding:4px 8px; border-radius:6px; pointer-events:none; }
   #hoverHint:empty { display: none; }
   #simError { position:absolute; left:8px; right:8px; top:8px; color:#fff; background:rgba(214,69,69,0.92); padding:6px 10px; border-radius:6px; font-size:0.82em; white-space:pre-wrap; }
@@ -83,7 +83,7 @@
   @media (max-width: 720px) {
     body { font-size: 16px; padding: 8px; }
     .layout { flex-direction: column; }
-    .sim-col, .side-col { flex: 1 1 100%; }
+    .sim-col, .side-col { flex: 1 1 100%; width: 100%; min-width: 0; }
     button { padding: 11px 14px; }
     input[type=range] { height: 26px; }
   }
@@ -115,7 +115,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas id="chartCanvas" role="img" aria-label="실험 그래프" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -405,7 +405,7 @@ const WS_CONFIG = {
    "formula": [
     {
      "eq_html": "E<sub>photon<\/sub> = hc/λ &gt; E<sub>bond<\/sub>",
-     "text_html": "광자 에너지가 결합 에너지보다 커야 화학 결합이 끊어진다"
+     "text_html": "193 nm 광자와 C–C 결합의 에너지 비교 예시"
     },
     {
      "eq_html": "남는 비율 = 1/(1 + (D/D₀)<sup>2γ<\/sup>)",
@@ -639,11 +639,11 @@ function section(ctx, o) {
   let top = 0;
   if (o.ox) {
     const t = o.ox.top, b = o.ox.bot || 0, tot = t + b, et = o.ox.etch || 0, u = o.ox.under || 0; top = t;
-    band(ctx, false, SYB - t, tot, COL.ox);
-    const rem = Math.max(0, tot - et); band(ctx, true, SYB - t + et, rem, COL.ox);
+    const inverse = !!o.ox.inverse; band(ctx, inverse, SYB - t, tot, COL.ox);
+    const rem = Math.max(0, tot - et); band(ctx, !inverse, SYB - t + et, rem, COL.ox);
     if (et > 0) { // 식각으로 파인 공간(배경색)과 옆 방향 침식
       ctx.fillStyle = COL.bg;
-      WIN.forEach(([a, b2]) => {
+      segs(!inverse).forEach(([a, b2]) => {
         const x0 = SX + a * SW, x1 = SX + b2 * SW, yT = SYB - t, yB = yT + Math.min(et, tot);
         ctx.beginPath(); ctx.moveTo(x0 - u, yT);
         if (u > 0.5) ctx.ellipse(x0, yT, u, Math.min(et, tot), 0, Math.PI, Math.PI / 2, true); else ctx.lineTo(x0, yB);
@@ -669,13 +669,13 @@ function labelBox(ctx, lines, x, y) { lines.forEach((l, i) => txt(ctx, l[0], x, 
 function plot(api, o) {
   const ch = api.chart; if (!ch) return; const cv = ch.canvas, c2 = ch.ctx, cw = cv.width, chh = cv.height, sc = cw / (cv.clientWidth || cw);
   c2.save(); c2.setTransform(1, 0, 0, 1, 0, 0); c2.fillStyle = COL.bg; c2.fillRect(0, 0, cw, chh);
-  const l = 56 * sc, r = cw - 16 * sc, t = 20 * sc, b = chh - 36 * sc, X = v => l + (o.log ? (Math.log10(v) - Math.log10(o.xmin)) / (Math.log10(o.xmax) - Math.log10(o.xmin)) : (v - o.xmin) / (o.xmax - o.xmin)) * (r - l), Y = v => b - (v - o.ymin) / (o.ymax - o.ymin) * (b - t);
+  const l = 56 * sc, r = cw - 16 * sc, t = 20 * sc, b = chh - 36 * sc, X = v => l + (o.log ? (Math.log10(v) - Math.log10(o.xmin)) / (Math.log10(o.xmax) - Math.log10(o.xmin)) : (v - o.xmin) / (o.xmax - o.xmin)) * (r - l), Y = v => b - (o.log ? Math.log(v / o.ymin) / Math.log(o.ymax / o.ymin) : (v - o.ymin) / (o.ymax - o.ymin)) * (b - t);
   c2.font = `${12 * sc}px sans-serif`; c2.fillStyle = COL.dim; c2.strokeStyle = COL.grid; c2.lineWidth = sc;
   (o.xt || []).forEach(v => { c2.beginPath(); c2.moveTo(X(v), t); c2.lineTo(X(v), b); c2.stroke(); c2.fillText(String(v), X(v) - 8 * sc, b + 16 * sc); });
   (o.yt || []).forEach(v => { c2.beginPath(); c2.moveTo(l, Y(v)); c2.lineTo(r, Y(v)); c2.stroke(); c2.fillText(String(v), 6 * sc, Y(v) + 4 * sc); });
   c2.fillText(o.xl || '', r - 120 * sc, b + 30 * sc); c2.fillText(o.yl || '', 6 * sc, t - 6 * sc);
   (o.curves || []).forEach(cv2 => { c2.strokeStyle = cv2.col || COL.ox; c2.lineWidth = 2.5 * sc; c2.beginPath(); let st = true; for (let i = 0; i <= 160; i++) { const x = o.log ? o.xmin * Math.pow(o.xmax / o.xmin, i / 160) : o.xmin + (o.xmax - o.xmin) * i / 160, y = cv2.fn(x); if (!Number.isFinite(y)) continue; const py = Y(Math.min(Math.max(y, o.ymin), o.ymax)); st ? c2.moveTo(X(x), py) : c2.lineTo(X(x), py); st = false; } c2.stroke(); });
-  (o.marks || []).forEach(m => { c2.fillStyle = m.col || COL.ok; c2.beginPath(); c2.arc(X(m.x), Y(Math.min(Math.max(m.y, o.ymin), o.ymax)), 6 * sc, 0, 2 * Math.PI); c2.fill(); if (m.lab) { c2.fillStyle = m.col || COL.ok; c2.fillText(m.lab, X(m.x) + 9 * sc, Y(m.y) - 8 * sc); } });
+  (o.marks || []).forEach(m => { c2.fillStyle = m.col || COL.ok; c2.beginPath(); c2.arc(X(m.x), Y(Math.min(Math.max(m.y, o.ymin), o.ymax)), 6 * sc, 0, 2 * Math.PI); c2.fill(); if (m.lab) { c2.fillStyle = m.col || COL.ok; c2.fillText(m.lab, Math.min(X(m.x) + 9 * sc, r - c2.measureText(m.lab).width), Math.max(t + 12 * sc, Y(m.y) - 8 * sc)); } });
   c2.restore();
 }
 
@@ -731,7 +731,7 @@ function drawSpin(api) {
   txt(ctx, `${P.rp} rpm · ${{ low: '저점도', mid: '중점도', high: '고점도' }[P.vis]} PR`, sx, 80, COL.text, 22, 700);
   api.setReadout([['회전 속도', P.rp + ' rpm'], ['감광막 두께', hum.toFixed(2) + ' µm'], ['2배 빠르게(×2)', (hum / Math.SQRT2).toFixed(2) + ' µm'], ['4배 빠르게(×4)', (hum / 2).toFixed(2) + ' µm']]);
   api.setNote('두께 ∝ 1/√ω 의 경험식이다. 점도별 배율과 기준값(중점도 2000 rpm에서 1.0 µm)은 개념 설명용 예시이다. 단면의 두께 눈금은 과장되어 있다.');
-  plot(api, { xmin: 500, xmax: 6000, ymin: 0, ymax: 3, xt: [500, 2000, 4000, 6000], yt: [0, 1, 2, 3], xl: 'rpm', yl: '두께 (µm)', curves: [{ fn: r => PH.spin(r, P.vis) }], marks: [{ x: P.rp, y: hum, lab: hum.toFixed(2) + ' µm' }] });
+  plot(api, { xmin: 500, xmax: 6000, ymin: 0, ymax: 4, xt: [500, 2000, 4000, 6000], yt: [0, 1, 2, 3, 4], xl: 'rpm', yl: '두께 (µm)', curves: [{ fn: r => PH.spin(r, P.vis) }], marks: [{ x: P.rp, y: hum, lab: hum.toFixed(2) + ' µm' }] });
   ctx.restore();
 }
 
@@ -752,11 +752,11 @@ function drawExpose(api) {
   ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.strokeRect(gx, gy - gh, gw, gh);
   const pitch = 2 * P.hp, per = 4; ctx.strokeStyle = ok ? COL.ok : COL.bad; ctx.lineWidth = 3.5; ctx.beginPath(); for (let i = 0; i <= 200; i++) { const x = i / 200 * per * pitch, I = .5 * (1 + m * Math.cos(2 * Math.PI * x / pitch + Math.PI)); const px = gx + i / 200 * gw, py = gy - I * gh * .92 - 6; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke();
   ctx.setLineDash([6, 5]); ctx.strokeStyle = COL.pr; ctx.lineWidth = 2; ctx.beginPath(); const thr = gy - .5 * gh * .92 - 6; ctx.moveTo(gx, thr); ctx.lineTo(gx + gw, thr); ctx.stroke(); ctx.setLineDash([]); txt(ctx, '현상 문턱', gx + gw - 4, thr - 6, COL.pr, 14, 600, 'right');
-  txt(ctx, ok ? `대비 ${m.toFixed(2)} ≥ ${mReq.toFixed(2)} → 해상 가능` : `대비 ${m.toFixed(2)} < ${mReq.toFixed(2)} → 번져서 해상 불가`, gx, 445, ok ? COL.ok : COL.bad, 20, 700);
+  txt(ctx, ok ? `반피치 ${P.hp} nm ≥ R → 해상 가능` : `반피치 ${P.hp} nm < R → 번져서 해상 불가`, gx, 445, ok ? COL.ok : COL.bad, 20, 700);
   txt(ctx, `광자 에너지 E = hc/λ = ${E.toFixed(2)} eV`, gx, 500, COL.text, 18); txt(ctx, `최소 선폭 R = k₁λ/NA = ${R.toFixed(1)} nm`, gx, 530, COL.pr, 20, 700);
   api.setReadout([['광원', `${srcName(lam)} · ${lam} nm`], ['광자 에너지 E', E.toFixed(2) + ' eV'], ['최소 선폭 R = k₁λ/NA', R.toFixed(1) + ' nm'], ['초점 심도 0.5λ/NA²', PH.dof(lam, na).toFixed(0) + ' nm'], ['패턴 대비 / 요구', `${m.toFixed(2)} / ${mReq.toFixed(2)}`]]);
   api.setNote('k₁ 은 공정 기술 수준을 담은 계수(물리적 한계 0.25)이고, 광학계는 이상적인 비간섭 결상으로 단순화했다. 파장을 줄이거나 NA 를 키우면 가는 선을 만들 수 있지만 초점 심도는 줄어든다.');
-  plot(api, { xmin: 10, xmax: 450, ymin: 1, ymax: 1000, log: true, xt: [10, 100, 400], yt: [1, 10, 100, 1000], xl: 'λ (nm)', yl: 'R (nm)', curves: [{ fn: l => PH.rayleigh(l, na, P.k1) }], marks: SRC.map(([l, n]) => ({ x: l, y: PH.rayleigh(l, na, P.k1), col: COL.pr })).concat([{ x: lam, y: R, col: COL.ok, lab: R.toFixed(0) + ' nm' }]) });
+  plot(api, { xmin: 10, xmax: 450, ymin: 1, ymax: 4000, log: true, xt: [10, 100, 400], yt: [1, 10, 100, 1000, 4000], xl: 'λ (nm)', yl: 'R (nm)', curves: [{ fn: l => PH.rayleigh(l, na, P.k1) }], marks: SRC.map(([l, n]) => ({ x: l, y: PH.rayleigh(l, na, P.k1), col: COL.pr })).concat([{ x: lam, y: R, col: COL.ok, lab: R.toFixed(0) + ' nm' }]) });
   ctx.restore();
 }
 
@@ -766,9 +766,9 @@ function drawDevelop(api) {
   txt(ctx, `${neg ? '음성(−)' : '양성(+)'} 감광막 · 노광량 ${P.ds} mJ/cm²`, SX, 50, COL.text, 22, 700);
   txt(ctx, '노광 후 — 빛 받은 곳은 빨강', SX, 82, COL.dim, 16);
   ctx.save(); ctx.translate(0, -215); section(ctx, { ox: null, pr: { h: pH, mode: 'exp' } }); ctx.restore();
-  txt(ctx, `현상 후 — 빛 받은 곳 ${neg ? '남음' : '씻겨 나감'} (남은 비율 ${(f * 100).toFixed(0)} %)`, SX, 340, COL.ok, 17, 600);
+  txt(ctx, `현상 후 — 노광부에 남은 감광막 ${(f * 100).toFixed(1)} %`, SX, 340, COL.ok, 17, 600);
   section(ctx, { ox: null, pr: { h: pH, mode: neg ? 'neg' : 'pos', hw: hw } });
-  txt(ctx, `광자 에너지 hc/λ (ArF 193 nm) = ${E.toFixed(1)} eV  >  C–C 결합 에너지 ≈ 3.6 eV → 결합이 끊어진다`, SX, 580, COL.dim, 16);
+  txt(ctx, `광자 에너지 hc/λ (ArF 193 nm) = ${E.toFixed(1)} eV  >  C–C 결합 에너지 ≈ 3.6 eV (흡수 후 반응은 감광막에 따라 다름)`, SX, 580, COL.dim, 16);
   api.setReadout([['노광량 D', P.ds + ' mJ/cm²'], ['기준 D₀ (비율 ½)', D0 + ' mJ/cm²'], ['빛 받은 곳 남은 비율', (f * 100).toFixed(1) + ' %'], ['빛 못 받은 곳 남은 비율', (neg ? 0 : 100) + ' %']]);
   api.setNote('대비 곡선은 시그모이드로 단순화한 개략 모형이다(D₀=30 mJ/cm², 대비 γ=3, 예시값). 양성은 빛 받은 곳이, 음성은 빛 못 받은 곳이 씻겨 나간다. 음성에서는 노광량이 모자라면 패턴이 남지 않는다.');
   plot(api, { xmin: 0, xmax: 100, ymin: 0, ymax: 1, xt: [0, 30, 60, 100], yt: [0, .5, 1], xl: '노광량 (mJ/cm²)', yl: '남는 비율', curves: [{ fn: d => PH.remain(d, D0, gam, 'pos'), col: COL.pr }, { fn: d => PH.remain(d, D0, gam, 'neg'), col: COL.ox }], marks: [{ x: P.ds, y: f, lab: (f * 100).toFixed(0) + ' %' }] });
@@ -808,7 +808,7 @@ function drawStrip(api) {
 
 /* ============ 8. 7단계 한눈에 ============ */
 const STEPS = ['시작: 맨 웨이퍼', '① 세정', '② 산화', '③ 감광막 도포', '④ 노광', '⑤ 현상', '⑥ 식각', '⑦ 감광막 제거'];
-const PRIN = ['', '표면 오염 제거 (수율 e^(−DA))', 'Si + O₂ → SiO₂ (절연막)', '원심력으로 균일한 막 (두께 ∝ ω^(−1/2))', '빛(E = hc/λ)으로 PR 성질 변화, R = k₁λ/NA', '빛 받은 PR 이 씻겨 나가 패턴 드러남', '이온이 수직으로 PR 없는 곳만 제거', 'O₂ 플라즈마로 PR 제거 → 회로 패턴 완성'];
+const PRIN = ['', '표면 오염 제거 (수율 e^(−DA))', 'Si + O₂ → SiO₂ (절연막)', '원심력으로 균일한 막 (두께 ∝ ω^(−1/2))', '빛(E = hc/λ)으로 PR 성질 변화, R = k₁λ/NA', '양성은 노광부, 음성은 비노광부가 제거됨', '이온이 수직으로 PR 없는 곳만 제거', 'O₂ 플라즈마로 PR 제거 → 회로 패턴 완성'];
 const FS = { t: 0, last: -1 };
 function drawFlow(api) {
   const P = api.P, ctx = begin(api), k = Math.round(P.stp), neg = P.tone2 === 'neg', sc = .2, oxT = 300 * sc, prH = 120;
@@ -819,11 +819,12 @@ function drawFlow(api) {
   if (k === 4) o.pr = { h: prH, mode: 'exp' };
   if (k === 5) o.pr = { h: prH, mode: neg ? 'neg' : 'pos', hw: neg ? prH : 0 };
   if (k === 6) { o.pr = { h: prH, mode: neg ? 'neg' : 'pos', hw: neg ? prH : 0 }; o.ox.etch = oxT; o.ox.under = 2; }
+  if (k >= 6) o.ox.inverse = neg;
   if (k === 7) { o.ox.etch = oxT; o.ox.under = 2; }
   section(ctx, o);
   if (k === 4) { for (let i = 0; i < 9; i++) arrow(ctx, SX + 40 + i * 78, 130, SX + 40 + i * 78, SYB - oxT - prH - 60, COL.uv, 2.5); ctx.fillStyle = COL.mask; ctx.fillRect(SX, SYB - oxT - prH - 50, SW, 12); ctx.fillStyle = COL.bg; WIN.forEach(([a, b]) => ctx.fillRect(SX + a * SW, SYB - oxT - prH - 50, (b - a) * SW, 12)); txt(ctx, '마스크', SX + SW + 8, SYB - oxT - prH - 40, COL.text, 15); }
   if (k === 1) { for (let i = 0; i < 12; i++) { ctx.fillStyle = '#fff'; ctx.globalAlpha = .6 + .4 * Math.sin(FS.t * 4 + i); ctx.beginPath(); ctx.arc(SX + 30 + i * 55, SYB - 12 - (i % 3) * 6, 2.5, 0, 2 * Math.PI); ctx.fill(); ctx.globalAlpha = 1; } }
-  if (k === 6) { for (let i = 0; i < 10; i++) { const wi = WIN[i % 3], fx = SX + (wi[0] + (wi[1] - wi[0]) * (((i * 37) % 100) / 100)) * SW, ph = (FS.t * .9 + i * .13) % 1, y = 150 + ph * (SYB - oxT - 150); ctx.fillStyle = COL.uv; ctx.beginPath(); ctx.arc(fx, y, 4, 0, 2 * Math.PI); ctx.fill(); } }
+  if (k === 6) { const gaps = segs(!neg); for (let i = 0; i < 10; i++) { const wi = gaps[i % gaps.length], fx = SX + (wi[0] + (wi[1] - wi[0]) * (((i * 37) % 100) / 100)) * SW, ph = (FS.t * .9 + i * .13) % 1, y = 150 + ph * (SYB - oxT - 150); ctx.fillStyle = COL.uv; ctx.beginPath(); ctx.arc(fx, y, 4, 0, 2 * Math.PI); ctx.fill(); } }
   for (let i = 0; i < 8; i++) { ctx.fillStyle = i === k ? COL.ok : (i < k ? 'rgba(94,234,212,.5)' : 'rgba(160,190,255,.25)'); ctx.beginPath(); ctx.arc(SX + 20 + i * 98, 585, i === k ? 11 : 8, 0, 2 * Math.PI); ctx.fill(); }
   api.setStatus(`${STEPS[k]} — ${PRIN[k] || ''}`);
   api.setReadout([['현재 단계', STEPS[k]], ['PR 종류', neg ? '음성(−)' : '양성(+)'], ['반복', '층마다 ①~⑦ 반복 → 수십~수백 번']]);
@@ -835,7 +836,7 @@ const DRAW = { clean: drawClean, oxide: drawOxide, spin: drawSpin, expose: drawE
 const SIM = {
   enter(api) { SS.t = 0; ES.t = 0; FS.t = 0; FS.last = -1; api.setPlaying && api.setPlaying(!!{ spin: 1, etch: 1, flow: 1 }[api.scenario.id]); },
   reset(api) { SS.t = 0; ES.t = 0; FS.t = 0; FS.last = -1; if (api.scenario.id === 'flow') api.setParam('stp', 0); api.refresh(); },
-  update(api) { (DRAW[api.scenario.id] || drawFlow)(api); },
+  update(api) { if (api.scenario.id === 'flow' && FS.last !== api.P.stp) { FS.last = api.P.stp; FS.t = FS.last * 2.2; } (DRAW[api.scenario.id] || drawFlow)(api); },
   frame(api, dt) {
     const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (playing === false) return;
     dt = Math.min(dt, 1 / 30); const id = api.scenario.id;
@@ -965,6 +966,7 @@ const SIM = {
       if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
     } else {
       api.canvas = document.createElement("canvas");
+      api.canvas.setAttribute("role", "img");
       wrap.insertBefore(api.canvas, wrap.firstChild);
       api.ctx = api.canvas.getContext("2d");
     }
@@ -1138,6 +1140,8 @@ const SIM = {
   function enterScenario() {
     ui.playing = false;
     const s = current();
+    api.canvas.setAttribute("aria-label", s.name);
+    api.chart.canvas.setAttribute("aria-label", s.name + " 그래프");
     $("graphPanel").hidden = !s.chart;
     $("chartHint").innerHTML = "";
     api.custom.innerHTML = "";

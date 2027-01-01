@@ -33,7 +33,7 @@
   .side-col { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
 
   #sceneWrap { position: relative; width: 100%; aspect-ratio: 16/10; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #16233a, #060a12 75%); }
-  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
   #hoverHint { position:absolute; left:8px; bottom:8px; color:#9fb3d9; font-size:0.78em; background:rgba(6,10,18,0.55); padding:4px 8px; border-radius:6px; pointer-events:none; }
   #hoverHint:empty { display: none; }
   #simError { position:absolute; left:8px; right:8px; top:8px; color:#fff; background:rgba(214,69,69,0.92); padding:6px 10px; border-radius:6px; font-size:0.82em; white-space:pre-wrap; }
@@ -83,7 +83,7 @@
   @media (max-width: 720px) {
     body { font-size: 16px; padding: 8px; }
     .layout { flex-direction: column; }
-    .sim-col, .side-col { flex: 1 1 100%; }
+    .sim-col, .side-col { flex: 1 1 100%; width: 100%; min-width: 0; }
     button { padding: 11px 14px; }
     input[type=range] { height: 26px; }
   }
@@ -115,7 +115,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas id="chartCanvas" role="img" aria-label="실험 그래프" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -206,8 +206,8 @@ const WS_CONFIG = {
      "text_html": "광자가 전자를 만들 조건 (Si: E_g = 1.12 eV → λ &lt; 1107 nm)"
     },
     {
-     "eq_html": "Q = η · Φ · t",
-     "text_html": "전하량 = 양자 효율 × 광자 수 속도 × 노출 시간 (포화 전까지)"
+     "eq_html": "N = η · Φ · t",
+     "text_html": "생성 전자 수 = 양자 효율 × 초당 입사 광자 수 × 노출 시간 (포화 전까지)"
     }
    ],
    "params": [
@@ -296,12 +296,12 @@ const WS_CONFIG = {
      "text_html": "출력 노드에서 전하 → 전압"
     },
     {
-     "eq_html": "변환 이득 = q / C",
-     "text_html": "전자 1개당 전압 (C 가 작을수록 크다)"
+     "eq_html": "출력 변환 이득 = 0.85 × e / C",
+     "text_html": "전자 1개당 출력 전압 (소스 팔로어 이득 0.85 적용)"
     },
     {
-     "eq_html": "디지털 값 = V / V<sub>fs<\/sub> × 2<sup>비트<\/sup>",
-     "text_html": "ADC 양자화"
+     "eq_html": "양자화 전 값 = V / V<sub>fs<\/sub> × 2<sup>비트<\/sup>",
+     "text_html": "반올림 후 최대 2<sup>비트</sup> − 1로 제한 (이 모형에서 최대 전하에 맞춰 기준 전압 설정)"
     }
    ],
    "params": [
@@ -349,7 +349,7 @@ const WS_CONFIG = {
    "params": [
     {
      "key": "ex2",
-     "label": "노출 배율",
+     "label": "노출 시간",
      "min": 2,
      "max": 40,
      "step": 1,
@@ -395,7 +395,7 @@ const NI = 8;
 function imgVal(x, y) { const dx = (x - 3.5) / 3.6, dy = (y - 3.5) / 3.6, r = Math.hypot(dx, dy); return Math.max(.08, Math.min(1, (1 - r * r) * 1.05 + (x > 4 && y < 3 ? .25 : 0))); }
 const IMG = []; for (let y = 0; y < NI; y++) { IMG.push([]); for (let x = 0; x < NI; x++) IMG[y].push(imgVal(x, y)); }
 /* 전체 프레임 읽기: 맨 아래 줄부터 수평 레지스터로 내리고(수직 전송), 수평 레지스터에서 한 화소씩 출력 */
-function readoutOrder() { const o = []; for (let r = NI - 1; r >= 0; r--) { o.push({ k: 'v', r }); for (let c = 0; c < NI; c++) o.push({ k: 'h', r, c }); } return o; }
+function readoutOrder() { const o = []; for (let r = NI - 1; r >= 0; r--) { o.push({ k: 'v', r }); for (let c = NI - 1; c >= 0; c--) o.push({ k: 'h', r, c }); } return o; }
 const ORDER = readoutOrder();
 function readState(k) { // k 개의 이벤트가 끝난 상태
   const rows = []; let hreg = null, out = []; let next = NI - 1; for (let i = 0; i < NI; i++) rows.push(true);
@@ -423,7 +423,7 @@ function plot(api, o) {
   (o.yt || []).forEach(v => { c2.beginPath(); c2.moveTo(l, Y(v)); c2.lineTo(r, Y(v)); c2.stroke(); c2.fillText(String(v), 6 * sc, Y(v) + 4 * sc); });
   c2.fillText(o.xl || '', r - 130 * sc, b + 30 * sc); c2.fillText(o.yl || '', 6 * sc, t - 6 * sc);
   (o.curves || []).forEach(cv2 => { c2.strokeStyle = cv2.col || COL.e; c2.lineWidth = 2.5 * sc; c2.beginPath(); for (let i = 0; i <= 160; i++) { const x = o.xmin + (o.xmax - o.xmin) * i / 160, y = Math.min(Math.max(cv2.fn(x), o.ymin), o.ymax); i ? c2.lineTo(X(x), Y(y)) : c2.moveTo(X(x), Y(y)); } c2.stroke(); });
-  (o.marks || []).forEach(m => { c2.fillStyle = m.col || COL.ok; c2.beginPath(); c2.arc(X(m.x), Y(Math.min(Math.max(m.y, o.ymin), o.ymax)), 6 * sc, 0, 2 * Math.PI); c2.fill(); if (m.lab) c2.fillText(m.lab, X(m.x) + 9 * sc, Y(m.y) - 8 * sc); });
+  (o.marks || []).forEach(m => { c2.fillStyle = m.col || COL.ok; c2.beginPath(); c2.arc(X(m.x), Y(Math.min(Math.max(m.y, o.ymin), o.ymax)), 6 * sc, 0, 2 * Math.PI); c2.fill(); if (m.lab) c2.fillText(m.lab, Math.min(X(m.x) + 9 * sc, r - c2.measureText(m.lab).width), Math.max(t + 12 * sc, Y(m.y) - 8 * sc)); });
   c2.restore();
 }
 
@@ -468,7 +468,7 @@ function drawVertical(api) {
   txt(ctx, '→ 읽는 쪽 (아래)', x0 + NG * gw - 150, gy + 235, COL.dim, 15);
   const n = VS.pix, lead = Math.pow(P.cte, 3 * n);
   txt(ctx, `${n} 화소 이동 · 단계 ${VS.step} · 깊은 우물 = φ${act + 1}`, x0, 430, COL.text, 20, 700);
-  txt(ctx, `원래 ${(VP0[3] * 100).toFixed(0)} 인 전하 묶음의 현재 크기 ${(VP0[3] * lead * 100).toFixed(0)} (이론 CTE^(3n) = ${(lead * 100).toFixed(1)} %)`, x0, 462, COL.ok, 17);
+  txt(ctx, `완료한 ${n}화소 이동 기준 선두 묶음의 비율 (이론 CTE^(3n) = ${(lead * 100).toFixed(1)} %)`, x0, 462, COL.ok, 17);
   txt(ctx, '게이트 전압을 φ₁→φ₂→φ₃ 순으로 켜면 깊은 우물이 한 칸씩 옮겨 가고, 전하가 따라간다 (양동이 릴레이)', x0, 520, COL.dim, 16);
   const tot = VS.q.reduce((a, b) => a + b, 0) + VS.out; txt(ctx, `총 전하 (읽은 것 포함) ${(tot * 100).toFixed(1)} — 보존됨`, x0, 560, COL.dim, 15);
   api.setStatus(`φ${act + 1} 가 깊다 · ${n} 화소 이동 · CTE ${P.cte.toFixed(3)}`);
@@ -491,7 +491,7 @@ function drawHoriz(api) {
   const ox = x0 + n * cw + 20; ctx.strokeStyle = COL.gate; ctx.lineWidth = 3; ctx.strokeRect(ox, y0 + 10, 70, 60); txt(ctx, '출력 노드', ox + 35, y0 - 8, COL.gate, 15, 700, 'center'); txt(ctx, `C = ${P.cfd} fF`, ox + 35, y0 + 45, COL.text, 14, 600, 'center');
   ctx.beginPath(); ctx.moveTo(ox + 70, y0 + 40); ctx.lineTo(ox + 110, y0 + 40); ctx.stroke(); ctx.beginPath(); ctx.moveTo(ox + 110, y0 + 20); ctx.lineTo(ox + 110, y0 + 60); ctx.lineTo(ox + 140, y0 + 40); ctx.closePath(); ctx.stroke(); txt(ctx, '증폭기', ox + 105, y0 + 82, COL.gate, 14, 600, 'center');
   // 파형
-  const wx = 70, wy = 420, ww = 840, wh = 140; txt(ctx, '출력 전압 (영상 신호)', wx, 330, COL.dim, 18); ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.strokeRect(wx, wy - wh, ww, wh);
+  const wx = 70, wy = 420, ww = 840, wh = 140; txt(ctx, '출력 전압 (최대 신호 기준)', wx, 270, COL.dim, 18); ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; ctx.strokeRect(wx, wy - wh, ww, wh);
   const done = Math.min(n, kk + (fr > .5 ? 1 : 0)); ctx.strokeStyle = COL.ok; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(wx, wy - 10);
   const slot = ww / n; for (let i = 0; i < done; i++) { const idx = n - 1 - i, v = HROW[idx], y = wy - 10 - v * (wh - 30); ctx.lineTo(wx + i * slot, y); ctx.lineTo(wx + (i + .9) * slot, y); ctx.lineTo(wx + (i + .95) * slot, wy - 10); ctx.lineTo(wx + (i + 1) * slot, wy - 10); }
   ctx.stroke();
@@ -499,8 +499,8 @@ function drawHoriz(api) {
   txt(ctx, '출력 순서 → ' + HROW.slice().reverse().map((v, i) => `${dns[n - 1 - i]}`).join(' · ') + ' (디지털 값)', wx, 590, COL.text, 17);
   api.setStatus(`${Math.min(done, n)} / ${n} 화소 출력`);
   api.setReadout([['변환 이득 (e⁻당 전압)', g.toFixed(1) + ' µV/e⁻'], ['최대 신호 전압', (vmax * 1000).toFixed(0) + ' mV'], ['ADC 비트', P.bits + ' bit'], ['전자/최소 단위(LSB)', (FW / 2 ** P.bits).toFixed(1) + ' 개'], ['가장 밝은 화소 디지털 값', Math.max(...dns)]]);
-  api.setNote('전하를 전압으로 바꾸는 출력 노드 용량 C 가 작을수록 전자 하나당 전압(변환 이득 = q/C)이 커진다. CCD 는 센서 전체가 출력 증폭기 하나로 읽는 것이 특징이다(CMOS 는 화소마다 증폭기). 소스 팔로어 이득 0.85 와 최대 전하 20,000 개는 예시이다.');
-  plot(api, { xmin: 0, xmax: FW, ymin: 0, ymax: 400, xt: [0, 5000, 10000, 15000, 20000], yt: [0, 100, 200, 300, 400], xl: '전하 (전자 수)', yl: '전압 (mV)', curves: [{ fn: q => q * g * 1e-3 }, { fn: q => q * CC.gain(Math.min(50, P.cfd * 2)) * 1e-3, col: COL.gate }], marks: [{ x: FW, y: vmax * 1000, lab: (vmax * 1000).toFixed(0) + ' mV' }] });
+  api.setNote('전하를 전압으로 바꾸는 출력 노드 용량 C 가 작을수록 전자 하나당 전압(출력 변환 이득 = 0.85 × e/C)이 커진다. CCD 는 센서 전체가 출력 증폭기 하나로 읽는 것이 특징이다(CMOS 는 화소마다 증폭기). 소스 팔로어 이득 0.85 와 최대 전하 20,000 개는 예시이다.');
+  plot(api, { xmin: 0, xmax: FW, ymin: 0, ymax: Math.max(400, Math.ceil(vmax * 10) * 100), xt: [0, 5000, 10000, 15000, 20000], yt: vmax > .4 ? [0, 200, 400, 600, 800, 1000, 1200, 1400].filter(v => v <= Math.ceil(vmax * 10) * 100) : [0, 100, 200, 300, 400], xl: '전하 (전자 수)', yl: '전압 (mV)', curves: [{ fn: q => q * g * 1e-3 }, { fn: q => q * CC.gain(Math.min(50, P.cfd * 2)) * 1e-3, col: COL.gate }], marks: [{ x: FW, y: vmax * 1000, lab: (vmax * 1000).toFixed(0) + ' mV' }] });
   ctx.restore();
 }
 
@@ -510,9 +510,9 @@ function drawImage(api) {
   const P = api.P, ctx = begin(api), k = Math.floor(IS.t * 6) % (ORDER.length + 8), st = readState(Math.min(k, ORDER.length)), cs = 44, x0 = 70, y0 = 120, sc = P.ex2 / 10;
   const val = (r, c) => Math.min(1, IMG[r][c] * sc);
   txt(ctx, '센서 (아래 줄부터 한 줄씩 수평 레지스터로)', x0, 70, COL.dim, 17);
-  for (let r = 0; r < NI; r++) for (let c = 0; c < NI; c++) { const x = x0 + c * cs, y = y0 + r * cs; if (st.rows[r]) { const v = Math.round(255 * val(r, c)); ctx.fillStyle = `rgb(${v},${v},${Math.min(255, v + 25)})`; } else ctx.fillStyle = 'rgba(160,190,255,.07)'; ctx.fillRect(x, y, cs - 3, cs - 3); }
+  for (let r = 0; r < NI; r++) for (let c = 0; c < NI; c++) { const x = x0 + c * cs, y = y0 + r * cs; const src = r - (st.hreg ? NI - st.hreg.r : 0); if (src >= 0) { const v = Math.round(255 * val(src, c)); ctx.fillStyle = `rgb(${v},${v},${Math.min(255, v + 25)})`; } else ctx.fillStyle = 'rgba(160,190,255,.07)'; ctx.fillRect(x, y, cs - 3, cs - 3); }
   const hy = y0 + NI * cs + 14; txt(ctx, '수평 레지스터', x0, hy + 38, COL.dim, 14);
-  for (let c = 0; c < NI; c++) { const x = x0 + c * cs; ctx.strokeStyle = COL.gate; ctx.lineWidth = 2; ctx.strokeRect(x, hy, cs - 3, 30); if (st.hreg && !st.hreg.got.includes(c)) { const v = Math.round(255 * val(st.hreg.r, c)); ctx.fillStyle = `rgb(${v},${v},${Math.min(255, v + 25)})`; ctx.fillRect(x + 2, hy + 2, cs - 7, 26); } }
+  for (let c = 0; c < NI; c++) { const x = x0 + c * cs; ctx.strokeStyle = COL.gate; ctx.lineWidth = 2; ctx.strokeRect(x, hy, cs - 3, 30); if (st.hreg && c >= st.hreg.got.length) { const v = Math.round(255 * val(st.hreg.r, c - st.hreg.got.length)); ctx.fillStyle = `rgb(${v},${v},${Math.min(255, v + 25)})`; ctx.fillRect(x + 2, hy + 2, cs - 7, 26); } }
   arrow(ctx, x0 + NI * cs + 20, hy + 15, x0 + NI * cs + 70, hy + 15, COL.gate, 3); txt(ctx, '출력', x0 + NI * cs + 20, hy - 6, COL.gate, 14);
   const rx = 560; txt(ctx, '복원된 영상 (읽은 순서대로 채움)', rx, 70, COL.dim, 17);
   const got = {}; st.out.forEach(([r, c]) => got[r * NI + c] = 1);
@@ -520,7 +520,7 @@ function drawImage(api) {
   const n = NI * NI, tr = CC.readTime(n, P.fclk), real = CC.readTime(12e6, 100);
   txt(ctx, `이 센서(${n} 화소) 읽기 ${(tr * 1e6).toFixed(2)} µs · ${st.out.length} / ${n}`, x0, 590, COL.text, 17);
   api.setStatus(`${st.out.length} / ${n} 화소 읽음`);
-  api.setReadout([['노출 배율', P.ex2 + ' ms'], ['화소 클럭', P.fclk + ' MHz'], ['이 센서 읽는 시간', (tr * 1e6).toFixed(2) + ' µs'], ['1200만 화소(100 MHz)', (real * 1000).toFixed(0) + ' ms'], ['포화된 화소', IMG.flat().filter(v => v * sc > 1).length + ' 개']]);
+  api.setReadout([['노출 시간', P.ex2 + ' ms'], ['화소 클럭', P.fclk + ' MHz'], ['이 센서 읽는 시간', (tr * 1e6).toFixed(2) + ' µs'], ['1200만 화소(100 MHz)', (real * 1000).toFixed(0) + ' ms'], ['포화된 화소', IMG.flat().filter(v => v * sc > 1).length + ' 개']]);
   api.setNote('한 줄씩 수직 전송 → 수평 레지스터에서 한 화소씩 출력 → 출력 순서대로 화면에 다시 배열하면 사진이 복원된다. 노출을 늘리면 밝은 화소부터 포화(흰색)된다. 읽는 시간 = 화소 수 ÷ 화소 클럭 (1200만 화소는 예시).');
   ctx.restore();
 }
@@ -550,7 +550,7 @@ const SIM = {
     T.push(['3상 전송: 선두 묶음 = CTE^(3n)', near(lead, Math.pow(.99, 12), 1e-12), lead.toFixed(4)]);
     T.push(['3상 전송: 전하 보존 (읽은 양 포함)', Math.abs(r.q.reduce((a, b) => a + b, 0) + r.out - 1) < 1e-12, '']);
     const r1 = CC.shift(q0, 1, 5); T.push(['CTE = 1 이면 완벽 이동 (꼬리 없음)', Math.abs(r1.q[15] - 1) < 1e-12 && r1.q.filter((v, i) => i !== 15 && v > 1e-12).length === 0, '']);
-    T.push(['변환 이득 = q/C: 10 fF → 16 µV/e⁻ (소스 팔로어 전)', near(CC.gain(10, 1), 16.02, 0.001), CC.gain(10, 1).toFixed(2)]);
+    T.push(['출력 변환 이득 = 0.85 × e/C: 10 fF → 16 µV/e⁻ (소스 팔로어 전)', near(CC.gain(10, 1), 16.02, 0.001), CC.gain(10, 1).toFixed(2)]);
     T.push(['C 를 절반으로 하면 이득 2배', near(CC.gain(5) / CC.gain(10), 2, 1e-12), '']);
     T.push(['ADC: 단조 증가, 최대 전하 = 최댓값', CC.dn(1000, 10, 12) < CC.dn(5000, 10, 12) && CC.dn(FW, 10, 12) === 2 ** 12 - 1 && CC.dn(0, 10, 12) === 0, '']);
     const rec = {}; for (let i = 0; i < ORDER.length; i++) { const e = ORDER[i]; if (e.k === 'h') rec[e.r * NI + e.c] = 1; } T.push(['프레임 읽기: 모든 화소를 한 번씩 읽는다 (복원 가능)', Object.keys(rec).length === NI * NI && ORDER.length === NI * (NI + 1), '']);
@@ -657,6 +657,7 @@ const SIM = {
       if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
     } else {
       api.canvas = document.createElement("canvas");
+      api.canvas.setAttribute("role", "img");
       wrap.insertBefore(api.canvas, wrap.firstChild);
       api.ctx = api.canvas.getContext("2d");
     }
@@ -830,6 +831,8 @@ const SIM = {
   function enterScenario() {
     ui.playing = false;
     const s = current();
+    api.canvas.setAttribute("aria-label", s.name);
+    api.chart.canvas.setAttribute("aria-label", s.name + " 그래프");
     $("graphPanel").hidden = !s.chart;
     $("chartHint").innerHTML = "";
     api.custom.innerHTML = "";

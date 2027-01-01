@@ -142,12 +142,12 @@ function traceRay(sc, ox, oy, dx, dy, maxHits) {
     if (dx * nx + dy * ny > 0) { nx = -nx; ny = -ny; }
     const c = -(dx * nx + dy * ny), n1 = sc.n[bh.mb], n2 = sc.n[bh.ma], r = n1 / n2, kk = 1 - r * r * (1 - c * c);
     const thI = Math.acos(Math.min(1, c));
-    if (kk < 0) {
+    if (kk < -1e-12) {
       dx += 2 * c * nx; dy += 2 * c * ny;
       ev.push({ type: 'tir', x: bh.px, y: bh.py, thI, thT: thI, n1, n2, m1: bh.mb, m2: bh.ma, nx, ny });
       m = bh.mb;
     } else {
-      const ct = Math.sqrt(kk);
+      const ct = Math.sqrt(Math.max(0, kk));
       dx = r * dx + (r * c - ct) * nx; dy = r * dy + (r * c - ct) * ny;
       const L = Math.hypot(dx, dy); dx /= L; dy /= L;
       ev.push({ type: 'refract', x: bh.px, y: bh.py, thI, thT: Math.acos(ct), n1, n2, m1: bh.mb, m2: bh.ma, nx, ny });
@@ -429,14 +429,14 @@ function renderStep1() {
     <div class="calc">n = c / v &nbsp;&nbsp;(n ≥ 1, 클수록 빛이 느리다)</div>
     <p><b>굴절 법칙(스넬의 법칙)</b> — 두 매질의 경계에서</p>
     <div class="calc">n₁ sinθ₁ = n₂ sinθ₂<br>sinθ₁ / sinθ₂ = v₁ / v₂ = λ₁ / λ₂ = n₂ / n₁</div>
-    <p>입사각 θ₁과 굴절각 θ₂를 재면 <b>속력</b>도 구할 수 있습니다. &nbsp;v₂ = v₁ · sinθ₂ / sinθ₁</p>
+    <p>수직 입사에서는 사인비가 정의되지 않습니다. 비스듬히 입사해 굴절할 때는 입사각 θ₁과 굴절각 θ₂를 재면 <b>속력</b>도 구할 수 있습니다. &nbsp;v₂ = v₁ · sinθ₂ / sinθ₁</p>
     <table class="t"><tr><th>매질</th><th>굴절률 n</th><th>빛의 속력 (×10⁸ m/s)</th></tr>
       <tr><td>진공</td><td>1.00</td><td>3.00</td></tr><tr><td>공기</td><td>1.0003</td><td>≈ 3.00</td></tr><tr><td>물</td><td>1.33</td><td>2.26</td></tr>
       <tr><td>유리</td><td>약 1.5</td><td>약 2.0</td></tr><tr><td>다이아몬드</td><td>2.42</td><td>1.24</td></tr></table>
     <div class="note">굴절률은 빛의 색(파장)에 따라 조금씩 다릅니다. 표는 대표값입니다.</div>
   </div>
   <div class="sticky"><div class="card">
-    <canvas id="cv1"></canvas>
+    <canvas aria-label="두 매질의 파면과 빛의 진행 방향" id="cv1"></canvas>
     <div id="ctl1"></div>
     <div class="readout" id="out1"></div>
     <div class="legend"><span><i style="background:#7cc4ff"></i>매질 1의 파면</span><span><i style="background:#ffb454"></i>매질 2의 파면</span></div>
@@ -476,8 +476,8 @@ function initStep1() {
     txt(ctx, "법선", cx + 10, 50 * S + 6, 14 * S + 2, "rgba(230,237,255,.7)");
     const v1 = C_LIGHT / P.n1, v2 = C_LIGHT / P.n2;
     out.innerHTML = a2 === null ? '<span class="bad">전반사: n₁ sinθ₁ &gt; n₂ 이므로 굴절각이 없습니다. (STEP 2에서 다룹니다)</span>' :
-      "v₁ = c/n₁ = <b>" + v1.toFixed(2) + "</b>, v₂ = c/n₂ = <b>" + v2.toFixed(2) + "</b> (×10⁸ m/s)<br>sinθ₁/sinθ₂ = <b>" + (Math.sin(a1) / Math.sin(a2 || 1e-9)).toFixed(2) + "</b>, v₁/v₂ = <b>" + (v1 / v2).toFixed(2) + "</b>, n₂/n₁ = <b>" + (P.n2 / P.n1).toFixed(2) + "</b><br>" +
-      (P.n2 > P.n1 + 1e-9 ? "속력 감소 · 파장 짧아짐 → 법선 쪽으로 꺾임" : P.n2 < P.n1 - 1e-9 ? "속력 증가 · 파장 길어짐 → 법선에서 멀어짐" : "굴절률이 같아 직진") + " (진동수 f는 그대로)";
+      "v₁ = c/n₁ = <b>" + v1.toFixed(2) + "</b>, v₂ = c/n₂ = <b>" + v2.toFixed(2) + "</b> (×10⁸ m/s)<br>sinθ₁/sinθ₂ = <b>" + (a1 === 0 ? "정의되지 않음 (0/0)" : (Math.sin(a1) / Math.sin(a2)).toFixed(2)) + "</b>, v₁/v₂ = <b>" + (v1 / v2).toFixed(2) + "</b>, n₂/n₁ = <b>" + (P.n2 / P.n1).toFixed(2) + "</b><br>" +
+      (a1 === 0 ? "수직 입사 → 직진" : P.n2 > P.n1 + 1e-9 ? "속력 감소 · 파장 짧아짐 → 법선 쪽으로 꺾임" : P.n2 < P.n1 - 1e-9 ? "속력 증가 · 파장 길어짐 → 법선에서 멀어짐" : "굴절률이 같아 직진") + " (진동수 f는 그대로)";
   }
   redraw = draw; startLoop(draw);
 }
@@ -491,13 +491,13 @@ const FREE_DEF = {
 function eventText(e, i) {
   const a = CIRC[e.m1], b = CIRC[e.m2];
   if (e.type === "tir") { const c = e.n2 < e.n1 ? deg(Math.asin(e.n2 / e.n1)) : null; return "<span class='bad'>전반사</span> " + a + "→" + b + " 입사각 " + deg(e.thI).toFixed(1) + "°" + (c !== null ? " (임계각 " + c.toFixed(1) + "°)" : ""); }
-  const dirTxt = Math.abs(e.n1 - e.n2) < 1e-9 ? "직진" : e.thT < e.thI ? "법선 쪽" : "법선에서 멀어짐";
+  const dirTxt = e.thI < 1e-9 || Math.abs(e.n1 - e.n2) < 1e-9 ? "직진" : e.thT < e.thI ? "법선 쪽" : "법선에서 멀어짐";
   return a + "→" + b + " &nbsp;입사 " + deg(e.thI).toFixed(1) + "° → 굴절 <b>" + deg(e.thT).toFixed(1) + "°</b> <span style='color:#5b6d86'>(" + dirTxt + ")</span>";
 }
 function renderLab(eyebrow, title, intro) {
   return `<div class="stepgrid">
   <div class="card"><div class="step-eyebrow">${eyebrow}</div><div class="step-title">${title}</div><div class="story">${intro}</div><div id="labCtl"></div><div id="labMis"></div></div>
-  <div class="sticky"><div class="card"><canvas id="cv"></canvas>
+  <div class="sticky"><div class="card"><canvas aria-label="매질 경계에서의 광선 경로" id="cv"></canvas>
     <div class="legend"><span><i style="background:#ffd166"></i>빛의 경로</span><span><i style="background:#ff8fa3"></i>전반사로 되돌아온 빛</span><span>점선=법선, ○=입사각·굴절각</span></div>
     <div class="readout" id="labOut"></div></div></div></div>`;
 }
@@ -585,14 +585,14 @@ function initLab(o) {
     }
   }
   function renderOut() {
-    const ev = res.ev.filter(e => e.type === "tir" || Math.abs(e.n1 - e.n2) > 1e-9);
+    const ev = res.ev;
     let h = "";
     if (o.free) h += "<b>광선 ①의 경로</b> (" + res.ev.length + "번 경계에 닿음)<br>";
     if (!ev.length) h += "<span style='color:#5b6d86'>광선이 경계를 지나지 않습니다. 방향이나 위치를 바꿔 보세요.</span>";
     else {
       h += "<table>" + ev.slice(0, 8).map((e, i) => "<tr><td style='width:2.2em;color:#5b6d86'>" + (i + 1) + "</td><td>" + eventText(e, i) + "</td></tr>").join("") + "</table>";
       if (ev.length > 8) h += "<div class='note'>… 이후 " + (ev.length - 8) + "번 더 (생략)</div>";
-      if (!o.free && res.ev.length) { const r = res.ev.filter(e => e.type === "refract"); h += "<div class='note'>n·sinθ : " + r.map(e => (e.n1 * Math.sin(e.thI)).toFixed(3)).join(" → ") + " (경계를 지나도 일정)</div>"; }
+      if (!o.free && ev.some(e => e.type === "refract")) { const r = ev.filter(e => e.type === "refract"); h += "<div class='note'>n·sinθ : " + [r[0].n1 * Math.sin(r[0].thI), ...r.map(e => e.n2 * Math.sin(e.thT))].map(v => v.toFixed(3)).join(" → ") + " (경계를 지나도 일정)</div>"; }
     }
     if (!o.free) h += "<div class='note'>빛의 속력 v = c/n : " + st.ns.slice(0, st.k).map((n, i) => CIRC[i] + " " + (C_LIGHT / n).toFixed(2)).join(" , ") + " (×10⁸ m/s)</div>";
     outEl.innerHTML = h;
@@ -709,11 +709,11 @@ function renderStep5() {
   <div class="card"><div class="step-eyebrow">STEP 5 / 7 · 심화 ★ 전반사의 활용</div><div class="step-title">🧵 광섬유 — 휘어져도 빛이 갇히는 이유 <span class="tagadv">심화</span></div>
     <div class="story">
       <p>굴절률이 큰 <b>코어</b>를 굴절률이 작은 <b>클래딩</b>이 감쌉니다. 코어 안의 빛이 경계에 닿는 입사각 φ가 <b>임계각</b>보다 크면 전반사되어 코어 안에 갇힙니다.</p>
-      <div class="calc">sin θc = n<sub>클래딩</sub> / n<sub>코어</sub> &nbsp;&nbsp;⇒&nbsp; φ ≥ θc 이면 전반사<br>NA = √(n<sub>코어</sub>² − n<sub>클래딩</sub>²) = sin α<sub>max</sub></div>
+      <div class="calc">sin θc = n<sub>클래딩</sub> / n<sub>코어</sub> &nbsp;&nbsp;⇒&nbsp; φ &gt; θc 이면 전반사<br>NA = √(n<sub>코어</sub>² − n<sub>클래딩</sub>²), sin α<sub>max</sub> = min(NA, 1)</div>
       <p class="note">NA는 개구수, α<sub>max</sub>는 공기에서 들어오는 빛이 갇힐 수 있는 최대 입사각(받아들임각)입니다. 교육용으로 굴절률 차이를 크게 잡았습니다. 실제 통신용 광섬유는 차이가 아주 작고 코어가 머리카락보다 가늘어서, 훨씬 작은 반지름으로 굽혀도 샙니다.</p>
     </div>
     <div id="labCtl"></div><div id="labMis"></div></div>
-  <div class="sticky"><div class="card"><canvas id="cv" class="drag"></canvas>
+  <div class="sticky"><div class="card"><canvas aria-label="광섬유 안의 광선 경로" id="cv" class="drag"></canvas>
     <div class="legend"><span><i style="background:#ffd166"></i>공기 속 빛</span><span><i style="background:#ff9e5e"></i>코어 속 빛</span><span><i style="background:#ff6b81"></i>새어 나간 빛</span><span>청록=갇혀 전달된 광선, 분홍=샌 광선</span></div>
     <div class="readout" id="labOut"></div></div></div></div>`;
 }
@@ -746,13 +746,13 @@ function initStep5() {
   const NAv = () => st.nco > st.ncl ? Math.sqrt(st.nco * st.nco - st.ncl * st.ncl) : null;
   const amaxDeg = () => { const n = NAv(); return n === null ? 0 : n >= 1 ? 90 : deg(Math.asin(n)); };
   function compute() {
-    const turns = st.turnsDeg.map(rad), R = st.Rw * FIB.w, am = amaxDeg() >= 89.9 ? 60 : amaxDeg();
+    const turns = st.turnsDeg.map(rad), R = st.Rw * FIB.w, am = amaxDeg();
     const main = fiberRun(turns, R, st.nco, st.ncl, rad(st.alpha));
-    const fan = []; if (st.fan) [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9].forEach(f => { if (f !== 0 || true) fan.push({ a: f * am, run: fiberRun(turns, R, st.nco, st.ncl, rad(f * am)) }); });
+    const fan = []; if (st.fan && am > 0) [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9].forEach(f => { if (f !== 0 || true) fan.push({ a: f * am, run: fiberRun(turns, R, st.nco, st.ncl, rad(f * am)) }); });
     runs = { main, fan, turns, R, am };
     const m = main, nz = turns.filter(t => Math.abs(t) > 1e-6).length;
     if (touched) {
-    if (turns.every(t => Math.abs(t) < 1e-6) && m.status === "leak") mis.done("a");
+    if (st.nco > st.ncl && st.alpha > am && turns.every(t => Math.abs(t) < 1e-6) && m.status === "leak") mis.done("a");
     if (turns.filter(t => Math.abs(t) >= rad(20)).length >= 2 && m.status === "guided" && st.nco > st.ncl) mis.done("b");
     if (m.status === "leak" && nz > 0 && st.alpha < am) { const w = fiberLocate(m.sc.pcs, m.leak.x, m.leak.y); if (w && w.k === "A") mis.done("c"); }
     }
@@ -760,15 +760,15 @@ function initStep5() {
   }
   function readout() {
     const { main, fan } = runs, ok = st.nco > st.ncl, thc = ok ? deg(Math.asin(st.ncl / st.nco)) : null, NA = NAv();
-    const wallEv = main.r.ev.filter(e => e.m1 === 2)[0];
+    const wallEv = main.r.ev.filter(e => e.m1 === 2 && e.m2 === 1)[0];
     let stat;
     if (!ok) stat = "<span class='bad'>코어의 굴절률이 클래딩보다 커야 빛이 갇힙니다</span>";
     else if (main.status === "guided") stat = "<span class='ok'>끝까지 전달됨</span> (전반사 " + main.bounces + "회)";
     else { const w = fiberLocate(main.sc.pcs, main.leak.x, main.leak.y); stat = "<span class='bad'>" + (main.bounces + 1) + "번째로 벽에 닿는 곳에서 샘</span> — " + (w ? (w.k === "A" ? "굽힘 " + (w.i + 1) + " 구간" : "곧은 구간") : "") + (st.alpha > runs.am ? " (입사각이 받아들임각보다 큼)" : ""); }
     let k = 0, tot = fan.length; fan.forEach(f => { if (f.run.status === "guided") k++; });
     return "<table><tr><td>임계각 θc = sin⁻¹(n클래딩/n코어)</td><td><b>" + (ok ? thc.toFixed(1) + "°" : "—") + "</b></td></tr>" +
-      "<tr><td>개구수 NA / 받아들임각 α<sub>max</sub></td><td><b>" + (ok ? NA.toFixed(3) + " / " + (NA >= 1 ? "90° 이상" : deg(Math.asin(NA)).toFixed(1) + "°") : "—") + "</b></td></tr>" +
-      "<tr><td>코어 안 광선 각도 θ / 벽 입사각 φ(첫 반사)</td><td><b>" + deg(Math.asin(Math.sin(rad(st.alpha)) / st.nco)).toFixed(1) + "° / " + (wallEv ? deg(wallEv.thI).toFixed(1) + "°" : "—") + "</b></td></tr>" +
+      "<tr><td>개구수 NA / 받아들임각 α<sub>max</sub></td><td><b>" + (ok ? NA.toFixed(3) + " / " + (NA >= 1 ? "90°" : deg(Math.asin(NA)).toFixed(1) + "°") : "—") + "</b></td></tr>" +
+      "<tr><td>코어 안 광선 각도 θ / 벽 입사각 φ(첫 접촉)</td><td><b>" + deg(Math.asin(Math.sin(rad(st.alpha)) / st.nco)).toFixed(1) + "° / " + (wallEv ? deg(wallEv.thI).toFixed(1) + "°" : "—") + "</b></td></tr>" +
       "<tr><td>입사각 α = " + st.alpha + "° 광선의 상태</td><td>" + stat + "</td></tr>" +
       (tot ? "<tr><td>받아들임각 안의 광선 " + tot + "개 중 전달된 수</td><td><b>" + k + " / " + tot + "</b></td></tr>" : "") + "</table>";
   }
@@ -841,7 +841,7 @@ function renderStep6() {
       <p class="note">단면 모델(2차원)로, 위쪽 면(관·크라운 경사각 34.5°, 윗면 폭 53%)과 아랫면(파빌리온) 경사각을 바꿀 수 있습니다. 굴절률과 분산 값은 대표값을 쓴 교육용 근사입니다.</p>
     </div>
     <div id="labCtl"></div><div id="labMis"></div></div>
-  <div class="sticky"><div class="card"><canvas id="cv"></canvas>
+  <div class="sticky"><div class="card"><canvas aria-label="보석 내부의 광선 경로 비교" id="cv"></canvas>
     <div class="legend"><span><i style="background:#fff3b0"></i>위로 되돌아 나온 빛(밝게 보임)</span><span><i style="background:#ff6b81"></i>아래·옆으로 새어 나간 빛</span></div>
     <div class="readout" id="labOut"></div></div></div></div>`;
 }

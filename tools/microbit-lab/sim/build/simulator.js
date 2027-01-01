@@ -347,6 +347,7 @@
             "face down",
             "freefall",
             "2g",
+            "3g",
             "6g",
             "8g",
             "shake"

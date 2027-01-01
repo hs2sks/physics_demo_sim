@@ -115,7 +115,7 @@
         : pr(ZP + d - z1, r.h[0] + (r.q[0] - r.h[0]) * (d - z1) / z2, r.h[1] + (r.q[1] - r.h[1]) * (d - z1) / z2);
       g.fillStyle = r.c; g.beginPath(); g.arc(P[0], P[1], 3, 0, 7); g.fill();
     });
-    label('광원', ZS, 390); label('구멍(슬릿)판', ZP, 390); label('스크린', Math.max(zs, ZP + 115), 390);
+    label('광원', ZS, 390); label('구멍(슬릿)판', ZP, 390); label('스크린', zs, zs < ZP + 115 ? 412 : 390);
   }
 
   function frame() {

@@ -5,15 +5,15 @@
   const AZ = 0.24, EL = 0.035;   // 작게 돌려 지면이 경사져 보이지 않게
   const SKY = { earth: [0xcfe6fb, 0x7f9a55, 0xd8c4a8], moon: [0x10141f, 0x8d8f93, 0x9a9da4], mars: [0xe3b79a, 0xa5603a, 0xc9a289], mystery: [0x2a2350, 0x4d6a78, 0x9c93b8] };
   async function load() {
-    T = await import('../../../vendor/three-0.186.1/build/three.module.js');
-    r = new T.WebGLRenderer({ antialias: true, alpha: false });
+    T = await import(window.FALL_THREE || '../../../vendor/three-0.186.1/build/three.module.js');
+    r = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
         scene = new T.Scene(); cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 300);
     scene.add(new T.HemisphereLight(0xffffff, 0x6b5a44, 1.7));
     const sun = new T.DirectionalLight(0xffffff, 1.5); sun.position.set(8, 30, 14); scene.add(sun);
     const mat = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
     const box = (w, h, d, m) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); scene.add(o); return o; };
     ground = box(300, 0.4, 60, mat(0x7f9a55)); ground.position.y = -0.2;
-    wall = box(5.2, 24, 0.4, mat(0xd8c4a8)); wall.position.set(-2.2, 12, -1.9);
+    wall = box(6.5, 24, 0.4, mat(0xd8c4a8)); wall.position.set(-1.55, 12, -1.9);
     windows = new T.Group(); scene.add(windows);
     const glass = mat(0x5b7fa6, { roughness: 0.25, metalness: 0.2 }), frame = mat(0xf4f0e8);
     for (let f = 0; f < 8; f++) for (let i = 0; i < 3; i++) {   // 층 높이 3 m
@@ -24,8 +24,10 @@
     slab = new T.Mesh(new T.BoxGeometry(1.9, 0.16, 2.1), mat(0x8c8479)); slab.position.set(-1.0, -0.08, -0.65); balcony.add(slab);
     const steel = mat(0x4a5568, { metalness: 0.5, roughness: 0.4 });
     rail = new T.Group(); balcony.add(rail);
-    [-1.9, -1.2, -0.5].forEach(x => { const p = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 1.0), steel); p.position.set(x, 0.5, -1.6); rail.add(p); });
-    const bar = new T.Mesh(new T.BoxGeometry(1.5, 0.05, 0.05), steel); bar.position.set(-1.2, 1.0, -1.6); rail.add(bar);
+    // 난간: 앞쪽과 공을 놓는 쪽 가장자리 (높이 1 m)
+    [[-1.9, 0.36], [-1.28, 0.36], [-0.66, 0.36], [-0.07, 0.36], [-0.07, -0.25], [-0.07, -0.9], [-0.07, -1.6]].forEach(([x, z]) => { const p = new T.Mesh(new T.CylinderGeometry(0.022, 0.022, 1.0), steel); p.position.set(x, 0.5, z); rail.add(p); });
+    const front = new T.Mesh(new T.BoxGeometry(1.88, 0.05, 0.05), steel); front.position.set(-0.99, 1.0, 0.36); rail.add(front);
+    const side = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 2.0), steel); side.position.set(-0.07, 1.0, -0.62); rail.add(side);
     clampArm = new T.Group(); scene.add(clampArm);   // 10 kg 공을 붙잡았다 놓는 지지대
     const arm = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 1.3), steel); arm.position.set(1.25, 0, -1.05); clampArm.add(arm);
     const grip = new T.Mesh(new T.BoxGeometry(0.22, 0.1, 0.22), mat(0x2d3748)); grip.position.set(1.25, 0, -0.4); clampArm.add(grip);
@@ -73,7 +75,7 @@
     ctx.drawImage(r.domElement, 0, 0, W, H);
     const pr = (x, y, z = 0) => { const p = new T.Vector3(x, y, z).project(cam); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H]; };
     // 줄자: 지면에서 놓는 높이까지 (같은 카메라로 투영해 눈금이 실제 비율)
-    const tx = st.compare ? 2.3 : 1.5, step = st.h > 12 ? 2 : st.h > 3 ? 1 : 0.5;
+    const tx = st.compare ? 2.9 : 1.5, step = st.h > 12 ? 2 : st.h > 3 ? 1 : 0.5;
     const [ax, ay] = pr(tx, 0), [bx, by] = pr(tx, st.h);
     ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
     ctx.font = '600 13px sans-serif'; ctx.textAlign = 'left';

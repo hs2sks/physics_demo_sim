@@ -29,6 +29,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:10px;padding:0 1
 .photo{margin:0;flex:none}.photo img{display:block;width:100%;height:130px;object-fit:contain;background:#222;border-radius:8px}
 .card{flex:none;background:#fff;border:1px solid #d3dbea;border-radius:12px;padding:10px 12px}
 h2{font-size:16px;margin:0 0 4px}p{margin:4px 0}.small{font-size:12.5px;color:#54607a}
+#video-box{width:min(960px,96vw);border:0;border-radius:12px;padding:10px 12px}#video-box::backdrop{background:rgba(8,14,30,.75)}#video{display:block;width:100%;max-height:75vh;margin-top:6px;background:#000}
 ol{list-style:none;margin:0;padding:0}
 #list{display:grid;grid-template-columns:1fr 1fr;gap:4px}#list button{width:100%;text-align:left;font-size:13px;padding:3px 7px}
 #steps{display:flex;gap:4px}#steps li{flex:1}#steps button{width:100%;padding:3px 0}
@@ -42,7 +43,7 @@ input[type=number]{font:inherit;width:64px;padding:3px 6px;border:1px solid #b9c
 }
 </style></head><body>
 <header><a class="home" href="../../index.html">🏠 홈</a><h1>육분의 분해와 사용법</h1>
- <div class="row" role="group" aria-label="보기 선택"><button type="button" data-mode="name" aria-pressed="true">🧩 명칭</button><button type="button" data-mode="use" aria-pressed="false">🧭 사용법</button><a class="home" href="../sextant/index.html">🔭 관측 시뮬</a></div></header>
+ <div class="row" role="group" aria-label="보기 선택"><button type="button" data-mode="name" aria-pressed="true">🧩 명칭</button><button type="button" data-mode="use" aria-pressed="false">🧭 사용법</button><button type="button" id="open-video">🎬 사용법 영상</button><a class="home" href="../sextant/index.html">🔭 관측 시뮬</a></div></header>
 <main>
  <div class="left">
   <div id="stage"><canvas id="gl" aria-label="육분의 3D 모형. 끌어서 돌릴 수 있습니다"></canvas><svg id="over" aria-hidden="true"></svg><p id="fail" hidden class="card" style="position:absolute;inset:20px">이 브라우저에서는 3D 모형을 표시할 수 없습니다.</p></div>
@@ -67,6 +68,17 @@ input[type=number]{font:inherit;width:64px;padding:3px 6px;border:1px solid #b9c
   <p class="small">태양을 이 육분의 안내만 보고 겨누지 마세요. 부품 배치와 치수는 교육용 예시이며 제품마다 다릅니다. 조정·관측 절차의 사실 확인: <a href="https://craiggae.dyndns.org/celestial-navigation/Davis%20Sextant%20Users%20Guide--00026-710_IM_00025.pdf" target="_blank" rel="noopener">Davis Mark 15·25 사용 설명서</a>.</p>
  </div>
 </main>
+<dialog id="video-box" aria-label="육분의 사용법 영상">
+ <div class="row" style="justify-content:space-between"><b>육분의 사용법 영상 (3분 30초)</b><button type="button" id="close-video">닫기</button></div>
+ <video id="video" controls playsinline preload="none" poster="poster.jpg" src="sextant-usage.mp4"></video>
+ <p class="small">해설 음성은 AI 합성 음성입니다.</p>
+</dialog>
+<script>
+{ const box = document.querySelector("#video-box"), v = document.querySelector("#video");
+  document.querySelector("#open-video").onclick = () => box.showModal();
+  document.querySelector("#close-video").onclick = () => box.close();
+  box.onclose = () => v.pause(); }
+</script>
 <script>
 const vend = p => new URL('../../vendor/three-0.186.1/' + p, location.href).href;
 const blob = s => URL.createObjectURL(new Blob([s], { type: 'text/javascript' }));
@@ -213,6 +225,7 @@ function buildSextant(T) {
   mesh(spin, new T.CylinderGeometry(.0145, .0145, .014, 30), mk("drum", 0x30353f, { flatShading: true }), 0, -.013, 0);
   mesh(spin, new T.CylinderGeometry(.006, .006, .004, 20), mk("drum", 0xd2a84e), 0, -.022, 0);
   mesh(drumG, new T.CylinderGeometry(.0042, .0042, .02, 16), mk("drum", 0xb9c0ca), R + .03, -.015, Z);
+  box(drumG, .0016, .007, .0016, mk("drum", 0xd7261e, { metalness: .1 }), R + .03, -.0218, Z - .0128);   // 드럼 기준선
   box(drumG, .02, .008, .007, mk("drum", 0x8e96a3), R + .017, -.012, Z);
   anchor("drum", drumG, R + .03, -.044, -.02);
 
@@ -297,12 +310,12 @@ function buildSextant(T) {
   const setLine = (o, pts) => { o.geometry.dispose(); o.geometry = new T.BufferGeometry().setFromPoints(pts.map(([x, yy]) => new T.Vector3(x, yy, ZO))); o.computeLineDistances(); };
 
   // s: { S(분), explode(0~1), roll(도), squeeze(0~1), ishade(0~1 세움), hshade(0~1), rays: 대상 고도 또는 null }
-  let turned = 0;   // 레버를 쥐면 드럼 나사가 톱니에서 빠져 드럼은 돌지 않는다
+  let turned = Math.PI;   // 레버를 쥐면 드럼 나사가 톱니에서 빠져 드럼은 돌지 않는다
   function update(s) {
     const deg = 240 + s.S / 120;
     for (const g of groups.arm.concat(groups.clamp, groups.drum)) g.rotation.z = deg * D2R;
     idxPivot.rotation.z = (((s.S - IE) / 60 - 45) / 2 - 90) * D2R;
-    if (s.squeeze < .05) turned = -(s.S / 60) * Math.PI * 2;
+    if (s.squeeze < .05) turned = Math.PI - (s.S / 60) * Math.PI * 2;   // 눈금 면(-z)에 지금의 분이 오게
     spin.rotation.y = turned;
     const out = .004 * s.squeeze; spin.position.x = R + .03 + out;
     levers.forEach((lv, i) => { lv.position.y = (i ? -1 : 1) * .0042 * s.squeeze; });
@@ -351,6 +364,7 @@ const STEPS = [
     text: "②에서 잰 영점 오차를 고칩니다. 눈금이 <b>+</b> 쪽으로 남았으면 <b>빼고</b>, − 쪽이었으면 더합니다. 실제 천문 항해에서는 여기에 <b>안고차(눈높이 보정)</b>와 대기 굴절 보정을 더 합니다(이 안내에서는 생략)." },
 ];
 
+let held = 0;   // 레버를 쥘 때의 드럼 위치(분)
 let G, T, renderer, scene, camera, dashes;
 const stage = $("#stage"), cv = $("#gl");
 
@@ -497,10 +511,10 @@ function reader() {
     g += `<line x1="${X(v)}" y1="44" x2="${X(v)}" y2="${v % 5 ? 62 : 72}" stroke="#12151c" stroke-width="${v % 5 ? 1.2 : 2}"/><text x="${X(v)}" y="88" font-size="13" text-anchor="middle" fill="#12151c">${v}</text>`;
   }
   g += `<path d="M90,30 V64" stroke="#d7261e" stroke-width="2"/><path d="M84,28h12l-6,9z" fill="#d7261e"/>`;
-  const m = ((S % 60) + 60) % 60;
+  const m = (((st.squeeze ? held : S) % 60) + 60) % 60;   // 레버를 쥐면 드럼은 돌지 않는다
   g += `<clipPath id="dc"><rect x="190" y="20" width="104" height="106"/></clipPath><rect x="190" y="20" width="104" height="106" fill="#fff" stroke="#8a93a6"/><g clip-path="url(#dc)">`;
-  for (let k = -5; k <= 5; k++) {
-    const v = (((m + k) % 60) + 60) % 60, y = 73 + k * 11;
+  for (let n = Math.floor(m) - 5; n <= Math.ceil(m) + 5; n++) {   // 정수 분 눈금. m 은 소수일 수 있다
+    const v = ((n % 60) + 60) % 60, y = 73 + (n - m) * 11;
     g += `<line x1="190" y1="${y}" x2="${v % 5 ? 206 : 216}" y2="${y}" stroke="#12151c" stroke-width="${v % 5 ? 1 : 2}"/>` + (v % 5 === 0 ? `<text x="236" y="${y + 4}" font-size="11" fill="#12151c" text-anchor="middle">${v}</text>` : "");
   }
   g += `</g><path d="M262,73 H296" stroke="#d7261e" stroke-width="2"/><path d="M262,73l9,-6v12z" fill="#d7261e"/><text x="8" y="120" font-size="11" fill="#54607a">빨간 표시가 지시선</text>`;
@@ -572,7 +586,9 @@ function wire() {
   $("#prev").onclick = () => setStep(Math.max(0, st.step - 1));
   $("#next").onclick = () => setStep(Math.min(STEPS.length - 1, st.step + 1));
   $$("[data-d]").forEach((b) => { b.onclick = () => move(st.S + +b.dataset.d); });
-  $("#lever").onclick = () => { st.squeeze = st.squeeze ? 0 : 1; refresh(); };
+  $("#lever").onclick = () => {   // 놓으면 드럼 위치는 그대로이고 팔이 가장 가까운 톱니에 맞는다
+    if (st.squeeze) { st.squeeze = 0; st.S = Math.round((st.S - held) / 60) * 60 + held; } else { held = st.S; st.squeeze = 1; }
+    refresh(); };
   $("#arm").oninput = (e) => move(+e.target.value);
   $("#roll").oninput = (e) => { st.roll = +e.target.value; refresh(); };
   $("#ishade").onclick = () => { st.ishade = st.ishade ? 0 : 1; refresh(); };

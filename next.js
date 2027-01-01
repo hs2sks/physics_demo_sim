@@ -442,8 +442,8 @@
     '『촛불의 과학』(1861)': [
       ['책 소개', 'The Chemical History of a Candle. 마이클 패러데이(1791~1867)가 런던 왕립연구소에서 어린이와 청소년에게 한 여섯 번의 강연을 1861년에 책으로 펴냈어요. 촛불 하나에서 시작해 연소, 물, 공기, 호흡까지 이어져요.'],
       ['왜 중요한가', '가까운 물건을 직접 관찰하고 실험하며 "왜?"를 묻는 방법을 보여 주는 과학 대중 강연의 고전이에요.'],
-      ['참고 문헌', ['Michael Faraday, The Chemical History of a Candle, W. Crookes 편집 (Project Gutenberg #14474)', 'NASA, Why NASA is studying flames in space', 'WHO, Household air pollution (2025-12-16)', 'CCAC·US EPA, 블랙카본 자료', 'Zemansky, Heat and Thermodynamics 4.14절(열복사)', '대사는 각색이고, 『패러데이 ○강을 줄여 옮김』 표시가 있는 말만 원문의 뜻을 옮긴 것이에요']],
-      ['함께 읽을 책', ['패러데이 『촛불 하나의 과학』, 인간희극']],
+      ['참고 문헌', ['Michael Faraday, The Chemical History of a Candle, W. Crookes 편집 (Project Gutenberg #14474)', 'NASA, Why NASA is studying flames in space', 'Wikipedia, Hydrogen production', 'WHO, Household air pollution (2025-12-16)', 'CCAC·US EPA, 블랙카본 자료', 'Zemansky, Heat and Thermodynamics 4.14절(열복사)', '대사는 각색이고, 『패러데이 ○강을 줄여 옮김』 표시가 있는 말만 원문의 뜻을 옮긴 것이에요']],
+      ['함께 읽을 책', ['샘 킨 『사라진 스푼』, 이충호 옮김, 해나무', '패러데이 『촛불 하나의 과학』, 인간희극']],
       ['만든 방법', ['19세기 삽화풍 패러데이 그림은 AI 생성(Higgsfield), 모습은 상상 재현', '촛불과 실험 장면은 코드로 그린 단순화 그림', '해설 음성은 AI 합성 음성(Supertonic)', '배경 음악은 바흐 작품, Kimiko Ishizaka 연주(CC0 공개)']]
     ],
     '『종의 기원』(1859)': [

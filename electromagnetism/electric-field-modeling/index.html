@@ -114,7 +114,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas id="chartCanvas" aria-label="전기장 그래프" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -800,7 +800,7 @@ function drawA1(api) {
   drawCharge(ctx, PX(0), PY(0), q, 14);
   label(ctx, 'q₁ = ' + fmtQ(q), PX(0), PY(0) + 30, COL.text, 13, 'center');
   ring(ctx, PX(xo), PY(yo)); dot(ctx, PX(xo), PY(yo), 5, '#fff'); label(ctx, '관측점 r_obs', PX(xo) + 9, PY(yo) + 16, COL.sub, 12);
-  if (r < 0.15) { label(ctx, '관측점이 전하와 너무 가깝다 (r → 0 에서는 E를 정의할 수 없다)', api.width / 2, 24, COL.warn, 15, 'center'); api.setReadout([['r', '≈ 0'], ['|E|', '정의 불가']]); return; }
+  if (q && r < 1e-3) { label(ctx, '점전하 위치에서는 E가 정의되지 않습니다', api.width / 2, 24, COL.warn, 15, 'center'); api.setReadout([['r', '≈ 0'], ['|E|', '정의 불가']]); return; }
   const E = fieldAt([{ x: 0, y: 0, q }], xo, yo), Em = Math.hypot(E[0], E[1]);
   let sf = SF_NM; if (mode === 'norm' && Em > 0) sf = 0.6 / Em;
   if (Em > 0) arrow(ctx, PX(xo), PY(yo), PX(xo + sf * E[0]), PY(yo + sf * E[1]), COL.E, 4);
@@ -848,7 +848,7 @@ function drawA3(api) {
   drawCharge(ctx, PX(c1.x), PY(c1.y), qa, 13); drawCharge(ctx, PX(c2.x), PY(c2.y), qb, 13);
   label(ctx, 'q₁ ' + fmtQ(qa), PX(c1.x), PY(c1.y) + 28, COL.text, 12, 'center'); label(ctx, 'q₂ ' + fmtQ(qb), PX(c2.x), PY(c2.y) + 28, COL.text, 12, 'center');
   ring(ctx, PX(xo), PY(yo)); dot(ctx, PX(xo), PY(yo), 5, '#fff');
-  if (Math.hypot(xo - c1.x, yo - c1.y) < 0.15 || Math.hypot(xo - c2.x, yo - c2.y) < 0.15) { label(ctx, '관측점이 전하와 너무 가깝다', api.width / 2, 24, COL.warn, 15, 'center'); api.setReadout([['상태', 'r → 0 : E 정의 불가']]); return; }
+  if ((qa && Math.hypot(xo - c1.x, yo) < 1e-3) || (qb && Math.hypot(xo - c2.x, yo) < 1e-3)) { label(ctx, '관측점이 전하와 너무 가깝다', api.width / 2, 24, COL.warn, 15, 'center'); api.setReadout([['상태', 'r = 0에서 E 정의 불가']]); return; }
   const e1 = fieldAt([c1], xo, yo), e2 = fieldAt([c2], xo, yo), en = [e1[0] + e2[0], e1[1] + e2[1]];
   if (CH(api, 'map', 'off') !== 'grid') {
     // 꼬리-머리 합성: E1 끝에서 E2를 이어 붙인다
@@ -869,9 +869,17 @@ function drawA3(api) {
 function b1Energy(s) { const r = Math.hypot(s.x, s.y); return 0.5 * (s.px * s.px + s.py * s.py) / s.m + K * s.qs * s.qm * QE * QE / r; }
 function b1Step(s) {
   const r = Math.hypot(s.x, s.y), E = K * s.qs * QE / (r * r), F = s.qm * QE * E; // E를 매 스텝 새 위치에서 다시 계산
-  s.px += F * (s.x / r) * s.dt; s.py += F * (s.y / r) * s.dt; // p ← p + F Δt
-  s.x += s.px / s.m * s.dt; s.y += s.py / s.m * s.dt;         // r ← r + (p/m) Δt
+  const px = s.px + F * (s.x / r) * s.dt, py = s.py + F * (s.y / r) * s.dt; // p ← p + F Δt
+  const dx = px / s.m * s.dt, dy = py / s.m * s.dt;
+  // 한 스텝 사이에 충돌 영역을 통과하는 경우도 검사한다.
+  const u = Math.max(0, Math.min(1, -(s.x * dx + s.y * dy) / (dx * dx + dy * dy || 1)));
+  if (s.qs && s.qm && Math.hypot(s.x + u * dx, s.y + u * dy) < 0.04 * NM) {
+    s.halt = '충돌 직전 계산 중단 — 점전하 근처에서는 수치 오차가 큽니다.';
+    return;
+  }
+  s.px = px; s.py = py; s.x += dx; s.y += dy;         // r ← r + (p/m) Δt
   s.t += s.dt; s.steps++;
+  if (Math.hypot(s.x, s.y) > 40 * NM) s.halt = '계산 범위(40 nm)를 벗어났습니다. ↺ 리셋으로 다시 시작하세요.';
 }
 function b1Reset(api) {
   const qs = G(api, 'qs', 1), qm = G(api, 'qm', -1), m = G(api, 'mm', 1) * ME, r0 = G(api, 'r0', 1.5) * NM, ns = Math.max(20, G(api, 'ns', 400)), mode = CH(api, 'launch', 'circle');
@@ -890,19 +898,18 @@ function drawB1(api) {
   const lenE = Math.min(1.8, 0.35 * Math.abs(E) / s.Eref); if (Math.abs(E) > 0) arrow(ctx, PX(xn), PY(yn), PX(xn + lenE * Ex / Math.abs(E)), PY(yn + lenE * Ey / Math.abs(E)), COL.E, 3);
   const pm = Math.hypot(s.px, s.py), lenP = Math.min(1.8, 0.35 * pm / s.pref); if (pm > 0) arrow(ctx, PX(xn), PY(yn), PX(xn + lenP * s.px / pm), PY(yn + lenP * s.py / pm), COL.p, 3);
   label(ctx, 'E', PX(xn) + 14, PY(yn) - 16, COL.E, 13); label(ctx, 'p', PX(xn) - 18, PY(yn) - 16, COL.p, 13);
-  const ke = 0.5 * pm * pm / s.m / QE, U = K * s.qs * s.qm * QE * QE / r / QE, Et = b1Energy(s), drift = (Et / s.E0 - 1) * 100;
-  api.setReadout([['시간 t', (s.t * 1e15).toFixed(1) + ' fs'], ['루프 반복 횟수', String(s.steps)], ['r (전하까지 거리)', (r / NM).toFixed(3) + ' nm'], ['속력 |p|/m', sci(pm / s.m) + ' m/s'], ['운동에너지 K', ke.toFixed(2) + ' eV'], ['퍼텐셜에너지 U', U.toFixed(2) + ' eV'], ['총에너지 K + U 변화', (drift >= 0 ? '+' : '') + drift.toFixed(2) + ' %']]);
+  const ke = 0.5 * pm * pm / s.m / QE, U = K * s.qs * s.qm * QE * QE / r / QE, Et = b1Energy(s), drift = s.E0 ? (Et - s.E0) / Math.abs(s.E0) * 100 : 0;
+  api.setReadout([['시간 t', (s.t * 1e15).toFixed(1) + ' fs'], ['루프 반복 횟수', String(s.steps)], ['r (전하까지 거리)', (r / NM).toFixed(3) + ' nm'], ['속력 |p|/m', sci(pm / s.m) + ' m/s'], ['운동에너지 K', ke.toFixed(2) + ' eV'], ['퍼텐셜에너지 U', U.toFixed(2) + ' eV'], ['총에너지 K + U 변화', s.E0 === 0 ? sci((Et - s.E0) / QE) + ' eV' : (drift >= 0 ? '+' : '') + drift.toFixed(2) + ' %']]);
   api.setStatus(s.halt ? s.halt : '진행 중 — 루프 ' + s.steps + '회');
-  api.setNote('반복 루프: ① 입자 위치에서 E 계산 → ② F = qE → ③ p ← p + F·Δt → ④ r ← r + (p/m)·Δt. E는 입자가 움직일 때마다 새로 계산해야 합니다(위치가 바뀌면 그 자리의 E도 달라지므로). ' + (s.qm < 0 ? '입자 전하가 음(−)이므로 F는 E와 반대 방향입니다.' : s.qm > 0 ? '입자 전하가 양(+)이므로 F는 E와 같은 방향입니다.' : '입자 전하가 0이므로 힘이 없습니다.') + ' "Δt 간격" 슬라이더를 줄여 보면 총에너지 변화가 어떻게 달라질까요?');
+  api.setNote('반복 루프: ① 입자 위치에서 E 계산 → ② F = qE → ③ p ← p + F·Δt → ④ r ← r + (p/m)·Δt. E는 입자가 움직일 때마다 새로 계산해야 합니다(위치가 바뀌면 그 자리의 E도 달라지므로). ' + (s.qm < 0 ? '입자 전하가 음(−)이므로 F는 E와 반대 방향입니다.' : s.qm > 0 ? '입자 전하가 양(+)이므로 F는 E와 같은 방향입니다.' : '입자 전하가 0이므로 힘이 없습니다.') + ' 한 주기당 스텝 수를 늘려 Δt를 줄여 보면 총에너지 변화가 어떻게 달라질까요?');
 }
 function advanceB1(api, dt) {
   const s = ST.s; if (s.halt) return; s.acc += dt * s.T / 5; let n = 0, last = 0;
   while (s.acc >= s.dt && n++ < 4000) {
-    b1Step(s); s.acc -= s.dt; const r = Math.hypot(s.x, s.y);
-    if (r < 0.04 * NM) { s.halt = '충돌: r → 0 (점전하 모형의 한계 — 힘이 무한대로 커진다)'; break; }
-    if (r > 40 * NM) { s.halt = '장 영역 밖으로 멀어짐 — 초기화(↺)로 다시 시작'; break; }
+    b1Step(s); s.acc -= s.dt;
+    if (s.halt) break;
     if (s.steps % 2 === 0) { s.trail.push([s.x, s.y]); if (s.trail.length > 4000) s.trail.shift(); }
-    last = Math.abs(b1Energy(s) / s.E0 - 1); if (last > s.maxDrift) s.maxDrift = last;
+    last = s.E0 ? Math.abs(b1Energy(s) / s.E0 - 1) : 0; if (last > s.maxDrift) s.maxDrift = last;
   }
 }
 
@@ -942,10 +949,10 @@ function drawB2(api) {
   const p = b2Pos(par, Math.min(s.t, s.T)), px = PX(p.x), py = PY(p.y);
   dot(ctx, px, py, 8, par.pc.q > 0 ? COL.pos : COL.neg, '#fff');
   const fy = par.pc.q > 0 ? -34 : 34; // 화면 y는 아래가 +: 양전하는 위(E 방향), 음전하는 아래
-  if (p.in) { arrow(ctx, px, py, px, py + fy, '#ffffff', 3); label(ctx, 'F = qE', px + 14, py + fy, '#fff', 13); }
+  if (p.in && !p.stopped) { arrow(ctx, px, py, px, py + fy, '#ffffff', 3); label(ctx, 'F = qE', px + 14, py + fy, '#fff', 13); }
   const F = Math.abs(par.pc.q) * par.Ef, ex = par.kindEnd === 'bottom' ? '아래판에 충돌' : par.kindEnd === 'top' ? '위쪽으로 탈출' : '오른쪽으로 탈출';
-  api.setReadout([['입자', par.pc.name + ' (q = ' + (par.pc.q / QE).toFixed(0) + 'e)'], ['힘 |F| = |q|E', sci(F) + ' N'], ['가속도 a = qE/m', sci(Math.abs(par.a)) + ' m/s²'], ['장 영역 통과 시간', (par.tend * 1e9).toFixed(2) + ' ns'], ['결과', ex], ['y 변위', ((par.ye - par.y0) * 1000).toFixed(2) + ' mm'], ['탈출 방향', par.kindEnd === 'bottom' ? '—' : (Math.atan2(par.vye, par.vx) * 180 / Math.PI).toFixed(1) + '°']]);
-  api.setStatus('t = ' + (Math.min(s.t, s.T) * 1e9).toFixed(2) + ' ns' + (p.in ? ' · 장 안: 포물선 운동' : ' · 장 밖: 등속 직선'));
+  api.setReadout([['입자', par.pc.name + ' (q = ' + (par.pc.q / QE).toFixed(0) + 'e)'], ['장 안의 힘 |F| = |q|E', sci(F) + ' N'], ['장 안의 가속도 a = qE/m', sci(par.a) + ' m/s²'], ['장 영역 통과 시간', (par.tend * 1e9).toFixed(2) + ' ns'], ['결과', ex], ['y 변위', ((par.ye - par.y0) * 1000).toFixed(2) + ' mm'], ['탈출 방향', par.kindEnd === 'bottom' ? '—' : (Math.atan2(par.vye, par.vx) * 180 / Math.PI).toFixed(1) + '°']]);
+  api.setStatus('t = ' + (Math.min(s.t, s.T) * 1e9).toFixed(2) + ' ns' + (p.stopped ? ' · 아래판에 충돌해 정지' : p.in ? ' · 장 안: 포물선 운동' : ' · 장 밖: 등속 직선'));
   api.setNote('음(−)전하는 힘이 E와 반대 방향이라 위쪽 E 속에서 아래로 휩니다. 장 안은 위로 던진 공처럼 y = y₀ + v_y t + ½at² (포물선), 밖은 등속 직선입니다. 체크포인트: E = 5000 N/C 에서 전자의 |F| = (1.6×10⁻¹⁹)(5000) = 8×10⁻¹⁶ N. 같은 장에서 힘이 1.6×10⁻¹⁵ N 이면 |q| = F/E = 3.2×10⁻¹⁹ C = 2e. 입자 종류를 바꿔 질량이 편향에 미치는 영향을 비교해 보세요.');
 }
 
@@ -1370,6 +1377,7 @@ const SIM = {
   function enterScenario() {
     ui.playing = false;
     const s = current();
+    if (api.canvas) api.canvas.setAttribute("aria-label", s.name);
     $("graphPanel").hidden = !s.chart;
     $("chartHint").innerHTML = "";
     api.custom.innerHTML = "";

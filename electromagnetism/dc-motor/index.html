@@ -209,7 +209,7 @@ details.fold h2{display:none}
 <div class="row" role="group" aria-label="보기 선택"><button type="button" data-view="exploded">🧩 분해도</button><button type="button" data-view="run">⚙️ 조립·작동</button></div></header>
 <main>
   <section class="card stage"><div class="bar"><button type="button" id="back" hidden>↩ 돌아가기</button><span data-title></span><span data-readout></span></div>
-    <div class="fig"><canvas id="cv" width="900" height="740" aria-hidden="true"></canvas><svg xmlns="http://www.w3.org/2000/svg" class="iso-svg" viewBox="0 0 900 740" role="img" aria-label="직류 전동기"><g data-part="over"></g></svg></div>
+    <div class="fig"><canvas id="cv" width="900" height="740" role="img" aria-label="직류 전동기의 부품과 코일에 작용하는 힘"></canvas><svg xmlns="http://www.w3.org/2000/svg" class="iso-svg" viewBox="0 0 900 740" role="img" aria-label="직류 전동기"><g data-part="over"></g></svg></div>
     <p class="small" id="view-note"></p></section>
   <div class="side">
     <section class="card" id="explain" aria-live="polite"><h2 id="ex-title"></h2><p id="ex-text"></p>
@@ -225,9 +225,9 @@ details.fold h2{display:none}
       <p class="big" id="verdict" aria-live="polite"></p>
       <p class="small" id="energy"></p>
     </section>
-    <section class="card" data-run><h2>켠 뒤의 전류와 속력</h2>
-      <canvas id="chart" role="img" aria-label="시간에 따른 전류와 회전 속력 그래프"></canvas>
-      <p class="small">주황 = 전류, 파랑 = 회전 속력. 켜는 순간 전류가 가장 크고, 빨라질수록 역기전력 때문에 줄어듭니다. 코일이 1개라 반 바퀴마다 출렁입니다.</p>
+    <section class="card" data-run><h2>켠 뒤의 전류와 각속도</h2>
+      <canvas id="chart" role="img" aria-label="시간에 따른 전류와 각속도 그래프"></canvas>
+      <p class="small">주황 = 전류, 파랑 = 각속도(앞에서 볼 때 반시계 방향이 +). 정류자가 있으면 역기전력이 전류의 크기를 줄이며, 코일 각도에 따라 그 효과가 달라집니다.</p>
       <h2>돌림힘과 코일 각도</h2>
       <canvas id="chart2" style="display:block;width:100%;aspect-ratio:16/9" role="img" aria-label="코일 각도에 따른 돌림힘 그래프"></canvas>
       <p class="small">실선 = 지금 상태, 점선 = 반대 상태(정류자 있음 ↔ 없음). 같은 전류일 때의 모양입니다.</p>
@@ -568,7 +568,7 @@ function makeSim() {
       arrow([450 - dir * L / 2, 505], [450 + dir * L / 2, 505], "#e07a00", 11, 28); word("전류 I", 450, 540, 26, "#8a4b00");
       arrow([450 + dir * 80, 275], [450 - dir * 80, 275], "#2563eb", 6, 18); word("전자의 이동", 450 + dir * 190, 275, 19, "#14459c");
     }
-    if (up && mag > .02) {
+    if (up) {
       const L = 50 + 80 * mag, y = up > 0 ? 250 : 470;
       arrow([540, y], [540, y - up * L], "#c2185b", 18, 40); word("힘 F", up > 0 ? 455 : 625, y - up * L / 2, 28, "#8e0f42");
     } else word("전류 0 → 힘 0", 450, 230, 22, "#8e0f42");
@@ -634,10 +634,10 @@ function makeSim() {
     const r = now(), rpm = op.om * 60 / (2 * Math.PI), f = sideA(op.th, r.I, op);
     $("#n-i").textContent = fix(Math.abs(r.I), 2) + " A"; $("#n-e").textContent = fix(Math.abs(r.emf), 2) + " V";
     $("#n-t").textContent = fix(Math.abs(r.tau), 2) + " N·m"; $("#n-w").textContent = fix(Math.abs(rpm), 0) + " rpm";
-    const turn = Math.abs(op.om) < .3 ? "멈춤" : op.om > 0 ? "앞에서 볼 때 반시계 방향" : "앞에서 볼 때 시계 방향";
+    const turn = Math.abs(op.om) < 1e-10 ? "멈춤" : op.om > 0 ? "앞에서 볼 때 반시계 방향" : "앞에서 볼 때 시계 방향";
     $("#verdict").textContent = turn + " · 변 a의 힘 " + fix(Math.abs(f.Fz), 1) + " N " + (Math.abs(f.Fz) < .05 ? "" : f.Fz > 0 ? "(위)" : "(아래)") +
-      (Math.abs(op.om) < .3 && Math.abs(r.tau) < .02 && op.V > 0 ? " — 돌림힘이 0인 위치입니다. 손으로 돌려 주세요." : "");
-    $("#energy").textContent = "전기 에너지(1초당) " + fix(op.V * op.p * r.I, 1) + " J = 코일의 열 " + fix(r.I * r.I * MOT.R, 1) + " J + 역학적 일 " + fix(r.tau * op.om, 1) + " J";
+      (Math.abs(op.om) < 1e-10 && Math.abs(Math.cos(op.th)) < 1e-10 && op.V > 0 ? " — 돌림힘이 0인 위치입니다. 손으로 돌려 주세요." : "");
+    $("#energy").textContent = "공급 전력 " + fix(op.V * op.p * r.I, 1) + " W = 코일의 발열 전력 " + fix(r.I * r.I * MOT.R, 1) + " W + 역학적 출력 " + fix(r.tau * op.om, 1) + " W";
     $("[data-readout]").textContent = settled() ? fix(Math.abs(r.I), 2) + " A · " + fix(Math.abs(rpm), 0) + " rpm" : "";
     $("#th").value = Math.round(deg()) % 360; $("#thOut").textContent = Math.round(deg()) % 360 + "°";
     charts();

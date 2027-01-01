@@ -114,7 +114,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas aria-label="속력 또는 전압에 따른 출구 편향" id="chartCanvas" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -220,7 +220,7 @@ const WS_CONFIG = {
     },
     {
      "eq_html": "x = v<sub>0<\/sub>t ,  y = (1/2)at<sup>2<\/sup> ,  a = eV / (md)",
-     "text_html": "수평은 등속도, 수직은 등가속도 — 수평으로 던진 물체의 운동과 같은 구조입니다."
+     "text_html": "판 입구를 시간과 위치의 원점으로 둡니다. 아래 식은 위판이 (+)일 때이며 극성을 바꾸면 a, y, θ의 부호가 바뀝니다. 수평은 등속도, 수직은 등가속도 — 수평으로 던진 물체의 운동과 같은 구조입니다."
     },
     {
      "eq_html": "y = (eV / 2mdv<sub>0<\/sub><sup>2<\/sup>) x<sup>2<\/sup>",
@@ -398,12 +398,12 @@ const WS_CONFIG = {
    "misconception": "무거운 양성자는 전자보다 훨씬 덜 휠 것 같지만, 같은 가속 전압으로 가속했다면 휘는 정도의 크기는 질량·전하량과 무관하게 똑같습니다! 질량이 크면 가속도는 작지만 그만큼 느려서 판 안에 오래 머물기 때문에 효과가 정확히 상쇄됩니다. 전하의 부호에 따라 방향만 반대가 됩니다.",
    "formula": [
     {
-     "eq_html": "qV<sub>a<\/sub> = (1/2)mv<sub>0<\/sub><sup>2<\/sup>  →  v<sub>0<\/sub> = √(2qV<sub>a<\/sub> / m)",
+     "eq_html": "|q|V<sub>a<\/sub> = (1/2)mv<sub>0<\/sub><sup>2<\/sup>  →  v<sub>0<\/sub> = √(2|q|V<sub>a<\/sub> / m)",
      "text_html": ""
     },
     {
-     "eq_html": "Y = V<sub>d<\/sub>L(L/2 + D) / (2dV<sub>a<\/sub>)",
-     "text_html": "q와 m이 식에서 사라집니다 — 스크린 위치는 전압과 장치 치수로만 결정됩니다."
+     "eq_html": "|Y| = V<sub>d<\/sub>L(L/2 + D) / (2dV<sub>a<\/sub>)",
+     "text_html": "q와 m이 식에서 사라집니다 — 편향의 크기는 전압과 장치 치수로 결정되고, 방향은 전하의 부호에 따라 달라집니다."
     }
    ],
    "choices": [
@@ -760,6 +760,10 @@ function renderSpeedChart(api) {
   mark(cur * 0.5, '#9aa7bd', useV ? '½V' : '½v₀');
   mark(cur, '#6a3fd6', '현재');
   mark(cur * 2, '#3fae58', useV ? '2V' : '2v₀');
+  if (yOf(cur) >= lim || yOf(cur * 2) >= lim) {
+    api.chart.setHint('판에 충돌하면 출구 편향을 비교할 수 없습니다.');
+    return;
+  }
   const r = yOf(cur * 2) / yOf(cur);
   api.chart.setHint(useV ? `전압 2배 → 편향 <b>${r.toFixed(2)}배</b> (y₁ ∝ V, 원점을 지나는 직선)` : `속력 2배 → 편향 <b>${r.toFixed(2)}배 = 1/${(1 / r).toFixed(1)}</b> (y₁ ∝ 1/v₀²)`);
 }
@@ -780,15 +784,15 @@ function readouts(api) {
       ['판 통과 시간 L/v₀', nsS(an.T)],
       ['출구 편향 y₁ (현재)', y0 < c.d / 2 ? cmS(y0) : '판에 충돌'],
       [useV ? '전압 2배일 때 y₁' : '속력 2배일 때 y₁', y2 < c.d / 2 ? cmS(y2) : '판에 충돌'],
-      ['비율 y₁(2배) / y₁(현재)', y0 > 0 ? (y2 / y0).toFixed(2) + '배' : '—'],
+      ['비율 y₁(2배) / y₁(현재)', y0 > 0 && y0 < c.d / 2 && y2 < c.d / 2 ? (y2 / y0).toFixed(2) + '배' : '—'],
     ]);
-    api.setNote(useV ? '전압을 2배로 하면 가속도가 2배 → 편향도 2배입니다 (y₁ ∝ V).' : '속력을 2배로 하면 판을 지나는 시간이 ½ → 편향은 (½)² = ¼ 입니다 (y₁ ∝ 1/v₀²).');
+    api.setNote(y0 >= c.d / 2 || y2 >= c.d / 2 ? '판에 충돌하면 출구 편향을 비교할 수 없습니다.' : useV ? '전압을 2배로 하면 가속도가 2배 → 편향도 2배입니다 (y₁ ∝ V).' : '속력을 2배로 하면 판을 지나는 시간이 ½ → 편향은 (½)² = ¼ 입니다 (y₁ ∝ 1/v₀²).');
     return;
   }
   const cur = stateAt(sim, S.t), rows = [];
   if (id === 'crt') {
     rows.push(['입자', `${c.particle.name} (q = ${c.q > 0 ? '+' : '−'}${Math.round(Math.abs(c.q) / QE)}e)`]);
-    rows.push(['가속 후 속력 v₀ = √(2qV_a/m)', `${sci(c.v0, 'm/s')} (${(c.v0 / C_LIGHT * 100).toFixed(2)}% c)`]);
+    rows.push(['가속 후 속력 v₀ = √(2|q|V_a/m)', `${sci(c.v0, 'm/s')} (${(c.v0 / C_LIGHT * 100).toFixed(2)}% c)`]);
   }
   rows.push(['전기장 E = V/d', sci(E, 'V/m')], ['가속도 a_y', sci(an.a, 'm/s²')], ['판 통과 시간 L/v₀', nsS(an.T)]);
   rows.push(['출구 편향 y₁ (해석해)', Math.abs(an.y1) < c.d / 2 ? cmS(an.y1) : '판에 충돌']);
@@ -801,7 +805,7 @@ function readouts(api) {
   rows.push(['현재 t', nsS(cur.t)], ['현재 위치 (x, y)', `(${(cur.x / CM).toFixed(2)}, ${(cur.y / CM).toFixed(3)}) cm`], ['현재 v_x', sci(cur.vx, 'm/s')], ['현재 v_y', sci(cur.vy, 'm/s')]);
   api.setReadout(rows);
   if (id === 'crt') api.setNote(sim.hit ? '편향판 전압이 너무 크거나 가속 전압이 너무 작아 입자가 편향판에 부딪힙니다.' : 'V_a가 같으면 입자 종류를 바꿔도 스크린 위치의 크기는 같고, 전하 부호에 따라 방향만 뒤집힙니다. 스크린 점은 리셋 전까지 남습니다.');
-  else api.setNote(sim.hit ? '전압이 너무 크거나 속력이 너무 작으면 판을 빠져나가기 전에 (+)판에 부딪힙니다 (y₁ ≥ d/2).' : 'v_x는 끝까지 변하지 않고 v_y만 일정하게 늘어납니다. 판을 나온 뒤에는 힘이 없어 직선으로 진행합니다. (비상대론 근사 사용: 5×10⁷ m/s는 광속의 약 17%)');
+  else api.setNote(sim.hit ? '전압이 너무 크거나 속력이 너무 작으면 판을 빠져나가기 전에 (+)판에 부딪힙니다 (|y₁| ≥ d/2).' : 'v_x는 끝까지 변하지 않고 판 사이에서 v_y만 일정한 비율로 변합니다. 판을 나온 뒤에는 힘이 없어 직선으로 진행합니다. (비상대론 근사 사용: 5×10⁷ m/s는 광속의 약 17%)');
 }
 
 /* 7. SIM 훅 */
@@ -962,6 +966,7 @@ const SIM = {
       if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
     } else {
       api.canvas = document.createElement("canvas");
+      api.canvas.setAttribute("aria-label", "평행판 사이와 출구 이후의 입자 궤적");
       wrap.insertBefore(api.canvas, wrap.firstChild);
       api.ctx = api.canvas.getContext("2d");
     }

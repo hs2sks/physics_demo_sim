@@ -122,7 +122,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas aria-label="쌍극자의 축상 전기장과 원거리 근사 비교" id="chartCanvas" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -199,7 +199,8 @@ function fieldAt(point, charges) {
     const dy = (point.y - c.pos.y) * CM_TO_M;
     const dz = (point.z - c.pos.z) * CM_TO_M;
     let r = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (r < MIN_R_M) r = MIN_R_M;
+    if (!c.q) continue;
+    if (r === 0) return null;
     const qC = chargeToCoulomb(c.q);
     const mag = (K_COULOMB * qC) / (r * r);
     Ex += (mag * dx) / r;
@@ -213,7 +214,7 @@ function vecMag(v) { return Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 function vecAdd(a, b) { return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }; }
 function vecScale(a, s) { return { x: a.x * s, y: a.y * s, z: a.z * s }; }
 
-// 전기쌍극자 원거리 근사식: E = (1/2πε0) * (q*d_m) / z_m^3   [qNC, d_cm, z_cm]
+// 전기쌍극자 원거리 근사식: E ≈ (1/2πε0) * (q*d_m) / z_m^3   [qNC, d_cm, z_cm]
 function dipoleFarField(qNC, dCm, zCm) {
   const qC = chargeToCoulomb(qNC);
   const dM = dCm * CM_TO_M;
@@ -229,7 +230,7 @@ function dipoleExactAxialField(qNC, dCm, zCm) {
     { q: -qNC, pos: { x: 0, y: 0, z: -dCm / 2 } },
   ];
   const E = fieldAt({ x: 0, y: 0, z: zCm }, charges);
-  return Math.abs(E.z);
+  return E ? Math.abs(E.z) : null;
 }
 
 // 3D 필드라인 추적 (RK 없이 정규화-오일러법으로 충분히 작은 step 사용)
@@ -239,6 +240,7 @@ function traceFieldLine(seed, initialSign, charges, opts) {
   let p = { x: seed.x, y: seed.y, z: seed.z };
   for (let i = 0; i < maxSteps; i++) {
     const E = fieldAt(p, charges);
+    if (!E) break;
     let mag = vecMag(E);
     if (mag < 1e-6) break;
     let dir = vecScale(E, initialSign / mag); // 양전하 시드: +E 방향, 음전하 시드: -E 방향
@@ -354,6 +356,7 @@ function initScene() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(wrap.clientWidth, wrap.clientHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.domElement.setAttribute("aria-label", "전하와 전기장 벡터의 3차원 모형");
   wrap.insertBefore(renderer.domElement, wrap.firstChild);
 
   controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -452,7 +455,7 @@ function rebuildFieldLines(charges, refQAbs) {
       const mid = Math.floor(pts.length / 2);
       if (mid > 0 && mid < pts.length - 1) {
         const Emid = fieldAt(pts[mid], charges);
-        const midMag = vecMag(Emid);
+        const midMag = Emid ? vecMag(Emid) : 0;
         if (midMag > 1e-6) {
           const dir = new THREE.Vector3(Emid.x, Emid.y, Emid.z).normalize();
           const arrow = new THREE.ArrowHelper(dir, new THREE.Vector3(pts[mid].x, pts[mid].y, pts[mid].z), 0.01, 0x8fd6d6, 0.9, 0.4);
@@ -694,7 +697,7 @@ function refreshAll() {
       const neg = sphereForCharge(-scenarioParams.q5);
       neg.position.set(-scenarioParams.d5/2, 0, 0);
       const rod = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.12, scenarioParams.d5, 8),
+        new THREE.CylinderGeometry(0.12, 0.12, 1, 8),
         new THREE.MeshStandardMaterial({ color: 0x9aa7bd })
       );
       rod.rotation.z = Math.PI / 2;
@@ -731,12 +734,12 @@ function refreshAll() {
     : fieldAt(probe, effectiveCharges);
 
   let F = null, showForce = false;
-  if (state.probeChargeSign !== 0 && state.tab === "free") {
+  if (E && state.probeChargeSign !== 0 && state.tab === "free") {
     const qTest = state.probeChargeSign * 1; // 1 nC 시험전하로 가정
     F = vecScale(E, chargeToCoulomb(qTest));
     showForce = true;
   }
-  updateProbeViz(probe, E, showForce, F);
+  updateProbeViz(probe, E || { x: 0, y: 0, z: 0 }, showForce, F);
   renderProbeReadout(probe, E, F);
   renderFormula();
   renderMisconception();
@@ -745,6 +748,11 @@ function refreshAll() {
 
 function renderProbeReadout(probe, E, F) {
   const tbl = document.getElementById("probeReadout");
+  if (!E) {
+    tbl.innerHTML = "";
+    document.getElementById("probeNote").textContent = "점전하 위치에서는 전기장이 정의되지 않습니다. 탐침을 옮겨 주세요.";
+    return;
+  }
   const mag = vecMag(E);
   let rows = [
     ["탐침 위치 (cm)", `(${probe.x.toFixed(1)}, ${probe.y.toFixed(1)}, ${probe.z.toFixed(1)})`],
@@ -764,10 +772,10 @@ function renderFormula() {
   const body = document.getElementById("formulaBody");
   const map = {
     1: `<div class="eq">E = F / q<sub>0</sub></div><div class="eq">E = (1/4πε<sub>0</sub>) |q| / r²</div>전기장선은 양전하에서 나와 음전하로 들어가며, 선의 밀도는 전기장 크기에 비례합니다.`,
-    2: `<div class="eq">E<sub>alt</sub> = E<sub>1</sub> + E<sub>2</sub> + ... (벡터합)</div>여러 전하가 만드는 알짜 전기장은 각 전하가 단독으로 만드는 전기장의 벡터 합입니다(중첩원리).`,
-    3: `<div class="eq">E = (1/2πε<sub>0</sub>) · p / z³ ,  p = qd</div>쌍극자모멘트 p는 음전하에서 양전하를 향합니다. 먼 거리(z≫d)에서 전기장은 점전하보다 훨씬 빠르게(1/z³) 감소합니다.`,
+    2: `<div class="eq">E<sub>합</sub> = E<sub>1</sub> + E<sub>2</sub> + ... (벡터합)</div>여러 전하가 만드는 알짜 전기장은 각 전하가 단독으로 만드는 전기장의 벡터 합입니다(중첩원리).`,
+    3: `<div class="eq">E ≈ (1/2πε<sub>0</sub>) · p / z³ ,  p = qd</div>쌍극자모멘트 p는 음전하에서 양전하를 향합니다. 먼 거리(z≫d)에서 전기장은 점전하보다 훨씬 빠르게(1/z³) 감소합니다.`,
     4: `<div class="eq">F = qE</div>전하 q가 양수면 힘은 E와 같은 방향, 음수면 반대 방향입니다.`,
-    5: `<div class="eq">τ = p × E ,  U = −p·E</div>균일한 장에서 쌍극자에 작용하는 알짜 힘은 0이지만, 토크는 0이 아니므로 회전하여 결국 p가 E와 나란해집니다(U가 최소가 되는 상태).`,
+    5: `<div class="eq">τ = p × E ,  U = −p·E</div>균일한 장에서 쌍극자에 작용하는 알짜 힘은 0이지만, p와 E 사이의 각이 0°와 180°일 때는 토크도 0입니다. 그 밖의 각도에서 놓으면 감쇠로 인해 두 벡터가 같은 방향인 안정한 상태에 접근합니다.`,
   };
   if (state.tab === "free") {
     body.innerHTML = `<div class="eq">E = Σ (1/4πε<sub>0</sub>) (q<sub>i</sub>/r<sub>i</sub>²) r̂<sub>i</sub></div>자유롭게 배치한 모든 전하가 만드는 전기장을 중첩원리로 계산해 보여줍니다.`;
@@ -831,7 +839,7 @@ function renderChart() {
   const W = canvas.width, H = canvas.height, pad = 36;
   ctx.clearRect(0, 0, W, H);
   const q = scenarioParams.q3, d = scenarioParams.d3;
-  const zMin = d * 0.6, zMax = d * 40;
+  const zMin = d * 0.6, zMax = Math.max(30, d * 40);
   const logMin = Math.log10(zMin), logMax = Math.log10(zMax);
 
   const exactVals = [], approxVals = [];
@@ -865,15 +873,19 @@ function renderChart() {
   drawLine(exactVals, "#1f6fd6");
   drawLine(approxVals, "#e0472f");
 
+  ctx.fillStyle = "#1f6fd6"; ctx.fillText("● 정확한 값(두 점전하 합)", pad+4, 16);
+  ctx.fillStyle = "#e0472f"; ctx.fillText("● 쌍극자 근사식(1/z³)", pad+4, 30);
+
   // 현재 z3 위치 마커
-  const zNow = Math.max(zMin, Math.min(zMax, scenarioParams.z3));
+  const zNow = scenarioParams.z3;
+  if (zNow < zMin) {
+    document.getElementById("chartHint").textContent = "탐침이 그래프 범위 밖에 있습니다. z ≥ 0.6d에서 비교하세요.";
+    return;
+  }
   const px = xPix(zNow);
   ctx.strokeStyle = "#c98a12"; ctx.setLineDash([4,3]);
   ctx.beginPath(); ctx.moveTo(px, 6); ctx.lineTo(px, H-pad); ctx.stroke();
   ctx.setLineDash([]);
-
-  ctx.fillStyle = "#1f6fd6"; ctx.fillText("● 정확한 값(두 점전하 합)", pad+4, 16);
-  ctx.fillStyle = "#e0472f"; ctx.fillText("● 쌍극자 근사식(1/z³)", pad+4, 30);
 
   const exactNow = dipoleExactAxialField(q, d, zNow);
   const approxNow = dipoleFarField(q, d, zNow);
@@ -998,8 +1010,8 @@ function renderScenarioControls() {
     });
     document.getElementById("resetAnimBtn").addEventListener("click", () => {
       animState.playing = false;
-      if (state.scenarioId === 4 && animCharge) { animCharge.x = -BOX_HALF + 3; animCharge.v = 0; }
-      if (state.scenarioId === 5 && animDipole) { animDipole.theta = scenarioParams.theta5 * Math.PI/180; animDipole.omega = 0; animDipole.group.rotation.z = animDipole.theta; }
+      if (state.scenarioId === 4 && animCharge) { animCharge.x = -BOX_HALF + 3; animCharge.v = 0; document.getElementById("anim4Speed").textContent = "0.0 cm/s(연출값)"; }
+      if (state.scenarioId === 5 && animDipole) { document.getElementById("dipoleAnimReadout").textContent = ""; animDipole.theta = scenarioParams.theta5 * Math.PI/180; animDipole.omega = 0; animDipole.group.rotation.z = animDipole.theta; }
       updatePlayButton();
       refreshAll();
     });

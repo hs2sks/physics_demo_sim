@@ -160,6 +160,7 @@
   // 자료 하나를 "내용 영역에서 실행"하는 주소(좌측 트리는 그 자료의 교과·단원을 가리킨다)
   function openHash(it) {
     if (LABPAGES[it.href]) return '#/make/' + LABPAGES[it.href];
+    if (gameOf(it.href)) return hashOf(['games', gameOf(it.href).id]);
     if (it.field) return hashOf(['sims', it.group, '', it.href]);
     return hashOf([it.kind === 'motion' ? 'motion' : 'lectures', it.subject, it.unit, it.path]);
   }
@@ -312,6 +313,8 @@
     ['🪐', '행성 지오메트릭 · 월드 2~', '탄성 충돌을 다루는 바운스볼 월드, 아이템, 효과음·음악'],
     ['🗺', '마루 연대기 · 4장 「떨림」', '갯마을 이야기와 소리·진동 실험. 3장까지 플레이 가능'],
     ['🕹', '학생 오락실 갤러리', '학생이 만든 게임을 반별로 모아 좋아요·한줄평을 남기는 곳']];
+  // 게임이기도 한 시뮬은 물리 게임에만 둔다(01-01 사용자 지시): 시뮬 목록·개수에서 빼고 검색에는 남긴다
+  function gameOf(href) { return GAMES.filter(function (g) { return g.local && g.local === href; })[0]; }
   function gameTiles(list) {
     return h('div', { class: 'tiles' }, list.map(function (g) { var el = tile(g.ic, g.t, g.d, g.full || hashOf(['games', g.id]), g.full ? '전체 화면으로 열기' : '플레이');
       el.insertBefore(h('img', { class: 'gthumb', src: BASE + 'games-thumbs/' + g.id + '.jpg', alt: '', width: '640', height: '400', loading: 'lazy' }), el.firstChild);   // 게임을 새로 넣으면 games-thumbs/<id>.jpg(640x400)도 함께
@@ -740,6 +743,7 @@
     var k = parts[0] || 'home';
     if (k === 'lectures' || k === 'motion') lecturesView(parts, k);
     else if (k === 'sims' && LABPAGES[parts[3]]) location.replace('#/make/' + LABPAGES[parts[3]]);   // 옛 즐겨찾기
+    else if (k === 'sims' && gameOf(parts[3])) location.replace(hashOf(['games', gameOf(parts[3]).id]));
     else if (k === 'sims') simsView(parts);
     else if (k === 'students') studentsView(parts);
     else if (k === 'make') makeView(parts[1]);
@@ -783,8 +787,9 @@
     if (EN) { ['top', 'foot', 'sbox'].forEach(function (id) { CRI.dom(document.getElementById(id)); }); document.querySelector('.skip') && CRI.dom(document.querySelector('.skip')); }
   })();
   fetch('catalog.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (j) {
-    j.moved = j.sims.filter(function (x) { return LABPAGES[x.href]; });   // 시뮬레이션 목록·개수에서 빼고 검색에는 남긴다
-    j.sims = j.sims.filter(function (x) { return !LABPAGES[x.href]; });
+    var moved = function (x) { return LABPAGES[x.href] || gameOf(x.href); };
+    j.moved = j.sims.filter(moved);   // 시뮬레이션 목록·개수에서 빼고 검색에는 남긴다
+    j.sims = j.sims.filter(function (x) { return !moved(x); });
     j.moved.forEach(function (m) { j.stats.sims -= 1; j.fields.forEach(function (f) { if (f.key === m.field) f.count -= 1; }); });
     C = j; route(); })
     .catch(function () { view.textContent = ''; view.appendChild(h('div', { class: 'wrap' }, [h('p', { class: 'lead', text: '자료 목록을 불러오지 못했어요. 새로고침하거나 잠시 뒤에 다시 시도하세요.' })])); });

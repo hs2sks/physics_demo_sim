@@ -209,7 +209,7 @@ details.fold h2{display:none}
 <div class="row" role="group" aria-label="보기 선택"><button type="button" data-view="exploded">🧩 분해도</button><button type="button" data-view="run">⚙️ 조립·작동</button></div></header>
 <main>
   <section class="card stage"><div class="bar"><button type="button" id="back" hidden>↩ 돌아가기</button><span data-title></span><span data-readout></span></div>
-    <div class="fig"><canvas id="cv" width="900" height="740" aria-hidden="true"></canvas><svg xmlns="http://www.w3.org/2000/svg" class="iso-svg" viewBox="0 0 900 740" role="img" aria-label="증기터빈 발전소"><g data-part="over"></g></svg></div>
+    <div class="fig"><canvas id="cv" width="900" height="740" role="img" aria-label="발전소 구조와 증기 순환 과정"></canvas><svg xmlns="http://www.w3.org/2000/svg" class="iso-svg" viewBox="0 0 900 740" role="img" aria-label="증기터빈 발전소"><g data-part="over"></g></svg></div>
     <p class="small" id="view-note"></p></section>
   <div class="side">
     <section class="card" id="explain" aria-live="polite"><h2 id="ex-title"></h2><p id="ex-text"></p>
@@ -235,7 +235,7 @@ details.fold h2{display:none}
       <p class="wrong"><b>✗ 냉각탑에서 나오는 흰 연기는 오염 물질이다</b><br>✓ 데워진 냉각수 일부가 증발해 생긴 수증기가 공기 중에서 다시 물방울이 된 것입니다.</p>
       <p class="wrong"><b>✗ 펌프도 터빈만큼 큰 일을 한다</b><br>✓ 액체인 물은 거의 압축되지 않아 같은 압력까지 올리는 데 드는 일이 기체인 증기가 팽창하며 하는 일의 100분의 1 안팎입니다. 그래서 물로 만든 뒤에 압력을 올립니다.</p>
     </section>
-    <p class="small">⚠️ 이 화면은 이상적인 랭킨 사이클에 효율만 얹은 모형입니다.<br>단순화: 보일러·복수기에서 압력 손실이 없고, 보일러에서 포화 액체 곡선 근처까지 데운 뒤 증발·과열한다고 보았습니다. 물성은 IAPWS-IF97 값을 표로 뽑아 보간했습니다(무작위 60개 상태에서 열효율 오차 0.03 % 이내). 실제 모드의 터빈·펌프 효율 85 %는 대표값이며, 터빈 안의 상태 변화 선(T–S 그림의 점선 경로)은 시작과 끝만 맞춘 근사입니다. 재열·급수 가열은 넣지 않았고, 증기 유량 100 kg/s에 냉각수 온도 상승 10 ℃를 가정해 냉각수 양을 구했습니다. 그림의 부품 배치와 크기는 설명을 위한 것입니다.</p>
+    <p class="small">⚠️ 이 화면은 이상적인 랭킨 사이클에 효율만 얹은 모형입니다.<br>단순화: 보일러·복수기에서 압력 손실이 없고, 보일러에서 포화 액체 곡선 근처까지 데운 뒤 증발·과열한다고 보았습니다. 물성은 IAPWS-IF97 값을 표로 뽑아 보간했습니다(무작위 60개 상태에서 열효율 오차 0.03 % 이내). 실제 모드의 터빈·펌프 효율 85 %는 대표값이며, T–s 선도의 주황색 팽창 경로는 근사이며 점선의 수직 구간은 이상적인 팽창입니다. 과열된 출구 증기의 온도와 비엔트로피는 정압 비열을 2 kJ/(kg·K)로 두고 추정했습니다. 재열·급수 가열은 넣지 않았고, 설정한 증기 유량과 냉각수 온도 상승 10 ℃를 가정해 냉각수 양을 구했습니다. 그림의 부품 배치와 크기는 설명을 위한 것입니다.</p>
 
   </div>
 </main>
@@ -266,10 +266,11 @@ function dome(T) { const [i, u] = find(STEAM.D.map((r) => r[0]), T), a = STEAM.D
 function rankine(Pb, Tt, Pc, real, m) {
   const c = satC(Pc), b = satB(Pb), g = superheat(Pb, Tt), et = real ? RK.etaT : 1, ep = real ? RK.etaP : 1;
   const x4s = (g.s - c.sf) / (c.sg - c.sf), h4s = c.hf + x4s * (c.hg - c.hf);
-  const wt = et * (g.h - h4s), h4 = g.h - wt, x4 = Math.min(1, (h4 - c.hf) / (c.hg - c.hf)), s4 = x4 < 1 ? c.sf + x4 * (c.sg - c.sf) : c.sg;
+  const wt = et * (g.h - h4s), h4 = g.h - wt, x4 = Math.min(1, (h4 - c.hf) / (c.hg - c.hf)), T4 = c.T + Math.max(0, h4 - c.hg) / 2;
+  const s4 = x4 < 1 ? c.sf + x4 * (c.sg - c.sf) : c.sg + 2 * Math.log((T4 + 273.15) / (c.T + 273.15));
   const wp = c.vf * (Pb * 1000 - Pc) / ep, h1 = c.hf, h2 = h1 + wp, qin = g.h - h2, qout = h4 - h1, wnet = wt - wp;
   const Tc = c.T, TcK = Tc + 273.15, TtK = Tt + 273.15;
-  return { c, b, h1, h2, h3: g.h, s3: g.s, h4, h4s, x4, x4s, s4, wt, wp, wnet, qin, qout, eta: wnet / qin, etaCarnot: 1 - TcK / TtK, Tsatb: b.T, Tc,
+  return { c, b, h1, h2, h3: g.h, s3: g.s, h4, h4s, x4, x4s, s4, T4, wt, wp, wnet, qin, qout, eta: wnet / qin, etaCarnot: 1 - TcK / TtK, Tsatb: b.T, Tc,
     Pel: wnet * m / 1000, QH: qin * m / 1000, QC: qout * m / 1000, mcw: qout * m / (RK.cp * RK.dTcw) / 1000, m, ok: Tt > b.T + 10 };
 }
 // ───── 공통 틀: SIM = { parts, note, runNote, runTitle, paintRun(), tick(dt), reset(), sync(), intro } ─────
@@ -462,30 +463,30 @@ function makeSim() {
     const total = lengths(pts).at(-1), n = Math.max(1, Math.floor(total / gap));
     for (let i = 0; i < n; i++) { const raw = op.s * speed * k + i * total / n, d = raw % total, id = i + Math.floor(raw / total) * n, kd = kindAt(id, d / total); if (kd) dotp(...along(pts, d), kd); }
   }
-  // T–S 선도
+  // T–s 선도
   const TSR = { x0: 62, x1: 318, y0: 224, y1: 46 }, SX = (s) => TSR.x0 + s / 9.4 * (TSR.x1 - TSR.x0), TY = (t) => TSR.y0 - t / 600 * (TSR.y0 - TSR.y1);
   function cyclePts(r) {
     const c = r.c, b = r.b, p = [];
     const liq = (t) => dome(t)[0], vap = (t) => dome(t)[1];
     p.push({ k: "pump", q: [SX(c.sf), TY(c.T)] }); p.push({ k: "pump", q: [SX(c.sf), TY(c.T + .5)] });
-    for (let t = c.T; t <= b.T; t += (b.T - c.T) / 14) p.push({ k: "boil", q: [SX(liq(t)), TY(t)] });
+    for (let i = 1; i <= 14; i++) { const t = lerp(c.T, b.T, i / 14); p.push({ k: "boil", q: [SX(liq(t)), TY(t)] }); }
     p.push({ k: "boil", q: [SX(b.sg), TY(b.T)] });
-    for (let t = b.T; t <= op.Tt; t += Math.max(2, (op.Tt - b.T) / 12)) p.push({ k: "boil", q: [SX(superheat(op.Pb, Math.max(t, 340)).s), TY(t)] });
-    p.push({ k: "boil", q: [SX(r.s3), TY(op.Tt)] }); p.push({ k: "turb", q: [SX(r.s3), TY(op.Tt)] }); p.push({ k: "turb", q: [SX(r.s4), TY(c.T)] });
-    p.push({ k: "cond", q: [SX(r.s4), TY(c.T)] }); p.push({ k: "cond", q: [SX(c.sf), TY(c.T)] });
+    for (let t = STEAM.TG[0]; t < op.Tt; t += 10) p.push({ k: "boil", q: [SX(superheat(op.Pb, t).s), TY(t)] });
+    p.push({ k: "boil", q: [SX(r.s3), TY(op.Tt)] }); p.push({ k: "turb", q: [SX(r.s3), TY(op.Tt)] }); p.push({ k: "turb", q: [SX(r.s4), TY(r.T4)] });
+    p.push({ k: "cond", q: [SX(Math.min(r.s4, c.sg)), TY(c.T)] }); p.push({ k: "cond", q: [SX(c.sf), TY(c.T)] });
     return p;
   }
   function paintTS(r) {
-    box(14, 14, 318, 246, "rgba(255,255,255,.96)", "#c5cad3"); word("T–S 선도", 173, 30, 16);
-    line([[TSR.x0, TSR.y1 - 6], [TSR.x0, TSR.y0], [TSR.x1 + 4, TSR.y0]], "#3a4050", 2); word("T (℃)", 34, 30, 12, "#4b5563", "center", 600); word("S (kJ/kg·K)", 270, 246, 12, "#4b5563", "center", 600);
+    box(14, 14, 318, 246, "rgba(255,255,255,.96)", "#c5cad3"); word("T–s 선도", 173, 30, 16);
+    line([[TSR.x0, TSR.y1 - 6], [TSR.x0, TSR.y0], [TSR.x1 + 4, TSR.y0]], "#3a4050", 2); word("T (℃)", 34, 30, 12, "#4b5563", "center", 600); word("s (kJ/(kg·K))", 270, 246, 12, "#4b5563", "center", 600);
     for (const t of [0, 200, 400, 600]) { line([[TSR.x0 - 4, TY(t)], [TSR.x0, TY(t)]], "#3a4050", 1.5); word(t, TSR.x0 - 7, TY(t), 11, "#4b5563", "right", 600); }
     for (const s of [0, 3, 6, 9]) { line([[SX(s), TSR.y0], [SX(s), TSR.y0 + 4]], "#3a4050", 1.5); word(s, SX(s), TSR.y0 + 13, 11, "#4b5563", "center", 600); }
     const dm = STEAM.D, L = dm.map((d) => [SX(d[1]), TY(d[0])]), R = dm.map((d) => [SX(d[2]), TY(d[0])]).reverse();
     poly(L.concat(R), "rgba(142,201,234,.35)", "#2b6f96", 1.5); word("습증기", SX(4.4), TY(120), 12, "#1d4f6e", "center", 600);
     const pts = cyclePts(r), col = { pump: "#3b8fc9", boil: "#e5675d", turb: "#d9822b", cond: "#3b8fc9" };
     for (let i = 1; i < pts.length; i++) line([pts[i - 1].q, pts[i].q], col[pts[i].k], 3.5);
-    if (op.real) line([[SX(r.s3), TY(op.Tt)], [SX(r.s3), TY(r.c.T)], [SX(r.s4), TY(r.c.T)]], "#6b7280", 1.6, [4, 3]);
-    const mark = [["1", SX(r.c.sf), TY(r.c.T), -9, 8], ["2", SX(r.c.sf), TY(r.c.T + .5), -10, -6], ["3", SX(r.s3), TY(op.Tt), 9, -6], ["4", SX(r.s4), TY(r.c.T), 9, 8]];
+    if (op.real) line([[SX(r.s3), TY(op.Tt)], [SX(r.s3), TY(r.c.T)], [SX(r.s4), TY(r.T4)]], "#6b7280", 1.6, [4, 3]);
+    const mark = [["1", SX(r.c.sf), TY(r.c.T), -9, 8], ["2", SX(r.c.sf), TY(r.c.T + .5), -10, -6], ["3", SX(r.s3), TY(op.Tt), 9, -6], ["4", SX(r.s4), TY(r.T4), 9, 8]];
     for (const [k, x, y, dx, dy] of mark) { disc(x, y, 3, "#1a1a1a"); word(k, x + dx, y + dy, 14); }
     let tot = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i].q[0] - pts[i - 1].q[0], pts[i].q[1] - pts[i - 1].q[1]); seg.push(d); tot += d; }
     let d = op.u * tot, i = 0; while (i < seg.length - 1 && d > seg[i]) { d -= seg[i]; i++; } const u = seg[i] ? d / seg[i] : 0;
@@ -506,11 +507,11 @@ function makeSim() {
   function drawChart() {
     const rr = devicePixelRatio || 1, w = ch.clientWidth, h = ch.clientHeight; if (!w) return;
     ch.width = w * rr; ch.height = h * rr; g.setTransform(rr, 0, 0, rr, 0, 0);
-    const X = (v) => 40 + (v - 2) / 10 * (w - 52), Y = (v) => h - 30 - (v - .25) / .2 * (h - 44);
+    const X = (v) => 40 + (v - 2) / 10 * (w - 52), Y = (v) => h - 30 - (v - .20) / .25 * (h - 44);
     g.font = "12px system-ui"; g.fillStyle = "#555"; g.strokeStyle = "#c9ced6"; g.textAlign = "right";
-    for (const v of [.25, .3, .35, .4, .45]) { g.beginPath(); g.moveTo(40, Y(v)); g.lineTo(w - 8, Y(v)); g.stroke(); g.fillText(Math.round(v * 100) + "%", 36, Y(v) + 4); }
+    for (const v of [.20, .25, .3, .35, .4, .45]) { g.beginPath(); g.moveTo(40, Y(v)); g.lineTo(w - 8, Y(v)); g.stroke(); g.fillText(Math.round(v * 100) + "%", 36, Y(v) + 4); }
     g.textAlign = "center"; for (const v of [2, 4, 6, 8, 10, 12]) g.fillText(v, X(v), h - 14); g.fillText("보일러 압력 (MPa) →", w / 2, h - 2);
-    for (const [T, col, off] of [[400, "#8ab4e8", 14], [500, "#1f6fd6", 0], [560, "#0b3a85", -14]]) { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); for (let P = 2; P <= 12.01; P += .5) { const e = rankine(P, T, op.Pc, op.real, 100).eta; P === 2 ? g.moveTo(X(P), Y(e)) : g.lineTo(X(P), Y(e)); } g.stroke(); g.fillStyle = col; g.textAlign = "left"; g.fillText(T + " ℃", X(12) - 36, Y(rankine(12, T, op.Pc, op.real, 100).eta) + off - 6); }
+    for (const [T, col, off] of [[400, "#8ab4e8", 14], [500, "#1f6fd6", 0], [560, "#0b3a85", -14]]) { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); for (let P = 2; P <= 12.01; P += .5) { const e = rankine(P, T, op.Pc, op.real, 100).eta; P === 2 ? g.moveTo(X(P), Y(e)) : g.lineTo(X(P), Y(e)); } g.stroke(); g.fillStyle = col; g.textAlign = "left"; g.fillText(T + " ℃", X(12) - 36, Math.max(12, Y(rankine(12, T, op.Pc, op.real, 100).eta) + off - 6)); }
     g.lineWidth = 1; g.fillStyle = "#c2610c"; g.beginPath(); g.arc(X(op.Pb), Y(rk().eta), 6, 0, 7); g.fill();
   }
   function sync() {
@@ -518,9 +519,9 @@ function makeSim() {
     $("#PbOut").textContent = op.Pb + " MPa"; $("#TtOut").textContent = op.Tt + " ℃"; $("#PcOut").textContent = op.Pc + " kPa"; $("#mOut").textContent = op.m + " kg/s";
     $$("[data-real]").forEach((b) => b.setAttribute("aria-pressed", String(!!+b.dataset.real === op.real))); $("#pause").textContent = op.paused ? "▶ 재생" : "⏸ 멈춤";
     $("#n-eta").textContent = (r.eta * 100).toFixed(1) + " %"; $("#n-p").textContent = r.Pel.toFixed(0) + " MW"; $("#n-qh").textContent = r.QH.toFixed(0) + " MW"; $("#n-qc").textContent = r.QC.toFixed(0) + " MW";
-    $("#n-x").textContent = r.x4 >= 1 ? "1(과열)" : r.x4.toFixed(2); $("#n-ec").textContent = (r.etaCarnot * 100).toFixed(0) + " %";
+    $("#n-x").textContent = r.h4 > r.c.hg ? "과열 증기" : r.x4.toFixed(2); $("#n-ec").textContent = (r.etaCarnot * 100).toFixed(0) + " %";
     $("#verdict").textContent = r.x4 < .88 ? "터빈 출구 증기가 너무 습합니다(건도 " + r.x4.toFixed(2) + "). 물방울이 날개를 깎으므로 입구 온도를 올리거나 보일러 압력을 낮추세요." : r.eta > .4 ? "입구 온도와 압력이 높아 열효율이 높습니다. 그래도 카르노 한계(" + (r.etaCarnot * 100).toFixed(0) + " %)보다는 작습니다." : "열효율이 " + (r.eta * 100).toFixed(1) + " %입니다. 압력·입구 온도를 올리거나 복수기 압력을 낮추면 오릅니다.";
-    $("#energy").textContent = "Q_H = W + Q_C :  " + r.QH.toFixed(0) + " MW = " + r.Pel.toFixed(0) + " MW + " + r.QC.toFixed(0) + " MW. 터빈 일 " + r.wt.toFixed(0) + " kJ/kg − 펌프 일 " + r.wp.toFixed(1) + " kJ/kg. 복수기가 버리는 열을 10 ℃ 올라가는 냉각수로 식히면 초당 약 " + r.mcw.toFixed(1) + " 톤이 필요합니다.";
+    $("#energy").textContent = "Q_H = W + Q_C :  " + r.QH.toFixed(0) + " MW ≈ " + r.Pel.toFixed(0) + " MW + " + r.QC.toFixed(0) + " MW. 터빈 일 " + r.wt.toFixed(0) + " kJ/kg − 펌프 일 " + r.wp.toFixed(1) + " kJ/kg. 복수기가 버리는 열을 10 ℃ 올라가는 냉각수로 식히면 초당 약 " + r.mcw.toFixed(1) + " 톤이 필요합니다.";
     $("[data-readout]").textContent = settled() ? "열효율 " + (r.eta * 100).toFixed(1) + " % · 출력 " + r.Pel.toFixed(0) + " MW" : ""; drawChart();
   }
   const change = () => { sync(); paint(); };

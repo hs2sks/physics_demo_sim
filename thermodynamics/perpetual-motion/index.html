@@ -229,8 +229,8 @@
     <div class="chips" id="chips"></div>
     <div class="case">
       <div class="card">
-        <canvas id="sim"></canvas>
-        <canvas id="graph"></canvas>
+        <canvas id="sim" role="img" aria-label="영구기관 실험 모형"></canvas>
+        <canvas id="graph" role="img" aria-label="실험 결과 그래프"></canvas>
         <div class="controls" id="controls"></div>
       </div>
       <aside class="card info" id="info"></aside>
@@ -1374,25 +1374,30 @@ function syncJudge() { document.querySelectorAll('#jctl input').forEach(i => { i
 function judge() {
   document.querySelectorAll('#jctl .ctl').forEach(w => { const i = w.querySelector('input'); w.querySelector('b').textContent = i.value + ' ' + w.dataset.u; });
   const { TH, TL, QH, W, QL } = J;
+  if (TH < TL || (!QH && !W && !QL)) {
+    $('#jout').textContent = TH < TL ? '고열원 온도를 저열원 온도 이상으로 설정하세요.' : '열과 일의 교환이 없어 효율을 정의할 수 없습니다.';
+    return;
+  }
   const bal = QH - W - QL, ok1 = Math.abs(bal) <= 0.5;
   const dS = QL / TL - QH / TH, ok2 = dS >= -1e-9;
+  const entropy = v => Math.abs(v) < 1e-9 ? "0" : Math.abs(v) < 0.001 ? v.toPrecision(3) : v.toFixed(3);
   const eC = TH > TL ? 1 - TL / TH : 0, e = QH > 0 ? W / QH : (W > 0 ? Infinity : 0);
   const ok3 = QH > 0 ? e <= eC + 1e-9 : W <= 0;
   const row = (ok, t, d) => `<div class="jrow ${ok ? 'pass' : 'fail'}"><div class="mark">${ok ? '✅' : '❌'}</div><div><h4>${t}</h4><p>${d}</p></div></div>`;
   let v, vc;
-  if (!ok1) { v = '제1종 영구기관 (에너지 보존 위반)'; vc = 'v-1'; }
+  if (!ok1) { v = bal < 0 ? '제1종 영구기관 (에너지 보존 위반)' : '제1법칙 위반 (에너지 누락)'; vc = 'v-1'; }
   else if (!ok2 || !ok3) { v = '제2종 영구기관 (엔트로피 감소)'; vc = 'v-2'; }
   else { v = '가능한 기관'; vc = 'v-ok'; }
   const sub = !ok1 ? `받은 에너지 ${QH} kJ보다 나온 에너지(일+버린 열) ${W + QL} kJ가 ${Math.abs(bal)} kJ ${bal < 0 ? '더 많다 — 에너지가 새로 생겼다' : '더 적다 — 에너지가 사라졌다'}.`
-    : !ok2 ? `에너지는 맞지만, 버린 열이 너무 적다(열을 일로 너무 많이 바꿨다). 두 열원을 합친 우주의 엔트로피가 ${(-dS).toFixed(3)} kJ/K 줄어든다.`
-    : (Math.abs(dS) < 1e-6 ? '가역(이상) 기관이다. 모든 실제 기관은 이보다 효율이 낮다.' : `비가역 과정 때문에 우주의 엔트로피가 ${dS.toFixed(3)} kJ/K 늘어난다. 실제 기관이 이렇다.`);
+    : !ok2 ? `에너지는 맞지만, 버린 열이 너무 적다(열을 일로 너무 많이 바꿨다). 두 열원을 합친 우주의 엔트로피가 ${entropy(-dS)} kJ/K 줄어든다.`
+    : (Math.abs(dS) < 1e-6 ? '가역(이상) 기관이다. 모든 실제 기관은 이보다 효율이 낮다.' : `비가역 과정 때문에 우주의 엔트로피가 ${entropy(dS)} kJ/K 늘어난다. 실제 기관이 이렇다.`);
   const emax = Math.max(1.2, isFinite(e) ? e * 1.05 : 1.2), pct = x => (x / emax * 100).toFixed(1) + '%';
   $('#jout').innerHTML = `
     <div class="gauge" style="--lim:${pct(eC)}"><i style="left:calc(${pct(Math.min(isFinite(e) ? e : emax, emax))} - 2px)"></i><i class="lm" style="left:${pct(eC)}"></i>
-      <em style="left:${pct(eC)}">카르노 한계 ${(eC * 100).toFixed(1)} %</em><em style="left:calc(${pct(Math.min(isFinite(e) ? e : emax, emax))})">${isFinite(e) ? '이 기관 ' + (e * 100).toFixed(1) + ' %' : '이 기관 ∞'}</em></div>
+      <em style="left:${pct(eC)}">카르노 한계 ${(eC * 100).toFixed(1)} %</em><em style="left:calc(${pct(Math.min(isFinite(e) ? e : emax, emax))})">${QH ? '이 기관 ' + (e * 100).toFixed(1) + ' %' : '효율 미정의'}</em></div>
     ${row(ok1, '제1법칙: Q_H = W + Q_L', `${QH} ${QH === W + QL ? '=' : '≠'} ${W} + ${QL} = ${W + QL} (kJ)`)}
-    ${row(ok2, '제2법칙: ΔS우주 = Q_L/T_L − Q_H/T_H ≥ 0', `${QL}/${TL} − ${QH}/${TH} = ${dS.toFixed(3)} kJ/K`)}
-    ${row(ok3, `카르노 한계: e ≤ 1 − T_L/T_H = ${(eC * 100).toFixed(1)} %`, isFinite(e) ? `이 기관 e = W/Q_H = ${(e * 100).toFixed(1)} %` : 'Q_H = 0 인데 일을 한다')}
+    ${row(ok2, '제2법칙: ΔS우주 = Q_L/T_L − Q_H/T_H ≥ 0', `${QL}/${TL} − ${QH}/${TH} = ${entropy(dS)} kJ/K`)}
+    ${row(ok3, `카르노 한계: e ≤ 1 − T_L/T_H = ${(eC * 100).toFixed(1)} %`, QH ? `이 기관 e = W/Q_H = ${(e * 100).toFixed(1)} %` : 'Q_H = 0이므로 효율을 정의할 수 없다')}
     <div class="verdict ${vc}">${ok1 && ok2 ? '✓ ' : '✗ '}${v}<small>${sub}</small></div>`;
 }
 if (location.hash === '#judge') openTab(3);

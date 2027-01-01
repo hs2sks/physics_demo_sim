@@ -69,13 +69,13 @@
 
   <div class="stage">
     <div class="card">
-      <canvas id="sim"></canvas>
+      <canvas id="sim" role="img" aria-label="열기관과 에너지 흐름"></canvas>
       <div class="controls" id="controls"></div>
       <div class="read" id="read"></div>
     </div>
     <div class="gcol">
-      <canvas id="g1"></canvas>
-      <canvas id="g2"></canvas>
+      <canvas id="g1" role="img" aria-label="선택한 실험의 첫 번째 그래프"></canvas>
+      <canvas id="g2" role="img" aria-label="선택한 실험의 두 번째 그래프"></canvas>
     </div>
   </div>
 
@@ -389,7 +389,7 @@ const M1 = {
 };
 
 /* =====================================================================
-   ② 입자 운동과 열 흐름 — 온도 = 평균 운동에너지, 에너지 흐름과 엔트로피 장부
+   ② 입자 운동과 열 흐름 — 평균 병진 운동에너지 ∝ 절대 온도, 에너지 흐름과 엔트로피 장부
    ===================================================================== */
 const M2 = {
   id: 2,
@@ -414,7 +414,7 @@ const M2 = {
     const { TH, TL, x } = this.p, eC = 1 - TL / TH, eta = x / 100 * eC, QH = this.QH;
     const W = eta * QH, QL = QH - W;
     const dSh = -QH / TH, dSc = QL / TL, tot = dSh + dSc;
-    return { eC, eta, W, QL, dSh, dSc, tot, v1: eta > 1 + 1e-9, v2: eta <= 1 + 1e-9 && tot < -1e-9 };
+    return { eC, eta, W, QL, dSh, dSc, tot, v2: tot < -1e-9 };
   },
   step(dt) {
     this.flow += dt;
@@ -442,8 +442,8 @@ const M2 = {
     box(this.boxH, this.hot, TH, HOT, '고열원'); box(this.boxC, this.cold, TL, COLD, '저열원');
     // 샹키 흐름 (Q_H = 폭 56px 기준)
     const cx = 170, cy = 210, SC = 56;
-    const wH = SC, wW = SC * clamp(k.eta, 0, 1.2), wL = SC * clamp(1 - k.eta, 0, 1);
-    const bad = k.v1 || k.v2;
+    const wH = SC, wW = SC * clamp(k.eta, 0, 1.2), wL = SC * Math.abs(1 - k.eta);
+    const bad = k.v2;
     const off = (this.flow * 60) % 24;
     c.fillStyle = 'rgba(231,76,60,.55)'; c.fillRect(cx - wH / 2, 120, wH, 62);
     if (wL > 0.5) { c.fillStyle = 'rgba(47,128,237,.55)'; c.fillRect(cx - wL / 2, 238, wL, 62); }
@@ -452,7 +452,7 @@ const M2 = {
     // 흐름 줄무늬
     c.fillStyle = 'rgba(255,255,255,.55)';
     for (let y = 120 + off; y < 182; y += 24) c.fillRect(cx - wH / 2, y, wH, 3);
-    if (wL > 0.5) for (let y = 238 + off; y < 300; y += 24) c.fillRect(cx - wL / 2, y, wL, 3);
+    if (wL > 0.5) for (let y = 238 + (k.QL < 0 ? 24 - off : off); y < 300; y += 24) c.fillRect(cx - wL / 2, y, wL, 3);
     for (let x = cx + 40 + off; x < cx + 190; x += 24) c.fillRect(x, cy - wW / 2, 3, wW);
     circle(c, cx, cy, 40, bad ? '#c0392b' : '#7f8c8d'); txt(c, '열기관', cx, cy + 5, { bold: true, size: 14, color: '#fff', align: 'center' });
     txt(c, `Q_H = ${f0(this.QH)} J`, cx - wH / 2 - 8, 156, { bold: true, color: HOT, align: 'right', size: 13 });
@@ -460,12 +460,12 @@ const M2 = {
     txt(c, `W = ${f0(k.W)} J`, cx + 120, cy - wW / 2 - 14, { bold: true, color: '#1b7d46', align: 'center', size: 13 });
     // 판정 상자
     const vx0 = 400, vy0 = 150, vw = 150, vh = 120;
-    const col = k.v1 ? '#c0392b' : k.v2 ? '#c0392b' : Math.abs(k.tot) < 1e-6 ? '#1b7d46' : '#b9770e';
-    c.fillStyle = k.v1 || k.v2 ? '#fdecea' : Math.abs(k.tot) < 1e-6 ? '#e6f5ec' : '#fdf3e0';
+    const col = k.v2 ? '#c0392b' : Math.abs(k.tot) < 1e-6 ? '#1b7d46' : '#b9770e';
+    c.fillStyle = k.v2 ? '#fdecea' : Math.abs(k.tot) < 1e-6 ? '#e6f5ec' : '#fdf3e0';
     rrect(c, vx0, vy0, vw, vh, 10); c.fill(); c.strokeStyle = col; c.lineWidth = 2; c.stroke();
-    const head = k.v1 ? '✗ 불가능' : k.v2 ? '✗ 불가능' : Math.abs(k.tot) < 1e-6 ? '✓ 이상적(카르노)' : '✓ 가능(실제 기관)';
-    const l1 = k.v1 ? '제1법칙 위반' : k.v2 ? '제2법칙 위반' : Math.abs(k.tot) < 1e-6 ? '가역: ΔS우주 = 0' : '비가역: ΔS우주 > 0';
-    const l2 = k.v1 ? 'W > Q_H (에너지 창조)' : k.v2 ? `ΔS우주 = ${k.tot.toFixed(2)} J/K < 0` : `ΔS우주 = ${k.tot.toFixed(3)} J/K`;
+    const head = k.v2 ? '✗ 불가능' : Math.abs(k.tot) < 1e-6 ? '✓ 이상적(카르노)' : '✓ 가능(실제 기관)';
+    const l1 = k.v2 ? '제2법칙 위반' : Math.abs(k.tot) < 1e-6 ? '가역: ΔS우주 = 0' : '비가역: ΔS우주 > 0';
+    const l2 = k.v2 ? `ΔS우주 = ${k.tot.toFixed(2)} J/K < 0` : `ΔS우주 = ${k.tot.toFixed(3)} J/K`;
     txt(c, head, vx0 + vw / 2, vy0 + 28, { bold: true, size: 16, color: col, align: 'center' });
     txt(c, l1, vx0 + vw / 2, vy0 + 54, { bold: true, size: 12, color: col, align: 'center' });
     txt(c, l2, vx0 + vw / 2, vy0 + 74, { size: 12, color: '#3b4a5c', align: 'center' });
@@ -509,7 +509,7 @@ const M2 = {
       <div class="${k.tot < -1e-9 ? 'hot' : 'ok'}">ΔS<sub>우주</sub><b>${sgn(k.tot)} J/K</b></div>
       <div>카르노 효율<b>${(k.eC * 100).toFixed(1)} %</b></div>
       <div>이 기관의 효율<b>${(k.eta * 100).toFixed(1)} %</b></div>
-      <div>무질서 비교 T<sub>H</sub>/T<sub>L</sub><b>${(TH / TL).toFixed(2)}</b></div>`;
+      <div>절대 온도비 T<sub>H</sub>/T<sub>L</sub><b>${(TH / TL).toFixed(2)}</b></div>`;
   },
   controls() {
     return [
@@ -517,14 +517,14 @@ const M2 = {
       { type: 'range', label: '저열원 T_L', key: 'TL', min: 100, max: 390, step: 10, fmt: v => v + ' K', on: () => { this.fix('TL'); this.retune(); } },
       { type: 'range', label: '효율 ÷ 카르노 효율', key: 'x', min: 0, max: 130, step: 1, fmt: v => v + ' %' },
       { type: 'button', label: '카르노 기관 (100 %)', act: () => { this.p.x = 100; syncSliders(); } },
-      { type: 'button', label: '"열을 전부 일로" (제2종)', act: () => { this.p.x = 130; syncSliders(); } }
+      { type: 'button', label: '카르노 효율의 130 % (제2종)', act: () => { this.p.x = 130; syncSliders(); } }
     ];
   },
   fix(changed) { const p = this.p; if (p.TH < p.TL + 50) { if (changed === 'TH') p.TL = p.TH - 50; else p.TH = p.TL + 50; } syncSliders(); },
   info: `
     <h2>② 입자 운동과 열 흐름 — 온도는 무엇이고, 열기관은 무엇을 어기면 안 되나</h2>
     <div class="infogrid"><div>
-      <h4>미시: 온도 = 평균 운동에너지</h4>
+      <h4>미시: 평균 병진 운동에너지 ∝ 절대 온도</h4>
       <p>이상기체 입자 하나의 평균 병진 운동에너지는 <span class="eq">⟨E<sub>k</sub>⟩ = (3/2)k<sub>B</sub>T</span>. 같은 기체에서도 입자마다 속력이 다르며, 분포는 맥스웰–볼츠만 분포를 따른다.</p>
       <p><span class="eq">f(v) = 4π (m/2πk<sub>B</sub>T)<sup>3/2</sup> v² e<sup>−mv²/2k<sub>B</sub>T</sup></span></p>
       <p>T가 높으면 분포의 봉우리가 오른쪽으로 옮겨 가며 넓어진다(v<sub>rms</sub> = √(3k<sub>B</sub>T/m)). 막대는 시뮬레이션 입자의 실제 속력, 선은 이론 곡선이다. 입자 수가 150개라 막대가 곡선 둘레에서 흔들린다.</p>
@@ -540,7 +540,7 @@ const M2 = {
         <tr><th>효율 슬라이드</th><th>의미</th></tr>
         <tr><td>0 ~ 100 %</td><td>가능. 100 % 미만이면 비가역 과정이 있어 ΔS우주 &gt; 0 (엔트로피 생성)</td></tr>
         <tr><td>정확히 100 %</td><td>카르노 기관. 무한히 천천히 작동해야 하므로 출력이 0에 가깝다</td></tr>
-        <tr><td>100 % 초과</td><td>같은 두 열원 사이에서는 불가능 (제2법칙 위반, 극단적이면 W &gt; Q<sub>H</sub>로 제1법칙까지 위반)</td></tr>
+        <tr><td>100 % 초과</td><td>같은 두 열원 사이에서는 불가능 (제2법칙 위반, W &gt; Q<sub>H</sub>이면 저열원에서도 열을 흡수하므로 에너지는 보존됨)</td></tr>
       </table>
     </div></div>
     <details class="q"><summary>🤔 생각해 보기</summary>

@@ -117,6 +117,7 @@ const camera = new THREE.PerspectiveCamera(40, 1.47, 0.1, 100);
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.localClippingEnabled = true;
+renderer.domElement.setAttribute('aria-label', stage.getAttribute('aria-label'));
 stage.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 3; controls.maxDistance = 30; controls.maxPolarAngle = PI/2 - 0.04;
@@ -252,7 +253,7 @@ function stepPour(dt){
     if(a.phase==='go') a.phase = 'pour';
     else if(a.phase==='pour') a.phase = 'back';
     else if(a.phase==='back' && cup && p.fc<1e-3) a.phase = 'fill';
-    else { a.src.userData.busy = false; a.src.position.copy(a.src.userData.home); a.src.rotation.z = 0; p.left = a.a0-a.da; p.log.push(a.kind); p.anim = null; if(cup && p.fc<1e-3) p.fc = 1; pourNote(pourSummary()); }
+    else { a.src.userData.busy = false; a.src.position.copy(a.src.userData.home); a.src.rotation.z = 0; p.left = a.a0-a.da; p.log.push(!cup && a.a0<.999 ? 'partial' : a.kind); p.anim = null; if(cup && p.fc<1e-3) p.fc = 1; pourNote(pourSummary()); }
   }
   applyPour(); rdPour();
 }
@@ -403,18 +404,18 @@ function dropGroup(g){ G.rev.remove(g); g.traverse(o=>{ if(o.geometry) o.geometr
 function applyRev(){
   const st = S.rev, len = st.ang/360*2*PI;
   if(rev.solid){ G.rev.remove(rev.solid); rev.solid.geometry.dispose(); rev.solid = null; }
-  if(len>0.02){ rev.solid = mesh(revGeo(st.shape, Math.min(len, 2*PI)), revMat[st.shape]); G.rev.add(rev.solid); }
+  if(len>0){ rev.solid = mesh(revGeo(st.shape, Math.min(len, 2*PI)), revMat[st.shape]); G.rev.add(rev.solid); }
   if(rev.kind!==st.shape){                       // 도형을 바꿀 때만 노란 단면 도형을 새로 만든다
     [rev.prof0, rev.prof1].forEach(p=>{ if(p) dropGroup(p); });
     rev.prof0 = profileMesh(st.shape, .5); rev.prof1 = profileMesh(st.shape, .75); G.rev.add(rev.prof0, rev.prof1); rev.kind = st.shape;
   }
   rev.prof1.rotation.y = len; rev.prof1.visible = st.ang>0 && st.ang<360;
-  const show = st.cutOn && st.ang>=359, y = st.cutT*H, rw = cutRadiusW(st.shape, st.cutT);
+  const show = st.cutOn && st.ang>=360, y = st.cutT*H, rw = cutRadiusW(st.shape, st.cutT);
   rev.disc.visible = show; if(show){ rev.disc.position.y = y; rev.disc.scale.set(Math.max(rw,1e-3),1,Math.max(rw,1e-3)); }
 }
 function rdRev(){
   const st = S.rev;
-  if(st.cutOn && st.ang>=359){ const rc = S.r*cutRadiusW(st.shape, st.cutT)/R; rd([['단면의 모양','원 ●'],['단면의 반지름', rc.toFixed(2)+' cm'],['단면의 넓이 π×(반지름)²', fmt(PI*rc*rc)+' cm²']]); }
+  if(st.cutOn && st.ang>=360){ const rc = S.r*cutRadiusW(st.shape, st.cutT)/R; rd([['단면의 모양','원 ●'],['단면의 반지름', rc.toFixed(2)+' cm'],['단면의 넓이 π×(반지름)²', fmt(PI*rc*rc)+' cm²']]); }
   else rd([['돌린 각도', Math.round(st.ang)+'°'],['만들어지는 입체', NAME[st.shape]]]);
 }
 
@@ -454,8 +455,9 @@ function pourNote(msg){ if(UI.pnote) UI.pnote.textContent = msg; }
 function pourSummary(){
   const p = pour, c = p.cylFrac, cups = Math.round(c*3), hasS = p.log.includes('sph');
   if(p.left>0.01) return '원기둥이 가득 찼는데도 물이 남았어요! 그러니까 이 둘을 합치면 원기둥보다 많은 거예요.';
+  if(p.log.includes('partial')) return '원기둥에 든 물은 원뿔 컵 '+cups+'잔 분량이에요.';
   if(c>0.999) return hasS ? '가득 찼어요! 구 한 개 + 원뿔 컵 1잔 = 원기둥 → 구의 물은 원뿔 컵 2잔 분량이에요.' : '원뿔 컵 3잔에 가득 찼어요! 원뿔 3개 = 원기둥 1개.';
-  if(p.log[p.log.length-1]==='sph') return '구의 물이 원기둥의 ⅔(원뿔 컵 2잔)만큼 찼어요. 컵으로 한 번 더 부으면 어떻게 될까요?';
+  if(hasS) return '구의 물이 원기둥의 ⅔(원뿔 컵 2잔)만큼 찼어요. 컵으로 한 번 더 부으면 어떻게 될까요?';
   return '원뿔 컵 '+cups+'잔 부었어요. 원기둥이 '+cups+'/3만큼 찼어요. 몇 잔 더 필요할까요?';
 }
 function cardPour(){
@@ -481,7 +483,7 @@ function pourDrop(m, moved){
 // ---------- ④ ----------
 function stackNote(){
   const n = stack.n; if(!UI.snote) return;
-  UI.snote.textContent = n===1 ? '한 층이면 그냥 원기둥이에요. 원뿔보다 훨씬 커요.' : n<10 ? '층이 늘수록 계단이 원뿔을 닮아가요.' : n<50 ? '벌써 많이 닮았어요! 두 계단의 부피 차이가 점점 줄어요.' : '거의 원뿔이에요! 계단의 부피는 원기둥의 ⅓(0.333…)에 가까워져요.';
+  UI.snote.textContent = n===1 && stack.mode==='inner' ? '한 층일 때 안쪽 원판의 반지름과 부피는 모두 0이에요.' : n===1 ? '한 층이면 그냥 원기둥이에요. 원뿔보다 훨씬 커요.' : n<10 ? '층이 늘수록 계단이 원뿔을 닮아가요.' : n<50 ? '벌써 많이 닮았어요! 두 계단의 부피 차이가 점점 줄어요.' : '거의 원뿔이에요! 계단의 부피는 원기둥의 ⅓(0.333…)에 가까워져요.';
 }
 function cardStack(){
   $('cTag').textContent = '④ · 원판 쌓기'; $('cTitle').textContent = '동전을 쌓아 원뿔을 만들어 봐요';
@@ -494,7 +496,7 @@ function cardStack(){
   const setN = v=>{ stack.n = clamp(Math.round(v),1,NMAX); stack.play = false; UI.n.inp.value = stack.n; UI.n.show(); refresh(); };
   const b2 = h('div','btns');
   b2.appendChild(btn('＋ 한 층 더', ()=>setN(stack.n+1), false, false)); b2.appendChild(btn('－ 한 층 덜', ()=>setN(stack.n-1), false, false));
-  b2.appendChild(btn('▶ 자동으로 쌓기', ()=>{ stack.n = 1; stack.play = true; stack.acc = 0; refresh(); }, false, false)); tool.appendChild(b2);
+  b2.appendChild(btn('▶ 자동으로 쌓기', ()=>{ setN(1); stack.play = true; stack.acc = 0; }, false, false)); tool.appendChild(b2);
   UI.n = slider(tool, v=>'원판(층) 수 <b>'+Math.round(v)+'</b>', 1, NMAX, 1, stack.n, v=>{ stack.n = Math.round(v); stack.play = false; refresh(); });
   UI.snote = h('p','note'); tool.appendChild(UI.snote);
   UI.gap = h('div'); tool.appendChild(UI.gap);
@@ -507,7 +509,7 @@ function cardStack(){
 function rdStack(){
   const r = S.r, h2 = 2*r, n = stack.n, V = M.cone(r,h2), o = M.outer(r,h2,n), i = M.inner(r,h2,n), cyl = M.cyl(r,h2);
   rd([['원판(층) 수', n+'층'],['바깥 계단 ÷ 원뿔', (o/V*100).toFixed(1)+'%'],['안쪽 계단 ÷ 원뿔', (i/V*100).toFixed(1)+'%'],
-      ['지금 모드의 합 ÷ 원기둥  (⅓ = 0.3333)', ((stack.mode==='outer'?o:i)/cyl).toFixed(4)]]);
+      ['지금 모드의 합 ÷ 원기둥  (⅓ ≈ 0.3333)', ((stack.mode==='outer'?o:i)/cyl).toFixed(4)]]);
   if(UI.gap) UI.gap.innerHTML = '<div class="bar"><span>차이</span><i style="width:'+Math.min(100,300/n)+'%;background:#d6531f"></i><b></b></div>';
   stackNote();
   if(UI.num) rd([['바깥 원판의 합', fmt(o)+' cm³'],['원뿔의 부피  ⅓πr²h', fmt(V)+' cm³'],['안쪽 원판의 합', fmt(i)+' cm³'],['(바깥 − 안쪽)', fmt(o-i)+' cm³ = 원기둥 ÷ n']], UI.num);
@@ -551,7 +553,7 @@ function rdArch(){
   else if(S.step===2) rd([['r²', fmt(r*r)],['x² + y²', fmt(x2+y*y)+'  (x² = '+fmt(x2)+', y² = '+fmt(y*y)+')'],['반구의 단면 πx²', fmt(PI*x2)+' cm²'],['그릇의 단면 π(r² − y²)', fmt(M.bowlArea(r,y))+' cm²']]);
   else if(S.step===4) rd([['반구 ⅔πr³', fmt(M.sph(r)/2)+' cm³'],['구 ⁴⁄₃πr³', fmt(M.sph(r))+' cm³'],['원기둥 2πr³', fmt(M.cyl(r,2*r))+' cm³'],['원뿔 + 구', fmt(M.cone(r,2*r)+M.sph(r))+' cm³ (= 원기둥 ✓)']]);
   else rd([]);
-  if(S.step===1 || S.step===2) drawSec();
+  if(S.step===1 || S.step===2){ UI.cut.show(); drawSec(); }
 }
 
 // ---- 단면도(2D) ----
@@ -569,7 +571,7 @@ function drawSec(){
   const tri = S.step===2;
   g.beginPath(); g.moveTo(L,oy); g.lineTo(L,yy); g.lineTo(L+x,yy); g.closePath(); g.fillStyle = tri?'rgba(138,99,210,.22)':'rgba(138,99,210,.08)'; g.fill();
   line(L,oy,L,yy,CSS.cut,tri?4:2); line(L,yy,L+x,yy,CSS.cut,tri?4:2); line(L,oy,L+x,yy,CSS.cut,tri?4:2);
-  g.strokeStyle = CSS.cut; g.lineWidth = 2; g.strokeRect(L,yy-12,12,12);
+  g.strokeStyle = CSS.cut; g.lineWidth = 2; const mark = Math.min(12, yp, x); g.strokeRect(L,yy,mark,mark);
   if(tri){ lab('y', L-16, (oy+yy)/2+7, CSS.cut); lab('x', L+x/2, yy-14, CSS.cut); lab('r', L+x/2+18, (oy+yy)/2+16, CSS.cut); }
   lab('반구 (옆에서 본 모습)', L, 20+fpx, CSS.sph); lab('단면: 반지름 x인 원', L, oy+12+fpx, CSS.sph);
   // 그릇 = 원기둥 − 원뿔
@@ -578,7 +580,7 @@ function drawSec(){
   line(Rx,oy,Rx-a,oy-a,CSS.cone,3,[8,6]); line(Rx,oy,Rx+a,oy-a,CSS.cone,3,[8,6]);
   line(Rx,oy,Rx,oy-a-14,'#9aa7b6',2,[6,6]);
   line(Rx-a,yy,Rx-yp,yy,CSS.cyl,6); line(Rx+yp,yy,Rx+a,yy,CSS.cyl,6);
-  if(tri){ line(Rx,yy,Rx+yp,yy,CSS.cut,3,[5,5]); lab('y', Rx+yp/2, yy+26, CSS.cut); lab('r', Rx+(yp+a)/2, yy-12, CSS.cyl); }
+  if(tri){ line(Rx,yy,Rx+yp,yy,CSS.cut,3,[5,5]); lab('y', Rx+yp/2, yy+26, CSS.cut); line(Rx,oy,Rx+a,oy,CSS.cyl,3); lab('r', Rx+a/2, oy-8, CSS.cyl); }
   lab('그릇 (원기둥 − 원뿔)', Rx, 20+fpx, CSS.cyl); lab('단면: 바깥 r, 안쪽 y인 고리', Rx, oy+12+fpx, CSS.cyl);
   if(tri) lab('x² + y² = r²   →   πx² = πr² − πy²', W/2, Hc-8, CSS.cut);
 }

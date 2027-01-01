@@ -21,7 +21,7 @@ ul{margin:4px 0;padding-left:18px;font-size:14.5px}figure img{width:100%;height:
 #photos{display:flex;gap:8px}#photos figure{display:flex;gap:6px;align-items:center;margin:0;min-width:0;flex:1;max-width:320px;border:2px solid transparent;border-radius:8px}
 #photos figure.on{border-color:#1f3a68;background:#eef2fb;color:#1d2433}#photos figure[data-pick]{cursor:pointer}
 #photos img{height:96px;width:128px;object-fit:contain;border-radius:6px;flex:none}#photos figcaption{font-size:13px;font-weight:600;line-height:1.3}#photos small{display:block;font-weight:400;font-size:11px;color:#566070}
-.top.one{display:flex;gap:12px;align-items:center}@media(max-width:600px){.top.one{flex-wrap:wrap}}.top .info{min-width:0;flex:1}.top .info p{margin:2px 0}.sim .info .num{min-height:4.4em}
+.top.one{display:flex;gap:12px;align-items:center}.top .info{min-width:0;flex:1}@media(max-width:600px){.top.one{flex-wrap:wrap}.top.one .info{flex-basis:100%}}.top .info p{margin:2px 0}.sim .info .num{min-height:4.4em}
 #slow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .thumb{display:block;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:6px;background:#111}.thumb img{width:100%;height:100%;object-fit:cover}
 .thumb i{position:absolute;inset:0;margin:auto;width:58px;height:40px;line-height:40px;text-align:center;border-radius:10px;background:#000b;color:#fff;font-style:normal}
@@ -68,8 +68,8 @@ ul{margin:4px 0;padding-left:18px;font-size:14.5px}figure img{width:100%;height:
   </section>
   <section class="side">
     <div class="card"><h2 id="name"></h2><p id="lead"></p>
-      <p class="cap" id="wavecap">파형</p><canvas id="wave" width="880" height="120"></canvas>
-      <p class="cap">스펙트럼 · 어떤 진동수가 센가(소리 전체 평균)</p><canvas id="spec" width="880" height="140"></canvas></div>
+      <p class="cap" id="wavecap">파형</p><canvas id="wave" role="img" aria-label="소리의 시간에 따른 파형" width="880" height="120"></canvas>
+      <p class="cap">스펙트럼 · 어떤 진동수가 센가(여러 구간의 평균)</p><canvas id="spec" role="img" aria-label="진동수별 소리의 상대적 크기" width="880" height="140"></canvas></div>
     <div class="card" id="vcard"><h2>🎬 관련 영상</h2><div id="videos"></div><p class="small">누르면 YouTube 영상이 이 자리에서 열립니다(인터넷 필요).</p></div>
     <div class="card" id="eofile"><h2>국립국악원 ‘어’ 음원과 비교</h2><p class="small">국립국악원 국악기 디지털 음원(gugak.go.kr/digitaleum) → 단음 → 타악기 → 어에서 <b>머리를 치는 소리·등을 긁는 소리</b>를 내려받아(공공누리 제1유형) 아래에서 고르면 파형과 스펙트럼이 나옵니다. 직접 녹음한 파일도 됩니다. 파일은 이 기기에서만 읽고 어디에도 보내지 않습니다.</p><input type="file" id="file" accept="audio/*"></div>
     <div class="card"><h2>알아 두기</h2><ul id="facts"></ul><p class="small" id="src"></p></div>
@@ -132,7 +132,7 @@ function chirp(rate, sr = 44100) { // 소리 마디 4개, 마디 간격 36 ms
     for (let k = 0; k < n; k++) { const j = Math.round((t0 + k / rate) * sr); for (let i = 0; i < tau * 6 * sr && j + i < out.length; i++) out[j + i] += Math.exp(-i / sr / tau) * Math.sin(2 * Math.PI * F0 * i / sr) * .09; }
   }
   let peak = 0; for (const x of out) peak = Math.max(peak, Math.abs(x));
-  const g = .85 * Math.max(.06, response(rate)) / (peak || 1); for (let i = 0; i < out.length; i++) out[i] *= g;
+  const g = .85 * response(rate) / (peak || 1); for (let i = 0; i < out.length; i++) out[i] *= g;
   return out;
 }
 function spectrum(d, sr, fmax = 8000) { // 4096점 FFT 창을 최대 16번 옮겨 평균
@@ -321,7 +321,8 @@ const cfg = () => (state[key()] ??= { ...preset() });
 let rate = 5000, ac = null, node = null, buf = null, sr = 44100, anim = null;
 const cv = $("#cv"), g = cv.getContext("2d");
 
-function stop() { try { node?.stop(); } catch {} node = null; anim = null; $("#play").textContent = "▶ 긁어서 소리 듣기"; }
+let playback = 0, filePlaying = false;
+function stop() { playback++; filePlaying = false; $("#slow").textContent = "소리는 누를 때만 납니다."; try { node?.stop(); } catch {} node = null; anim = null; $("#play").textContent = "▶ 긁어서 소리 듣기"; }
 function sound(data, rateHz) {
   ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
   const b = ac.createBuffer(1, data.length, rateHz); b.getChannelData(0).set(data);
@@ -347,6 +348,7 @@ function scene(prog) { // prog: 0..1 긁기 진행
   if (cv.width !== W) cv.width = W;
   const fs = Math.min(40, Math.max(22, Math.round(13 / (Math.min(r.width / W, r.height / H) || 1)))); // 화면에서 13px 이상
   g.clearRect(0, 0, W, H);
+  cv.setAttribute("aria-label", sel.tab === "cricket" ? "귀뚜라미의 앞날개 마찰과 공명 곡선" : "채로 톱니를 긁는 장면");
   if (sel.tab === "cricket") return drawCricket(g, W, H, prog, !!anim, rate, response, fs);
   const c = cfg(), kind = sel.tab === "world" ? sel.world : sel.tab, depth = fall(c.v, c.d, c.h) / c.h;
   if (anim?.head) return drawInstrument(g, W, H, kind, c, 0, 0, Math.min(2.999, prog * anim.ms / 400), fs);
@@ -361,7 +363,7 @@ function loop() {
   requestAnimationFrame(loop);
 }
 function play() {
-  if (anim) { stop(); scene(0); return; }
+  if (anim || filePlaying) { stop(); scene(0); return; }
   stop(); clearTimeout(later);
   const data = make(); show(data, 44100, "모형 합성음"); sound(data, 44100);
   const c = sel.tab === "cricket" ? null : cfg(), ms = c ? c.n * c.d / c.v * 1000 * SLOW : 4000;
@@ -374,16 +376,18 @@ function strikeHead() { // 호랑이 머리 세 번
   anim = { t0: performance.now(), ms: data.length / 44.1, head: true }; $("#play").textContent = "■ 멈추기"; $("#slow").textContent = "머리 치기는 실제 빠르기입니다.";
 }
 async function playFile(arr, label) {
-  stop(); ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
-  try { const a = await ac.decodeAudioData(arr); const d = a.getChannelData(0); clearTimeout(later); show(d, a.sampleRate, label); sound(d, a.sampleRate); }
-  catch { $("#wavecap").textContent = "이 파일은 읽을 수 없습니다. WAV 또는 MP3 파일을 골라 주세요."; }
+  stop(); scene(0); const id = playback; filePlaying = true; $("#play").textContent = "■ 멈추기"; ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
+  try { const bytes = await arr; if (id !== playback) return;
+    const a = await ac.decodeAudioData(bytes); if (id !== playback) return; const d = a.getChannelData(0); clearTimeout(later); show(d, a.sampleRate, label); sound(d, a.sampleRate);
+    node.onended = () => { if (id === playback) stop(); }; }
+  catch { if (id !== playback) return; stop(); $("#wavecap").textContent = "이 파일은 읽을 수 없습니다. WAV 또는 MP3 파일을 골라 주세요."; }
 }
 const bytes = (id) => Uint8Array.from(atob($(id).textContent.trim()), (c) => c.charCodeAt(0)).buffer;
 
 function readout() {
   if (sel.tab === "cricket") { $("#num").innerHTML = `빨간 선이 마찰줄, 동그라미는 확대, 아래 곡선은 날개 울림 크기입니다.<br>톱니를 치는 횟수 <b>${rate.toLocaleString()} 번/초</b> · 날개의 고유 진동수 약 <b>5,000 Hz</b> · 울림 <b>${Math.round(response(rate) * 100)}%</b>`; return; }
   const c = cfg(), vc = vCrit(c.d, c.h);
-  $("#num").innerHTML = `톱니 ${c.n}개 · 간격 ${(c.d * 100).toFixed(1)} cm · 높이 ${(c.h * 1000).toFixed(1)} mm${c.hollow ? " · 속 빔" + (sel.tab === "eo" ? "(가정)" : "") : ""}<br>충돌 빈도 f = v ÷ d = ${c.v.toFixed(2)} ÷ ${c.d.toFixed(4)} = <b>${pitch(c.v, c.d).toFixed(0)} 번/초</b> · 다 긁는 데 ${(c.n * c.d / c.v).toFixed(2)} 초<br>이 모형의 건너뛰기 한계 속도 <b>${vc.toFixed(2)} m/s</b>` + (c.v > vc ? `<br><b class="warn">채가 골 바닥까지 떨어지지 못하고 윗부분만 스칩니다.</b>` : "");
+  $("#num").innerHTML = `톱니 ${c.n}개 · 간격 ${(c.d * 100).toFixed(1)} cm · 높이 ${(c.h * 1000).toFixed(1)} mm${c.hollow ? " · 속 빔" + (sel.tab === "eo" ? "(가정)" : "") : ""}<br>충돌 빈도 f = v ÷ d = ${c.v.toFixed(2)} ÷ ${c.d.toFixed(4)} = <b>${+pitch(c.v, c.d).toFixed(2)} 번/초</b> · 다 긁는 데 ${(c.n * c.d / c.v).toFixed(2)} 초<br>이 모형의 건너뛰기 한계 속도 <b>${vc.toFixed(2)} m/s</b>` + (c.v > vc ? `<br><b class="warn">채가 골 바닥까지 떨어지지 못하고 윗부분만 스칩니다.</b>` : "");
 }
 function media() {
   const t = sel.tab, ids = t === "world" ? ["guiro", "reco", "frog"] : t === "lab" ? [] : [t];
@@ -429,10 +433,10 @@ $("#st").oninput = (e) => change(() => cfg().strands = +e.target.value);
 $("#mat").onchange = (e) => change(() => cfg().mat = e.target.value);
 $("#hollow").onchange = (e) => change(() => cfg().hollow = e.target.checked);
 $("#r").oninput = (e) => change(() => rate = +e.target.value);
-$("#reset").onclick = () => change(() => { delete state[key()]; rate = 5000; });
+$("#reset").onclick = () => change(() => { delete state[key()]; });
 $("#play").onclick = play; $("#head").onclick = strikeHead;
 $("#real").onclick = () => playFile(bytes(sel.tab === "cricket" ? "#a-cricket" : "#a-guiro"), "실제 녹음");
-$("#file").onchange = async (e) => { const f = e.target.files[0]; if (f) playFile(await f.arrayBuffer(), "불러온 파일"); e.target.value = ""; };
+$("#file").onchange = async (e) => { const f = e.target.files[0]; if (f) playFile(f.arrayBuffer(), "불러온 파일"); e.target.value = ""; };
 if (new URLSearchParams(location.search).has("embed")) $$("header a").forEach((a) => a.hidden = true);
 ui(); preview(); loop(); addEventListener("resize", () => { if (!anim) scene(0); });
 window.__sim = { get ms() { return anim?.ms; }, tipHeight, sel, cfg, pitch, fall, vCrit, synth, hits, spectrum, response, chirp, amp, get buf() { return buf; }, get sr() { return sr; }, get playing() { return !!anim; }, get rate() { return rate; } };

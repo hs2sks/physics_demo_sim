@@ -423,7 +423,7 @@ function view3() {
 // 화면에 쓰는 정수 값: 따로 반올림하면 합이 1 어긋나므로 나머지는 빼고 더해서 만든다
 function shown(f) {
   const R = Math.round, inn = R(IN), reflect = R(f.reflect), each = R(f.each), up = R(f.up);
-  const absorbed = Math.abs(f.absorbed - 2 * f.each) < 2 ? 2 * each : R(f.absorbed);
+  const absorbed = up - R(f.through);
   return { inn, reflect, solar: inn - reflect, up, each, absorbed, through: up - absorbed };
 }
 // 길마다 가로 위치를 고정해 알갱이가 섞이지 않게 한다
@@ -461,7 +461,7 @@ function tick3(dt) {
     step(t3, dt); t3.t += dt;
     if (!t3.hist.length || t3.t - t3.hist.at(-1)[0] > .2) { t3.hist.push([t3.t, t3.Ts]); if (t3.hist.length > 150) t3.hist.shift(); }
   }
-  move3(dt);
+  if (!reduced) move3(dt);
 }
 // 처음부터 길이 채워져 보이도록 알갱이만 미리 흘려 둔다(온도는 그대로)
 function refill3() { t3.list = []; t3.acc = {}; for (let i = 0; i < 240; i++) move3(.03); }
@@ -469,9 +469,9 @@ const SAY3 = [
   (n, air) => `<b>태양에서 오는 에너지의 길</b><br>들어온 ${n.inn} 가운데 <b>${n.reflect}</b>은 구름·지표에서 <b>반사</b>되어 우주로 돌아가고, <b>${n.solar}</b>은 지표에 <b>흡수</b>됩니다. ` + (air ? "이 모형의 대기는 햇빛을 거의 그대로 <b>투과</b>시킵니다." : "대기를 빼도 이 양은 같습니다. 이 모형의 대기는 햇빛을 흡수하지 않기 때문입니다(실제로는 구름이 없어지면 반사율이 달라집니다)."),
   (n, air) => air
     ? `<b>데워진 지표가 내보내는 길</b><br>지표는 적외선 <b>${n.up}</b>을 <b>방출</b>합니다. <b>${n.through}</b>은 대기를 <b>투과</b>해 우주로 나가고, <b>${n.absorbed}</b>은 대기가 <b>흡수</b>합니다.`
-    : `<b>대기가 없을 때</b><br>지표가 <b>방출</b>한 적외선 <b>${n.up}</b>이 그대로 우주로 나갑니다. 햇빛에서 흡수한 ${n.solar}과 같은 양이 되는 온도는 약 −18 ℃입니다.`,
+    : `<b>대기가 없을 때</b><br>지표가 <b>방출</b>한 적외선 <b>${n.up}</b>이 그대로 우주로 나갑니다. 햇빛에서 흡수한 ${n.solar}과 같은 양이 되는 온도는 약 −18.6 ℃입니다.`,
   (n) => `<b>대기가 다시 내보내는 길</b><br>대기는 흡수한 ${n.absorbed}만큼을 위·아래 절반씩 <b>재방출</b>합니다. 위(우주)로 <b>${n.each}</b>, 아래(지표)로 <b>${n.each}</b>. 반사가 아니라 흡수한 뒤 새로 내는 것입니다.<br>그래서 지표는 햇빛 ${n.solar} + 대기에서 온 ${n.each} = <b>${n.up}</b>을 받습니다.`,
-  () => `<b>세 길을 합치면</b><br>우주: 들어온 ${Math.round(IN)} = 반사 + 투과 + 위로 재방출<br>지표: 햇빛 + 아래로 재방출 = 지표 방출`,
+  () => `<b>세 길을 합쳐 복사 평형에 이르면</b><br>우주: 들어온 ${Math.round(IN)} = 반사 + 투과 + 위로 재방출<br>지표: 햇빛 + 아래로 재방출 = 지표 방출`,
 ];
 function setAir(on) {
   t3.air = on;
@@ -492,7 +492,7 @@ function reset3(cold) {
   if (cold) Object.assign(t3, { Ts: 150, Ta: 150, hist: [], t: 0 });
   setPath(t3.sub);
 }
-const degC = (K) => (Math.round(K) - 273) + " ℃";
+const degC = (K) => ((K - 273.15).toFixed(1)) + " ℃";
 function tag(t, x, y, color) {
   cx.font = `700 ${Math.max(11, Math.round(14 * F))}px system-ui,'Malgun Gothic',sans-serif`;
   const lines = t.split("\n"), w = Math.max(...lines.map((l) => cx.measureText(l).width)) + 10, h = 17 * lines.length + 5;
@@ -537,17 +537,18 @@ function draw3() {
   }
   if (s.air && shows("up")) tag(`위로 재방출\n${n.each}`, W * LANE.up, H * .24, COL.up);
   if (s.air && shows("down")) tag(`아래로 재방출\n${n.each}`, W * LANE.down, gap, COL.down);
-  const net = IN - f.out;
-  $("#readout").textContent = !merged ? "평형일 때의 양 (W/m²)" : Math.abs(net) < 2 ? "⚖️ 복사 평형" : net > 0 ? "🔺 받는 양이 많아 데워지는 중" : "🔻 내는 양이 많아 식는 중";
+  const net = IN - f.out, surface = f.solar + f.each - f.up;
+  const balanced = Math.max(Math.abs(net), Math.abs(surface), Math.abs(net - surface)) < 2;
+  $("#readout").textContent = !merged ? "평형일 때의 양 (W/m²)" : balanced ? "⚖️ 복사 평형" : Math.abs(net) < 2 ? "지표와 대기 사이의 에너지 이동으로 온도 변화 중" : net > 0 ? "🔺 받는 양이 많아 데워지는 중" : "🔻 내는 양이 많아 식는 중";
 }
 let ledgerAt = 0;
 function ledger(now) {
   if (tab !== 2 || t3.sub !== 3 || now - ledgerAt < 200) return; ledgerAt = now;
   const f = fluxes(t3), n = shown(f), rows = [["지구 전체(대기 밖 경계)", n.inn, n.reflect + n.through + n.each], ["대기", n.absorbed, 2 * n.each], ["지표", n.solar + n.each, n.up]];
   $("#ledger").innerHTML = rows.filter((r) => t3.air || r[0] !== "대기").map(([name, i, o]) =>
-    `<tr><td>${name}</td><td>${Math.abs(i - o) < 2 ? o : i}</td><td>${o}</td><td>${Math.abs(i - o) < 2 ? "≈ 0" : (i - o > 0 ? "+" : "") + (i - o)}</td></tr>`).join("");
+    `<tr><td>${name}</td><td>${i}</td><td>${o}</td><td>${Math.abs(i - o) < 2 ? "≈ 0" : (i - o > 0 ? "+" : "") + (i - o)}</td></tr>`).join("");
   const eq = equilibrium(t3.albedo, t3.air ? t3.eps : 0);
-  const say = (t3.air ? SAY3[3]() : "<b>대기가 없을 때</b><br>지표가 방출한 지구복사가 그대로 우주로 나갑니다. 들어온 양 = 반사 + 지표 방출") + `<br>이 조건의 평형 온도: <b>${degC(eq.Ts)}</b> (${eq.Ts.toFixed(0)} K)`;
+  const say = (t3.air ? SAY3[3]() : "<b>대기가 없을 때</b><br>지표가 방출한 지구복사가 그대로 우주로 나갑니다. 복사 평형일 때 들어온 양 = 반사 + 지표 방출") + `<br>이 조건의 평형 온도: <b>${degC(eq.Ts)}</b> (${eq.Ts.toFixed(0)} K)`;
   if ($("#t3-say").innerHTML !== say) $("#t3-say").innerHTML = say;
   const c = $("#chart"), d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
   c.width = w * d; c.height = h * d; const k = c.getContext("2d"); k.setTransform(d, 0, 0, d, 0, 0);
@@ -718,7 +719,7 @@ function frame(now) {
   if (!document.hidden && W > 10) {
     const d = reduced ? 0 : dt;
     // 움직임 줄이기: 알갱이는 멈추되 ③의 온도 계산은 진행한다
-    if (tab === 2 && reduced && !paused && t3.sub === 3) step(t3, dt); else TICK[tab](d);
+    TICK[tab](tab === 2 ? dt : d);
     DRAW[tab](d); ledger(now);
   }
   requestAnimationFrame(frame);

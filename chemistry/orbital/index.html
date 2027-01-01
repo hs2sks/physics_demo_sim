@@ -176,7 +176,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas id="chartCanvas" role="img" aria-label="오비탈 그래프" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -423,12 +423,12 @@ function radial(ctx, x, y, w, h) {
   for (const p of S.pts) { const i = Math.floor(Math.hypot(p[0], p[1], p[2]) / view * n); if (i < n) hist[i]++; }
   let top = 0; for (let i = 0; i <= 200; i++) top = Math.max(top, P(view * i / 200));
   top *= 1.25; const Y = v => y + h - Math.min(v / top, 1) * h;
-  txt(ctx, '핵에서 거리 r 인 곳에서 발견될 확률', x, y - 14, COL.text, 21);
+  txt(ctx, '핵에서 거리 r에 따른 방사 확률 밀도', x, y - 14, COL.text, 21);
   if (S.pts.length) hist.forEach((c, i) => { const v = c / S.pts.length / (view / n); ctx.fillStyle = 'rgba(94,234,212,.4)'; ctx.fillRect(x + w * i / n, Y(v), w / n - 1, y + h - Y(v)); });
   ctx.strokeStyle = COL.text; ctx.lineWidth = 3; ctx.beginPath(); for (let i = 0; i <= 200; i++) { const px = x + w * i / 200, py = Y(P(view * i / 200)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke();
   for (let r = 0; r <= view; r += view > 20 ? 5 : view > 10 ? 2 : 1) txt(ctx, String(r), x + w * r / view, y + h + 24, COL.dim, 16, 'center');
   txt(ctx, 'r (a₀)', x + w, y + h + 48, COL.dim, 18, 'right');
-  txt(ctx, '거리 r인 얇은 구 껍질 전체의 확률 (중심에선 0)', x, y + h + 72, COL.dim, 17);
+  txt(ctx, '곡선 아래 구간의 넓이 = 그 구간에서 찾을 확률', x, y + h + 72, COL.dim, 17);
 }
 function drawCloud(api) {
   setOrb(api.P.orb); const { ctx, narrow } = begin(api);
@@ -471,7 +471,7 @@ function bind(api) {
 }
 function panel(api) {
   const box = api.custom; box.innerHTML = '';
-  [['1번 측정', 1], ['100번', 100], ['2000번', 2000], ['지우기', 0]].forEach(([l, n]) => { const b = document.createElement('button'); b.textContent = l; b.onclick = () => { if (n) add(n); else S.pts = []; drawCloud(api); }; box.appendChild(b); });
+  [['1번 측정', 1], ['100번', 100], ['2000번', 2000], ['지우기', 0]].forEach(([l, n]) => { const b = document.createElement('button'); b.textContent = l; b.onclick = () => { if (n) add(n); else { api.setPlaying(false); S.pts = []; } drawCloud(api); }; box.appendChild(b); });
 }
 const SIM = {
   enter(api) { bind(api); if (api.scenario.id === 'cloud') { setOrb(api.P.orb); panel(api); } },
@@ -482,10 +482,10 @@ const SIM = {
     const T = [], mean = { '1s': 1.5, '2s': 6, '2p': 5, '3s': 13.5, '3p': 12.5, '3d': 10.5 };
     let norm = true, avg = true; const d = [];
     for (const nl in R) { const t = PH.cdf(nl); if (Math.abs(t.c[t.n] - 1) > 2e-3) norm = false; let m = 0; for (let i = 0; i < t.n; i++) m += (i + 0.5) * t.max / t.n * (t.c[i + 1] - t.c[i]); if (Math.abs(m / t.c[t.n] / mean[nl] - 1) > 0.01) avg = false; d.push(`${nl} ${m.toFixed(2)}`); }
-    T.push(['지름 확률 분포 정규화', norm, '']);
+    T.push(['방사 확률 분포 정규화', norm, '']);
     T.push(['평균 거리 = (3n²−l(l+1))/2 a₀', avg, d.join(', ')]);
     let pk = 0, pv = 0; for (let r = 0; r < 5; r += 0.001) { const v = r * r * R['1s'](r) ** 2; if (v > pv) { pv = v; pk = r; } }
-    T.push(['1s 확률이 가장 큰 거리 = a₀', Math.abs(pk - 1) < 0.002, pk.toFixed(3)]);
+    T.push(['1s 방사 확률 밀도가 최대인 거리 = a₀', Math.abs(pk - 1) < 0.002, pk.toFixed(3)]);
     const s3 = Math.sqrt(27);
     T.push(['마디: 2s r=2, 3s r=1.90·7.10, 3p r=6', [['2s', 2], ['3s', (9 - s3) / 2], ['3s', (9 + s3) / 2], ['3p', 6]].every(([n, r]) => Math.abs(R[n](r)) < 1e-12), '']);
     const rand = seeded(5), t = PH.cdf('2p'); let z2 = 0, r2 = 0; for (let i = 0; i < 20000; i++) { const p = PH.sample('2pz', t, rand); z2 += p[2] ** 2; r2 += p[0] ** 2 + p[1] ** 2 + p[2] ** 2; }
@@ -598,6 +598,7 @@ const SIM = {
       if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
     } else {
       api.canvas = document.createElement("canvas");
+      api.canvas.setAttribute("role", "img");
       if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
       wrap.insertBefore(api.canvas, wrap.firstChild);
       api.ctx = api.canvas.getContext("2d");
@@ -776,6 +777,7 @@ const SIM = {
   function enterScenario() {
     ui.playing = false;
     const s = current();
+    api.canvas.setAttribute("aria-label", "오비탈 모형 · " + s.name);
     $("graphPanel").hidden = !s.chart;
     $("chartHint").innerHTML = "";
     api.custom.innerHTML = "";

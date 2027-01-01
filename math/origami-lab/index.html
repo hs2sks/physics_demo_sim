@@ -2464,6 +2464,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
   };
   $('b3d').onclick = () => {
     if (busy || unfolded) return;
+    if (standing) $('close3').onclick();
     line = null; preview = false;
     $('box3').hidden = false; $('stage').classList.add('three');
     v3.reset(); sync3d();
@@ -2484,7 +2485,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     withPouch(() => { if (maxPuff) busyNote(() => { show3d(); $('why').textContent = ''; }); });
   };
   $('gap').oninput = show3d;
-  v3.onchange(show3d);
+  v3.onchange(() => standing ? showStand() : show3d());
   // 3D에서 덮개를 눌러 고르기 (끌면 돌리기)
   let down = null;
   $('gl').addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
@@ -2592,6 +2593,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
   });
   $('unfold').onclick = async () => {
     if (busy) return;
+    if (standing) $('close3').onclick();
     line = null; preview = false; cancelAnimationFrame(opening); $('box3').hidden = true; $('stage').classList.remove('three');
     const sheet = past.slice(past.findLastIndex((h) => h.kind === 'paper') + 1);
     if (unfolded) {
@@ -2610,6 +2612,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     fit(); refresh();
   };
   function fresh() {
+    cancelAnimationFrame(opening); preview = false; drag = null;
     faces = newSheet(); past = []; future = []; dirty = false; unfolded = false; line = null; picked = null; stepNo = 0;
     if (ex && ex.start) faces = E.rotate(faces, ex.start);
     standing = false; degs = new Map(); $('std').setAttribute('aria-pressed', 'false'); $('alt').hidden = true; $('box3').hidden = true; $('stage').classList.remove('three');
@@ -2697,12 +2700,13 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
   }
   $('std').onclick = () => {
     if (busy || unfolded) return;
+    cancelAnimationFrame(opening);
     standing = !standing;
     $('std').setAttribute('aria-pressed', standing);
     $('box3').hidden = !standing; $('stage').classList.toggle('three', standing);
     if (standing) {
       if (!degs.size && ex && ex.stand && stepNo === ex.steps.length) for (const [a, b, deg] of ex.stand) degs.set(segKey({ a, b }), { a, b, deg });
-      v3.reset(); v3.onchange(showStand); showStand(); say('');
+      v3.reset(); showStand(); say('');
     }
     drawCp();
   };
@@ -2898,6 +2902,10 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
       move: (s, k, v) => {
         if (k === 'x') s.x = clamp((v[0] - mid(s.p, s.q)[0]) * perp(s)[0] + (v[1] - mid(s.p, s.q)[1]) * perp(s)[1], -1.2, 1.2);
         else if (dist(inSq(v), k === 'p' ? s.q : s.p) > 0.15) s[k] = inSq(v);
+        const center = mid(s.p, s.q), offset = mul(perp(s), s.x);
+        offset.forEach((d, i) => {
+          if (Math.abs(center[i] + d) > 1.2) s.x = Math.sign(s.x) * Math.min(Math.abs(s.x), Math.abs((Math.sign(d) * 1.2 - center[i]) / perp(s)[i]));
+        });
       },
       draw: (s) => {
         const X = add(mid(s.p, s.q), mul(perp(s), s.x));
@@ -2968,7 +2976,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     {
       g: 1, id: 'maekawa', title: '산과 골의 개수 (마에카와)',
       try: '선을 <b>눌러</b> 산접기와 골접기를 바꿔 보세요. 어떤 배치일 때 평평하게 접힐까요?',
-      why: '평평하게 접히는 <b>종이 안쪽의 꼭짓점</b>에서는 항상 <b>(산의 수) − (골의 수) = ±2</b>예요. 단, 개수만 맞는다고 다 접히는 건 아니에요. 가장 좁은 각의 양옆이 같은 종류면 종이가 서로 뚫고 지나가야 해요.',
+      why: '평평하게 접히는 <b>종이 안쪽의 꼭짓점</b>에서는 항상 <b>(산의 수) − (골의 수) = ±2</b>예요. 단, 개수만 맞는다고 다 접히는 건 아니에요. 이 그림에서 가장 작은 각(60°)의 양옆이 같은 종류면 종이가 서로 뚫고 지나가야 해요.',
       more: '접은 꼭짓점 주위를 잘라 낸 단면은 납작한 다각형이에요. 산에서 돌아서는 각을 +180°, 골에서 −180°라 하면 한 바퀴 돌아야 하므로 180°×(M−V) = ±360°, 즉 M−V = ±2. 따라서 꼭짓점에 모이는 선의 수는 <b>항상 짝수</b>예요.',
       init: () => ({ mv: ['M', 'M', 'V', 'V'] }),
       rays: [0, 60, 150, 270],
@@ -3041,7 +3049,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     {
       g: 2, id: 'haga', title: '눈금 없이 3등분 (하가의 정리)',
       try: '왼쪽 아래 꼭짓점이 윗변의 점 <b>P</b>에 닿게 접어요. P를 <b>한가운데</b>에 놓으면 오른쪽 변의 점 <b>Q</b>는 어디일까요?',
-      why: 'P가 윗변의 한가운데면 Q는 위에서 <b>정확히 2/3</b>예요. 반으로 접기만으로 3등분점이 생겨요! 접힌 모서리에 생긴 작은 직각삼각형들이 서로 닮음이라서예요.',
+      why: 'P가 윗변의 한가운데면 Q는 위에서 <b>정확히 2/3</b>예요. 윗변의 중점을 찾고 왼쪽 아래 꼭짓점을 그 점에 겹쳐 접으면 3등분점이 생겨요! 접힌 모서리에 생긴 작은 직각삼각형들이 서로 닮음이라서예요.',
       more: '한 변 1, 왼쪽 위에서 P까지 x라 해요. 왼쪽 위 직각삼각형의 세로 변 a는 x² + a² = (1−a)² 에서 a = (1−x²)/2. 오른쪽 위 삼각형은 이것과 닮음이라 세로 = (1−x)·x/a = <b>2x/(1+x)</b>. x=1/2 → 2/3, x=1/3 → 1/2, x=2/3 → 4/5 (5등분도 가능).',
       init: () => ({ x: 0.35 }),
       handles: (s) => ({ P: [2 * s.x - 1, 1] }),
@@ -3097,7 +3105,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
       g: 3, id: 'parabola', title: '접기만으로 포물선',
       try: '아랫변의 점 <b>D</b>를 좌우로 끌며 점 <b>F</b>에 겹치게 여러 번 접어 보세요. 접은 자국들이 어떤 곡선을 감쌀까요?',
       why: '자국들은 하나의 <b>포물선에 접하는 선</b>이에요. D에서 세운 수선과 자국의 교점 T는 TF = TD, 곧 점 F와 아랫변에서 같은 거리에 있어요.',
-      more: 'F=(0, p), 준선 y=−p 라 하면 D=(d,−p)를 F에 겹치는 선은 y = (d/2p)·x − d²/4p. d에 대해 미분해 지우면(포락선) x² = 4py. 자와 컴퍼스로는 곡선 전체를 그릴 수 없지만 접기는 접선을 얼마든지 만들어요.',
+      more: '포물선의 꼭짓점을 원점으로 잡고 F=(0, p), 준선 y=−p 라 하면 D=(d,−p)를 F에 겹치는 선은 y = (d/2p)·x − d²/4p. d에 대해 미분해 지우면(포락선) x² = 4py. 자와 컴퍼스로는 곡선 전체를 그릴 수 없지만 접기는 접선을 얼마든지 만들어요.',
       init: () => ({ f: [0, -0.5], d: -0.8, seen: [-0.8] }),
       buttons: [['많이 접기', (s) => { s.seen = []; for (let d = -1; d <= 1.001; d += 0.08) s.seen.push(d); }], ['지우기', (s) => { s.seen = [s.d]; }]],
       handles: (s) => ({ d: [clamp(s.d, -1, 1), -1], f: s.f }),
@@ -3111,13 +3119,14 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
         return {
           svg: poly(SQ, 'paper') + s.seen.map((d) => clipLine(SQ, ...crease([d, -1], s.f), 'trace')).join('') + clipLine(SQ, ...crease(D, s.f), 'fold')
             + line(T, s.f, 'eq') + line(T, D, 'eq') + dot(T, 'dot2') + text(add(s.f, [0.06, 0.04]), 'F') + text(add(D, [0.04, -0.14]), 'D') + text(add(T, [0.06, -0.02]), 'T'),
-          out: [['TF', F(dist(T, s.f))], ['TD', F(dist(T, D))], ['접은 자국', s.seen.length]],
+          out: [['TF', F(dist(T, s.f))], ['TD', F(dist(T, D))], ['접은 자국', s.seen.length + (s.seen.some((d) => Math.abs(d - s.d) < 1e-6) ? 0 : 1)]],
+          say: T[1] > 1 ? '접점 T는 종이 위쪽 바깥에 있어요. D를 F 바로 아래로 옮겨 보세요.' : '',
         };
       },
     },
     {
       g: 3, id: 'trisect', title: '각의 3등분',
-      try: '각 θ를 정하고, 점 <b>O′</b>를 가로선 위에서 끌어 접어요. <b>P가 각의 빗변 위에 올라가는 순간</b>을 찾아보세요.',
+      try: '각 θ를 정하고, 점 <b>O′</b>를 가로선 위에서 끌어 접어요. <b>P′가 각의 윗변 위에 올라가는 순간</b>을 찾아보세요.',
       why: '그때 O에서 O′, Q′으로 그은 두 선이 각 θ를 <b>똑같이 셋으로</b> 나눠요. 자와 컴퍼스만으로는 <b>일반적인 각</b>을 3등분할 수 없다는 것이 증명되어 있어요(90°처럼 되는 각도 있어요). 접기는 “두 점을 두 직선에 동시에” 올릴 수 있어서 가능해요.',
       more: 'OQ=QP=h, ∠OQO′=90°. 접으면 대칭이라 ∠O′Q′O=90°, Q′P′=Q′O′=h예요. ① OQ′은 O′P′의 수직이등분선이라 ∠P′OQ′=∠Q′OO′. ② O′에서 아랫변까지의 거리와 직선 OQ′까지의 거리가 모두 h라서 OO′은 ∠Q′O(아랫변)의 이등분선. 그래서 세 각이 같아요. 3차방정식을 푸는 것과 같은 접기예요(아베 히사시의 방법).',
       init: () => ({ th: 75, a: 0.9 }),
@@ -3138,8 +3147,8 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
           svg: drawFaces(folded(SQ, [[O, O2]])) + poly(SQ, 'ghost') + line([-1, Q[1]], [1, Q[1]], 'aux') + clipLine(SQ, O, add(O, dir(s.th)), 'eq')
             + (ok ? clipLine(SQ, O, O2, 'fold') + clipLine(SQ, O, Q2, 'fold') : '')
             + [['O', O, [-0.13, -0.1]], ['Q', Q, [-0.14, 0]], ['P', Pp, [-0.14, 0]], ['O′', O2, [0.03, -0.14]], ['Q′', Q2, [0.07, 0]], ['P′', P2, [0.07, 0]]].map(([n, p, o]) => dot(p, 'dot2', 0.02) + text(add(p, o), n)).join(''),
-          out: [['θ', deg(s.th)], ['P′의 방향', deg(dP)], ['∠O′ / ∠Q′', deg(a1) + ' / ' + deg(a2)]],
-          say: ok ? `✅ ${deg(s.th)} = 3 × ${deg(s.th / 3)}` : 'P′가 빗변에 닿도록 O′를 끌어요',
+          out: [['θ', deg(s.th)], ['P′의 방향', deg(dP)], ['밑변에서 OO′ / OQ′까지의 각', deg(a1) + ' / ' + deg(a2)]],
+          say: ok ? `✅ ${deg(s.th)} ${s.th % 3 ? '≈' : '='} 3 × ${deg(s.th / 3)}` : 'P′가 각의 윗변에 닿도록 O′를 끌어요',
         };
       },
     },
@@ -3152,7 +3161,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
       sliders: [['접는 횟수 n', 'n', 0, 50, 1]],
       handles: () => ({}),
       draw: (s) => {
-        const mm = M.thickness(s.n), say = mm < 10 ? F(mm, 1) + ' mm' : mm < 1e3 ? F(mm / 10, 1) + ' cm' : mm < 1e6 ? F(mm / 1e3, 1) + ' m' : Math.round(mm / 1e6).toLocaleString('ko-KR') + ' km';
+        const mm = M.thickness(s.n), say = mm < 10 ? F(mm, 1) + ' mm' : mm < 1e3 ? F(mm / 10, 1) + ' cm' : mm < 1e6 ? F(mm / 1e3, 1) + ' m' : (mm / 1e6).toLocaleString('ko-KR', { maximumFractionDigits: mm < 1e8 ? 2 : 0 }) + ' km';
         const marks = [['종이 한 장', 0.1], ['손가락', 15], ['사람 키', 1700], ['63빌딩', 2.49e5], ['에베레스트', 8.85e6], ['지구 지름', 1.27e10], ['달까지', 3.84e11]];
         const Y = (v) => -1.15 + 2.3 * (Math.log10(v) + 1) / (Math.log10(M.thickness(50)) + 1);
         return {
@@ -3202,6 +3211,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     $('m-say').textContent = d.say || '';
   }
   function show(i) {
+    drag = null;
     cur = clamp(i, 0, STEPS.length - 1);
     const step = STEPS[cur], s = state();
     $('m-title').textContent = `${cur + 1}. ${step.title}`;
@@ -3231,6 +3241,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
   }
 
   function setTab(tab) {
+    drag = null;
     document.body.dataset.tab = tab;
     for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
     history.replaceState(null, '', tab === 'math' ? '#math' : location.pathname + location.search);

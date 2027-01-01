@@ -72,10 +72,11 @@ function makeViewer(root, device, dress) {
   const setPlay = (on) => { playing = on; q(".play").textContent = on ? "⏸ 멈춤" : "▶ 작동"; };
   q(".play").onclick = () => { if (!playing && t >= end) setT(0); setPlay(!playing); };
   q(".time").oninput = (e) => { setPlay(false); setT(+e.target.value); };
-  const ends = [...STEPS.slice(1).map((s) => s[0] - 0.01), end];
-  q(".next").onclick = () => { setPlay(false); setT(ends.find((e) => e > t + 0.02) ?? end); };
-  q(".prev").onclick = () => { setPlay(false); setT(ends.findLast((e) => e < t - 0.02) ?? 0); };
+  const stops = [...STEPS.map((s) => s[0]), end];
+  q(".next").onclick = () => { setPlay(false); setT(stops.find((e) => e > t) ?? end); };
+  q(".prev").onclick = () => { setPlay(false); setT(stops.findLast((e) => e < t) ?? 0); };
   root.querySelectorAll("[data-speed]").forEach((b) => b.onclick = () => { speed = +b.dataset.speed; root.querySelectorAll("[data-speed]").forEach((x) => x.classList.toggle("on", x === b)); });
+  if (audio) q(".sound").textContent = "🔊 소리";
   q(".sound").onclick = () => { if (audio) { audio.close(); audio = null; } else audio = new AudioContext(); document.querySelectorAll(".sound").forEach((b) => b.textContent = audio ? "🔊 소리" : "🔇 소리"); };
   root.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { if (b.dataset.mode !== "in") { q(".explode").value = 0; explode(0); home(); } setMode(b.dataset.mode); });
   q(".close").onclick = () => pick(-1);

@@ -97,7 +97,7 @@ const STEPS = [
   [0, "① 물이 수수호에 차오르며 살대가 천천히 올라갑니다. (실제로는 몇 시간이 걸리는 과정을 줄였습니다)"],
   [4, "② 살대가 걸쇠를 밀어 작은 구슬이 떨어집니다."],
   [4.6, "③ 작은 구슬이 동통을 따라 굴러갑니다."],
-  [6.2, "④ 작은 구슬이 빗장을 풀어 큰 구슬이 단통으로 떨어집니다. 약한 신호가 큰 힘이 됩니다."],
+  [6.2, "④ 작은 구슬이 빗장을 풀어 큰 구슬이 단통으로 떨어집니다. 큰 구슬은 떨어지면서 중력 위치 에너지를 잃고 운동 에너지를 얻습니다."],
   [7.4, "⑤ 큰 구슬이 기시를 눌러 올림대가 오르고, 동시에 쇠줄이 당겨집니다."],
   [8, "⑥ 인형의 팔이 움직여 종을 칩니다. 통의 문짝이 열립니다."],
   [9, "⑦ 쇠공이 빠져나가 횡목이 기울고, 팻말 인형이 내려옵니다."],
@@ -107,6 +107,7 @@ function apply(t) {
   const level = 1.2 + 1.8 * seg(t, 0, 4);
   water.scale.y = level; water.position.y = 0.12 + level / 2;
   floatG.position.y = level + 0.2;
+  stream.visible = t < 4;
   const top = 4.6 - level; stream.scale.y = top; stream.position.y = level + top / 2;
   latch.rotation.z = -1.1 * seg(t, 3.9, 4.15);
   const tip2 = 0.9 * seg(t, 6.2, 6.45), c = Math.cos(tip2), sn = Math.sin(tip2);

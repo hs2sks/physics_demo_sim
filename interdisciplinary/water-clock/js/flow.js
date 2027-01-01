@@ -8,11 +8,16 @@ export function flowTab() {
   const hAt = (t, { d, h0, cd }) => Math.max(0, Math.sqrt(h0) - kOf(d, cd) * t) ** 2;
   const tEnd = (p) => Math.sqrt(p.h0) / kOf(p.d, p.cd);
   let t = 0, playing = false, raf = 0, last = 0, virt = [];
-  const real = JSON.parse(localStorage.getItem("waterclock-real") || "[]");
+  let real = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem("waterclock-real") || "[]");
+    if (Array.isArray(saved)) real = saved.slice(0, 8);
+  } catch { /* 저장소를 사용할 수 없으면 메모리에서만 측정한다. */ }
   const fit = (rows) => { if (rows.length < 3) return null; const xs = rows.map((r) => r[0]), ys = rows.map((r) => Math.sqrt(r[1])), n = xs.length;
     const mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n;
-    const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0); if (!sxx) return null;
+    const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0); if (!sxx || !Number.isFinite(sxx)) return null;
     const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sxx;
+    if (!Number.isFinite(slope / kOf(v().d, 1))) return null;
     return { slope, b: my - slope * mx, cd: -slope / kOf(v().d, 1) }; };
 
   function tanks() {
@@ -33,20 +38,21 @@ export function flowTab() {
     $("#flowinfo").textContent = `t = ${t.toFixed(0)} s / 다 비는 데 ${T.toFixed(0)} s · 처음 유량 ${q0.toFixed(2)} mL/s · 지금 유량 ${(2 * k * Math.sqrt(h) * area).toFixed(2)} mL/s`;
   }
   function graph(id, ylab, f, ymax, series) {
-    const c = $(id), x = c.getContext("2d"), p = v(), late = Math.max(0, ...series[1][0].map((r) => r[0])), T = Math.max(tEnd(p), late), L = 44, B = c.height - 30, W = c.width - L - 10, H = B - 10;
+    const c = $(id), x = c.getContext("2d"), p = v(), late = Math.max(0, ...series[1][0].map((r) => r[0])), T = Math.max(tEnd(p), late), L = 66, B = c.height - 30, W = c.width - L - 10, H = B - 10;
     const X = (s) => L + s / T * W, Y = (y) => B - y / ymax * H;
     x.clearRect(0, 0, c.width, c.height); x.font = "13px system-ui"; x.strokeStyle = "#94a3b8"; x.lineWidth = 1; x.fillStyle = "#111";
-    x.strokeRect(L, 10, W, H); x.textAlign = "right"; x.fillText(ylab, L - 4, 22); x.fillText(ymax.toFixed(0), L - 4, 38); x.fillText("0", L - 4, B); x.fillText(`t (s) ${T.toFixed(0)}`, L + W, B + 20);
-    x.strokeStyle = "#334155"; x.lineWidth = 2; x.beginPath(); for (let i = 0; i <= 100; i++) { const s = T * i / 100, y = Y(f(hAt(s, p))); i ? x.lineTo(X(s), y) : x.moveTo(X(s), y); } x.stroke();
+    x.strokeRect(L, 10, W, H); x.textAlign = "right"; x.fillText(ylab, L - 4, 22); x.fillText(+ymax.toFixed(2), L - 4, 38); x.fillText("0", L - 4, B); x.fillText(`t (s) ${T.toFixed(0)}`, L + W, B + 20);
+    x.strokeStyle = "#334155"; x.lineWidth = 2; x.beginPath(); for (let i = 0; i <= 100; i++) { const s = T * (i / 100), y = Y(f(hAt(s, p))); i ? x.lineTo(X(s), y) : x.moveTo(X(s), y); } x.stroke();
     for (const [rows, color] of series) { x.fillStyle = color; for (const [s, h] of rows) { x.beginPath(); x.arc(X(s), Y(f(h)), 4, 0, 7); x.fill(); } }
     x.strokeStyle = "#dc2626"; x.beginPath(); x.moveTo(X(t), 10); x.lineTo(X(t), B); x.stroke();
   }
   function paint() {
     const p = v(); $("#holev").textContent = (p.d * 10).toFixed(1); $("#tankdv").textContent = D(); $("#h0v").textContent = p.h0;
     tanks();
-    const rows = real.filter((r) => r[0] >= 0 && r[1] >= 0);
-    for (const [id, lab, f, max] of [["#gh", "h (cm)", (h) => h, 30], ["#gr", "√h", Math.sqrt, Math.sqrt(30)]]) graph(id, lab, f, max, [[virt, "#2563eb"], [rows, "#ea580c"]]);
-    const say = (name, r) => { const m = fit(r); return m ? `${name}: 기울기 ${m.slope.toFixed(5)} → Cd ≈ ${m.cd.toFixed(2)}` : `${name}: 점이 3개 이상 필요`; };
+    const rows = real.filter((r) => Array.isArray(r) && r.length === 2 && r.every((x) => Number.isFinite(x) && x >= 0));
+    const height = Math.max(30, ...rows.map((r) => r[1]), ...virt.map((r) => r[1]));
+    for (const [id, lab, f, max] of [["#gh", "h (cm)", (h) => h, height], ["#gr", "√h (√cm)", Math.sqrt, Math.sqrt(height)]]) graph(id, lab, f, max, [[virt, "#2563eb"], [rows, "#ea580c"]]);
+    const say = (name, r) => { const m = fit(r); return m ? `${name}: 기울기 ${m.slope.toFixed(5)} √cm/s → Cd ≈ ${m.cd.toFixed(2)}` : `${name}: ${r.length < 3 ? "점이 3개 이상 필요" : "시간의 차이와 입력 범위를 확인하세요"}`; };
     $("#fit").textContent = `${say("실제(주황)", rows)} · ${say("가상(파랑)", virt)}`;
   }
   const setPlay = (on) => { playing = on; $("#flowplay").textContent = on ? "⏸ 멈춤" : "▶ 흘리기"; };
@@ -60,10 +66,10 @@ export function flowTab() {
   const body = $("#realbody");
   for (let i = 0; i < 8; i++) { const tr = document.createElement("tr");
     for (const j of [0, 1]) { const td = document.createElement("td"), inp = document.createElement("input"); inp.type = "number"; inp.min = 0; inp.step = "any"; inp.setAttribute("aria-label", `${i + 1}번 ${j ? "높이 cm" : "시간 s"}`);
-      inp.value = real[i]?.[j] ?? ""; inp.oninput = () => { const [a, b] = tr.querySelectorAll("input"); real[i] = a.value === "" || b.value === "" ? null : [+a.value, +b.value]; for (let k = 0; k < 8; k++) real[k] ??= [-1, -1]; localStorage.setItem("waterclock-real", JSON.stringify(real)); paint(); };
+      inp.value = real[i]?.[j] ?? ""; inp.oninput = () => { const [a, b] = tr.querySelectorAll("input"); real[i] = a.value === "" || b.value === "" ? null : [+a.value, +b.value]; for (let k = 0; k < 8; k++) real[k] ??= [-1, -1]; try { localStorage.setItem("waterclock-real", JSON.stringify(real)); } catch { /* 저장 불가 */ } paint(); };
       if (inp.value === "-1") inp.value = ""; td.append(inp); tr.append(td); }
     body.append(tr); }
-  $("#clear").onclick = () => { real.length = 0; localStorage.removeItem("waterclock-real"); body.querySelectorAll("input").forEach((e) => e.value = ""); paint(); };
+  $("#clear").onclick = () => { real.length = 0; try { localStorage.removeItem("waterclock-real"); } catch { /* 저장 불가 */ } body.querySelectorAll("input").forEach((e) => e.value = ""); paint(); };
   paint();
   window.__flow = { tEnd: () => tEnd(v()), hAt: (s) => hAt(s, v()), fit, k: (d, cd) => kOf(d, cd) };
   return { start: () => raf = requestAnimationFrame(loop), stop: () => { setPlay(false); cancelAnimationFrame(raf); } };

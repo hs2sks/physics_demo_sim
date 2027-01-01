@@ -528,7 +528,7 @@
 
   document.addEventListener('visibilitychange', () => { if (document.hidden && g && !g.over && $('scr-play').classList.contains('active')) setPause(true); });
   document.addEventListener('keydown', e => {                         // PC 단축키
-    if (!g || !$('scr-play').classList.contains('active') || e.target.tagName === 'INPUT') return;
+    if (!g || !$('modal').hidden || !$('scr-play').classList.contains('active') || e.target.tagName === 'INPUT') return;
     if (e.key === ' ' || e.key === 'p' || e.key === 'P') { e.preventDefault(); setPause(!paused); }
     else if (e.key === 'n' || e.key === 'N') startWaveNow();
     else if (e.key === 'a' || e.key === 'A') $('btn-auto').click();

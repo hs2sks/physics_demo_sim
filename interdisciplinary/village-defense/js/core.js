@@ -188,10 +188,10 @@
     g.useSkill = (id, px, py) => {
       const d = TD.BSKILL[id]; if (!d || g.over) return '';
       if ((g.cdSkill[id] || 0) > 0) return `재사용까지 ${Math.ceil(g.cdSkill[id])}초`;
-      const alive = g.enemies.filter(e => e.alive), pc = e => e.def.boss ? 0.08 : 1;
+      const alive = g.enemies.filter(e => e.alive), pc = e => e.def.boss ? 0.08 : 0.5;
       if (id === 'bolt') {
         if (!alive.length) return '적이 없어요';
-        alive.sort((a, b) => a.rem - b.rem).slice(0, 5).forEach(e => { hurt(e, e.maxhp * 0.5 * pc(e), 'bolt'); g.fx.push({ k: 'bolt', x: e.x, y: e.y, t: 0 }); }); E('boom');
+        alive.sort((a, b) => a.rem - b.rem).slice(0, 5).forEach(e => { hurt(e, e.maxhp * pc(e), 'bolt'); g.fx.push({ k: 'bolt', x: e.x, y: e.y, t: 0 }); }); E('boom');
       } else if (id === 'meteor') {
         if (px == null) return '떨어뜨릴 곳을 골라요'; g.sk.push({ t: 0.9, x: px, y: py });
       } else if (id === 'freeze') {
@@ -294,7 +294,7 @@
           for (const e of g.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - px, e.y - py) <= s.rad) {
             hurt(e, s.dmg, 'direct', t);
             if (e.alive) {
-              let back = s.J / e.def.mass;           // 충격량 J → 밀린 거리 = J/질량(벽에 닿으면 멈춤)
+              let back = s.J / e.def.mass;           // 게임에서 속도 변화에 비례하도록 정한 이동 거리(벽에 닿으면 멈춤)
               while (back > 0) { const k = Math.min(4, back), nx = e.x - e.hx * k, ny = e.y - e.hy * k, [qx, qy] = cellOf(nx, ny);
                 if (qx < 0 || qy < 0 || qx >= COLS || qy >= ROWS || g.blocked.has(key(qx, qy))) break; e.x = nx; e.y = ny; back -= k; }
               const [qx, qy] = cellOf(e.x, e.y); e.cx = qx; e.cy = qy; const n = nextCell(qx, qy, g.field); if (n) { e.tx = n[0]; e.ty = n[1]; } else e.tx = null;
@@ -360,7 +360,7 @@
     g.goalMet = () => { const go = st.goal; if (!go) return false;
       if (go.t === 'walls') return g.stats.walls <= go.max;
       if (go.t === 'noType') return !g.stats.built[go.type];
-      if (go.t === 'noLeak') return g.lives === g.maxLives;
+      if (go.t === 'noLeak') return g.lives === g.maxLives && !g.healUses;
       return false; };
     g.stars = () => (g.over !== 'win' ? 0 : 1 + (g.lives >= Math.ceil(g.maxLives * 0.6) ? 1 : 0) + (g.goalMet() ? 1 : 0));
     g.score = () => g.lives * 100 + g.gold + g.kills * 5;

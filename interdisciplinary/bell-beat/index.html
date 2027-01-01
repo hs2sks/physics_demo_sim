@@ -176,7 +176,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas id="chartCanvas" aria-label="실험 그래프" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -395,8 +395,9 @@ const narrowOf = api => api.height > api.width;
 function view(api) { const n = narrowOf(api), W = n ? 420 : 1000, H = n ? 970 : 440, k = Math.min(api.width / W, api.height / H); return { n, k, ox: (api.width - W * k) / 2, oy: (api.height - H * k) / 2 }; }
 function txt(ctx, s, x, y, col, px, al) { ctx.font = `600 ${px || 15}px sans-serif`; ctx.fillStyle = col || COL.text; ctx.textAlign = al || 'left'; ctx.fillText(s, x, y); ctx.textAlign = 'left'; }
 function draw(api) {
-  const ctx = api.ctx, P = api.P, v = view(api), T = TONE[P.tone], n = T.n, s = +P.strike, l = +P.listen, df = P.asym === 'on' ? T.f2 - T.f1 : 0, [a1, a2] = amps(n, s, l), t = S.t;
+  const ctx = api.ctx, P = api.P, v = view(api), T = TONE[P.tone], n = T.n, s = +P.strike, l = +P.listen, df = P.asym === 'on' ? T.f2 - T.f1 : 0, [a1, a2] = amps(n, s, l);
   const key = [P.tone, P.strike, P.listen, P.asym, P.pitch].join('|'); if (key !== S.key) { if (S.key) { stopSound(); S.t = 0; } S.key = key; }
+  const t = S.t;
   ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, api.width, api.height); ctx.save(); ctx.translate(v.ox, v.oy); ctx.scale(v.k, v.k);
   // 사진
   const [px, py, pw] = v.n ? [90, 16, 240] : [16, 36, 260];
@@ -425,11 +426,11 @@ function draw(api) {
   txt(ctx, '두 진동의 크기(듣는 곳에서)', gx, gy, COL.text, 14);
   [[a1, T.f1, COL.a], [a2, T.f1 + df, COL.b]].forEach(([a, f, col], i) => { ctx.fillStyle = col; ctx.fillRect(gx, gy + 14 + i * 26, Math.abs(a) * (gw - 110), 14); txt(ctx, `${f.toFixed(2)} Hz`, gx + gw, gy + 26 + i * 26, col, 14, 'right'); });
   const y0 = gy + (v.n ? 195 : 215), hh = v.n ? 100 : 120, X = u => gx + u / span * gw, E = u => envelope(a1, a2, df, u) * Math.exp(-u / TAU);
-  txt(ctx, '귀에 들리는 소리의 크기 (20초)', gx, y0 - hh - 12, COL.text, 14);
+  txt(ctx, '합성파의 상대 진폭 (20초)', gx, y0 - hh - 12, COL.text, 14);
   ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; [0, 5, 10, 15, 20].forEach(u => { ctx.beginPath(); ctx.moveTo(X(u), y0 - hh); ctx.lineTo(X(u), y0); ctx.stroke(); txt(ctx, u + '초', X(u), y0 + 18, COL.dim, 12, 'center'); });
   ctx.strokeStyle = COL.on; ctx.lineWidth = 2.5; ctx.beginPath(); for (let i = 0; i <= 400; i++) { const u = i * span / 400, y = y0 - E(u) * hh; i ? ctx.lineTo(X(u), y) : ctx.moveTo(X(u), y); } ctx.stroke();
   const tt = Math.min(t, span); ctx.fillStyle = COL.b; ctx.beginPath(); ctx.arc(X(tt), y0 - E(tt) * hh, 6, 0, 7); ctx.fill();
-  const beats = df && Math.min(Math.abs(a1), Math.abs(a2)) > 0.02;
+  const beats = df && Math.min(Math.abs(a1), Math.abs(a2)) > 1e-12;
   txt(ctx, beats ? `웅— 웅— 주기 ${(1 / df).toFixed(1)}초` : '맥놀이 없음', gx + gw / 2, y0 + 44, beats ? COL.on : COL.b, 18, 'center');
   txt(ctx, P.pitch === 'up' ? '소리는 듣기 쉽게 두 음 모두 +400 Hz' : '원래 높이: 작은 스피커로는 낮은 음이 안 들릴 수 있음', gx + gw / 2, y0 + 66, COL.dim, 12, 'center');
   ctx.restore();
@@ -453,7 +454,7 @@ const SIM = {
   reset(api) { stopSound(); S.t = 0; api.setPlaying(false); api.refresh(); },
   update(api) { draw(api); },
   frame(api, dt) {
-    const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (playing === false) { stopSound(); return; }
+    const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (playing === false) return;
     S.t += Math.min(dt, 1 / 20); draw(api);
   },
   tests() {
@@ -570,6 +571,7 @@ const SIM = {
       if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
     } else {
       api.canvas = document.createElement("canvas");
+      api.canvas.setAttribute("aria-label", "범종의 떨림과 맥놀이 그래프, 치고 듣기");
       if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
       wrap.insertBefore(api.canvas, wrap.firstChild);
       api.ctx = api.canvas.getContext("2d");
@@ -699,7 +701,7 @@ const SIM = {
       row.className = "controls-row";
       const play = document.createElement("button");
       play.id = "playBtn"; play.className = "primary";
-      play.addEventListener("click", () => { ui.playing = !ui.playing; updatePlayButton(); });
+      play.addEventListener("click", () => { ui.playing = !ui.playing; if (nodes) { if (ui.playing) AC.resume(); else AC.suspend(); } updatePlayButton(); });
       const reset = document.createElement("button");
       reset.textContent = "↺ 리셋";
       reset.addEventListener("click", () => { ui.playing = false; updatePlayButton(); call("reset"); call("update"); });

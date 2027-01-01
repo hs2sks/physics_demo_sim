@@ -176,7 +176,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas id="chartCanvas" aria-label="실험 결과 그래프" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -249,7 +249,7 @@ const WS_CONFIG = {
     "t"
    ],
    "misconception_title": "반감기가 두 번 지나면 모두 없어진다?",
-   "misconception": "절반의 절반이 남으므로 25%입니다. 매번 '남아 있는 것'의 절반이 변합니다.",
+   "misconception": "이론상 평균 25%가 남습니다. 남은 원자마다 다음 반감기 동안 붕괴할 확률은 50%입니다.",
    "formula": [
     {
      "eq_html": "N = N<sub>0<\/sub> (1/2)<sup>t/T<\/sup>",
@@ -394,8 +394,8 @@ const WS_CONFIG = {
    "misconception": "탄소 연대(BP)는 일정한 대기를 가정한 값입니다. 보정 곡선을 거쳐야 달력 연도가 됩니다.",
    "formula": [
     {
-     "eq_html": "P(해) ∝ exp(−(측정값 − 곡선(해))² / 2σ²)",
-     "text_html": "σ² = 측정 오차² + 곡선 오차². 확률이 큰 해부터 모아 95% 범위를 정합니다."
+     "eq_html": "P(해) ∝ exp(−(측정값 − 곡선(해))² / (2σ²)) / σ",
+     "text_html": "σ² = 측정 오차² + 해당 연도의 곡선 오차². 확률이 큰 해부터 모아 95% 범위를 정합니다."
     }
    ]
   }
@@ -503,7 +503,7 @@ const DRAW = {
     photo(ctx, narrow ? 90 : 750, narrow ? 740 : 70, narrow ? 140 : 230);
     ctx.restore();
     api.setReadout([['지난 시간', `${Math.round(t)}년`], ['남은 원자', `${left} / 400`], ['이론값', `${(400 * fraction(t)).toFixed(0)}개`]]);
-    api.setNote('원자 하나가 언제 변할지는 알 수 없고, 많은 원자의 절반이 5730년마다 변합니다.');
+    api.setNote('원자 하나가 언제 변할지는 알 수 없고, 5730년마다 남은 원자의 평균 절반이 붕괴합니다.');
   },
   measure(api) {
     const { ctx, narrow } = begin(api), k = api.P.sample, n = +api.P.n, age = ageOf(k), sg = countSigma(n), prog = Math.min(1, S.t / 3), seen = Math.round(n * prog);
@@ -538,10 +538,10 @@ const DRAW = {
     line(ctx, CURVE.map((v, i) => [X(Y0 + i * 5), Y(v)]), COL.line, 2.5);
     txt(ctx, `측정 ${age} ± ${err} BP`, x + w, Y(age + err) - 6, COL.warm, 14, 'right');
     const base = y + h + 110, max = Math.max(...c.p);
-    for (let i = 0; i < c.p.length; i += 2) { ctx.fillStyle = c.keep[i] ? COL.on : COL.off; const hh = c.p[i] / max * 70; ctx.fillRect(X(Y0 + i), base - hh, w / 675 + 0.6, hh); }
+    for (let i = 0; i < c.p.length; i++) { ctx.fillStyle = c.keep[i] ? COL.on : COL.off; const hh = c.p[i] / max * 70; ctx.fillRect(X(Y0 + i), base - hh, w / c.p.length + 0.3, hh); }
     [700, 900, 1100, 1300, 1500, 1700, 1900].forEach(v => txt(ctx, String(v), X(v), base + 18, COL.dim, 12, 'center'));
     txt(ctx, '아래: 재료 식물이 탄소 흡수를 멈춘 해(서기)의 확률', x, y + h + 30, COL.dim, 13);
-    const rows = c.seg.filter(s => s[1] - s[0] >= 2), label = rows.map(s => `${s[0]}~${s[1]}년`);
+    const rows = c.seg, label = rows.map(s => s[0] === s[1] ? `${s[0]}년` : `${s[0]}~${s[1]}년`);
     const sx = narrow ? 30 : 750, sy = narrow ? 638 : 50;
     txt(ctx, SAMPLE[k].name, sx, sy, COL.text, 16); txt(ctx, '95% 범위', sx, sy + 28, COL.on, 15);
     label.slice(0, 6).forEach((s, i) => txt(ctx, s, sx, sy + 54 + i * 24, COL.text, 16));
@@ -557,13 +557,13 @@ const SIM = {
     if (!S.photo && !S.loading) { S.loading = 1; const im = new Image(); im.onload = () => { S.photo = im; api.refresh(); }; im.src = PHOTO; }
   },
   enter(api) { S.t = 0; S.key = ''; api.setPlaying(api.scenario.id === 'measure'); },
-  reset(api) { S.t = 0; if (api.scenario.id === 'decay') { api.setParam('t', 0); api.setPlaying(false); } else api.setPlaying(api.scenario.id === 'measure'); api.refresh(); },
+  reset(api) { S.t = 0; if (api.scenario.id === 'decay') { S.years = 0; api.setParam('t', 0); api.setPlaying(false); } else api.setPlaying(api.scenario.id === 'measure'); api.refresh(); },
   update(api) { if (api.scenario.id === 'measure') { const key = api.P.sample + api.P.n; if (key !== S.key) { S.key = key; S.t = 0; api.setPlaying(true); } } DRAW[api.scenario.id](api); },
   frame(api, dt) {
     const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (playing === false) return;
     dt = Math.min(dt, 1 / 20);
     if (api.scenario.id === 'decay') {                             // 화면 주사율과 무관하게 1초에 1500년. 슬라이더를 옮겼으면 거기서 이어 간다
-      if (Math.abs(+api.P.t - S.years) > 60) S.years = +api.P.t;
+      if (+api.P.t !== Math.round(S.years / 100) * 100) S.years = +api.P.t;
       S.years = Math.min(30000, S.years + dt * 1500); api.setParam('t', Math.round(S.years / 100) * 100); if (S.years >= 30000) api.setPlaying(false);
     }
     else if (api.scenario.id === 'measure') S.t += dt;
@@ -687,6 +687,7 @@ const SIM = {
       if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
     } else {
       api.canvas = document.createElement("canvas");
+      api.canvas.setAttribute("aria-label", "탄소-14 붕괴와 연대 측정 및 보정");
       if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
       wrap.insertBefore(api.canvas, wrap.firstChild);
       api.ctx = api.canvas.getContext("2d");

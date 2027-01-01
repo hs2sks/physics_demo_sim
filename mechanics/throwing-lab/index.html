@@ -51,6 +51,7 @@ details{background:#16203a;border-radius:10px;padding:6px 10px;margin:8px 0}
     <div class="row">
       <button id="play">▶ 던지기</button>
       <button id="slow" aria-pressed="false">0.5배속</button>
+      <button id="view" aria-pressed="false">🎥 투포환 시점</button>
       <span id="techs" class="row" role="group" aria-label="던지는 방법"></span>
     </div>
     <div class="row">
@@ -78,6 +79,7 @@ details{background:#16203a;border-radius:10px;padding:6px 10px;margin:8px 0}
     <div class="row">
       <button id="jplay">▶ 던지기</button>
       <button id="jslow" aria-pressed="false">0.5배속</button>
+      <button id="jview" aria-pressed="false">🎥 창 시점</button>
       <label>놓는 속력 <input id="jv" type="range" min="20" max="31" step="0.5" value="28"><output></output></label>
       <label>놓는 각도 <input id="jang" type="range" min="28" max="42" step="1" value="35"><output></output></label>
       <label>창이 향한 각 <input id="jatt" type="range" min="20" max="50" step="1" value="35"><output></output></label>
@@ -975,12 +977,52 @@ function poseJav(h, t, angle, att, v) {
   const a = att * R3D_D;
   return { legMiss: Math.max(legs.legR, legs.legL) * K_BODY, grip: t <= J_TR ? palm.multiplyScalar(K_BODY).toArray() : null, n: [Math.cos(a), Math.sin(a), 0], miss: miss * K_BODY, k };
 }
+/* 던진 물체 시점: 물체 바로 뒤에서 함께 날아가며 본다. figure3d 의 장면을 그대로 쓰고 카메라·그리개만 따로 둔다. */
+const POV = { extras: [], r: null, cam: null };
+/* f.add 로 넣은 것을 적어 둔다(시점 화면에서 무엇을 보일지 직접 고르기 위해) */
+function povAdd(f, obj) { f.add(obj); POV.extras.push(obj); return obj; }
+/* 잔디 경기장: 중심 cx, 거리 0 이 되는 반지름 r0, 눈금 step(m), 끝 far(m), 낙하 구역 각(°) */
+function povField(THREE, cx, r0, step, far, sector) {
+  const g = new THREE.Group(), white = new THREE.MeshBasicMaterial({ color: 0xf4f7fb }), half = sector / 2 * Math.PI / 180;
+  const flat = (geo, m, y) => { const o = new THREE.Mesh(geo, m); o.rotation.x = -Math.PI / 2; o.position.set(cx, y, 0); g.add(o); return o; };
+  const tex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const grass = tex(64, 64, x => { x.fillStyle = '#3f7d46'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#468a4e'; x.fillRect(0, 0, 32, 64); }); grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set((far + 60) / 10, 12);
+  flat(new THREE.PlaneGeometry(far + 60, 120), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 }), -0.004).position.x = cx + (far + 60) / 2 - 30;
+  for (let d = step; d <= far; d += step) {
+    flat(new THREE.RingGeometry(r0 + d - 0.06, r0 + d + 0.06, 48, 1, -half, 2 * half), white, 0.003);
+    const label = flat(new THREE.PlaneGeometry(step * 0.5, step * 0.25), new THREE.MeshBasicMaterial({ map: tex(256, 128, x => { x.fillStyle = '#fff'; x.font = 'bold 90px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(d + ' m', 128, 64); }), transparent: true }), 0.006);
+    const a = half + step * 0.16 / (r0 + d); label.position.set(cx + (r0 + d) * Math.cos(a), 0.006, (r0 + d) * Math.sin(a)); label.rotation.z = -Math.PI / 2;   // 날아가는 쪽에서 읽히게
+  }
+  [-half, half].forEach(a => { const o = flat(new THREE.PlaneGeometry(far, 0.1), white, 0.004); o.rotation.z = -a; o.position.set(cx + (r0 + far / 2) * Math.cos(a), 0.004, (r0 + far / 2) * Math.sin(a)); });
+  return g;
+}
+/* ctx(w×h)에 그린다. at = 물체 위치, dir = 바라보는 방향(단위벡터), back·up = 물체 뒤·위로 떨어진 거리(m). blend 0→1 = 손에 있을 때의 옆 뒤 자리에서 물체 뒤로 */
+function povDraw(THREE, ctx, w, h, { at, dir, back, up, blend, show, lines, ends = [] }) {
+  if (!POV.r) { POV.r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); POV.r.setPixelRatio(1); POV.r.toneMapping = THREE.ACESFilmicToneMapping; POV.cam = new THREE.PerspectiveCamera(55, 2, 0.2, 600); }
+  const k = Math.min(2, ctx.getTransform().a || 1), pw = Math.round(w * k), ph = Math.round(h * k), V = a => new THREE.Vector3(...a);
+  if (POV.r.domElement.width !== pw || POV.r.domElement.height !== ph) POV.r.setSize(pw, ph, false);
+  const P = V(at), D = V(dir).normalize(), tilt = Math.asin(D.y) * 0.4, A = new THREE.Vector3(D.x, 0, D.z).normalize().multiplyScalar(Math.cos(tilt)).setY(Math.sin(tilt));   // 시선은 물체의 0.4배만 기울여 지평선이 보이게
+  const upv = new THREE.Vector3(0, 1, 0).addScaledVector(A, -A.y).normalize();
+  const behind = P.clone().addScaledVector(A, -back).addScaledVector(upv, up), side = P.clone().add(new THREE.Vector3(-back * 0.9, up * 1.6, back * 0.75)), u = smooth(Math.max(0, Math.min(1, blend)));
+  const pos = side.lerp(behind, u); pos.y = Math.max(0.2, pos.y);
+  const look = P.clone().lerp(P.clone().addScaledVector(A, 8), u);
+  POV.cam.aspect = w / h; POV.cam.position.copy(pos); POV.cam.up.set(0, 1, 0); POV.cam.lookAt(look); POV.cam.updateProjectionMatrix();
+  POV.extras.forEach(e => { e.visible = show.includes(e); });
+  const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#5b8fd6'); sky.addColorStop(1, '#cfe2f7'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+  const scene = show[0].parent; const floor = scene.children.filter(o => o.isMesh && o.geometry.parameters?.width === 60);   // 공통 마루는 잔디를 가려 이 화면에서만 끈다
+  floor.forEach(o => { o.visible = false; }); POV.r.render(scene, POV.cam); floor.forEach(o => { o.visible = true; }); ctx.drawImage(POV.r.domElement, 0, 0, pw, ph, 0, 0, w, h);
+  POV.extras.forEach(e => { e.visible = false; });
+  ctx.font = '13px system-ui'; ctx.textAlign = 'left'; lines.forEach((s, i) => { const y = 18 + i * 18, tw = ctx.measureText(s).width; ctx.fillStyle = 'rgba(10,16,32,.62)'; ctx.fillRect(6, y - 13, tw + 12, 17); ctx.fillStyle = '#fff'; ctx.fillText(s, 12, y); });
+  const pj = v => { const q = v.clone().project(POV.cam); return { x: q.x, y: q.y, z: q.z }; };
+  const flatF = new THREE.Vector3(); POV.cam.getWorldDirection(flatF).setY(0).normalize();
+  POV.last = { ...pj(P), at: [P.x, P.y, P.z], horizon: pj(POV.cam.position.clone().addScaledVector(flatF, 500)).y, ends: ends.map(e => pj(V(e))) };   // 점검용: 물체가 화면 안에 있는가
+}
 
 </script>
 <script>
 (() => {
 const $ = s => document.querySelector(s), cv3 = $('#cv3'), side = $('#side'), graph = $('#graph');
-const st = { mode: 0, tech: 'spin', t: 0, playing: false, rate: 1, seen: false };
+const st = { mode: 0, tech: 'spin', t: 0, playing: false, rate: 1, seen: false, pov: false };
 const MODES = ['① 속력이 일정하다면', '② 사람이 던진다면', '③ 회전'];
 const val = id => +$('#' + id).value, P = () => ATHLETES[+$('#who').value];
 const STOP = CIRCLE_R, relX = () => releasePoint(C.h).pos[0];
@@ -1120,19 +1162,20 @@ function init3d(THREE) {
     [-1, 1].forEach(q => { const a = q * 34.92 / 2 * Math.PI / 180, l = 8, b = new T.Mesh(new T.PlaneGeometry(l, 0.05), m); b.rotation.set(-Math.PI / 2, 0, -a); b.position.set((CIRCLE_R + l / 2) * Math.cos(a), 0.003, (CIRCLE_R + l / 2) * Math.sin(a)); grp.add(b); });
   };
   const f = f3dCreate(THREE, { floor: [215, 8, 45], court: [12, 8], people: 0 });
-  deco(THREE, shotDeco); f.add(shotDeco);
-  const h = r3dHuman(THREE, { outfit: 'sport', shirt: '#d64545' }); f.add(h.group);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(SHOT.r, 28, 20), new THREE.MeshStandardMaterial({ color: 0xb8c0cc, metalness: 0.75, roughness: 0.3 })); ball.castShadow = true; f.add(ball);
+  deco(THREE, shotDeco); povAdd(f, shotDeco); const field = povAdd(f, povField(THREE, 0, CIRCLE_R, 5, 30, 34.92));
+  const h = r3dHuman(THREE, { outfit: 'sport', shirt: '#d64545' }); povAdd(f, h.group);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(SHOT.r, 28, 20), new THREE.MeshStandardMaterial({ color: 0xb8c0cc, metalness: 0.75, roughness: 0.3 })); ball.castShadow = true; povAdd(f, ball);
   const mark = new THREE.Mesh(new THREE.TorusGeometry(SHOT.r * 1.005, 0.007, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffd75e })); mark.rotation.y = Math.PI / 2; ball.add(mark);   // 띠를 세워야 자전(z축)이 보인다
-  three = { f, h, ball, shotDeco };
+  three = { f, h, ball, shotDeco, field, THREE };
   for (const k of ['glide', 'spin']) { path[k] = []; for (let i = 0; i <= 90; i++) { const r = poseShot(h, k, relTime(k) * i / 90, 2.1, 35, 12), a = h.rig.world('pelvis'); path[k].push([r.C[0], r.C[2], a.x, a.z]); } }
-  f3dDrag(cv3, cam, draw);
+  f3dDrag(cv3, cam, draw, () => !st.pov);
   window.__three = { f, h, THREE }; dispatchEvent(new Event('three-ready'));
   draw();
 }
 function draw3d() {
   const [g, w, h] = fit(cv3);
   if (!three) { g.fillStyle = '#a9b6d4'; g.font = '14px system-ui'; g.textAlign = 'center'; g.fillText('3D 화면을 준비하는 중입니다.', w / 2, h / 2 - 10); g.fillText('(3D를 쓸 수 없으면 그래프와 궤적만 보입니다)', w / 2, h / 2 + 12); return; }
+  if (st.pov) return drawPov(g, w, h);
   const T = three.f.stage(g, 0, 0, w, h, { cx: 0.15, w: 3.1, ym: 2.75, az: cam.az, el: cam.el, originX: 0, keep: [[-1.1, 0], [1.3, 0]] }); if (!T) return;
   const r = poseShot(three.h, st.tech, Math.min(st.t, endTime(st.tech)), C.h, C.a, C.v);
   three.sh = three.h.sh;
@@ -1141,6 +1184,14 @@ function draw3d() {
   if (st.t <= tr()) { three.ball.position.set(...r.C); three.ball.rotation.set(0, 0, 0); }
   else { const ft = flightT(); let p = fl.pts.find(q => q[2] >= ft) || fl.pts[fl.pts.length - 1]; three.ball.position.set(relX() + p[0], p[1], 0.16); three.ball.rotation.z = st.mode === 2 ? 2 * Math.PI * val('spin') * Math.min(ft, fl.time) : 0; }
   T.render();
+}
+function drawPov(g, w, h) {
+  const r = poseShot(three.h, st.tech, Math.min(st.t, endTime(st.tech)), C.h, C.a, C.v); three.sh = three.h.sh;
+  const ft = Math.min(flightT(), fl.time), k = fl.pts.findIndex(q => q[2] >= ft), i = k < 0 ? fl.pts.length - 1 : Math.max(1, k), p = fl.pts[i], o = fl.pts[i - 1], flying = st.t > tr();
+  const at = flying ? [relX() + p[0], p[1], 0.16] : r.C, dir = flying ? [p[0] - o[0], p[1] - o[1], 0] : [Math.cos(C.a * Math.PI / 180), Math.sin(C.a * Math.PI / 180), 0];
+  three.ball.position.set(...at); three.ball.rotation.set(0, 0, flying && st.mode === 2 ? 2 * Math.PI * val('spin') * ft : 0);
+  povDraw(three.THREE, g, w, h, { at, dir, back: 0.75, up: 0.28, blend: (st.t - tr()) / 0.25, show: [three.h.group, three.ball, three.shotDeco, three.field],
+    lines: flying ? [`높이 ${at[1].toFixed(1)} m`, `발막음대부터 ${Math.max(0, at[0] - STOP).toFixed(1)} m`] : ['던지기 전'] });
 }
 function draw() { if ($('#shot').hidden) return; draw3d(); drawSide(); }
 let last = 0;
@@ -1154,6 +1205,7 @@ function loop(now) {
 const reset = () => { st.playing = false; st.t = 0; $('#play').textContent = '▶ 던지기'; };
 $('#reveal').onclick = () => { st.seen = true; update(); };
 $('#play').onclick = () => { if (!st.seen && st.mode === 0) { st.seen = true; update(); } if (st.playing) { st.playing = false; $('#play').textContent = '▶ 계속'; return; } if (st.t >= Math.max(endTime(st.tech), tr() + fl.time)) st.t = 0; st.playing = true; $('#play').textContent = '⏸ 멈춤'; last = performance.now(); requestAnimationFrame(loop); };
+$('#view').onclick = e => { st.pov = !st.pov; e.target.setAttribute('aria-pressed', st.pov); draw(); };
 $('#slow').onclick = e => { st.rate = st.rate === 1 ? 0.5 : 1; e.target.setAttribute('aria-pressed', st.rate < 1); };
 const group = (id, items, cur, on) => { const box = $('#' + id); items.forEach(([k, label]) => { const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.setAttribute('aria-pressed', k === cur); b.onclick = () => { box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); on(k); }; box.appendChild(b); }); };
 $('#sports').querySelectorAll('button').forEach(b => b.onclick = () => { const jav = b.dataset.s === 'jav'; $('#sports').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#shot').hidden = $('#modes').hidden = jav; $('#jav').hidden = $('#jmodes').hidden = !jav; reset(); update(); dispatchEvent(new Event('sport')); });
@@ -1171,7 +1223,7 @@ THREE_LOAD.then(init3d).catch(e => console.warn('3D를 불러오지 못했습니
 /* 창던지기 화면 */
 (() => {
 const $ = s => document.querySelector(s), cv = $('#jcv3'), side = $('#jside'), graph = $('#jgraph');
-const st = { mode: 0, t: 0, playing: false, rate: 1 }, val = id => +$('#' + id).value, X0 = J_REL[0], NEW_CG = 1.0, OLD_CG = 1.04;
+const st = { mode: 0, t: 0, playing: false, rate: 1, pov: false }, val = id => +$('#' + id).value, X0 = J_REL[0], NEW_CG = 1.0, OLD_CG = 1.04;
 let fl, vac, ref, nospin, C, three = null, body = [];
 function update() {
   if ($('#jav').hidden) return;
@@ -1289,20 +1341,22 @@ function init3d() {
   const { f, h, THREE } = window.__three, m = new THREE.MeshBasicMaterial({ color: 0xf4f7fb }), deco = new THREE.Group();
   const line = (l, x, z, w = 0.05) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(l, w), m); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.004, z); deco.add(p); };
   line(8, J_FOUL - 4, -2); line(8, J_FOUL - 4, 2);
-  const a = Math.asin(2 / 8), arc = new THREE.Mesh(new THREE.RingGeometry(8, 8.07, 40, 1, -a, 2 * a), m); arc.rotation.x = -Math.PI / 2; arc.position.set(J_FOUL - 8, 0.005, 0); deco.add(arc); f.add(deco);
+  const field = povAdd(f, povField(THREE, J_FOUL - 8, 8, 10, 100, 28.96));
+  const a = Math.asin(2 / 8), arc = new THREE.Mesh(new THREE.RingGeometry(8, 8.07, 40, 1, -a, 2 * a), m); arc.rotation.x = -Math.PI / 2; arc.position.set(J_FOUL - 8, 0.005, 0); deco.add(arc); povAdd(f, deco);
   const javelin = new THREE.Group(), N = J_SHAPE.map(([u, d]) => new THREE.Vector2(Math.max(0.002, d * MEN.D / 2), -u * MEN.L));
   const shaft = new THREE.Mesh(new THREE.LatheGeometry(N.slice().reverse(), 20), new THREE.MeshStandardMaterial({ color: 0xd9a830, metalness: 0.6, roughness: 0.35 })); shaft.position.y = NEW_CG; shaft.castShadow = true;
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.0165, 0.16, 20), new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.9 }));
   const band = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.5, 0.034), new THREE.MeshBasicMaterial({ color: 0x1d4fb8 })); band.position.set(0, 0.35, 0);
-  javelin.add(shaft, grip, band); f.add(javelin);
-  three = { f, h, THREE, deco, javelin };
+  javelin.add(shaft, grip, band); povAdd(f, javelin);
+  three = { f, h, THREE, deco, javelin, field };
   body = Array.from({ length: 101 }, (_, i) => { poseJav(h, J_END * i / 100, 35, 35, 28); const p = n => { const v = h.rig.world(n); return [v.x, v.z]; }; return { hl: p('hipL'), hr: p('hipR'), sl: p('shoulderL'), sr: p('shoulderR'), foot: p('ankleL') }; });
-  f3dDrag(cv, cam, draw); update();
+  f3dDrag(cv, cam, draw, () => !st.pov); update();
 }
 const cam = { az: -0.3, el: 0.16 };
 function draw3d() {
   const [g, w, h] = fit(cv);
   if (!three) { g.fillStyle = '#a9b6d4'; g.font = '14px system-ui'; g.textAlign = 'center'; g.fillText('3D 화면을 준비하는 중입니다.', w / 2, h / 2 - 10); g.fillText('(3D를 쓸 수 없으면 그래프와 궤적만 보입니다)', w / 2, h / 2 + 12); return; }
+  if (st.pov) return drawPov(g, w, h);
   const T = three.f.stage(g, 0, 0, w, h, { cx: -0.6, w: 4.4, ym: 2.9, az: cam.az, el: cam.el, originX: 0, keep: [[-2.6, 0], [1.0, 0]] }); if (!T) return;
   const r = poseJav(three.h, Math.min(st.t, J_END), C.angle, C.att, C.v), j = three.javelin, up = new three.THREE.Vector3(0, 1, 0);
   T.show(three.h.group); T.show(three.deco); T.show(j);
@@ -1311,6 +1365,13 @@ function draw3d() {
   else { const p = now(); j.position.set(X0 + p.x, p.y, J_REL[2] + p.z); n = p.n; }
   j.quaternion.setFromUnitVectors(up, new three.THREE.Vector3(...n)); j.rotateY(st.mode === 2 ? 2 * Math.PI * val('jspin') * flightT() / 20 : 0);
   T.render();
+}
+function drawPov(g, w, h) {
+  const r = poseJav(three.h, Math.min(st.t, J_END), C.angle, C.att, C.v), j = three.javelin, flying = st.t > J_TR, p = now();
+  const at = flying ? [X0 + p.x, p.y, J_REL[2] + p.z] : r.grip, n = flying ? p.n : r.n;
+  j.position.set(...at); j.quaternion.setFromUnitVectors(new three.THREE.Vector3(0, 1, 0), new three.THREE.Vector3(...n)); j.rotateY(st.mode === 2 ? 2 * Math.PI * val('jspin') * flightT() / 20 : 0);
+  povDraw(three.THREE, g, w, h, { at, dir: n, back: 4.2, up: 0.4, ends: [at.map((v, i) => v + n[i] * C.cg), at.map((v, i) => v - n[i] * (MEN.L - C.cg))], blend: (st.t - J_TR) / 0.3, show: [three.h.group, j, three.deco, three.field],
+    lines: flying ? [`높이 ${p.y.toFixed(1)} m · 창끝이 파울선부터 ${Math.max(0, at[0] + n[0] * C.cg - J_FOUL).toFixed(1)} m`, `창이 향한 각 ${p.pitch.toFixed(0)}° · 날아가는 방향 ${p.path.toFixed(0)}° · 받음각 ${p.aoa.toFixed(0)}°`] : ['던지기 전'] });
 }
 function draw() { if ($('#jav').hidden || !fl) return; draw3d(); drawBottom(); if (st.playing) drawGraph(); }
 let last = 0;
@@ -1322,6 +1383,7 @@ function loop(t) {
 }
 const reset = () => { st.playing = false; st.t = 0; $('#jplay').textContent = '▶ 던지기'; };
 $('#jplay').onclick = () => { if (st.playing) { st.playing = false; $('#jplay').textContent = '▶ 계속'; return; } if (st.t >= endT()) st.t = 0; st.playing = true; $('#jplay').textContent = '⏸ 멈춤'; last = performance.now(); requestAnimationFrame(loop); };
+$('#jview').onclick = e => { st.pov = !st.pov; e.target.setAttribute('aria-pressed', st.pov); draw(); };
 $('#jslow').onclick = e => { st.rate = st.rate === 1 ? 0.5 : 1; e.target.setAttribute('aria-pressed', st.rate < 1); };
 ['① 공기가 떠받친다', '② 1986년 규칙', '③ 회전'].forEach((label, i) => { const b = document.createElement('button'); b.textContent = label; b.dataset.k = i; b.setAttribute('aria-pressed', i === 0); b.onclick = () => { $('#jmodes').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); st.mode = i; reset(); update(); }; $('#jmodes').appendChild(b); });
 document.querySelectorAll('#jav input').forEach(e => e.addEventListener('input', () => { reset(); update(); }));

@@ -25,16 +25,17 @@ const LETTERS = {
     { q: '바람 없는 밤입니다. <b>구름 낀 밤</b>과 <b>맑은 밤</b>, 어느 아침이 더 추울까요?', opts: ['맑은 밤 다음 아침', '구름 낀 밤 다음 아침', '둘은 언제나 같다', '별이 안 보이는 밤 다음 아침'], why: '[사실] 구름은 땅이 내는 적외선을 흡수해 일부를 아래로 다시 보냅니다. 맑으면 그 몫이 적어 땅이 더 식습니다.' }
   ] }
 };
-const done = (G, ch) => G.flags['q.' + ch] != null;
+const done = (G, ch) => G.flags['q.' + ch] != null && G.flags['q.' + ch] <= LETTERS[ch].qs.length;
 function open(ch, G, save, then = () => {}) {
   const L = LETTERS[ch]; let i = 0, right = 0;
-  const finish = () => { G.flags['q.' + ch] = Math.max(right, G.flags['q.' + ch] || 0); save(); S.close(); then(); };
+  const finish = () => { G.flags['q.' + ch] = Math.max(right, done(G, ch) ? G.flags['q.' + ch] : 0); save(); S.close(); then(); };
   const show = () => {
-    const q = L.qs[i], order = q.opts.map((_, k) => k).sort(() => Math.random() - 0.5); let tried = false;
+    const q = L.qs[i], order = q.opts.map((_, k) => k).sort(() => Math.random() - 0.5); let tried = false, answered = false;
     S.modal(`✉ ${L.from} (${i + 1}/${L.qs.length})`, `${i ? '' : `<p class="clue">${L.intro}<br><span class="small">서린의 궤짝에 답 없이 남아 있던 편지</span></p>`}<p>${q.q}</p><div style="display:flex;flex-direction:column;gap:6px;margin:8px 0">${order.map(k => `<button data-act="a" data-k="${k}" style="min-height:44px">${q.opts[k]}</button>`).join('')}</div><div class="react" id="react"></div><div class="btns"></div>`, {
       a: b => {
+        if (answered) return;
         if (+b.dataset.k !== 0) { tried = true; b.disabled = true; $('react').textContent = '다시 따져 보자.'; SFX.play('wrong'); return; }
-        if (!tried) right++; SFX.play('solve');
+        answered = true; if (!tried) right++; SFX.play('solve');
         document.querySelectorAll('#modal [data-act="a"]').forEach(x => { x.disabled = x !== b; });
         $('react').innerHTML = `<span style="color:#a9e6ac">${q.why}</span>`;
         document.querySelector('#modal .mbody > .btns').innerHTML = `<button class="primary" data-act="n">${i < L.qs.length - 1 ? '다음 ▶' : '답 적어 두기'}</button>`;

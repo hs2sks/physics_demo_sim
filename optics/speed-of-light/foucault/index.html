@@ -130,7 +130,6 @@ function goStep(n) { state.step = Math.max(1, Math.min(STEP_COUNT, n)); render()
 /* ═══════════════════ 공통 애니메이션 루프 ═══════════════════ */
 let animId = null, t0 = performance.now();
 function startLoop(drawFn) {
-  cancelAnimationFrame(animId);
   function frame(now) { drawFn((now - t0) / 1000); animId = requestAnimationFrame(frame); }
   animId = requestAnimationFrame(frame);
 }
@@ -146,30 +145,34 @@ function renderStep1() {
       <div class="analogy">💡 거울이 돌아가는 동안 빛도 같이 돌아가서, 벽에 <b>빛줄기가 원을 그리며</b> 지나가는 모습이 됩니다. 등대의 불빛이 빙글빙글 도는 것과 비슷해요!</div>
       <p>1862년, 프랑스의 과학자 <b>푸코</b>는 이 회전거울을 이용해서 아주 짧은 거리(교실 몇 개 정도!)에서도 빛의 속도를 잴 수 있는 방법을 생각해냈어요. 버튼을 눌러 거울을 돌려보세요.</p>
     </div>
-    <canvas id="cv1" width="600" height="220"></canvas>
+    <canvas aria-label="거울의 회전과 반사광의 방향" id="cv1" width="600" height="220"></canvas>
     <div class="controls">
       <button class="primary" id="btnSpin1">🌀 거울 돌리기</button>
     </div>
   </div>`;
 }
 function initStep1() {
+  let elapsed = 0, previous = 0;
+  state.mirrorSpinning = false;
   const canvas = $("cv1"), ctx = canvas.getContext("2d");
   $("btnSpin1").addEventListener("click", () => {
     state.mirrorSpinning = !state.mirrorSpinning;
     $("btnSpin1").textContent = state.mirrorSpinning ? "⏸ 멈추기" : "🌀 거울 돌리기";
   });
-  startLoop((t) => {
+  startLoop((now) => {
+    if (state.mirrorSpinning) elapsed += now - previous;
+    previous = now;
     const w=canvas.width,h=canvas.height; ctx.clearRect(0,0,w,h);
     ctx.fillStyle="#0c1119"; ctx.fillRect(0,0,w,h);
     const cx=w/2, cy=h/2+20;
-    const spin = state.mirrorSpinning ? t*2.2 : 0;
+    const spin = elapsed*1.1;
     // 지나간 빛줄기 잔상(원)
     if (state.mirrorSpinning) {
-      ctx.strokeStyle="rgba(255,224,102,.18)"; ctx.beginPath(); ctx.arc(cx,cy,150,0,7); ctx.stroke();
+      ctx.strokeStyle="rgba(255,224,102,.18)"; ctx.beginPath(); ctx.arc(cx,cy,80,0,7); ctx.stroke();
     }
     // 현재 빛줄기
     ctx.strokeStyle="#ffe066"; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+150*Math.cos(spin), cy+150*Math.sin(spin)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+80*Math.cos(2*spin), cy+80*Math.sin(2*spin)); ctx.stroke();
     ctx.lineWidth=1;
     // 회전거울(작은 사각형)
     ctx.save(); ctx.translate(cx,cy); ctx.rotate(spin);
@@ -190,7 +193,7 @@ function renderStep2() {
       <p>푸코의 장치는 이렇게 생겼어요: <b>빛을 쏘는 곳</b> → <b>빙글빙글 도는 거울</b>에서 튕겨서 → 멀리 있는 <b>고정된 거울</b>로 → 다시 튕겨서 회전거울로 돌아와 → <b>관측판</b>에 맺힙니다.</p>
       <div class="analogy">💡 빛이 왕복하는 아주 짧은 시간 동안 회전거울이 <b>조금 돌아가서</b>, 돌아온 빛은 원래 나갔던 자리로 정확히 되돌아오지 못하고 <b>살짝 옆으로 빗나가</b> 맺혀요. 그 빗나간 정도(편향각)로 빛의 속도를 계산할 수 있어요!</p>
     </div>
-    <canvas id="cv2" width="600" height="220"></canvas>
+    <canvas aria-label="두 거울 사이에서 반사되는 빛" id="cv2" width="600" height="220"></canvas>
     <p class="hint" style="color:var(--sub); font-size:0.9em">피조는 8.6 km나 되는 먼 거리가 필요했지만, 푸코의 방법은 <b>교실 몇 개 정도(20 m)</b> 거리에서도 실험할 수 있었어요!</p>
   </div>`;
 }
@@ -199,14 +202,15 @@ function initStep2() {
   startLoop((t) => {
     const w=canvas.width,h=canvas.height; ctx.clearRect(0,0,w,h);
     ctx.fillStyle="#0c1119"; ctx.fillRect(0,0,w,h);
-    const y=h/2;
-    const srcX=40, rmX=170, fmX=w-50;
+    const y=65;
+    const rmX=170, fmX=w-50, sourceY=h-48;
     ctx.font="12px sans-serif"; ctx.fillStyle="#94a3b8"; ctx.textAlign="center";
-    ctx.fillText("빛나는 곳",srcX,y-40);
-    ctx.beginPath(); ctx.arc(srcX,y,7,0,7); ctx.fillStyle="#ffe066"; ctx.fill();
-    // 회전거울 (살짝 흔들리는 각도로 회전을 표현)
-    const wobble = Math.sin(t*2.2)*0.28;
-    ctx.save(); ctx.translate(rmX,y); ctx.rotate(wobble);
+    ctx.fillText("광원",rmX+30,sourceY+4);
+    ctx.beginPath(); ctx.arc(rmX,sourceY,7,0,7); ctx.fillStyle="#ffe066"; ctx.fill();
+    // 출발 시 거울과 빛이 돌아왔을 때의 거울을 겹쳐 표시
+    const turn = 0.12*(1-Math.cos(t*2.2));
+    ctx.save(); ctx.translate(rmX,y); ctx.rotate(Math.PI/4);
+    ctx.fillStyle="#c9b8f055"; ctx.fillRect(-4,-22,8,44); ctx.rotate(turn);
     ctx.fillStyle="#c9b8f0"; ctx.fillRect(-4,-22,8,44);
     ctx.restore();
     ctx.fillText("회전거울",rmX,y-40);
@@ -216,15 +220,15 @@ function initStep2() {
     ctx.fillText("(20 m)",fmX,y+52);
     // 빛 경로
     ctx.strokeStyle="rgba(255,224,102,.7)"; ctx.setLineDash([5,4]);
-    ctx.beginPath(); ctx.moveTo(srcX+8,y); ctx.lineTo(rmX,y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rmX,sourceY); ctx.lineTo(rmX,y); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(rmX,y); ctx.lineTo(fmX,y); ctx.stroke();
     ctx.setLineDash([]);
     ctx.strokeStyle="rgba(255,140,140,.75)"; ctx.lineWidth=1.5;
     ctx.beginPath(); ctx.moveTo(fmX,y); ctx.lineTo(rmX,y); ctx.stroke();
-    const deflY = y - 40*wobble;
-    ctx.beginPath(); ctx.moveTo(rmX,y); ctx.lineTo(srcX+16,deflY); ctx.stroke();
+    const spotX = rmX - (sourceY-y)*Math.tan(2*turn);
+    ctx.beginPath(); ctx.moveTo(rmX,y); ctx.lineTo(spotX,sourceY); ctx.stroke();
     ctx.lineWidth=1;
-    ctx.fillStyle="#ff9a9a"; ctx.beginPath(); ctx.arc(srcX+16,deflY,3,0,7); ctx.fill();
+    ctx.fillStyle="#ff9a9a"; ctx.beginPath(); ctx.arc(spotX,sourceY,3,0,7); ctx.fill();
     ctx.fillStyle="#e2e8f0"; ctx.font="11px sans-serif"; ctx.textAlign="center";
     ctx.fillText("돌아온 빛은 살짝 빗나가서 맺혀요", w/2, h-16);
   });
@@ -240,7 +244,7 @@ function renderStep3() {
       <p>탁구채를 들고 벽을 향해 공을 쳤어요. 공은 벽에 맞고 튕겨서 돌아와요. 그런데 내가 탁구채를 <b>천천히 돌리고 있다면</b>, 돌아온 공은 어디로 튕겨나갈까요?</p>
       <div class="analogy">💡 공이 날아갔다 돌아오는 그 잠깐 사이에 탁구채가 <b>조금 돌아가 있으면</b>, 공은 원래 왔던 방향이 아니라 <b>다른 쪽으로 튕겨</b> 나가요!</div>
     </div>
-    <canvas id="cv3" width="600" height="240"></canvas>
+    <canvas aria-label="탁구채의 회전에 따른 공의 반사" id="cv3" width="600" height="240"></canvas>
     <div class="controls">
       <label>탁구채 회전 속도: </label>
       <button data-s="1">느리게</button>
@@ -254,7 +258,7 @@ function renderStep3() {
 function initStep3() {
   const canvas = $("cv3"), ctx = canvas.getContext("2d");
   document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener("click",()=>{
-    state.paddleSpeedIdx = +b.dataset.s; state.paddleHit=false;
+    state.paddleSpeedIdx = +b.dataset.s; state.paddleHit=false; hitStart=null;
     $("hitReadout").className="readout wait"; $("hitReadout").textContent="속도를 골랐어요. 공을 쳐보세요!";
   }));
   const spinMap = {1: 0.6, 2: 1.8, 3: 4.2}; // rad/s
@@ -305,7 +309,7 @@ function renderStep4() {
     <div class="story">
       <p><b>실험 순서</b>: ① 회전거울의 회전수를 슬라이더로 정해보세요. ② 관측판에 맺힌 빛이 얼마나 옆으로 빗나갔는지(편향각) 확인하세요. ③ 마음에 드는 값을 "기록하기"로 남겨보세요!</p>
     </div>
-    <canvas id="cv4" width="600" height="240"></canvas>
+    <canvas aria-label="회전수에 따른 반사광의 편향" id="cv4" width="600" height="240"></canvas>
     <div class="param">
       <label for="fouF">회전수 <span class="val"><span id="fouFVal">400</span> 회/초</span></label>
       <input type="range" id="fouF" min="0" max="1000" step="5" value="400">
@@ -358,32 +362,33 @@ function initStep4() {
     const w=canvas.width,h=canvas.height; ctx.clearRect(0,0,w,h);
     ctx.fillStyle="#0c1119"; ctx.fillRect(0,0,w,h);
     const f = +slider.value;
-    const y=h/2, srcX=60, rmX=180, fmX=w-40;
+    const y=65, rmX=180, fmX=w-40, screenY=h-44;
     ctx.font="12px sans-serif"; ctx.fillStyle="#94a3b8"; ctx.textAlign="center";
-    const wobble = Math.sin(t*Math.min(f,200)*0.02)*0.22;
-    ctx.save(); ctx.translate(rmX,y); ctx.rotate(wobble);
+    const deflShow = f*0.045;
+    ctx.save(); ctx.translate(rmX,y); ctx.rotate(Math.PI/4);
+    ctx.fillStyle="#c9b8f055"; ctx.fillRect(-4,-20,8,40); ctx.rotate(Math.atan2(deflShow,screenY-y)/2);
     ctx.fillStyle="#c9b8f0"; ctx.fillRect(-4,-20,8,40);
     ctx.restore();
     ctx.fillText("회전거울",rmX,y-36);
     ctx.fillStyle="#9db2c8"; ctx.fillRect(fmX,y-28,6,56);
     ctx.fillText("고정거울",fmX,y-36);
     ctx.strokeStyle="rgba(255,224,102,.7)"; ctx.setLineDash([5,4]);
-    ctx.beginPath(); ctx.moveTo(srcX,y); ctx.lineTo(rmX,y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rmX,screenY); ctx.lineTo(rmX,y); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(rmX,y); ctx.lineTo(fmX,y); ctx.stroke();
     ctx.setLineDash([]);
     ctx.strokeStyle="rgba(255,140,140,.8)"; ctx.lineWidth=1.5;
     ctx.beginPath(); ctx.moveTo(fmX,y); ctx.lineTo(rmX,y); ctx.stroke();
     // 관측판(화면) + 편향 표시 (시각적으로 과장)
-    const screenX = srcX-25;
-    ctx.fillStyle="#334155"; ctx.fillRect(screenX-4,y-50,8,100);
-    ctx.fillStyle="#94a3b8"; ctx.fillText("관측판",screenX,y-56);
-    const deflShow = Math.min(46, f*0.045);
-    ctx.beginPath(); ctx.moveTo(rmX,y); ctx.lineTo(screenX,y-deflShow); ctx.stroke();
+    ctx.fillStyle="#334155"; ctx.fillRect(rmX-55,screenY-4,66,8);
+    ctx.fillStyle="#94a3b8"; ctx.fillText("광원·관측판",rmX-22,screenY+24);
+    ctx.beginPath(); ctx.moveTo(rmX,y); ctx.lineTo(rmX-deflShow,screenY); ctx.stroke();
     ctx.lineWidth=1;
-    ctx.beginPath(); ctx.arc(screenX,y,3,0,7); ctx.fillStyle="#64748b"; ctx.fill();
-    ctx.beginPath(); ctx.arc(screenX,y-deflShow,5,0,7); ctx.fillStyle="#ff8080"; ctx.fill();
-    ctx.fillStyle="#94a3b8"; ctx.font="10px sans-serif"; ctx.fillText("원래 자리", screenX+34, y+4);
-    ctx.fillStyle="#ff9a9a"; ctx.fillText("편향된 점", screenX+34, y-deflShow-2);
+    ctx.beginPath(); ctx.arc(rmX,screenY,3,0,7); ctx.fillStyle="#64748b"; ctx.fill();
+    ctx.fillStyle="#94a3b8"; ctx.fillText("원래 자리", rmX+38, screenY+4);
+    if (f>0) {
+      ctx.beginPath(); ctx.arc(rmX-deflShow,screenY,5,0,7); ctx.fillStyle="#ff8080"; ctx.fill();
+      ctx.fillStyle="#ff9a9a"; ctx.fillText("편향된 점", rmX-92, screenY+4);
+    }
   });
 }
 
@@ -449,7 +454,7 @@ function initStep6() {
   const c_meas = 4*omega(f)*D/deflectionRad(f);
   $("mySimResult").textContent = (c_meas/1000).toLocaleString('en-US',{maximumFractionDigits:0}) + " km/s";
   $("btnRestart").addEventListener("click", () => {
-    state.step=1; state.attempts=[]; state.bestF=null; state.mirrorSpinning=false; state.paddleHit=false;
+    state.paddleSpeedIdx=1; state.step=1; state.attempts=[]; state.bestF=null; state.mirrorSpinning=false; state.paddleHit=false;
     render();
   });
 }
@@ -457,6 +462,7 @@ function initStep6() {
 /* ═══════════════════ 렌더 디스패치 ═══════════════════ */
 const RENDERERS = { 1:[renderStep1,initStep1], 2:[renderStep2,initStep2], 3:[renderStep3,initStep3], 4:[renderStep4,initStep4], 5:[renderStep5,initStep5], 6:[renderStep6,initStep6] };
 function render() {
+  cancelAnimationFrame(animId);
   renderProgress();
   const [r, init] = RENDERERS[state.step];
   $("stepHost").innerHTML = r() + navHTML();

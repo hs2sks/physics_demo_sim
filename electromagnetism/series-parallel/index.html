@@ -135,7 +135,7 @@
     </div>
 
     <div class="panel" id="graphPanel" hidden>
-      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <canvas id="chartCanvas" aria-label="실험 결과 그래프" class="chart" width="440" height="220"></canvas>
       <div class="hint" id="chartHint"></div>
     </div>
   </div>
@@ -1110,8 +1110,10 @@ function solveNet(net, emf, rInt) {
   const stamp = (i, j, g) => { if (i >= 0) A[i][i] += g; if (j >= 0) A[j][j] += g; if (i >= 0 && j >= 0) { A[i][j] -= g; A[j][i] -= g; } };
   net.elems.forEach(e => stamp(e.ia, e.ib, 1 / e.R));
   const rr = Math.max(rInt, 0.002);
-  if (bp >= 0) { A[bp][bp] += 1 / rr; A[bp][n] += emf / rr; }
-  for (let i = 0; i < n; i++) A[i][i] += 1e-12;
+  if (net.ideal) {
+    A[bp].fill(0); A[bp][bp] = 1; A[bp][n] = emf;
+  } else if (bp >= 0) { A[bp][bp] += 1 / rr; A[bp][n] += emf / rr; }
+  if (!net.ideal) for (let i = 0; i < n; i++) A[i][i] += 1e-12;
   for (let i = 0; i < n; i++) {
     let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
     [A[i], A[p]] = [A[p], A[i]];
@@ -1120,9 +1122,10 @@ function solveNet(net, emf, rInt) {
   const x = new Array(n).fill(0);
   for (let i = n - 1; i >= 0; i--) { let s = A[i][n]; for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j]; x[i] = s / A[i][i]; }
   const Vn = nm => nm === net.g ? 0 : x[names.indexOf(nm)];
-  const out = { by: {}, Vterm: Vn(net.bp), Ibat: (emf - Vn(net.bp)) / rr, rr };
+  const out = { by: {}, Vterm: Vn(net.bp), Ibat: net.ideal ? 0 : (emf - Vn(net.bp)) / rr, rr: net.ideal ? 0 : rr };
   out.V = { [net.g]: 0 }; names.forEach(nm => { out.V[nm] = Vn(nm); });
   net.elems.forEach(e => { const V = Vn(e.a) - Vn(e.b); out.by[e.id] = { V, I: V / e.R, P: V * V / e.R }; });
+  if (net.ideal) net.elems.forEach(e => { if (e.a === net.bp) out.Ibat += out.by[e.id].I; if (e.b === net.bp) out.Ibat -= out.by[e.id].I; });
   return out;
 }
 
@@ -1633,9 +1636,9 @@ function bulbState(P) {
   const N = P.nb | 0, mode = Number(P.bmode) || 0, Vs = P.Vs, broken = S.bulbs.broken;
   const out = [];
   if (mode === 0) {
-    const open = broken.some((b, i) => i < N && b), I = open ? 0 : Vs / (N * BULB_R);
-    for (let i = 0; i < N; i++) out.push({ V: broken[i] && open ? Vs : (open ? 0 : I * BULB_R), I, P: broken[i] ? 0 : I * I * BULB_R });
-    return { out, I, open };
+    const gaps = broken.slice(0, N).filter(Boolean).length, open = gaps > 0, I = open ? 0 : Vs / (N * BULB_R);
+    for (let i = 0; i < N; i++) out.push({ V: broken[i] ? (gaps === 1 ? Vs : null) : (open ? 0 : I * BULB_R), I, P: broken[i] ? 0 : I * I * BULB_R });
+    return { out, I, open, gaps };
   }
   let It = 0;
   for (let i = 0; i < N; i++) { const I = broken[i] ? 0 : Vs / BULB_R; It += I; out.push({ V: Vs, I, P: broken[i] ? 0 : Vs * I }); }
@@ -1788,10 +1791,10 @@ function stepNetHill(api, dt) {
 function svEval(api, key) {
   const P = api.P, v = { R1: P.R1, R2: P.R2, R3: P.R3, R4: P.R4, R5: P.R5 }, pre = PRE[key];
   const elems = pre.els.map(([id, a, b]) => ({ id, a, b, R: v[id] }));
-  const res = solveNet({ elems, bp: "bp", g: "g" }, P.emf, 0); return { v, res };
+  const res = solveNet({ elems, bp: "bp", g: "g", ideal: true }, P.emf, 0); return { v, res };
 }
 function svPanel0(api) {
-  api.custom.innerHTML = `<div class="lab"><canvas id="svc"></canvas><div class="swrow"><button id="svP" class="lbtn ghost">◀ 이전</button><button id="svN" class="lbtn">다음 ▶</button><button id="svR" class="lbtn ghost">처음부터</button><span id="svI" class="mut"></span></div><div id="svT" class="steps"></div></div>`;
+  api.custom.innerHTML = `<div class="lab"><canvas id="svc" aria-label="단계별 풀이 회로도"></canvas><div class="swrow"><button id="svP" class="lbtn ghost">◀ 이전</button><button id="svN" class="lbtn">다음 ▶</button><button id="svR" class="lbtn ghost">처음부터</button><span id="svI" class="mut"></span></div><div id="svT" class="steps"></div></div>`;
   S.sv.step = 0; $("svP").onclick = () => { S.sv.step = Math.max(0, S.sv.step - 1); api.refresh(); };
   $("svN").onclick = () => { S.sv.step++; api.refresh(); }; $("svR").onclick = () => { S.sv.step = 0; api.refresh(); };
 }
@@ -1806,12 +1809,12 @@ function svUpdate0(api) {
   let steps, Req;
   if (pre.tree) { const ms = makeSteps(pre.tree, v, P.emf); steps = ms.steps; Req = ms.Req; S.sv.tree = ms.root; }
   else {
-    const V = res.V, I = res.by, bal = v.R1 * v.R4, bal2 = v.R2 * v.R3, isBal = Math.abs(bal - bal2) < 0.01 * Math.max(bal, bal2);
+    const V = res.V, I = res.by, bal = v.R1 * v.R4, bal2 = v.R2 * v.R3, isBal = bal === bal2;
     const Itt = Math.abs(res.by.R1.I) + Math.abs(res.by.R2.I); Req = P.emf / Itt;
     steps = [{ text: "원래 회로(휘트스톤 브리지): R₅가 두 중간 노드 C, D를 잇고 있어 R₁~R₅를 직렬·병렬만으로는 묶을 수 없다.", kind: "f" },
       { text: `[균형 검사] R₁·R₄ = ${fmt(bal)}, R₂·R₃ = ${fmt(bal2)} → ` + (isBal ? "같다(균형)! V_C = V_D 이므로 R₅에는 전류가 0." : "다르다(불균형). R₅에 전류가 흐른다."), kind: "f" },
       isBal ? { text: `[균형일 때] R₅를 떼어 내도 같다 → (R₁+R₃) ∥ (R₂+R₄) = ${fmt(v.R1 + v.R3)} ∥ ${fmt(v.R2 + v.R4)} = ${fmt(Req)} Ω  (가지 하나는 R₁+R₃ 직렬, 다른 하나는 R₂+R₄ 직렬)`, kind: "f" }
-        : { text: `[노드 전위법] 접점 C: (ε−V_C)/R₁ = V_C/R₃ + (V_C−V_D)/R₅ , 접점 D: (ε−V_D)/R₂ + (V_C−V_D)/R₅ = V_D/R₄ (KCL, ε=${fmt(P.emf)} V, 아래쪽 단자 0 V)  → 연립하면 V_C = ${V.c.toFixed(3)} V, V_D = ${V.d.toFixed(3)} V`, kind: "f" },
+        : { text: `[노드 전위법] 접점 C: (ε−V_C)/R₁ = V_C/R₃ + (V_C−V_D)/R₅ , 접점 D: (ε−V_D)/R₂ + (V_C−V_D)/R₅ = V_D/R₄ (KCL, ε=${fmt(P.emf)} V, 오른쪽 음극 단자 0 V)  → 연립하면 V_C = ${V.c.toFixed(3)} V, V_D = ${V.d.toFixed(3)} V`, kind: "f" },
       { text: `[R₅의 전류] I₅ = (V_C − V_D)/R₅ = (${V.c.toFixed(3)} − ${V.d.toFixed(3)})/${fmt(v.R5)} = ${(I.R5.I).toFixed(4)} A`, kind: "f" },
       { text: `[전체] I = I₁ + I₂ = ${Math.abs(I.R1.I).toFixed(3)} + ${Math.abs(I.R2.I).toFixed(3)} = ${Itt.toFixed(3)} A  →  R_eq = ε/I = ${fmt(Req)} Ω`, kind: "i" }];
   }
@@ -1950,7 +1953,7 @@ function bbUpdate(api) {
     const hn = hiddenNet(c), nm = p => p === "+" ? "bp" : p === "-" ? "g" : "n" + c.nets[p];
     const name = x => { const p = pinList(c).find(q => hn(q) === x); return p === "+" ? "bp" : p === "-" ? "g" : x; };
     const nameOf = pn => { const net = c.nets[pn]; return net === c.nets["+"] ? "bp" : net === c.nets["-"] ? "g" : "n" + net; };
-    const els = c.parts.map((p, i) => ({ id: "P" + (i + 1), a: nameOf((i + 1) + "a"), b: nameOf((i + 1) + "b"), R: p.R })), r = solveNet({ elems: els, bp: "bp", g: "g" }, c.V, 0);
+    const els = c.parts.map((p, i) => ({ id: "P" + (i + 1), a: nameOf((i + 1) + "a"), b: nameOf((i + 1) + "b"), R: p.R })), r = solveNet({ elems: els, bp: "bp", g: "g", ideal: true }, c.V, 0);
     const Itot = c.parts.length ? Object.values(r.by).reduce((a, x) => a, 0) : 0, Ib = r.Ibat;
     rows.push(["전원", c.V + " V (가상)"], ["합성 저항", (c.V / Ib).toFixed(1) + " Ω"], ["전체 전류", Ib.toFixed(3) + " A"]);
     c.parts.forEach((p, i) => rows.push([p.n + " " + p.R + "Ω", Math.abs(r.by["P" + (i + 1)].V).toFixed(1) + " V · " + Math.abs(r.by["P" + (i + 1)].I).toFixed(3) + " A · " + Math.abs(r.by["P" + (i + 1)].P).toFixed(1) + " W"]));
@@ -1977,11 +1980,16 @@ function applyHash(api) {
   }
   if (!found) return;
   if (BBC[q.s]) { const c = BBC[q.s], old = gameSt(q.s).stars;
-    if (q.V) c.V = Number(q.V);
-    if (q.rr) q.rr.split(",").forEach((x, i) => { if (c.parts[i] && Number(x) > 0) c.parts[i].R = Number(x); });
+    if (Number.isFinite(Number(q.V)) && Number(q.V) > 0) c.V = Number(q.V);
+    if (q.rr) q.rr.split(",").forEach((x, i) => { if (c.parts[i] && Number.isFinite(Number(x)) && Number(x) > 0) c.parts[i].R = Number(x); });
     S.gm[q.s] = null; gameSt(q.s).stars = old; S.bb.key = ""; S.panelFor = ""; S.bb.revealed = false; }
   if (q.pre !== undefined) { const row = [...document.querySelectorAll(".row")].find(r => r.firstChild && r.firstChild.textContent === "회로 선택"); const bt = row && row.querySelectorAll("button")[Number(q.pre)]; if (bt) bt.click(); }
-  Object.keys(q).forEach(k => { if (k !== "s" && k !== "pre" && !isNaN(Number(q[k]))) api.setParam(k, Number(q[k])); });
+  Object.keys(q).forEach(k => {
+    const slider = $("p_" + k), v = Number(q[k]);
+    if (slider && slider.type === "range" && v >= Number(slider.min) && v <= Number(slider.max)) {
+      slider.value = v; api.setParam(k, Number(slider.value));
+    }
+  });
   api.refresh();
 }
 
@@ -1991,7 +1999,7 @@ function expPanel(api, id) {
   const meters = id === "exp-meters";
   api.custom.innerHTML = `<div class="lab">
     <div class="swrow"><button id="swBtn" class="lbtn"></button><span id="swInfo"></span></div>
-    <canvas id="sch"></canvas>
+    <canvas id="sch" aria-label="실험 회로도"></canvas>
     <div id="warn" class="warn"></div>
     <div class="pbox"><div class="ptitle">⚡ 저항이 소비하는 전력 P = V·I</div><div id="pbars"></div><div id="pnote" class="mut"></div></div>
     ${meters ? `<div class="cards"><div class="card am"><b>전류계 (A)</b><br>회로 <b>직렬</b>로 끼운다. 전류가 그대로 통과해야 하므로 내부 저항이 <b>매우 작다</b>(여기서는 ${AM_R} Ω).</div>
@@ -2191,15 +2199,15 @@ const SIM = {
       api.setNote("멀티탭의 기구들은 병렬이라 전압은 모두 220 V, 전류는 더해져요. 직렬로 들어 있는 차단기가 정격을 넘는 전류를 끊어 화재를 막아요.");
     } else {
       const N = P.nb | 0, mode = Number(P.bmode) || 0;
+      const prevMode = S.hint.bmode; S.hint.bmode = mode;
+      if (prevMode !== undefined && prevMode !== mode) api.setParam("Vs", mode === 0 ? 220 : 12);
       if (S.cfgKey !== "bulb|" + N + "|" + mode) { S.cfgKey = "bulb|" + N + "|" + mode; buildBulbs(api, N, mode); }
       const st = refreshBulbs(api), Prated = BULB_V * BULB_V / BULB_R, o = st.out[0];
       $("bulbnote").innerHTML = mode === 0
-        ? (st.open ? "<b>직렬</b>: 전구 한 개만 끊어져도 전류 경로가 사라져 <b>전부 꺼져요</b>. 끊어진 전구 양끝에는 전원 전압 전체가 걸려요." : `<b>직렬</b>: 전류 I = ${Number(P.Vs).toFixed(0)}/(${N}×${BULB_R}) = ${st.I.toFixed(3)} A, 전구 하나의 전압 ${o.V.toFixed(1)} V, 전력 ${o.P.toFixed(1)} W (정격의 ${(o.P / Prated * 100).toFixed(0)} %). 전구를 빼면 나머지에 걸리는 전압이 커져 더 밝아져요.`)
-        : `<b>병렬</b>: 전구마다 ${Number(P.Vs).toFixed(0)} V 그대로 → 하나가 끊어져도 나머지는 그대로. 총 전류 ${st.I.toFixed(2)} A (전구 수에 비례). 정격 ${BULB_V} V보다 높으면 전구가 상해요.`;
-      api.setReadout([["전원 전압", Number(P.Vs).toFixed(0) + " V"], ["전구 수", N + "개"], ["총 전류", st.I.toFixed(3) + " A"], ["전구 1개 전압", o.V.toFixed(1) + " V"], ["전구 1개 전력", o.P.toFixed(2) + " W (정격 " + Prated.toFixed(0) + " W)"]]);
+        ? (st.open ? "<b>직렬</b>: 전구 한 개만 끊어져도 전류 경로가 사라져 <b>전부 꺼져요</b>. " + (st.gaps === 1 ? "끊어진 전구 양단에 전원 전압 전체가 걸려요." : "여러 곳이 끊어지면 각 끊어진 곳의 전압은 이 모형만으로 정할 수 없어요.") : `<b>직렬</b>: 전류 I = ${Number(P.Vs).toFixed(0)}/(${N}×${BULB_R}) = ${st.I.toFixed(3)} A, 전구 하나의 전압 ${o.V.toFixed(1)} V, 전력 ${o.P.toFixed(1)} W (정격의 ${(o.P / Prated * 100).toFixed(0)} %). 회로를 닫은 채 전구 수를 줄이면 나머지에 걸리는 전압이 커져 더 밝아져요.`)
+        : `<b>병렬</b>: 전구마다 ${Number(P.Vs).toFixed(0)} V 그대로 → 하나가 끊어져도 나머지는 그대로. 총 전류 ${st.I.toFixed(2)} A (정상 전구 수에 비례). 정격 ${BULB_V} V보다 높으면 전구가 상해요.`;
+      api.setReadout([["전원 전압", Number(P.Vs).toFixed(0) + " V"], ["전구 수", N + "개"], ["총 전류", st.I.toFixed(3) + " A"], ["첫 번째 전구 전압", o.V === null ? "결정 불가" : o.V.toFixed(1) + " V"], ["첫 번째 전구 전력", o.P.toFixed(2) + " W (정격 " + Prated.toFixed(0) + " W)"]]);
       api.setNote("교과서 81쪽: 장식용 전구를 직렬로 연결하면 전체 전압이 전구에 나뉘어 전압 변화에서 전구를 보호하지만, 한 전구만 끊어져도 모두 꺼지는 단점이 있어요.");
-      const prevMode = S.hint.bmode; S.hint.bmode = mode;
-      if (prevMode !== undefined && prevMode !== mode) api.setParam("Vs", mode === 0 ? 220 : 12);
     }
   },
 
@@ -2330,6 +2338,7 @@ const SIM = {
       api.camera.position.set(cp[0], cp[1], cp[2]);
       api.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
       api.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      api.renderer.domElement.setAttribute("aria-label", "전기 회로 실험과 모형");
       wrap.insertBefore(api.renderer.domElement, wrap.firstChild);
       api.controls = new T.OrbitControls(api.camera, api.renderer.domElement);
       api.controls.enableDamping = true;
@@ -2343,6 +2352,7 @@ const SIM = {
       if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
     } else {
       api.canvas = document.createElement("canvas");
+      api.canvas.setAttribute("aria-label", "전기 회로 실험과 모형");
       wrap.insertBefore(api.canvas, wrap.firstChild);
       api.ctx = api.canvas.getContext("2d");
     }

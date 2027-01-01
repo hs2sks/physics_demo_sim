@@ -535,7 +535,7 @@ header #toBtn{background:#6b3d00;border:1px solid #ffb74d}
     err = adj(err, sk);
     if (err !== null) err *= W_.tight;
     if (err !== null && m.r() < ({ safe: 0, float: 0.02, jfloat: 0.035, top: 0.06 })[ph.type] * (1.6 - sk) * W_.slip * fm(m, t, ph.actor)) { err = m.r() < 0.5 ? 0.25 : -0.25; blame(m, t, ph.actor); }
-    if (err === null || tapQ(err) === 0) return end(m, ph, other(t), '서브 실패: 공을 맞히지 못했습니다. 공이 손 높이(3.0 m)에 올 때 누르세요.', ph.flight, ph.tap, 'serveErr');
+    if (err === null || tapQ(err) === 0) return end(m, ph, other(t), `서브 실패: 공을 맞히지 못했습니다. 공이 손 높이(${p0[2].toFixed(1)} m)에 올 때 누르세요.`, ph.flight, ph.tap, 'serveErr');
     if (m.seen) m.seen[other(t)][ph.type] = (m.seen[other(t)][ph.type] || 0) + 1;                     // 받는 팀이 본 서브 종류(컴퓨터 작전타임이 쓴다)
     const aim = ['any', 'weak', 'deep'].includes(want) ? want : m.tactics[t].serve;
     let tgt = mir(t, 12.2 + m.r() * 4.4, 1 + m.r() * 7), slow = 0;
@@ -1379,7 +1379,7 @@ const Court3D = (function () {
     api.render = (w, h, inset, st) => {
       watch(); fit(w, h, inset);
       st.players.forEach((p, n) => people[n](p));
-      const b = st.ball; ball.position.set(b[0] - 9, Math.max(0.17, b[2]), b[1] - 4.5); ball.rotation.set(st.now * (3 + (st.spin || 0) * 2.2), 0, st.now * (5 + (st.spin || 0) * 3)); bblob.position.set(b[0] - 9, 0.02, b[1] - 4.5);
+      const b = st.ball; ball.position.set(b[0] - 9, Math.max(0.17, b[2]), b[1] - 4.5); ball.rotation.set(0, 0, st.spin ? -st.dir * st.now * (5 + st.spin * 3) : 0); bblob.position.set(b[0] - 9, 0.02, b[1] - 4.5);
       lane.visible = st.lane !== null && st.lane !== undefined; if (lane.visible) lane.position.set(-0.6, 0.006, E.LANE[st.lane] - 4.5);
       land.visible = !!st.land; if (st.land) land.position.set(st.land[0] - 9, 0.016, st.land[1] - 4.5);
       if (!low && (st.cheer || cheering)) { seat(st.now, st.cheer); cheering = !!st.cheer; }
@@ -1917,8 +1917,8 @@ const Fx = (function () {
     if (x.t === 'desync') { if (n.role === 'host' && M) sendSync(); return; }
     if (n.role === 'guest') {
       if (x.t === 'to' && M) {
-        if (x.ok === true) openPanel(); else if (x.ok === false) flash('지금은 안 돼요. 다음 서브 전에!', false); else if (x.peer) { flash('상대 작전타임', true); hint('상대 작전타임 중 (최대 30초). 잠시 기다려요.'); }
-        else if (x.done) { for (const k of ['skill', 'serveType', 'squad', 'tactics', 'miss']) M[k] = x.m[k]; if (x.msg) flash(x.msg, false); hint('경기를 계속합니다.'); timeoutButton(); }
+        if (x.ok === true) openPanel(); else if (x.ok === false) flash('지금은 안 돼요. 다음 서브 전에!', false); else if (x.peer) { pause = clock + 33; flash('상대 작전타임', true); hint('상대 작전타임 중 (최대 30초). 잠시 기다려요.'); }
+        else if (x.done) { pause = 0; for (const k of ['skill', 'serveType', 'squad', 'tactics', 'miss']) M[k] = x.m[k]; if (x.msg) flash(x.msg, false); hint('경기를 계속합니다.'); timeoutButton(); }
       }
       return;
     }
@@ -2235,7 +2235,7 @@ const Fx = (function () {
     b.hidden = false; b.textContent = `⏸ 작전 ${timeoutsLeft()}`;
   }
   function askTimeout() {
-    if (!M || card || timeoutsLeft() <= 0) return;
+    if (!M || card || pause || timeoutsLeft() <= 0) return;
     if (net2 && net2.role === 'guest') { send({ t: 'to', open: true }); flash('작전타임 요청…', true); return; }
     if (net2) send({ t: 'to', peer: true });
     openPanel();
@@ -2492,7 +2492,7 @@ const Fx = (function () {
   /* 큰 단추를 누름. 받기는 누른 순간이 타이밍, 뗄 때까지가 세기. hand = 누른 손(포인터 번호 또는 키) */
   function tap(hand, hard) {
     Sfx.unlock();
-    if (!M || !ph || card || !$('over').hidden) return;
+    if (!M || !ph || card || pause || !$('over').hidden) return;
     if (hard === 'f' && !(ph.kind === 'set' && human(ph.team) && ph.choice !== 6)) return;                        // C(페인트)는 스파이크에서만
     if (hard && hard !== 'f' && !(ph.kind === 'serve' || ph.kind === 'toss' || (ph.kind === 'set' && human(ph.team) && ph.choice !== 6))) return;   // B(강타)는 서브·스파이크에서만
     if (ph.kind === 'dead') { if (hold > 0.25 && M.winner === null) next(); return; }
@@ -2559,12 +2559,12 @@ const Fx = (function () {
       <li><b>서브</b>: 선수마다 서브가 정해져 있습니다(안전·플로터·점프 플로터·스파이크). A로 띄우고 → A(보통)·B(강타)로 치기(살살은 패드 ↓ + A, 목표는 작전타임 전술).</li>
       <li><b>세기</b>(서브·스파이크): 살살은 넣기 쉽고 받기도 쉽습니다. 강타는 빠르지만 네트 위 여유가 작고, 타이밍 허용 폭이 좁고, 방향이 흔들려 아웃이 납니다. 안전 서브·스파이크 서브의 강타는 손목으로 덮어 앞회전을 더해 더 빠른 공도 코트 안에 떨어지게 하고, 플로터는 무회전 그대로라 조금만 빨라집니다. 스파이크의 살살은 블로커 위로 넘기는 페인트입니다. 값은 게임용으로 정한 것입니다.</li>
       <li><b>받기</b>: 겹칠 때 누르고, 막대가 초록 칸일 때 뗍니다. 막대는 팔로 미는 세기입니다. 빠른 공은 덜 밀고(팔을 빼며 받기), 느린 공은 더 밉니다.</li>
-      <li><b>토스</b>: 네 칸은 자리가 고정입니다(PC는 Q·W·E·R). 왼쪽 · 가운데(속공 또는 시간차) · 오른쪽 · 변화(후위·평행·2단 중 하나). 가운데와 변화에 무엇이 나올지는 랠리마다 다르고, 리시브가 좋을수록 열리는 칸이 늘어납니다.</li>
+      <li><b>토스</b>: 네 칸은 자리가 고정입니다(PC는 숫자 1·2·3·4). 왼쪽 · 가운데(속공 또는 시간차) · 오른쪽 · 변화(후위·평행·2단 중 하나). 가운데와 변화에 무엇이 나올지는 랠리마다 다르고, 리시브가 좋을수록 열리는 칸이 늘어납니다.</li>
       <li><b>블로킹</b>: 위치는 자동, 점프만 누릅니다. 원하면 토스 전에 미리 뛸 곳을 고르세요.</li>
       <li><b>선수</b>: 리베로는 받기, 센터는 블로킹, 라이트는 공격·서브가 강합니다(★). 선수도 가끔 실수합니다.</li>
-      <li><b>작전타임</b>: 서브 전 위쪽 ⏸ 단추. 세트당 2번(30초), 교체 6번. 나간 선발은 같은 자리로 한 번만 돌아옵니다. 컴퓨터 팀은 작전타임을 부르지 않습니다.</li>
+      <li><b>작전타임</b>: 서브 전 위쪽 ⏸ 단추. 세트당 2번(30초), 교체 6번. 나간 선발은 같은 자리로 한 번만 돌아옵니다. 컴퓨터 팀도 3점 이상 연속으로 잃으면 작전타임을 부를 수 있습니다.</li>
       <li><b>5-1 전술·로테이션</b>: 서브권을 가져오면 시계 방향으로 한 칸. 왼쪽 위 표의 윗줄이 전위입니다. 리베로(노란 옷)는 후위에서 받기를 맡습니다.</li>
-      <li>공은 누를 수 있게 실제보다 느리게 보입니다. 톱스핀은 아래 방향 가속도 4 m/s²로 나타내고 공기 저항은 무시합니다. 능력치는 게임용 값입니다.</li></ul>
+      <li>공은 누를 수 있게 실제보다 느리게 보입니다. 톱스핀 효과는 중력 가속도에 아래 방향 가속도를 더해 나타냅니다. 스파이크 서브는 보통 4 m/s², 강타 7 m/s²를 더합니다. 공기 저항은 무시합니다. 능력치는 게임용 값입니다.</li></ul>
       <button class="green" data-go="learn">🔰 배우기 · 연습</button><button data-go="home">돌아가기</button>`);
   }
   function nameForm(msg) {
@@ -2724,7 +2724,7 @@ const Fx = (function () {
   $('ctlBtn').onclick = () => { put('ctl', easy() ? 'hard' : 'easy'); ctlText(); };
   for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, e => { if (holding === e.pointerId) release(); });
   $('tap').addEventListener('contextmenu', e => e.preventDefault());                // 길게 눌러도 메뉴가 뜨지 않게
-  window.addEventListener('blur', () => { release(); keysHeld.clear(); });
+  window.addEventListener('blur', () => { release(); keysHeld.clear(); dpId = rawPtr = null; if (padCfg && padCfg.mode === 'hold') { stick = stickRaw(); drawPad(); } });
   $('mute').onclick = () => { $('mute').textContent = Sfx.toggle() ? '🔇' : '🔊'; };
   $('mute').textContent = Sfx.mute ? '🔇' : '🔊';
   document.addEventListener('pointerdown', () => Sfx.unlock(), { once: true });
@@ -2743,7 +2743,7 @@ const Fx = (function () {
   document.addEventListener('keyup', e => {
     if (holding === e.code) release();
     const k = KEYDIR[e.code]; if (k) keysHeld.delete(k);
-    if (k && padCfg && padCfg.mode === 'hold') { stick = { x: k === 'l' || k === 'r' ? 0 : stick.x, y: k === 'u' || k === 'd' ? 0 : stick.y }; drawPad(); }
+    if (k && padCfg && padCfg.mode === 'hold') { stick = stickRaw(); drawPad(); }
   });
   $('exit').onclick = () => {
     if (!M) return home();
@@ -2945,7 +2945,7 @@ const Fx = (function () {
     let ball = [-0.6, 6.5, 1.6], ring = null, land = null, lane = null, rot = null, cheer = null;
     if (P) {
       if (P.kind === 'serve') { const s = cur[P.team][P.actor]; ball = [s[0] + net(P.team) * 0.35, s[1], 1.3]; }
-      else if (P.flight) { const lt = E.landTime(P.flight); const tt = P.kind === 'dead' ? P.from + Math.min(t, Math.max(0, lt - P.from)) : t; ball = E.at(P.flight, tt); if (ball[2] < 0) ball[2] = 0; }
+      else if (P.flight) { const lt = P.tag === 'net' || (P.tag === 'serveErr' && P.flight.vx) ? P.flight.T : E.landTime(P.flight); const tt = P.kind === 'dead' ? P.from + Math.min(t, Math.max(0, lt - P.from)) : t; ball = E.at(P.flight, tt); if (ball[2] < 0) ball[2] = 0; }
     }
     const players = actors(P, dt || 0, ball);
     if (P) {
@@ -2979,7 +2979,7 @@ const Fx = (function () {
       $('chip').hidden = true;
     } else $('chip').hidden = true;
     if (aim && me === 1) { aim.from = [E.L - aim.from[0], E.W - aim.from[1]]; aim.to = aim.to.map(q => [E.L - q[0], E.W - q[1]]); }
-    lastSt = { players: shown, ball, trail: path2, lane, land, ring, ringWin: cueWin * 0.12 / 0.07, aim, rot, cheer, now: clock, spin: P && P.flight && P.flight.a > 10.4 ? P.flight.a - 9.8 : 0 };
+    lastSt = { players: shown, ball, trail: path2, lane, land, ring, ringWin: cueWin * 0.12 / 0.07, aim, rot, cheer, now: clock, dir: P && P.flight ? Math.sign(P.flight.vx) * (me === 1 ? -1 : 1) : 0, spin: P && P.flight && P.flight.a > 10.4 ? P.flight.a - 9.8 : 0 };
     if (!window.VBNoDraw) View.draw(lastSt);
   }
 

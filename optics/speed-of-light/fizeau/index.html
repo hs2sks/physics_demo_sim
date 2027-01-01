@@ -135,7 +135,6 @@ function goStep(n) { state.step = Math.max(1, Math.min(STEP_COUNT, n)); render()
 /* ═══════════════════ 공통 애니메이션 루프 ═══════════════════ */
 let animId = null, t0 = performance.now();
 function startLoop(drawFn) {
-  cancelAnimationFrame(animId);
   function frame(now) { drawFn((now - t0) / 1000); animId = requestAnimationFrame(frame); }
   animId = requestAnimationFrame(frame);
 }
@@ -151,41 +150,42 @@ function renderStep1() {
       <div class="analogy">💡 울타리가 천천히 돌면 불빛이 계속 잘 보이지만, 아주 <b>빠르게 돌면</b> 어느 순간 판자가 딱 가로막아서 불빛이 <b>잠깐 사라지기도</b> 해요.</div>
       <p>1849년, 프랑스의 과학자 <b>피조</b>는 바로 이 원리로 <b>돌아가는 톱니바퀴</b>를 이용해서 빛의 속도를 재려고 했어요. 아래 버튼을 눌러 울타리를 돌려보세요.</p>
     </div>
-    <canvas id="cv1" width="600" height="200"></canvas>
+    <canvas aria-label="회전하는 울타리와 불빛" id="cv1" width="600" height="200"></canvas>
     <div class="controls">
       <button class="primary" id="btnSpin1">🌀 울타리 돌리기</button>
     </div>
   </div>`;
 }
 function initStep1() {
+  let elapsed = 0, previous = 0;
+  state.fenceRunning = false;
   const canvas = $("cv1"), ctx = canvas.getContext("2d");
   $("btnSpin1").addEventListener("click", () => {
     state.fenceRunning = !state.fenceRunning;
     $("btnSpin1").textContent = state.fenceRunning ? "⏸ 멈추기" : "🌀 울타리 돌리기";
   });
-  startLoop((t) => {
+  startLoop((now) => {
+    if (state.fenceRunning) elapsed += now - previous;
+    previous = now;
     const w=canvas.width,h=canvas.height; ctx.clearRect(0,0,w,h);
     ctx.fillStyle="#0c1119"; ctx.fillRect(0,0,w,h);
     // 멀리 있는 불빛
-    const lightX=w-50, lightY=h/2;
-    ctx.beginPath(); ctx.arc(lightX,lightY,14,0,7);
+    const lightX=60+4*36+6, lightY=h/2;
+    ctx.beginPath(); ctx.arc(lightX,lightY,3,0,7);
     ctx.fillStyle="#ffe066"; ctx.fill();
     // 울타리 (세로 판자, 회전에 따라 폭이 변해 앞/뒤 판자처럼 보임)
-    const speed = state.fenceRunning ? 3 : 0;
+    const phaseOffset = elapsed*3;
     const n = 8;
     let visible = true;
     for (let i=0;i<n;i++){
-      const phase = (t*speed + i/n*2*Math.PI);
+      const phase = (phaseOffset + i/n*2*Math.PI);
       const w2 = Math.abs(Math.cos(phase)) * 22 + 2;
       const x = 60 + i*36;
       ctx.fillStyle="#4a5568"; ctx.fillRect(x-w2/2, h/2-55, w2, 110);
-      if (Math.abs(x-lightX+300)<1) {} // no-op
+      if (i===4) visible = w2/2 < lightX-x+3;
     }
-    // 판자가 불빛 정면을 가리는지(가운데 인덱스만 체크) 간단 표시
-    const midPhase = t*speed + 3.5/n*2*Math.PI;
-    const midW = Math.abs(Math.cos(midPhase))*22+2;
-    visible = midW < 9;
-    ctx.fillStyle = visible ? "#ffe066cc" : "#33313088";
+
+    ctx.fillStyle = visible ? "#ffe066cc" : "#94a3b8";
     ctx.font="bold 15px sans-serif"; ctx.textAlign="center";
     ctx.fillText(visible ? "✨ 불빛이 보여요!" : "⬛ 지금은 안 보여요...", w/2, 30);
   });
@@ -201,7 +201,7 @@ function renderStep2() {
       <p>피조의 실험 장치는 이렇게 생겼어요: <b>빛을 쏘는 곳</b> → <b>빙글빙글 도는 톱니바퀴</b> → 아주 먼 곳의 <b>거울</b> → 다시 톱니바퀴를 지나 <b>눈</b>으로.</p>
       <div class="analogy">💡 빛은 톱니 사이의 <b>틈</b>으로 나가서, 8.6 km나 떨어진 거울에 부딪혀 <b>되돌아옵니다</b>. 그 잠깐 사이에 바퀴가 조금 돌면, 돌아온 빛이 <b>다음 톱니에 막힐 수도</b> 있어요!</p>
     </div>
-    <canvas id="cv2" width="600" height="200"></canvas>
+    <canvas aria-label="톱니바퀴 틈을 통과하는 빛" id="cv2" width="600" height="200"></canvas>
     <p class="hint" style="color:var(--sub); font-size:0.9em">실제 피조는 파리 근교의 두 언덕(쉬렌↔몽마르트르) 사이, 약 8.6 km 거리에서 이 실험을 했어요.</p>
   </div>`;
 }
@@ -271,7 +271,7 @@ function renderStep3() {
       <p>친구들이 팔을 벌리고 <b>뺑뺑이처럼 빙글빙글</b> 돌고 있어요. 나는 그 틈 사이로 공을 던졌다가, 공이 벽에 맞고 튕겨 돌아오는 걸 <b>같은 틈으로</b> 받아야 해요!</p>
       <div class="analogy">💡 뺑뺑이가 <b>딱 알맞은 속도</b>로 돌면, 공이 돌아올 때 친구의 <b>팔에 맞아 튕겨나가요</b>. 이게 바로 톱니바퀴가 빛을 막는 것과 같은 원리예요!</div>
     </div>
-    <canvas id="cv3" width="600" height="220"></canvas>
+    <canvas aria-label="회전하는 팔 사이로 던진 공의 왕복" id="cv3" width="600" height="220"></canvas>
     <div class="controls">
       <label>뺑뺑이 속도: </label>
       <button data-s="1">느리게</button>
@@ -285,7 +285,7 @@ function renderStep3() {
 function initStep3() {
   const canvas = $("cv3"), ctx = canvas.getContext("2d");
   document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener("click",()=>{
-    state.gateSpeedIdx = +b.dataset.s; state.gateThrown=false;
+    state.gateSpeedIdx = +b.dataset.s; state.gateThrown=false; throwStart=null;
     $("throwReadout").className="readout wait"; $("throwReadout").textContent="속도를 골랐어요. 공을 던져보세요!";
   }));
   // rad/s — roundTrip(1.4s) 동안 회전한 양에 따라: 1번 통과, 2번 막힘(딱 맞는 속도), 3번 다시 통과
@@ -326,8 +326,8 @@ function initStep3() {
         const passed = distFromBlockZone > Math.PI/4*0.5;
         const ro = $("throwReadout"); ro.className="readout";
         ro.innerHTML = passed
-          ? `🎉 팔 사이 틈으로 공이 <b style="color:var(--ok)">쏙 들어왔어요!</b> (뺑뺑이가 팔 너비만큼만 돌았어요)`
-          : `🙅 공이 <b style="color:var(--warn)">친구 팔에 맞고 튕겨났어요!</b> (뺑뺑이가 딱 절반만큼 더 돌아서 막혔어요)`;
+          ? `🎉 팔 사이 틈으로 공이 <b style="color:var(--ok)">쏙 들어왔어요!</b> (돌아올 때 틈이 열려 있었어요)`
+          : `🙅 공이 <b style="color:var(--warn)">친구 팔에 맞고 튕겨났어요!</b> (돌아올 때 팔이 길을 막았어요)`;
         throwStart = null; bx=START;
       }
       ctx.beginPath(); ctx.arc(bx,by,7,0,7); ctx.fillStyle="#e0872a"; ctx.fill();
@@ -342,9 +342,9 @@ function renderStep4() {
     <div class="step-eyebrow">STEP 4 / 6 · 직접 실험해보기</div>
     <div class="step-title">🔬 톱니바퀴를 천천히 돌려봅시다</div>
     <div class="story">
-      <p><b>실험 순서</b>: ① 회전수를 0부터 아주 천천히 올려보세요. ② 돌아온 빛의 밝기를 살펴보세요. ③ 빛이 <b>처음으로 완전히 사라지는</b> 순간의 회전수를 "기록하기"로 남겨보세요!</p>
+      <p><b>실험 순서</b>: ① 회전수를 0부터 아주 천천히 올려보세요. ② 돌아온 빛의 밝기를 살펴보세요. ③ 빛이 <b>처음으로 가장 어두워지는</b> 순간의 회전수를 "기록하기"로 남겨보세요!</p>
     </div>
-    <canvas id="cv4" width="600" height="220"></canvas>
+    <canvas aria-label="톱니바퀴 회전수에 따른 돌아오는 빛의 밝기" id="cv4" width="600" height="220"></canvas>
     <div class="param">
       <label for="fizF">회전수 f <span class="val"><span id="fizFVal">0.00</span> 회/초</span></label>
       <input type="range" id="fizF" min="0" max="30" step="0.02" value="0">
@@ -358,7 +358,7 @@ function renderStep4() {
       <thead><tr><th>#</th><th>회전수 (회/초)</th><th>밝기</th><th>판정</th></tr></thead>
       <tbody id="attemptBody"><tr><td colspan="4" class="pending">아직 기록 없음</td></tr></tbody>
     </table>
-    <div class="readout wait" id="step4Note">처음으로 밝기가 0%에 가까워지는 회전수를 찾아 기록해보세요!</div>
+    <div class="readout wait" id="step4Note">밝기가 처음으로 0.0000%로 표시되는 회전수를 기록해보세요!</div>
   </div>`;
 }
 function initStep4() {
@@ -368,23 +368,23 @@ function initStep4() {
   function updateBright() {
     const f = +slider.value;
     const I = brightness(f);
-    $("brightPct").textContent = Math.round(I*100);
+    $("brightPct").textContent = (I*100).toFixed(4);
     $("brightBar").style.width = (I*100)+"%";
     $("brightBar").style.background = I<0.15 ? "#d64545" : "#2f9e5c";
   }
   $("btnRecord4").addEventListener("click", () => {
     const f = +slider.value, I = brightness(f);
     state.attempts.push({f, I});
-    if (I < 0.05 && (state.bestF===null || I < brightness(state.bestF))) state.bestF = f;
+    if (Math.abs(f-F1_THEORY) <= +slider.step/2 && (state.bestF===null || I < brightness(state.bestF))) state.bestF = f;
     renderAttempts();
   });
   function renderAttempts() {
     const tb = $("attemptBody"); tb.innerHTML = "";
     state.attempts.forEach((a, i) => {
-      const good = a.I < 0.05;
+      const good = Math.abs(a.f-F1_THEORY) <= +slider.step/2;
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${i+1}</td><td>${a.f.toFixed(2)}</td><td>${Math.round(a.I*100)}%</td>
-        <td style="color:${good?'var(--ok)':'var(--sub)'}">${good?'🎯 식 발견!':'통과 중'}</td>`;
+      tr.innerHTML = `<td>${i+1}</td><td>${a.f.toFixed(2)}</td><td>${(a.I*100).toFixed(4)}%</td>
+        <td style="color:${good?'var(--ok)':'var(--sub)'}">${good?'🎯 식 발견!':'빛이 통과함'}</td>`;
       tb.appendChild(tr);
     });
     if (state.bestF !== null) {
@@ -415,8 +415,9 @@ function initStep4() {
     ctx.strokeStyle="rgba(255,224,102,.7)";
     ctx.beginPath(); ctx.moveTo(wheelX+40,y-6); ctx.lineTo(mirrorX,y-6); ctx.stroke();
     // 거울 → 바퀴 → 광원 (돌아오는 빛, 밝기 I로 표시)
-    ctx.strokeStyle=`rgba(255,224,102,${0.15+0.8*I})`; ctx.lineWidth=2;
+    ctx.strokeStyle="rgba(255,224,102,.8)"; ctx.lineWidth=2;
     ctx.beginPath(); ctx.moveTo(mirrorX,y+6); ctx.lineTo(wheelX+40,y+6); ctx.stroke();
+    ctx.strokeStyle=`rgba(255,224,102,${0.8*I})`;
     ctx.beginPath(); ctx.moveTo(wheelX-40,y+6); ctx.lineTo(srcX+8,y+6); ctx.stroke();
     ctx.lineWidth=1;
     // 광원 = 관측 지점 (빛이 나가고 돌아오는 바로 그 자리, 같은 축 위)
@@ -433,7 +434,7 @@ function renderStep5() {
     <div class="step-eyebrow">STEP 5 / 6 · 드디어 계산!</div>
     <div class="step-title">🧮 빛은 얼마나 빨리 달릴까?</div>
     <div class="story">
-      <p>빛이 톱니바퀴에서 거울까지 갔다 오는 동안, 바퀴는 톱니 <b>절반만큼</b> 회전해서 다음 톱니가 빛을 막았어요. 이 관계를 식으로 쓰면:</p>
+      <p>빛이 톱니바퀴에서 거울까지 갔다 오는 동안, 바퀴는 <b>이웃한 두 틈 중심 사이 각도의 절반만큼</b> 회전해서 다음 톱니가 빛을 막았어요. 이 관계를 식으로 쓰면:</p>
     </div>
     <div class="eq">c = 4 × L × n × f</div>
     <p style="text-align:center; color:var(--sub); font-size:0.92em">L = 거울까지 거리(8,633 m), n = 톱니 수(720개), f = 여러분이 찾은 회전수</p>
@@ -486,7 +487,7 @@ function initStep6() {
   const c_meas = 4*L*N_TEETH*f;
   $("mySimResult").textContent = (c_meas/1000).toLocaleString('en-US',{maximumFractionDigits:0}) + " km/s";
   $("btnRestart").addEventListener("click", () => {
-    state.step=1; state.attempts=[]; state.bestF=null; state.fenceRunning=false; state.gateThrown=false;
+    state.gateSpeedIdx=1; state.step=1; state.attempts=[]; state.bestF=null; state.fenceRunning=false; state.gateThrown=false;
     render();
   });
 }
@@ -494,6 +495,7 @@ function initStep6() {
 /* ═══════════════════ 렌더 디스패치 ═══════════════════ */
 const RENDERERS = { 1:[renderStep1,initStep1], 2:[renderStep2,initStep2], 3:[renderStep3,initStep3], 4:[renderStep4,initStep4], 5:[renderStep5,initStep5], 6:[renderStep6,initStep6] };
 function render() {
+  cancelAnimationFrame(animId);
   renderProgress();
   const [r, init] = RENDERERS[state.step];
   $("stepHost").innerHTML = r() + navHTML();
@@ -515,7 +517,7 @@ render();
 <script>
 /* 과학자 안내 — 단계가 바뀔 때마다 말풍선 갱신 */
 (function () {
-  const LINES = [["저는 프랑스의 물리학자 <b>이폴리트 피조</b>입니다. 돌아가는 울타리 사이로 보면 보였다 안 보였다 하지요? 이 현상으로 <b>지상에서</b> 빛의 속도를 재 보기로 했습니다."], ["광원의 빛이 톱니바퀴 틈을 지나 <b>8.6 km 떨어진 거울</b>에 닿았다가 같은 바퀴로 돌아옵니다. 그 사이 바퀴가 돌아가 틈이 톱니로 바뀌어 있으면 돌아온 빛은 <b>막힙니다</b>."], ["먼저 놀이로 감을 잡아 봅시다. 돌아가는 뺑뺑이 틈으로 공을 던지면, 공이 가는 사이 틈이 사라져 <b>막힐 때</b>가 있지요. 빛도 같은 원리입니다."], ["바퀴를 천천히 돌리다가 점점 빠르게 해 보세요. 돌아온 빛이 <b>처음으로 사라지는 순간</b>의 회전수를 기억해 두세요."], ["첫 식에서 빛의 왕복 시간 2L/c는 바퀴가 <b>틈 반 칸</b> 돌아가는 시간과 같습니다. 그래서 <b>c = 4Lnf</b>. 제 장치(톱니 720개, 초당 약 12.6바퀴)로는 약 31만 km/s가 나왔습니다."], ["오차는 약 4%였지만 <b>지상 실험실에서 처음</b> 잰 값입니다. 13년 뒤 동료이자 경쟁자였던 푸코가 더 짧은 거리에서 더 정확히 재 냈고, 이후 마이컬슨이 훨씬 정밀하게 다듬었습니다."]];
+  const LINES = [["저는 프랑스의 물리학자 <b>이폴리트 피조</b>입니다. 돌아가는 울타리 사이로 보면 보였다 안 보였다 하지요? 이 현상으로 <b>지상에서</b> 빛의 속도를 재 보기로 했습니다."], ["광원의 빛이 톱니바퀴 틈을 지나 <b>8.6 km 떨어진 거울</b>에 닿았다가 같은 바퀴로 돌아옵니다. 그 사이 바퀴가 돌아가 틈이 톱니로 바뀌어 있으면 돌아온 빛은 <b>막힙니다</b>."], ["먼저 놀이로 감을 잡아 봅시다. 돌아가는 뺑뺑이 틈으로 공을 던지면, 공이 가는 사이 틈이 사라져 <b>막힐 때</b>가 있지요. 빛도 같은 원리입니다."], ["바퀴를 천천히 돌리다가 점점 빠르게 해 보세요. 돌아온 빛이 <b>처음으로 사라지는 순간</b>의 회전수를 기억해 두세요."], ["첫 식에서 빛의 왕복 시간 2L/c는 바퀴가 <b>이웃한 두 틈 중심 사이 각도의 절반</b> 돌아가는 시간과 같습니다. 그래서 <b>c = 4Lnf</b>. 제 장치(톱니 720개, 초당 약 12.6바퀴)로는 약 31만 km/s가 나왔습니다."], ["오차는 약 4%였지만 <b>지상 실험실에서 처음</b> 잰 값입니다. 13년 뒤 동료이자 경쟁자였던 푸코가 더 짧은 거리에서 더 정확히 재 냈고, 이후 마이컬슨이 훨씬 정밀하게 다듬었습니다."]];
   const g = OG.persona(document.getElementById("personaHost"), { who: "fizeau", lines: LINES[state.step - 1] });
   const base = render;
   render = function () { base(); g.set(LINES[state.step - 1]); };

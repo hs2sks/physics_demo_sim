@@ -18,15 +18,15 @@ const ITEMS = { bottle: '🍶 1 L 병', tape: '📏 접자', string: '🪨 줄�
 const LOCKS = {
   lock1: { name: '자물쇠 1 · 통 하나는 얼마인가', ans: ['360'], unit: 'kg',
     q: '북쪽 마을이 낸 <b>40통</b>의 곡식은 몇 kg인가?',
-    wrong: { 480: '물과 곡식이 같은 무게일까? 직접 달아 본 값을 떠올려 보자.', 40: '40은 개수야. 개수에 무엇을 곱해야 질량이 될까?', 12: '12는 통 하나의 부피(L)야. 40통의 질량을 물었어.', 9: '통 하나의 값이네. 40통이야.' },
+    wrong: { 480: '물과 곡식이 같은 질량일까? 직접 달아 본 값을 떠올려 보자.', 40: '40은 개수야. 개수에 무엇을 곱해야 질량이 될까?', 12: '12는 통 하나의 부피(L)야. 40통의 질량을 물었어.', 9: '통 하나의 값이네. 40통이야.' },
     echo: '곡식도 1 L는 1 kg이지. 40 × 12 = 480. 내가 알아. 확실해.',
     done: [['해설', '철컥. 상자가 열리고 남쪽 장부가 나왔다.'], ['서린의일지', '“모두가 같은 눈금을 쓰지 않으면, 큰 숫자가 이긴 것처럼 보인다.”'], ['해온', '[역사] 옛날에는 화성으로 보낸 탐사선도 서로 다른 단위를 쓰는 바람에 잃었다더군.']] },
-  lock2: { name: '자물쇠 2 · 다섯 번 잰 자루', ans: ['24.9', '249'], unit: 'kg',
+  lock2: { name: '자물쇠 2 · 다섯 번 잰 자루', ans: ['24.9'], unit: 'kg',
     q: '남쪽의 <b>자루 하나</b>는 몇 kg인가? (소수 첫째 자리까지)',
     wrong: { '25.5': '넷째 값은 왜 혼자 클까? 그때 저울에 무엇이 올라갔지?', 2546: '넷째 값은 왜 혼자 클까? 그때 저울에 무엇이 올라갔지?', '24.85': '저울 눈금은 0.1 kg이야. 소수 둘째 자리까지 말할 수 있을까?', 2485: '저울 눈금은 0.1 kg이야. 소수 둘째 자리까지 말할 수 있을까?', 747: '30자루 전체야. 자루 하나를 물었어.', '27.9': '그건 무언가 함께 올라간 값이야.' },
     echo: '튀는 값은 지워! 남은 넷의 평균은 24.85. 자리가 많을수록 정확해.',
     done: [['해설', '24.9 kg × 30자루 = 747 kg.'], ['남쪽', '747이면… 40통(360 kg)보다 두 배가 넘잖아!'], ['북쪽', '우린 40이었는데…'], ['해온', '숫자가 크다고 양이 많은 건 아니었군. 그런데 자루 하나로 서른을 말해도 되는지는 기억해 두게.']] },
-  lock3: { name: '자물쇠 3 · 셀 수 없는 것 세기', ans: ['10.6', '106'], unit: 't',
+  lock3: { name: '자물쇠 3 · 셀 수 없는 것 세기', ans: ['10.6'], unit: 't',
     q: '저장통의 곡식은 몇 <b>t</b>인가? (1 t = 1000 kg, 소수 첫째 자리)<br><span class="small">이 저장통은 북쪽 40통·남쪽 30자루와 <b>따로</b> 보관한 곡식입니다.</span>',
     wrong: { '42.4': '접자를 어디에서 어디까지 댔지? 지름과 반지름을 살펴봐.', 424: '접자를 어디에서 어디까지 댔지? 지름과 반지름을 살펴봐.', '14.1': '그건 부피(m³)야. 1 m³의 곡식은 몇 kg일까?', 141: '그건 부피(m³)야. 1 m³의 곡식은 몇 kg일까?', 10600: '값은 맞아 가. 단위를 t으로!' },
     echo: '원기둥은 3.14 × 1.5 × 1.5 × 2.0. 그다음 750을 곱해. 이번 건 내 말이 맞을걸?',
@@ -149,8 +149,8 @@ function codePanel(id, prefill = '') {
   const L = LOCKS[id];
   S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">열기</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="book">📚 단서첩</button><button data-act="echo">📟 메아리에게 묻기</button></div>`, {
     ok: () => {
-      const v = $('code').value.trim().replace(/,/g, '').replace(/(kg|t|일|번)$/i, '').trim(); if (!v) return;
-      const n = String(parseFloat(v));
+      const v = $('code').value.trim().replace('−', '-').replace(',', '.').replace(new RegExp('\\s*' + L.unit + '$', 'i'), ''); if (!v) return;
+      const n = String(Number(v));
       if (L.ans.includes(n)) return solve(id);
       $('react').textContent = L.wrong[n] || '철컥… 열리지 않는다. 단서를 다시 살펴보자.'; SFX.play('wrong');
     },
@@ -188,8 +188,8 @@ function rationPanel(prefill = '') {
       calc: () => calc(v => rationPanel(v), () => rationPanel(), RATION_Q),
       book: () => { const v = $('code').value; book.book('ration', () => rationPanel(v)); },
       ok: () => {
-        const x = parseFloat($('code').value);
-        if (x >= 0.3 && x <= 0.31) {
+        const x = Number($('code').value.trim().replace(',', '.').replace(/\s*kg$/i, ''));
+        if (x === 0.3) {
           const c = '120일 버티려면 하루 0.30 kg'; if (!G.cards.includes(c)) G.cards.push(c); G.flags.ration = true; save();
           S.talk([['미르', '0.30 kg이면 하루 1000 kcal 안팎이야. 아이들과 일하는 사람은 버티기 어려워.'], ['해온', '숫자는 나왔네. 정하는 일은 이제부터야. 문 앞으로 가세.']], () => book.check('lock4', () => setView(0)));
         } else { $('react').textContent = '전체 곡식 ÷ (사람 수 × 날 수). 다시 해 보자.'; SFX.play('wrong'); }
@@ -227,9 +227,9 @@ function bucketPanel() {
   let zero = false;
   const show = (kg, msg) => { $('disp').textContent = kg.toFixed(1) + ' kg'; $('react').textContent = msg; };
   S.modal('🪣 곡식 10 L 달기', `<p>10 L 양동이에 곡식을 담아 달면 곡식 1 L의 질량을 알 수 있다.</p><p style="font-size:2.2em;text-align:center" id="disp">0.8 kg</p><p class="small">지금 저울에는 빈 양동이가 올라가 있다.</p><div class="btns"><button data-act="zero">영점 맞추기</button><button class="primary" data-act="fill">곡식 10 L 담기</button></div><div class="react ok" id="react"></div>`, {
-    zero: () => { zero = true; show(0, '양동이 무게를 0으로 맞췄다.'); },
+    zero: () => { zero = true; show(0, '양동이 질량를 0으로 맞췄다.'); },
     fill: () => {
-      if (!zero) return show(8.3, '8.3 kg? 이 값에는 양동이 무게도 들어 있다. 영점을 맞추고 다시 담자.');
+      if (!zero) return show(8.3, '8.3 kg? 이 값에는 양동이 질량도 들어 있다. 영점을 맞추고 다시 담자.');
       show(7.5, '곡식 10 L = 7.5 kg → 1 L에 0.75 kg. (노트에 적었다)'); note('density', '빈 양동이로 영점을 맞추고 단 곡식 10 L = 7.5 kg → 1 L에 0.75 kg');
     }
   });

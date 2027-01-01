@@ -3,7 +3,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var cv = $('rcv'), g = cv.getContext('2d'), fr = $('rfront'), f = fr.getContext('2d');
-  var D = 10, W = fr.width, ZS = 80, ZP = 270, CY = 200;
+  var D = 10, W = fr.width, ZS = 80, ZP = 250, CY = 200;
   var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // 모양과 광원 목록은 아래쪽 시뮬(sim.js)의 것을 그대로 쓴다. 여기 좌표는 -1~1, y는 위가 +
@@ -53,12 +53,12 @@
   // 광원의 각 점은 사방으로 빛을 낸다. 구멍이 아닌 곳을 향한 빛은 판에 막힌다.
   function blocked() {
     var s = mode === 'two' ? TWO[src][Math.random() < 0.5 ? 0 : 1] : sample(SRC[src]), half = Math.max(a * 2.2, 5), x, y;
-    do { x = (Math.random() * 2 - 1) * half; y = (Math.random() * 2 - 1) * half; } while (mode === 'one' ? x * x + y * y < 0.09 : HOLE[hole](x / a, y / a));
+    do { x = (Math.random() * 2 - 1) * half; y = (Math.random() * 2 - 1) * half; } while (mode === 'one' ? Math.abs(x) <= 0.15 && Math.abs(y) <= 0.15 : HOLE[hole](x / a, y / a));
     return { s: [s[0] * S, s[1] * S], h: [x, y], c: color ? hue(s) : '#ffe9a8', p: Math.random() };
   }
-  function hue(s) { return 'hsl(' + Math.round(TWO[src].axis ? 115 - 115 * s[1] : 115 + 115 * s[0]) + ',100%,60%)'; }
+  function hue(s) { if (mode === 'two') return s === TWO[src][0] ? '#ff3939' : '#396aff'; return 'hsl(' + Math.round(TWO[src].axis ? 115 - 115 * s[1] : 115 + 115 * s[0]) + ',100%,60%)'; }
 
-  function zScreen() { return ZP + 90 + (L - 1) / 24 * 320; }
+  function zScreen() { return ZP + (ZP - ZS) * L / D; }
   function pr(z, x, y) { return [z + x * k * 0.55, CY - y * k + x * k * 0.35]; }
   function path(pts) { pts.forEach(function (p, i) { g[i ? 'lineTo' : 'moveTo'](p[0], p[1]); }); g.closePath(); }
   function square(z, h) { return [pr(z, -h, h), pr(z, h, h), pr(z, h, -h), pr(z, -h, -h)]; }
@@ -95,7 +95,7 @@
     g.globalAlpha = 1;
     // 구멍판
     var half = Math.max(a * 2.2, 5);
-    g.beginPath(); path(square(ZP, half)); shape(ZP, HOLE[hole], a); g.fillStyle = 'rgba(96,108,134,.82)'; g.fill('evenodd');
+    g.beginPath(); path(square(ZP, half)); if (mode === 'one') path(square(ZP, 0.15)); else shape(ZP, HOLE[hole], a); g.fillStyle = 'rgba(96,108,134,.82)'; g.fill('evenodd');
     // 구멍 → 스크린
     for (i = 0; i < parts.length; i += 2) {
       r = parts[i]; var C = pr(ZP, r.h[0], r.h[1]), E = pr(zs, r.q[0], r.q[1]);
@@ -115,7 +115,7 @@
         : pr(ZP + d - z1, r.h[0] + (r.q[0] - r.h[0]) * (d - z1) / z2, r.h[1] + (r.q[1] - r.h[1]) * (d - z1) / z2);
       g.fillStyle = r.c; g.beginPath(); g.arc(P[0], P[1], 3, 0, 7); g.fill();
     });
-    label('광원', ZS, 390); label('구멍(슬릿)판', ZP, 390); label('스크린', zs, 390);
+    label('광원', ZS, 390); label('구멍(슬릿)판', ZP, 390); label('스크린', Math.max(zs, ZP + 115), 390);
   }
 
   function frame() {
@@ -138,7 +138,7 @@
     H = 1.15 * (a * (1 + L / D) + S * L / D);
     k = 160 / (a * 5 + S * 4);
     total = 0; parts = []; stray = [];
-    face('rsv', SRC[src]); face('rhv', HOLE[hole]);
+    face('rsv', SRC[src]); face('rhv', mode === 'one' ? function (x, y) { return Math.abs(x) <= 0.03 && Math.abs(y) <= 0.03; } : HOLE[hole]);
     for (var i = 0; i < 70; i++) parts.push(ray());
     for (i = 0; i < 90; i++) stray.push(blocked());
     f.fillStyle = '#000'; f.fillRect(0, 0, W, W);
@@ -150,6 +150,7 @@
     if (mode === 'two') t = '비교용으로 광원의 <b>' + (ax ? '위쪽' : '왼쪽') + ' 점(빨강)</b>과 <b>' + (ax ? '아래쪽' : '오른쪽') + ' 점(파랑)</b>만 켰어요. 점 하나가 스크린에 <b>구멍 모양</b>을 하나씩 찍고, 빨강은 ' + (ax ? '아래·파랑은 위' : '오른쪽·파랑은 왼쪽') + '로 가요.';
     else if (mode === 'one') t = '구멍의 <b>한 점</b>만 열었어요. 광원의 모든 점에서 온 빛이 그 점을 지나며 엇갈려 <b>뒤집힌 광원 모양</b>이 찍혀요.';
     else t = '광원의 <b>모든 곳</b>에서 빛이 사방으로 나가고, 구멍을 지난 빛만 스크린에 닿아요. 구멍의 점마다 광원 모양이, 광원의 점마다 구멍 모양이 겹쳐요. ' + (ratio < 0.5 ? '지금은 스크린이 가까워 <b>구멍 모양</b>이 보여요.' : ratio > 2.2 ? '지금은 스크린이 멀어 <b>광원 모양</b>(뒤집힘)이 보여요.' : '지금은 두 모양이 <b>섞여</b> 보여요.') + (color ? ' 가장자리 색을 보면 ' + (ax ? '위아래' : '좌우') + '가 바뀐 것을 알 수 있어요.' : '');
+    if (!color) t = t.replace('(빨강)', '').replace('(파랑)', '').replace('빨강은 ', '첫 점의 상은 ').replace('·파랑은 ', '·둘째 점의 상은 ');
     $('rout').innerHTML = t;
     $('rLv').textContent = L; $('rav').textContent = a.toFixed(1);
     window.__rays = { holeW: holeW, srcW: srcW, H: H, corners: square(zScreen(), H), origins: parts.concat(stray).map(function (r) { return [r.s[0] / S, r.s[1] / S]; }), fill: function () { deposit(MAX); scene(); } };

@@ -36,8 +36,8 @@ function codePanel(id, prefill = '') {
   const L = CODE[id];
   S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="book">📚 단서첩</button></div>`, {
     ok: () => {
-      const x = $('code').value.trim().replace(/\s*(일|년|km\/s)$/i, '').replace(/,/g, ''); if (!x) return;
-      const n = parseFloat(x);
+      const x = $('code').value.trim().replace('−', '-').replace(',', '.').replace(new RegExp('\\s*' + L.unit + '$', 'i'), ''); if (!x) return;
+      const n = Number(x);
       if (L.ans.some(a => Math.abs(a - n) < 0.005)) return solve(id);
       $('react').textContent = L.wrong[n] || '아직 아니야. 단서첩을 다시 살펴보자.'; SFX.play('wrong');
     },
@@ -347,7 +347,7 @@ function council() {
   if (flag('end')) return S.talk([['도윤', `우리가 고른 것: ${esc(G.meeting2?.title || '')}`], ['서린의일지', '“하늘을 적었거든, 언제 다시 볼지도 적어라.”']], askNext);
   if (stage() !== 'meet') return S.talk([DATA.idle.doyun]);
   if (!flag('sowday')) return S.modal('🌱 먼저 씨 뿌릴 날', `<p>도윤: “회의 전에 이것부터. 올해 남은 씨는 없네. <b>새해</b>에는 하늘의 춘분에 뿌려야 해. 지금 달력으로 <b>며칠째</b>인가?”</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="날짜"><span style="align-self:center">일째</span><button class="primary" data-act="ok">확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="book">📚 단서첩</button></div>`, {
-    ok: () => { const n = parseFloat($('code').value); if (n === 98) { setFlag('sowday'); G.cards2.push('새해 씨 뿌리는 날: 옛 달력 98일째'); save(); SFX.play('solve'); S.close(); return S.talk([['단비', '아흔여드레째. 벽에 크게 적어 둘게.']], council); } SFX.play('wrong'); $('react').textContent = n === 79 ? '그게 올해 씨를 잃은 날이야. 달력은 하늘보다 앞서 가고 있어.' : n === 60 ? '거꾸로야. 달력의 날짜가 하늘보다 더 빨리 쌓였어.' : '춘분이 원래 며칠째였는지, 달력이 며칠 앞서는지 단서첩에서 보자.'; },
+    ok: () => { const n = Number($('code').value.trim().replace(/\s*일째?$/, '')); if (n === 98) { setFlag('sowday'); G.cards2.push('새해 씨 뿌리는 날: 옛 달력 98일째'); save(); SFX.play('solve'); S.close(); return S.talk([['단비', '아흔여드레째. 벽에 크게 적어 둘게.']], council); } SFX.play('wrong'); $('react').textContent = n === 79 ? '그게 올해 씨를 잃은 날이야. 달력은 하늘보다 앞서 가고 있어.' : n === 60 ? '거꾸로야. 달력의 날짜가 하늘보다 더 빨리 쌓였어.' : '춘분이 원래 며칠째였는지, 달력이 며칠 앞서는지 단서첩에서 보자.'; },
     calc: () => calc(null, council, '새해 춘분은 옛 달력으로 <b>며칠째</b>인가?'), book: () => book.book('sun')
   });
   const picked = new Set(); let plan = null;

@@ -463,8 +463,17 @@ if (typeof module !== 'undefined') module.exports = HK;
     const px = b.x, py = b.y; b.x += b.vx * DT; b.y += b.vy * DT;
     for (const gx of [0, L]) {
       for (const sy of [-1, 1]) {                                                  // 골대 기둥
-        const cx = gx, cy = CY + sy * GH, dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy), rr = 0.05 + HK.R;
-        if (d < rr && d > 0 && b.z < BAR) { const nx = dx / d, ny = dy / d, vn = b.vx * nx + b.vy * ny; if (vn < 0) { b.vx -= 1.6 * vn * nx; b.vy -= 1.6 * vn * ny; b.x = cx + nx * rr; b.y = cy + ny * rr; ev(s, 'post', {}); } }
+        const cx = gx, cy = CY + sy * GH, rr = 0.05 + HK.R;
+        if (b.z >= BAR || Math.abs(b.x - cx) > rr + Math.abs(b.vx * DT)) continue;
+        // 한 걸음 사이에 기둥을 통과해도 처음 닿은 지점의 법선으로 반사한다.
+        const dx = px - cx, dy = py - cy, vv = b.vx * b.vx + b.vy * b.vy, dot = dx * b.vx + dy * b.vy;
+        const disc = dot * dot - vv * (dx * dx + dy * dy - rr * rr);
+        if (dot >= 0 || disc <= 0) continue;
+        const t = Math.max(0, (-dot - Math.sqrt(disc)) / vv);
+        if (t > DT) continue;
+        const x = dx + b.vx * t, y = dy + b.vy * t, d = Math.hypot(x, y);
+        const nx = x / d, ny = y / d, vn = b.vx * nx + b.vy * ny;
+        b.vx -= 1.6 * vn * nx; b.vy -= 1.6 * vn * ny; b.x = cx + nx * rr; b.y = cy + ny * rr; ev(s, 'post', {});
       }
       if (gx ? b.x <= L - HK.R : b.x >= HK.R) continue;
       const team = gx ? 0 : 1;
@@ -679,8 +688,8 @@ if (typeof module !== 'undefined') module.exports = HK;
     tackle: { title: '⑥ 태클', text: '상대에게 붙어 「태클」. 정면에서 하면 잘 뺏깁니다. 빗나가면 다시!', need: 1, keep: true, setup: s => { at(s, 2, 18, CY); at(s, 6, 20.5, CY, Math.PI); hold(s, 6); }, done: mine },
     indian: { skill: 'indian', name: '인디언 드리블', text: '수비 가까이에서 「돌파」 단추를 위로 미세요.', why: '공을 좌우로 빠르게 옮기면, 수비는 관성 때문에 방향을 바꾸는 데 시간이 걸립니다.', need: 3, live: [6], setup: s => { at(s, 2, 20, CY); at(s, 6, 22.6, CY, Math.PI); hold(s, 2); }, done: s => won(s, 'indian') },
     reverse: { skill: 'reverse', name: '리버스 슛', text: '골문 쪽을 향하고 「슛」 단추를 위로 미세요.', why: '준비 동작이 짧으면 골키퍼가 방향을 읽고 반응할 시간이 줄어듭니다.', need: 3, live: [5], setup: (s, k) => { at(s, 2, 31 + X, CY + (k % 3 - 1) * 3); at(s, 5, 38.8 + X, CY, Math.PI); hold(s, 2); }, done: s => won(s, 'reverse') },
-    slap: { skill: 'slap', name: '슬랩 히트', text: '멀리 있는 동료 쪽을 향하고 「패스」 단추를 위로 미세요.', why: '스틱을 길게 끌어 치면 힘이 작용하는 시간이 길어 충격량 FΔt 가 커지고, 공이 더 빨라집니다.', need: 3, live: [3], setup: (s, k) => { at(s, 2, 12, CY); at(s, 3, 30, CY + (k % 3 - 1) * 5, Math.PI); hold(s, 2); }, done: s => won(s, 'slap') },
-    deflect: { skill: 'deflect', name: '방향 바꿔 넣기', text: '동료의 패스가 굴러오는 동안 「슛」을 짧게 눌렀다 떼세요.', why: '공을 멈추지 않고 스틱 면의 각도로 속도의 방향만 바꾸면, 골키퍼가 따라 움직일 시간이 거의 없습니다.', need: 3, live: [3, 5], feed: true, setup: (s, k) => { at(s, 2, 31.5 + X, CY + (k % 2 ? 2 : -2)); at(s, 3, 28 + X, CY + (k % 2 ? -9 : 9)); at(s, 5, 38.8 + X, CY, Math.PI); hold(s, 3); s.fed = false; s.from = null; }, done: s => won(s, 'deflect') },
+    slap: { skill: 'slap', name: '슬랩 히트', text: '멀리 있는 동료 쪽을 향하고 「패스」 단추를 위로 미세요.', why: '공이 받는 충격량은 평균 힘과 접촉 시간의 곱입니다. 같은 방향으로 같은 크기의 평균 힘이 작용하면 접촉 시간이 길수록 공의 운동량 변화가 커집니다.', need: 3, live: [3], setup: (s, k) => { at(s, 2, 12, CY); at(s, 3, 30, CY + (k % 3 - 1) * 5, Math.PI); hold(s, 2); }, done: s => won(s, 'slap') },
+    deflect: { skill: 'deflect', name: '방향 바꿔 넣기', text: '동료의 패스가 굴러오는 동안 「슛」을 짧게 눌렀다 떼세요.', why: '공을 멈추지 않고 스틱으로 공의 진행 방향을 바꾸면, 골키퍼가 따라 움직일 시간이 거의 없습니다.', need: 3, live: [3, 5], feed: true, setup: (s, k) => { at(s, 2, 31.5 + X, CY + (k % 2 ? 2 : -2)); at(s, 3, 28 + X, CY + (k % 2 ? -9 : 9)); at(s, 5, 38.8 + X, CY, Math.PI); hold(s, 3); s.fed = false; s.from = null; }, done: s => won(s, 'deflect') },
     jab: { skill: 'jab', name: '잽 태클', text: '상대에게서 두 걸음쯤 떨어져 「태클」 단추를 위로 미세요.', why: '가벼운 공은 짧게 톡 찔러 작은 충격량만 줘도 속도가 크게 바뀝니다.', need: 3, keep: true, setup: s => { at(s, 2, 18.8, CY); at(s, 6, 20.6, CY, Math.PI); hold(s, 6); }, done: s => won(s, 'jab') },
   };
   /* 과제를 처음 상태로. k = 지금까지 성공한 횟수 */
@@ -747,7 +756,7 @@ if (typeof module !== 'undefined') module.exports = HK;
     s.clock = s.halfLen; d.t += E.DT;
     const goal = s.events.find(e => e.type === 'goal'), o = s.owner;
     if (goal && goal.team === 0 && d.id === 'shoot' && d.kind && (d.kind === 'hit' ? !['good', 'perfect', 'over'].includes(goal.q) : goal.q !== d.kind)) return 'fail';   // 고른 슛으로 넣어야 성공
-    if (goal && d.id === 'save') return 'fail';
+    if (goal && (d.id === 'save' || d.id === 'pass')) return 'fail';
     if (goal) return goal.team === 0 ? 'ok' : d.id === 'free' ? 'again' : 'fail';
     if (d.id === 'chal' || d.id === 'save') {                                     // 챌린지: 골이 아니면 막은 것
       s.loose = s.owner === null ? s.loose + E.DT : 0;

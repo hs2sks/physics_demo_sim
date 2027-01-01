@@ -2,13 +2,13 @@
 window.Calc = (() => {
   /* eval 없이 푸는 식: + − × ÷ ( ) √ ² π */
   function evaluate(src) {
-    const tk = src.replace(/\s/g, '').match(/\d+\.?\d*|\.\d+|[+−×÷()√²π-]|./g) || []; let i = 0;
+    const tk = src.replace(/\s/g, '').match(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[+−×÷()√²π-]|./g) || []; let i = 0;
     const bad = () => { throw new Error('식을 다시 살펴보자.'); };
     const expr = () => { let v = term(); while (tk[i] === '+' || tk[i] === '−' || tk[i] === '-') { const o = tk[i++], w = term(); v = o === '+' ? v + w : v - w; } return v; };
     const term = () => { let v = unary(); while (tk[i] === '×' || tk[i] === '÷') { const o = tk[i++], w = unary(); if (o === '÷' && w === 0) throw new Error('0으로는 나눌 수 없다.'); v = o === '×' ? v * w : v / w; } return v; };
     const unary = () => { if (tk[i] === '−' || tk[i] === '-') { i++; return -unary(); } if (tk[i] === '√') { i++; const v = unary(); if (v < 0) throw new Error('음수의 제곱근은 구할 수 없다.'); return Math.sqrt(v); } return post(); };
     const post = () => { let v = atom(); while (tk[i] === '²') { i++; v *= v; } return v; };
-    const atom = () => { const t = tk[i++]; if (t === 'π') return Math.PI; if (t === '(') { const v = expr(); if (tk[i++] !== ')') bad(); return v; } if (t !== undefined && /^(\d+\.?\d*|\.\d+)$/.test(t)) return parseFloat(t); return bad(); };
+    const atom = () => { const t = tk[i++]; if (t === 'π') return Math.PI; if (t === '(') { const v = expr(); if (tk[i++] !== ')') bad(); return v; } if (t !== undefined && /^((?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)$/.test(t)) return parseFloat(t); return bad(); };
     const v = expr(); if (i !== tk.length || !Number.isFinite(v)) bad();
     return Number(v.toPrecision(10));
   }

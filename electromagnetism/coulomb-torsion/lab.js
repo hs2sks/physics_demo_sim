@@ -59,7 +59,9 @@ STEPS.forEach((st, i) => {
 function paintSteps() {
   [...stepsEl.children].forEach((b, i) => { b.className = (i === step ? 'on ' : '') + (i < maxStep ? 'done' : ''); });
 }
+let visit = 0;
 function goStep(i) {
+  visit++;
   step = i; maxStep = Math.max(maxStep, i); paintSteps();
   osc = null;
   tagsOn = STEPS[i].tags; S.goView(STEPS[i].view);
@@ -71,7 +73,7 @@ bodyEl.addEventListener('click', e => { const g = e.target.closest('[data-go]');
 
 /* ---------- 공통 조작 ---------- */
 function ensureCharged(silent) {
-  if (s.qn > 0.2e-9 && s.qp > 0.2e-9 && s.probeIn) return;
+  if (qTag === 'q' && s.qn > 0.2e-9 && s.qp > 0.2e-9 && s.probeIn) return;
   s = P.createState(); P.chargeProbe(s, 1.0e-9); P.shareCharge(s); P.settle(s, 8); qTag = 'q';
   if (!silent) toast('전하가 거의 새어 나가서 탐침구를 다시 대전시켰습니다.');
 }
@@ -80,7 +82,10 @@ function recordRow() {
   if (!steady()) { toast('바늘이 아직 흔들리고 있습니다. 멈출 때까지 기다리거나 "바로 안정"을 누르세요.'); return false; }
   if (!s.probeIn || s.qn < 0.05e-9) { toast('전하가 없어 기록할 수 없습니다. 먼저 대전시키세요.'); return false; }
   if (P.deg(s.theta - P.THETA0) < 0.3) { toast('두 구가 닿아 있습니다. 전하를 나눈 뒤 측정하세요.'); return false; }
-  rows.push(P.makeRow(s, qTag)); newestRow = rows.length - 1; refreshData();
+  const row = P.makeRow(s, qTag);
+  if (step === 5) row.comparison = qStart + 1;
+  else errRes = {};
+  rows.push(row); newestRow = rows.length - 1; refreshData();
   if (innerWidth > 900) openData(true); else toast('기록했습니다. 아래쪽 📊 데이터 버튼에서 표를 볼 수 있습니다.');
   return true;
 }
@@ -97,7 +102,7 @@ function renderIntro() {
     <p>화면을 드래그해 돌려 보고, 이름표가 가리키는 부품을 확인하세요.</p>
     <p><b>마이크로미터</b>: 도선의 윗끝을 돌려 비틀림을 더합니다.<br><b>바늘</b>: 한쪽 끝은 작은 구, 반대쪽은 종이 원판(무게 균형).<br><b>눈금 띠</b>: 두 구 사이 각 θ를 읽습니다.</p>
     <div class="row"><button class="btn" data-view="all">전체</button><button class="btn" data-view="top">위쪽</button><button class="btn" data-view="needle">바늘</button><button class="btn" data-view="ring">눈금</button><button class="btn" data-view="plan">위에서</button></div>
-    ${nextBtn('1단계: 도선은 얼마나 뻣뻣한가', 1)}`;
+    ${nextBtn('2단계: 도선은 얼마나 뻣뻣한가', 1)}`;
   bodyEl.querySelectorAll('[data-view]').forEach(b => b.onclick = () => S.goView(b.dataset.view));
 }
 
@@ -105,7 +110,7 @@ function renderIntro() {
 function enterLaw() {
   s = P.createState(); P.startOscillation(s, 0); osc = null;
   say(`전기의 힘을 재려면 먼저 <b>도선의 뻣뻣함</b>을 알아야 합니다. 도선을 각 φ만큼 비틀면 되돌리려는 힘의 모멘트가 생기는데, 나는 이것이 <b>비틀린 각에 비례</b>한다고 보았습니다.
-    <span class="eq">토크 = κ · φ</span>
+    <span class="eq">복원 토크 τ = −κ · φ</span>
     이를 확인하려면 바늘을 살짝 돌려 놓았다가 놓아 보세요. 비례한다면 <b>진폭이 달라도 흔들리는 주기가 같아야</b> 합니다.`);
 }
 function renderLaw() {
@@ -113,7 +118,7 @@ function renderLaw() {
     <p>바늘을 돌려 놓았다 놓고, 주기 T를 재 봅니다.</p>
     <div class="row">${[10, 30, 60].map(a => `<button class="btn" data-amp="${a}">${a}° 돌려 놓기</button>`).join('')}</div>
     <div id="oscOut"></div>
-    ${nextBtn('2단계: 전하를 주고 첫 측정', 2)}`;
+    ${nextBtn('3단계: 전하를 주고 첫 측정', 2)}`;
   bodyEl.querySelectorAll('[data-amp]').forEach(b => b.onclick = () => {
     P.startOscillation(s, +b.dataset.amp); osc = { amp:+b.dataset.amp, cross:[], prev:s.theta - P.THETA0, prevT:s.t };
     renderOsc();
@@ -145,8 +150,8 @@ function trackOscillation() {
       osc = null; renderOsc(); saveForReport();
       if (done === 1) say(`주기를 얻었습니다. 이제 <b>다른 진폭</b>으로도 해 보세요.`);
       else if (done >= 2) say(`진폭이 달라도 주기는 <b>거의 같습니다</b>. 비틀림의 토크가 각에 비례한다는 뜻이지요. 주기 T와 바늘의 관성 I로 도선의 뻣뻣함을 구할 수 있습니다.
-        <span class="eq">T = 2π√(I/κ) &nbsp;→&nbsp; κ = 4π²I / T²</span>
-        이제 전기의 힘을 토크로 바꿔 읽을 준비가 됐습니다. 도선이 비틀린 각 Θ가 곧 <b>힘의 크기</b>를 나타냅니다.`);
+        <span class="eq">감쇠를 무시하면 T = 2π√(I/κ) &nbsp;→&nbsp; κ = 4π²I / T²</span>
+        이제 전기의 힘을 토크로 바꿔 읽을 준비가 됐습니다. 평형에서 비틀림각 Θ로 <b>전기력의 접선 성분</b>을 구할 수 있습니다.`);
     }
   }
   if (osc) { osc.prev = x; osc.prevT = s.t; }
@@ -166,16 +171,18 @@ function renderCharge() {
     <button class="btn" id="b3">③ 바로 안정 (평형까지 기다림)</button>
     <button class="btn primary" id="b4">④ 지금 θ 기록하기</button>
     <p>바늘이 멈추면 눈금 띠에서 θ를 읽습니다. 처음 두 구가 닿았을 때의 각 θ₀ = ${f1(P.deg(P.THETA0))}°(구의 크기 때문)를 기준으로 비틀림각을 계산합니다.</p>
-    ${nextBtn('3단계: 마이크로미터로 거리 줄이기', 3)}`;
+    ${nextBtn('4단계: 마이크로미터로 거리 줄이기', 3)}`;
   $('b1').onclick = async () => {
-    if (!s.probeIn || S.busy) return;
+    if (!s.probeIn || S.busy || chargeStage === 2) return;
     say(`덮개의 출입구로 <b>전기를 띤 봉랍 막대</b>를 넣어 탐침구에 가만히 대 봅니다.`);
-    await S.playWand('rod', () => { P.chargeProbe(s, 1.0e-9); return 0; });
+    const current = visit;
+    await S.playWand('rod', () => { if (visit !== current) return 0; P.chargeProbe(s, 1.0e-9); return 0; });
+    if (visit !== current) return;
     chargeStage = Math.max(chargeStage, 1);
     say(`탐침구가 전기를 띠었습니다. 하지만 바늘 쪽 구는 아직 전기가 없어 <b>밀어낼 상대가 없습니다</b>. 다음으로 이 구를 바늘 쪽 구에 대어 전하를 나눠 주세요.`);
   };
   $('b2').onclick = () => {
-    if (S.busy) return;
+    if (S.busy || chargeStage === 2) return;
     if (s.qp < 0.05e-9) { toast('먼저 ①로 탐침구를 대전시키세요.'); return; }
     if (!P.shareCharge(s)) { toast('바늘이 탐침구에 닿아 있을 때만 전하를 나눌 수 있습니다.'); return; }
     S.flashBalls();
@@ -193,10 +200,10 @@ function renderCharge() {
 
 /* ---------- 3. 거리 줄이기 ---------- */
 function enterDistance() {
-  if (!(s.qn > 0.2e-9 && s.probeIn)) ensureCharged(true);
+  ensureCharged(true);
   osc = null;
   say(`마이크로미터를 돌리면 도선의 윗끝이 비틀리면서 바늘을 <b>탐침구 쪽으로 되밀어</b> 줍니다. 두 구가 더 가까워질수록 밀어내는 힘이 커지니, 더 많이 비틀어야 버틸 수 있지요.<br><br>
-    각 눈금에서 평형에 이르면 <b>전체 비틀림각 Θ = α + (θ − θ₀)</b>를 기록하세요. 이 Θ가 그 거리에서의 힘에 비례합니다. 최소 4~5점을 모아 봅시다.`);
+    각 눈금에서 평형에 이르면 <b>전체 비틀림각 Θ = α + (θ − θ₀)</b>를 기록하세요. Θ는 전기력의 접선 성분 F·cos(θ/2)에 비례합니다. 최소 4~5점을 모아 봅시다.`);
 }
 function renderDistance() {
   bodyEl.innerHTML = `<h2>마이크로미터 돌리며 측정</h2>
@@ -206,54 +213,53 @@ function renderDistance() {
     <div class="row"><button class="btn" id="b3">바로 안정</button><button class="btn primary" id="b4">θ 기록</button></div>
     <p>바늘이 흔들리는 동안에는 기록되지 않습니다. 시간이 오래 흐르면 전하가 조금씩 공기 중으로 새어 나가 θ가 줄어듭니다. 쿨롱도 같은 어려움을 겪었습니다.</p>
     <div id="rowCount" class="note"></div>
-    ${nextBtn('4단계: 결과 분석', 4)}`;
+    ${nextBtn('5단계: 결과 분석', 4)}`;
   const inp = $('alpha');
   inp.oninput = () => { s.alpha = P.rad(+inp.value); paintAlpha(); };
   bodyEl.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { inp.value = b.dataset.a; inp.oninput(); });
   $('b3').onclick = settleNow;
   $('b4').onclick = () => {
     if (recordRow()) {
-      const n = rows.filter(r => r.tag === 'q').length;
-      if (n === 2) say(`두 번째 점입니다. 마이크로미터로 더 비틀었더니 구가 <b>가까워졌고</b>, 그만큼 더 큰 Θ가 필요했지요? 점을 더 모아 봅시다.`);
-      if (n >= 4) say(`점이 충분히 모였습니다. 거리가 줄수록 Θ가 얼마나 빨리 커지는지 살펴볼 차례입니다. <b>4단계</b>로 넘어가 보십시오.`);
+      const n = new Set(rows.filter(r => !r.comparison && r.tag === 'q').map(r => r.r)).size;
+      if (n === 2) say(`두 번째 점입니다. 서로 다른 거리에서 점을 더 모아 봅시다.`);
+      if (n >= 4) say(`점이 충분히 모였습니다. 거리가 줄수록 Θ가 얼마나 빨리 커지는지 살펴볼 차례입니다. <b>5단계</b>로 넘어가 보십시오.`);
     }
     updateRowCount();
   };
   paintAlpha(); updateRowCount();
 }
 function paintAlpha() { const el = $('vAlpha'); if (el) el.textContent = f0(P.deg(s.alpha)) + '°'; }
-function updateRowCount() { const el = $('rowCount'); if (el) el.textContent = `기록한 점: ${rows.filter(r => r.tag === 'q').length}개`; }
+function updateRowCount() { const el = $('rowCount'); if (el) el.textContent = `기록한 점: ${rows.filter(r => !r.comparison && r.tag === 'q').length}개`; }
 
 /* ---------- 4. 결과 분석 ---------- */
 function enterAnalysis() {
   osc = null;
-  const q = rows.filter(r => r.tag === 'q');
-  if (q.length < 3) say(`아직 점이 ${q.length}개뿐입니다. 3단계로 돌아가 <b>서로 다른 거리에서 3점 이상</b> 모아 오세요. 점이 많을수록 믿을 만합니다.`);
+  const q = rows.filter(r => !r.comparison && r.tag === 'q');
+  if (q.length < 3) say(`아직 점이 ${q.length}개뿐입니다. 4단계로 돌아가 <b>서로 다른 거리에서 3점 이상</b> 모아 오세요. 점이 많을수록 믿을 만합니다.`);
   else say(analysisSpeech(q));
   if (innerWidth > 900) openData(true);
 }
 function fitQ() {
-  const q = rows.filter(r => r.tag === 'q' && r.Theta > 0);
-  if (q.length < 3) return null;
+  const q = rows.filter(r => !r.comparison && r.tag === 'q' && r.Theta > 0);
+  if (new Set(q.map(r => r.r)).size < 3) return null;
   const fit = P.linfit(q.map(r => Math.log(r.r)), q.map(r => Math.log(r.Theta)));
   return fit ? { q, fit } : null;
 }
 function analysisSpeech(q) {
   const F = fitQ(); if (!F) return '점이 3개 이상(서로 다른 거리) 필요합니다.';
-  const n = -F.fit.b, tr = q.map(r => r.Tr2), mean = tr.reduce((a, b) => a + b) / tr.length;
+  const tr = q.map(r => r.Tr2), mean = tr.reduce((a, b) => a + b) / tr.length;
   const spread = (Math.max(...tr) - Math.min(...tr)) / mean * 100;
-  return `거리 r과 비틀림각 Θ를 <b>로그 눈금</b>에 찍으면 직선이 되지요. 그 기울기가 곧 Θ ∝ r<sup>−n</sup>의 지수입니다.
-    <span class="eq">Θ ∝ 1 / r<sup>${n.toFixed(2)}</sup></span>
-    기울기는 <b>−${n.toFixed(2)}</b>로 −2에 가깝습니다. 표의 <b>Θ·r²</b>도 거의 일정하지요(변동 약 ${f0(spread)}%).<br><br>
-    다만 −2와 조금 어긋나는 것은 ① 시간이 가며 전하가 새어 나가고 ② 구가 가까울수록 호와 현이 달라지며 ③ 눈금을 눈대중으로 읽은 탓입니다. 그래도 결론은 분명합니다. <b>두 전하 사이의 힘은 거리의 제곱에 반비례한다.</b>`;
+  return `거리 r과 비틀림각 Θ의 <b>로그–로그 그래프</b>에서 기울기는 <b>${F.fit.b.toFixed(2)}</b>입니다. 역제곱 법칙의 기준값 −2와 비교하세요.
+    <span class="eq">Θ ∝ r<sup>${F.fit.b.toFixed(2)}</sup></span>
+    Θ·r²의 범위는 평균의 ${f0(spread)}%입니다. 전하 누설, 접선 성분 cos(θ/2), 눈금 반올림이 결과에 어떤 영향을 주었을까요?`;
 }
 function renderAnalysis() {
   const F = fitQ();
   bodyEl.innerHTML = `<h2>로그–로그 그래프로 지수 찾기</h2>
     <p>오른쪽 데이터 창의 그래프를 보세요. 점선은 기울기 −2(역제곱) 기준선입니다.</p>
-    ${F ? `<div class="result ${Math.abs(F.fit.b + 2) < 0.25 ? '' : 'bad'}">기울기 = <b>${F.fit.b.toFixed(2)}</b> (R² = ${F.fit.r2.toFixed(3)})<br>→ F ∝ r<sup>${F.fit.b.toFixed(2)}</sup></div>` : '<div class="result bad">점이 3개 이상(서로 다른 거리) 필요합니다.</div>'}
+    ${F ? `<div class="result ${Math.abs(F.fit.b + 2) < 0.25 ? '' : 'bad'}">기울기 = <b>${F.fit.b.toFixed(2)}</b> (R² = ${F.fit.r2.toFixed(3)})<br>→ Θ ∝ r<sup>${F.fit.b.toFixed(2)}</sup></div>` : '<div class="result bad">점이 3개 이상(서로 다른 거리) 필요합니다.</div>'}
     <div class="row"><button class="btn" id="refBtn">${showRef ? '기준선 숨기기' : '기준선 보이기'}</button></div>
-    ${nextBtn('5단계: 전하의 크기를 바꿔 보기', 5)}`;
+    ${nextBtn('6단계: 전하의 크기를 바꿔 보기', 5)}`;
   $('refBtn').onclick = () => { showRef = !showRef; renderAnalysis(); refreshData(); };
 }
 
@@ -288,7 +294,9 @@ function renderQ() {
     if (S.busy || $('half').disabled) return;
     $('half').disabled = true;
     say(`출입구로 <b>전기가 없는 똑같은 골심구</b>를 넣어 탐침구에 닿게 합니다.`);
-    await S.playWand('ball', () => { const q0 = s.qp; P.halveProbeCharge(s); qTag = 'q/2'; return (q0 / 2) / 0.6e-9; });
+    const current = visit;
+    await S.playWand('ball', () => { if (visit !== current) return 0; const q0 = s.qp; P.halveProbeCharge(s); qTag = 'q/2'; return (q0 / 2) / 0.6e-9; });
+    if (visit !== current) return;
     renderQ();
     say(`탐침구의 전하가 <b>절반</b>이 되었습니다. 같은 거리(θ ≈ ${Q_TARGET}°)에서 필요한 비틀림각이 어떻게 달라지는지 보세요. 마이크로미터를 줄여야 할 겁니다.`);
   };
@@ -306,7 +314,7 @@ function renderQResult(silent) {
   el.innerHTML = `<div class="result">Θ(q) = ${f0(A.Theta)}°, Θ(q/2) = ${f0(B.Theta)}°<br>비 = <b>${ratio.toFixed(2)}</b> (이론값 1/2)</div>`;
   if (!silent) say(`전하 하나를 절반으로 줄이니 힘이 <b>약 ${ratio.toFixed(2)}배</b>가 되었군요. 힘은 각 전하에 비례합니다.<br>
     거리 법칙과 합치면 이렇게 쓸 수 있지요.
-    <span class="eq">F = k · q<sub>1</sub>q<sub>2</sub> / r²</span>
+    <span class="eq">F = k · |q<sub>1</sub>q<sub>2</sub>| / r²</span>
     이것이 훗날 <b>쿨롱의 법칙</b>이라 불리게 됩니다. 두 전하가 같은 부호이면 밀어내고(반발), 다른 부호이면 끌어당깁니다(인력). 수고 많으셨습니다!`);
 }
 
@@ -321,8 +329,8 @@ const SCEN = [
 let errWait = 10, errPick = 'ideal', overlay = null, errRes = {};
 const standardAlphas = [0, 50, 120, 250, 450, 800];
 function errAlphas() {
-  const q = rows.filter(r => r.tag === 'q'); const a = q.map(r => r.alpha);
-  return a.length >= 3 && new Set(a).size > 1 ? a : standardAlphas;
+  const q = rows.filter(r => !r.comparison && r.tag === 'q'); const a = q.map(r => r.alpha);
+  return a.length >= 3 && new Set(a).size >= 3 ? a : standardAlphas;
 }
 function runScenarios() {
   const al = errAlphas(); errRes = {};
@@ -347,21 +355,27 @@ function renderErr() {
     if (!f) return `<tr><td>${sc.label}</td><td>—</td><td>—</td></tr>`;
     return `<tr><td><label><input type="radio" name="scn" value="${sc.id}" ${sc.id === errPick ? 'checked' : ''}> ${sc.label}</label></td><td>${f.b.toFixed(3)}</td><td>${(f.b + 2 >= 0 ? '+' : '') + (f.b + 2).toFixed(3)}</td></tr>`;
   }).join('');
-  bodyEl.innerHTML = `<h2>왜 정확히 −2가 안 나올까?</h2>
+  const oldSlider = $('errWait');
+  const markup = `<h2>왜 정확히 −2가 안 나올까?</h2>
     <p>${errAlphas() !== standardAlphas ? '내가 측정한 α 값들로' : '표준 α 값(0~800°)으로'} 실험을 다시 돌려, 오차 요인을 하나씩 꺼 봅니다.</p>
     <table style="font-size:.8em"><tr><th style="text-align:left">조건</th><th>기울기</th><th>−2와의 차</th></tr>${body}</table>
     ${mine ? `<div class="note">내가 측정한 기울기: <b>${mine.fit.b.toFixed(3)}</b></div>` : ''}
     <label class="sl">측정 한 번에 걸리는 시간 <b id="vWait">${errWait} s</b></label>
     <input id="errWait" type="range" min="2" max="120" step="1" value="${errWait}">
-    <p>시간이 길수록 전하가 더 새어 나갑니다(누설이 켜진 조건에서만 영향). 오른쪽 그래프의 속 빈 초록 점이 선택한 조건의 결과입니다.</p>
+    <p>시간이 길수록 전하가 더 새어 나갑니다. 두 구가 닿거나 접촉각과의 차이가 0.3° 미만인 점은 제외합니다. 오른쪽 그래프의 속 빈 초록 점이 선택한 조건의 결과입니다.</p>
     <details><summary style="cursor:pointer;color:var(--accent);font-size:.88em">모델이 다루지 못한 요인 · 토론 질문</summary>
       <p><b>모델에 없는 것</b><br>• 유한한 크기의 도체 구: 가까워지면 표면 전하가 치우쳐 점전하 가정이 깨짐<br>• 공기의 습도·바늘 진동의 잔류·눈금 시차<br>• 구의 전하가 정확히 같지 않을 가능성</p>
       <p><b>생각해 볼 질문</b><br>1. 어떤 요인이 기울기를 가장 크게 바꾸는가? 그 이유는?<br>2. 측정을 빨리 끝내면 결과가 어떻게 달라지는가? (슬라이더)<br>3. 구가 가까울수록(θ가 작을수록) 상대 오차가 커지는 요인은?<br>4. 쿨롱이 36°→18°→8.5°의 점 3개만으로 역제곱을 주장한 것은 충분한가?</p>
     </details>
     <div class="row"><button class="btn" data-go="4">◀ 5단계로(분석)</button></div>
     <a class="btn primary" href="report.html" style="text-decoration:none;text-align:center">📝 측정값을 들고 보고서 쓰러 가기</a>`;
+  if (oldSlider) {
+    const tmp = document.createElement('div'); tmp.innerHTML = markup;
+    bodyEl.querySelector('table').replaceWith(tmp.querySelector('table'));
+  } else bodyEl.innerHTML = markup;
   bodyEl.querySelectorAll('input[name=scn]').forEach(r => r.onchange = () => { errPick = r.value; overlay = errRes[errPick]; refreshData(); });
-  $('errWait').oninput = e => { errWait = +e.target.value; $('vWait').textContent = errWait + ' s'; runScenarios(); renderErr(); refreshData(); };
+  $('errWait').oninput = e => { errWait = +e.target.value; $('vWait').textContent = errWait + ' s'; runScenarios(); say(errSpeech());
+    renderErr(); refreshData(); };
 }
 
 /* ---------- 보고서 연동: 측정값을 이 브라우저에만 저장(report.html이 읽음) ---------- */
@@ -379,7 +393,7 @@ function saveForReport() {
 
 /* ---------- 데이터 창(표 + 그래프) ---------- */
 const dataEl = $('data'), dataBtn = $('dataBtn');
-function openData(v) { dataEl.classList.toggle('open', v); dataBtn.classList.toggle('hide', v || !rows.length); }
+function openData(v) { dataEl.classList.toggle('open', v); dataBtn.classList.toggle('hide', v || (!rows.length && !(step === 6 && overlay))); }
 dataBtn.onclick = () => openData(true); $('closeData').onclick = () => openData(false);
 function refreshData() {
   saveForReport();
@@ -387,13 +401,13 @@ function refreshData() {
   const body = rows.map((r, i) => `<tr class="${i === newestRow ? 'new' : ''}"><td>${i + 1}${r.tag === 'q/2' ? ' <small>(q/2)</small>' : ''}</td><td>${r.alpha}</td><td>${f1(r.theta)}</td><td>${f1(r.Theta)}</td><td>${r.r.toFixed(2)}</td><td>${f0(r.Tr2)}</td></tr>`).join('');
   $('dataBody').innerHTML = `<table><tr><th>#</th><th>α(°)</th><th>θ(°)</th><th>Θ(°)</th><th>r(cm)</th><th>Θ·r²</th></tr>${body}</table>
     <div class="note">Θ = α + (θ − θ₀), θ₀ = ${f1(P.deg(P.THETA0))}° · r = 2L·sin(θ/2), L = 10.5 cm · 눈금은 0.5° 단위로 읽음</div>
-    <canvas id="plot" width="700" height="500"></canvas>`;
+    <canvas aria-label="거리와 총 비틀림각의 로그–로그 그래프" id="plot" width="700" height="500"></canvas>`;
   drawPlot();
   if (!dataEl.classList.contains('open')) dataBtn.classList.remove('hide');
 }
 function drawPlot() {
   const cv = $('plot'); if (!cv) return; const g = cv.getContext('2d'), W = cv.width, H = cv.height;
-  const q = rows.filter(r => r.tag === 'q' && r.Theta > 0); const all = rows.filter(r => r.Theta > 0);
+  const q = rows.filter(r => !r.comparison && r.tag === 'q' && r.Theta > 0); const all = rows.filter(r => r.Theta > 0);
   const x0 = Math.log(0.7), x1 = Math.log(9), y0 = Math.log(10), y1 = Math.log(2500);
   const m = { l:92, r:18, t:14, b:68 };
   const X = r => m.l + (Math.log(r) - x0) / (x1 - x0) * (W - m.l - m.r), Y = t => H - m.b - (Math.log(t) - y0) / (y1 - y0) * (H - m.t - m.b);
@@ -430,7 +444,7 @@ function paintLive() {
   const th = P.readAngle(s.theta), Th = P.deg(s.alpha) + th - P.deg(P.THETA0);
   const stat = steady() ? '<span class="st-ok">안정</span>' : '<span class="st-move">움직이는 중</span>';
   $('live').innerHTML = `<span>마이크로미터 α</span><span>${f0(P.deg(s.alpha))}°</span><span>눈금 θ</span><span>${f1(th)}°</span>
-    <span>총 비틀림 Θ</span><span>${f1(Th)}°</span><span>구 사이 거리 r</span><span>${f1(P.chord(P.rad(th)) * 100)} cm</span>
+    <span>총 비틀림 Θ</span><span>${f1(Th)}°</span><span>구 사이 거리 r</span><span>${s.probeIn ? f1(P.chord(P.rad(th)) * 100) + ' cm' : '—'}</span>
     <span>상태</span><span>${stat}</span><span>경과 시간</span><span>${f0(s.t)} s</span>`;
 }
 
@@ -442,7 +456,7 @@ S.onFrame(dt => {
 });
 $('lite').checked = S.lite; $('lite').onchange = e => { S.setLite(e.target.checked); toast(e.target.checked ? '저사양 모드: 그림자·유리 효과를 껐습니다.' : '고화질 모드로 바꿨습니다.'); };
 $('speed').onchange = e => speed = +e.target.value;
-$('reset').onclick = () => { rows = []; oscRows = []; newestRow = -1; saveForReport(); maxStep = 0; $('data').classList.remove('open'); goStep(0); };
+$('reset').onclick = () => { rows = []; oscRows = []; errRes = {}; overlay = null; errWait = 10; errPick = 'ideal'; showRef = true; newestRow = -1; saveForReport(); maxStep = 0; $('data').classList.remove('open'); goStep(0); };
 
 /* ---------- 시험용 훅 ---------- */
 window.__lab = { get s() { return s; }, P, goStep, track: trackOscillation, rows: () => rows, recordRow, settleNow, ensureCharged };

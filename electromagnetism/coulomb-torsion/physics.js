@@ -116,8 +116,8 @@ export function replay(alphasDeg, opt = {}) {
   const save = { ...flags }; flags.leak = o.leak; flags.tangent = o.tangent;
   const st = createState(); chargeProbe(st, 1.0e-9); shareCharge(st); settle(st, 8);
   const rows = [];
-  for (const a of alphasDeg) { st.alpha = rad(a); settle(st, o.wait); rows.push(makeRow(st, 'q', o.round)); }
+  for (const a of alphasDeg) { st.alpha = rad(a); settle(st, o.wait); if (deg(st.theta - THETA0) >= 0.3) rows.push(makeRow(st, 'q', o.round)); }
   Object.assign(flags, save);
   const q = rows.filter(r => r.Theta > 0);
-  return { rows, fit:linfit(q.map(r => Math.log(r.r)), q.map(r => Math.log(r.Theta))) };
+  return { rows, fit:new Set(q.map(r => r.r)).size < 3 ? null : linfit(q.map(r => Math.log(r.r)), q.map(r => Math.log(r.Theta))) };
 }

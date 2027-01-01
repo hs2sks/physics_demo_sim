@@ -102,7 +102,7 @@ function delayAtMonth(month) {       // month: 0(근접)~6(최원)~12(근접)
   return (EARTH_R * (1 - Math.cos(ang))) / C;
 }
 function fmtMinSec(s) {
-  const m = Math.floor(s/60), sec = Math.round(s%60);
+  const total = Math.round(s), m = Math.floor(total/60), sec = total%60;
   return `${m}분 ${sec}초`;
 }
 
@@ -141,7 +141,6 @@ function goStep(n) { state.step = Math.max(1, Math.min(STEP_COUNT, n)); render()
 /* ═══════════════════ 캔버스 애니메이션 공통 ═══════════════════ */
 let animId = null, t0 = performance.now();
 function startLoop(drawFn) {
-  cancelAnimationFrame(animId);
   function frame(now) { drawFn((now - t0) / 1000); animId = requestAnimationFrame(frame); }
   animId = requestAnimationFrame(frame);
 }
@@ -157,19 +156,22 @@ function renderStep1() {
       <div class="analogy">💡 마치 정확한 <b>시계의 초침</b>처럼, 이오는 "똑딱 — 숨는다, 똑딱 — 나타난다"를 반복해요. 옛날 뱃사람들은 이 우주의 시계를 이용해서 바다 한가운데서도 정확한 시각을 알고 싶어했답니다.</p>
       <p>아래 버튼을 눌러서 이오가 몇 번이나 목성 뒤에 숨는지 직접 관찰해 보세요!</p>
     </div>
-    <canvas id="cv1" width="600" height="260"></canvas>
+    <canvas aria-label="목성 주위를 도는 이오와 식" id="cv1" width="600" height="260"></canvas>
     <div class="controls">
       <button class="primary" id="btnObserve1">🔭 관찰 시작</button>
-      <span style="font-weight:700">숨은 횟수: <span id="eclipseCountLabel" style="color:var(--accent)">0</span> 번</span>
+      <span style="font-weight:700">숨은 횟수: <span id="eclipseCountLabel" style="color:var(--accent)">${state.eclipseCount}</span> 번</span>
     </div>
     <p class="hint" style="color:var(--sub); font-size:0.9em">※ 실제로 이오는 약 42.5시간마다 한 번씩 숨었다 나타납니다. 여기서는 빠르게 돌려서 보여드려요.</p>
   </div>`;
 }
 function initStep1() {
+  let elapsed = 0, previous = 0;
   const canvas = $("cv1"), ctx = canvas.getContext("2d");
   let running = false, lastEclipsed = false;
   $("btnObserve1").addEventListener("click", () => { running = !running; $("btnObserve1").textContent = running ? "⏸ 잠시 멈춤" : "🔭 관찰 시작"; });
-  startLoop((t) => {
+  startLoop((now) => {
+    if (running) elapsed += now - previous;
+    previous = now;
     const w=canvas.width,h=canvas.height; ctx.clearRect(0,0,w,h);
     ctx.fillStyle="#0b1526"; ctx.fillRect(0,0,w,h);
     ctx.fillStyle="#ffffff30";
@@ -177,21 +179,20 @@ function initStep1() {
     const jx=w/2, jy=h/2;
     ctx.beginPath(); ctx.arc(jx,jy,34,0,7); ctx.fillStyle="#d9a066"; ctx.fill();
     ctx.fillStyle="#fceec2"; ctx.font="13px sans-serif"; ctx.textAlign="center"; ctx.fillText("목성",jx,jy+52);
-    const ang = running ? t*1.1 : 0;    // 천천히 돌려서 '숨는' 순간을 눈으로 볼 수 있게
+    const ang = elapsed*1.1;
     const ix = jx+58*Math.cos(ang), iy=jy+22*Math.sin(ang);
-    const angMod = ((ang % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
-    const distFromBack = Math.min(Math.abs(angMod - Math.PI), 2*Math.PI - Math.abs(angMod - Math.PI));
-    const eclipsed = distFromBack < 0.65;   // 목성 뒤쪽 폭을 넉넉히 잡아 숨는 시간이 잘 보이게
+    const eclipsed = iy < jy && Math.hypot(ix-jx, iy-jy) < 34;
+
     if (running && eclipsed && !lastEclipsed) { state.eclipseCount++; $("eclipseCountLabel").textContent = state.eclipseCount; }
-    lastEclipsed = eclipsed && running;
+    lastEclipsed = eclipsed;
     if (!eclipsed) { ctx.beginPath(); ctx.arc(ix,iy,7,0,7); ctx.fillStyle="#f0e6c8"; ctx.fill(); }
     ctx.strokeStyle="#ffffff15"; ctx.beginPath(); ctx.ellipse(jx,jy,58,22,0,0,7); ctx.stroke();
-    if (running && eclipsed) {
+    if (eclipsed) {
       ctx.fillStyle="#ffcc4d"; ctx.font="bold 20px sans-serif"; ctx.textAlign="center";
       ctx.fillText("✨ 숨었다!", jx, 40);
     }
     ctx.fillStyle="#9db2c8"; ctx.font="12px sans-serif"; ctx.textAlign="left";
-    ctx.fillText("이오", ix+10, iy);
+    if (!eclipsed) ctx.fillText("이오", ix+10, iy);
   });
 }
 
@@ -205,9 +206,9 @@ function renderStep2() {
       <p>그런데 천문학자들이 몇 달 동안 계속 관찰해보니 이상한 점을 발견했어요. <b>지구가 목성에서 점점 멀어질 때</b>는 이오가 예상보다 <b style="color:var(--warn)">늦게</b> 나타나고, <b>지구가 목성 쪽으로 가까워질 때</b>는 예상보다 <b style="color:var(--ok)">일찍</b> 나타났던 거예요.</p>
       <p>슬라이더를 움직여서 지구가 궤도의 어느 위치에 있는지 바꿔보고, 이오가 얼마나 어긋나 보이는지 확인해 보세요.</p>
     </div>
-    <canvas id="cv2" width="600" height="260"></canvas>
+    <canvas aria-label="지구의 공전 위치와 빛의 지연 시간" id="cv2" width="600" height="260"></canvas>
     <div class="param">
-      <label for="gaugeMonth">지구의 공전 위치 <span class="val"><span id="gaugeMonthVal">0.0</span> 개월째</span></label>
+      <label for="gaugeMonth">지구의 공전 위치 <span class="val"><span id="gaugeMonthVal">${state.gaugeMonth.toFixed(1)}</span> 개월째</span></label>
       <input type="range" id="gaugeMonth" min="0" max="12" step="0.1" value="0">
     </div>
     <div class="readout" id="gaugeReadout"></div>
@@ -267,7 +268,7 @@ function renderStep3() {
       <div class="analogy">💡 친구가 편지를 들고 나에게 뛰어온다고 생각해 보세요. 친구가 <b>가까이</b> 있으면 편지를 <b>빨리</b> 받고, 친구가 <b>멀리</b> 있으면 편지를 <b>늦게</b> 받겠죠?</div>
       <p>거리를 바꿔가며 심부름꾼이 도착하는 시간이 어떻게 달라지는지 직접 확인해 보세요.</p>
     </div>
-    <canvas id="cv3" width="600" height="180"></canvas>
+    <canvas aria-label="거리에 따른 심부름꾼의 이동 시간" id="cv3" width="600" height="180"></canvas>
     <div class="controls">
       <label>거리: </label>
       <button data-d="1">가까이</button>
@@ -280,6 +281,7 @@ function renderStep3() {
   </div>`;
 }
 function initStep3() {
+  state.courierRunning = false; state.courierStart = null;
   const canvas = $("cv3"), ctx = canvas.getContext("2d");
   document.querySelectorAll('[data-d]').forEach(b=>b.addEventListener("click",()=>{ state.courierDistIdx = +b.dataset.d; state.courierRunning=false; state.courierStart=null; $("courierReadout").className="readout wait"; $("courierReadout").textContent="거리를 골랐어요. \"출발!\"을 눌러보세요."; }));
   $("btnRun3").addEventListener("click", () => { state.courierRunning = true; state.courierStart = performance.now(); $("courierReadout").className="readout wait"; $("courierReadout").textContent="심부름꾼이 달리는 중..."; });
@@ -315,9 +317,9 @@ function renderStep4() {
     <div class="step-title">🔬 이제 여러분이 뢰머가 되어 볼게요!</div>
     <div class="story">
       <p>지구는 태양 주위를 쉬지 않고 돌고 있어요. 지구가 <b>①번 자리(목성과 가장 가까움)</b>와 <b>②번 자리(가장 멀어짐)</b>를 지날 때 이오가 나타나는 시각을 관측하고 실험 기록표에 적어봅시다.</p>
-      <p class="hint" style="color:var(--sub); font-size:0.9em">💡 지구가 ①②번 자리 근처(노랗게 빛날 때)일 때 관측하면 더 정확해요. "잠시 멈춤"으로 딱 맞는 순간에 멈춰보세요!</p>
+      <p class="hint" style="color:var(--sub); font-size:0.9em">💡 지구가 ①②번 자리 근처(노랗게 빛날 때)일 때 관측해야 기록돼요. "잠시 멈춤"으로 딱 맞는 순간에 멈춰보세요!</p>
     </div>
-    <canvas id="cv4" width="600" height="260"></canvas>
+    <canvas aria-label="지구와 목성의 거리 변화와 두 관측 위치" id="cv4" width="600" height="260"></canvas>
     <div class="controls">
       <button id="btnPause4">⏸ 잠시 멈춤</button>
       <span style="font-weight:700">지구 위치: <span id="orbitMonthLabel" style="color:var(--accent)">0.0</span> 개월째</span>
@@ -355,10 +357,14 @@ function initStep4() {
     const delay = delayAtMonth(m);
     const target = which === "near" ? 0 : 6;
     const good = monthDist(m, target) < 0.5;
+    if (!good) {
+      $("step4Note").textContent = (which==="near" ? "①" : "②") + "번 자리가 노랗게 빛날 때 다시 관측하세요.";
+      return;
+    }
     if (which==="near") state.obsNear = delay; else state.obsFar = delay;
     const row = $(which==="near" ? "rowNear" : "rowFar");
     row.classList.remove("pending");
-    const qualityMsg = good ? "🎯 딱 좋은 순간에 관측했어요!" : "🤏 목표 자리에서 조금 벗어났어요. 버튼을 다시 눌러 정확한 순간에 재관측해보세요.";
+    const qualityMsg = "🎯 딱 좋은 순간에 관측했어요!";
     row.innerHTML = (delay < 5
         ? `✅ 예상 시각과 <b style="color:var(--ok)">거의 일치!</b> (지연 ${fmtMinSec(delay)})`
         : `⏱ 예상보다 <b style="color:var(--warn)">${fmtMinSec(delay)} 늦게</b> 나타남!`)
@@ -373,7 +379,7 @@ function initStep4() {
   $("btnObsFar").addEventListener("click", ()=>doObserve("far"));
 
   function renderHistoryRiddle() {
-    const dt = Math.max(1, state.obsFar - state.obsNear);
+    const dt = state.obsFar - state.obsNear;
     const C_HIST = 220000 * 1000;               // 1676년 당시 얻어졌던 값 (m/s)
     const D_hist = C_HIST * dt;
     const R_hist = D_hist / 2;
@@ -381,13 +387,13 @@ function initStep4() {
     $("historyRiddle").innerHTML = `
       <div class="card" style="background:#fff6e8; border-color:var(--accent); margin-top:12px">
         <div class="step-title" style="font-size:1.1em">🕵️ 뢰머 시대의 수수께끼</div>
-        <p>1676년, 뢰머와 동료들도 여러분처럼 지연시간을 관측해서 빛의 속도를 구했어요. 그런데 그들이 얻은 값은 <b>약 220,000 km/s</b>로, 오늘날 값보다 훨씬 느렸답니다. 왜 그랬을까요?</p>
-        <p>여러분이 관측한 것과 <b>비슷한 지연시간(Δt = ${fmtMinSec(dt)})</b>을 그들도 관측했다고 가정하면, 그들은 지구-태양 거리를 얼마라고 <b>믿고 있었던</b> 걸까요? 거꾸로 계산해봅시다!</p>
+        <p>뢰머가 추정한 지연 시간은 약 22분이에요. 하위헌스는 뢰머의 자료로 빛의 속도를 <b>약 220,000 km/s</b>로 계산했어요.</p>
+        <p>이 속도에 여러분의 지연 시간 Δt = ${fmtMinSec(dt)}을 적용하면 지구와 태양 사이의 거리는 얼마일까요?</p>
         <div class="eq">지구-태양 거리 = 당시 c × Δt ÷ 2</div>
         <div class="readout">
           <span class="big">약 ${R_hist.toExponential(2)} m (${Math.round(R_hist/1000).toLocaleString('en-US')} km)</span><br>
           오늘날 알고 있는 값(1.496×10¹¹ m)과 비교하면 <b>${errPctD>=0?'+':''}${errPctD.toFixed(1)}%</b> 차이가 나요!<br>
-          <span style="color:var(--sub); font-size:0.92em">뢰머 시대 사람들은 지구-태양 거리를 실제보다 짧게 알고 있었기 때문에, 계산한 빛의 속도도 실제보다 느리게 나온 거예요.</span>
+          <span style="color:var(--sub); font-size:0.92em">이 거리는 서로 다른 시기의 값을 섞어 계산한 가상의 결과예요. 같은 거리라면 지연 시간이 길수록 계산한 빛의 속도는 작아져요.</span>
         </div>
       </div>`;
   }
@@ -462,7 +468,7 @@ function renderStep5() {
     <div class="story">
       <p>두 관측 사이에, 빛은 <b>얼마나 더 먼 거리</b>를 추가로 달려야 했을까요? 바로 <b>지구가 태양을 도는 궤도의 지름</b>만큼입니다!</p>
     </div>
-    <canvas id="cv5" width="600" height="200"></canvas>
+    <canvas aria-label="지구 공전 궤도 지름과 빛의 이동 거리" id="cv5" width="600" height="200"></canvas>
     <div class="eq">지구 공전궤도 지름 D ≈ 2.99 × 10¹¹ m (약 3억 km, 지구를 약 750만 바퀴 두른 거리!)</div>
     <div id="calcBox"></div>
     <div class="eq">c = D ÷ Δt</div>
@@ -471,8 +477,9 @@ function renderStep5() {
 }
 function initStep5() {
   const canvas = $("cv5"), ctx = canvas.getContext("2d");
-  const near = state.obsNear ?? 0, far = state.obsFar ?? MAX_DELAY_S;
   const usedDefault = state.obsNear==null || state.obsFar==null;
+  const near = usedDefault ? 0 : state.obsNear, far = usedDefault ? MAX_DELAY_S : state.obsFar;
+
   const dt = far - near;
   $("calcBox").innerHTML = usedDefault
     ? `<p style="color:var(--sub)">※ STEP 4를 아직 완료하지 않아서, 기본값(가까울 때 0초, 멀 때 16.6분 지연)으로 계산합니다. STEP 4로 돌아가 직접 관측해도 좋아요.</p>`
@@ -480,8 +487,8 @@ function initStep5() {
   const c_meas = dt > 0 ? EARTH_D / dt : 0;
   const err = c_meas > 0 ? ((c_meas - C)/C*100) : 0;
   $("finalCalc").innerHTML = c_meas > 0
-    ? `<div class="big">c = 2.99×10¹¹ m ÷ ${dt.toFixed(0)}초 ≈ ${(c_meas/1000).toLocaleString('en-US',{maximumFractionDigits:0})} km/s</div>
-       <p style="margin-top:6px">실제 빛의 속도(299,792 km/s)와 비교하면 오차 <b>${err>=0?'+':''}${err.toFixed(2)}%</b> — 거의 정확해요!</p>`
+    ? `<div class="big">c = 2.992×10¹¹ m ÷ ${dt.toFixed(0)}초 ≈ ${(c_meas/1000).toLocaleString('en-US',{maximumFractionDigits:0})} km/s</div>
+       <p style="margin-top:6px">실제 빛의 속도(299,792 km/s)와 비교하면 오차 <b>${err>=0?'+':''}${err.toFixed(2)}%</b></p>`
     : `<div class="big warn">Δt가 0이라 계산할 수 없어요. STEP 4에서 두 관측을 모두 완료해 보세요.</div>`;
   startLoop(()=>{
     const w=canvas.width,h=canvas.height; ctx.clearRect(0,0,w,h);
@@ -509,7 +516,7 @@ function renderStep6() {
     <table>
       <thead><tr><th>측정자</th><th>구한 값</th><th>비고</th></tr></thead>
       <tbody>
-        <tr><td>뢰머 (1676)</td><td>≈ 220,000 km/s</td><td>당시 궤도 반지름 값이 부정확했음</td></tr>
+        <tr><td>하위헌스</td><td>≈ 220,000 km/s</td><td>뢰머의 지연 시간 추정값 사용</td></tr>
         <tr><td>이 시뮬레이션</td><td id="mySimResult">—</td><td>현대 궤도 반지름 값 사용</td></tr>
         <tr><td>현대 정의값</td><td>299,792.458 km/s</td><td>정확한 기준값</td></tr>
       </tbody>
@@ -525,12 +532,13 @@ function renderStep6() {
   </div>`;
 }
 function initStep6() {
-  const near = state.obsNear ?? 0, far = state.obsFar ?? MAX_DELAY_S;
+  const usedDefault = state.obsNear==null || state.obsFar==null;
+  const near = usedDefault ? 0 : state.obsNear, far = usedDefault ? MAX_DELAY_S : state.obsFar;
   const dt = far - near;
   const c_meas = dt > 0 ? EARTH_D/dt : 0;
   $("mySimResult").textContent = c_meas > 0 ? (c_meas/1000).toLocaleString('en-US',{maximumFractionDigits:0}) + " km/s" : "—";
   $("btnRestart").addEventListener("click", () => {
-    state.step=1; state.eclipseCount=0; state.gaugeMonth=0; state.obsNear=null; state.obsFar=null;
+    state.courierDistIdx=1; state.step=1; state.eclipseCount=0; state.gaugeMonth=0; state.obsNear=null; state.obsFar=null;
     render();
   });
 }
@@ -538,6 +546,7 @@ function initStep6() {
 /* ═══════════════════ 렌더 디스패치 ═══════════════════ */
 const RENDERERS = { 1:[renderStep1,initStep1], 2:[renderStep2,initStep2], 3:[renderStep3,initStep3], 4:[renderStep4,initStep4], 5:[renderStep5,initStep5], 6:[renderStep6,initStep6] };
 function render() {
+  cancelAnimationFrame(animId);
   renderProgress();
   const [r, init] = RENDERERS[state.step];
   $("stepHost").innerHTML = r() + navHTML();

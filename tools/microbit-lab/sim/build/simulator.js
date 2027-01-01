@@ -346,7 +346,7 @@
             "face up",
             "face down",
             "freefall",
-            "3g",
+            "2g",
             "6g",
             "8g",
             "shake"
@@ -664,7 +664,7 @@
     synth.frequency = synth.effect.frequency + Math.log10(Math.max(context.step, 0.1)) * (context.parameter[0] - synth.effect.frequency) / 1.95;
   }
   function curveInterpolation(synth, context) {
-    synth.frequency = Math.sin(context.step * 3.12159 / 180) * (context.parameter[0] - synth.effect.frequency) + synth.effect.frequency;
+    synth.frequency = Math.sin(context.step * Math.PI / 180) * (context.parameter[0] - synth.effect.frequency) + synth.effect.frequency;
   }
   function warbleInterpolation(synth, context) {
     synth.frequency = Math.sin(context.step) * (context.parameter[0] - synth.effect.frequency) + synth.effect.frequency;
@@ -1646,10 +1646,18 @@
           case " ":
             e.preventDefault();
             if (e.type === "keydown") {
+              this._keyDown = true;
               this.press();
-            } else {
+            } else if (this._keyDown) {
+              this._keyDown = false;
               this.release();
             }
+        }
+      };
+      this.blurListener = () => {
+        if (this._keyDown || this._mouseDown) {
+          this._keyDown = this._mouseDown = false;
+          this.release();
         }
       };
       this.mouseDownListener = (e) => {
@@ -1676,6 +1684,8 @@
       this.element.addEventListener("touchstart", this.touchStartListener);
       this.element.addEventListener("mouseup", this.mouseUpTouchEndListener);
       this.element.addEventListener("touchend", this.mouseUpTouchEndListener);
+      this.element.addEventListener("touchcancel", this.mouseLeaveListener);
+      this.element.addEventListener("blur", this.blurListener);
       this.element.addEventListener("keydown", this.keyListener);
       this.element.addEventListener("keyup", this.keyListener);
       this.element.addEventListener("mouseleave", this.mouseLeaveListener);
@@ -1687,8 +1697,9 @@
       this.setValueInternal(value, false);
     }
     setValueInternal(value, internalChange) {
+      const wasPressed = this.isPressed();
       this.state.setValue(value);
-      if (value) {
+      if (!wasPressed && this.isPressed()) {
         this._presses++;
       }
       if (internalChange) {
@@ -1703,16 +1714,12 @@
       this.press();
     }
     press() {
-      this.setValueInternal(
-        this.state.value === this.state.min ? this.state.max : this.state.min,
-        true
-      );
+      if (!this.state.value) this.setValueInternal(this.state.max, true);
     }
     release() {
-      this.setValueInternal(
-        this.state.value === this.state.max ? this.state.min : this.state.max,
-        true
-      );
+      if (!this._keyDown && !this._mouseDown && this.state.value) {
+        this.setValueInternal(this.state.min, true);
+      }
     }
     isPressed() {
       return !!this.state.value;
@@ -2110,10 +2117,18 @@
           case " ":
             e.preventDefault();
             if (e.type === "keydown") {
+              this._keyDown = true;
               this.press();
-            } else {
+            } else if (this._keyDown) {
+              this._keyDown = false;
               this.release();
             }
+        }
+      };
+      this.blurListener = () => {
+        if (this._keyDown || this._mouseDown) {
+          this._keyDown = this._mouseDown = false;
+          this.release();
         }
       };
       this.mouseDownListener = (e) => {
@@ -2142,6 +2157,8 @@
         element.addEventListener("touchstart", this.touchStartListener);
         element.addEventListener("mouseup", this.mouseUpTouchEndListener);
         element.addEventListener("touchend", this.mouseUpTouchEndListener);
+        element.addEventListener("touchcancel", this.mouseLeaveListener);
+        element.addEventListener("blur", this.blurListener);
         element.addEventListener("keydown", this.keyListener);
         element.addEventListener("keyup", this.keyListener);
         element.addEventListener("mouseleave", this.mouseLeaveListener);
@@ -2164,16 +2181,12 @@
       this.press();
     }
     press() {
-      this.setValueInternal(
-        this.state.value === this.state.min ? this.state.max : this.state.min,
-        true
-      );
+      if (!this.state.value) this.setValueInternal(this.state.max, true);
     }
     release() {
-      this.setValueInternal(
-        this.state.value === this.state.max ? this.state.min : this.state.max,
-        true
-      );
+      if (!this._keyDown && !this._mouseDown && this.state.value) {
+        this.setValueInternal(this.state.min, true);
+      }
     }
     isTouched() {
       return !!this.state.value;
@@ -2194,6 +2207,7 @@
       }
     }
     boardStopped() {
+      super.boardStopped();
     }
   };
 
@@ -3112,7 +3126,8 @@
       initServiceWorker();
     } else {
       navigator.serviceWorker.getRegistration().then((registration) => {
-        registration == null ? void 0 : registration.unregister().then(() => {
+        if (registration?.scope !== new URL("./", window.location.href).href) return;
+        registration.unregister().then(() => {
           window.location.reload();
         });
       });

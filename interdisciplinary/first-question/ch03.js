@@ -33,7 +33,7 @@ const CODE = {
   l1: { name: '자물쇠 1 · 어디까지 뜨거워지나', ans: [54], unit: '℃', q: '검은 동이가 <b>더 오르지 않는</b> 온도는 몇 ℃인가?',
     wrong: { 52: '그때는 아직 오르는 중이었다. 더 뒤의 값을 보자.', 43: '그건 맨 동이야.', 34: '그건 흰 동이야.', 100: '끓지 않았어. 잰 표를 보자.' } },
   l2: { name: '자물쇠 2 · 받는 만큼 내보내는 온도', ans: [254, 255], unit: 'K', q: '공기가 없다고 치면, 지구는 <b>몇 K</b>에서 받는 만큼 내보내는가?',
-    wrong: { 238: '238은 받아서 내보내야 하는 에너지(W/m²)야. 그만큼 내보내는 온도를 눈금판에서 찾자.', 278: '반사해 돌려보낸 0.30을 빼지 않았어.', 279: '반사해 돌려보낸 0.30을 빼지 않았어.', 340: '340은 고루 편 햇빛(W/m²)이야. 반사를 빼고, 온도를 찾자.', 953: '953을 둥근 지구에 고루 펴야 해. 그림자와 겉넓이의 비를 보자.', '-18': '맞는 온도인데, K로 적자. K = ℃ + 273.' } },
+    wrong: { 238: '238은 받아서 내보내야 하는 단위 면적당 복사 일률(W/m²)야. 그만큼 내보내는 온도를 눈금판에서 찾자.', 278: '받은 햇빛의 30%가 반사된다는 점을 빠뜨렸어.', 279: '받은 햇빛의 30%가 반사된다는 점을 빠뜨렸어.', 340: '340은 고루 편 햇빛(W/m²)이야. 반사를 빼고, 온도를 찾자.', 953: '953을 둥근 지구에 고루 펴야 해. 그림자와 겉넓이의 비를 보자.', '-18': '맞는 온도인데, K로 적자. 섭씨온도에 273.15를 더해.' } },
   l3: { name: '자물쇠 3 · 얼음이 줄면', ans: [259], unit: 'K', q: '반사율이 0.30에서 <b>0.25</b>로 내려가면, 새로 멈추는 온도는 <b>몇 K</b>인가?',
     wrong: { 255: '255 K는 얼음이 줄기 전이야. 반사율 0.25로 다시 셈하자.', 4: '오른 폭 말고 새 온도(K)를 적자.', 5: '오른 폭 말고 새 온도(K)를 적자.', 238: '그건 얼음이 줄기 전의 에너지야.' } },
   l4: { name: '자물쇠 4 · 빠진 것', ans: [33, 34], unit: 'K', q: '잰 지구의 평균 온도는, 공기가 없다고 셈한 온도보다 <b>몇 K</b> 높은가?',
@@ -44,8 +44,8 @@ function codePanel(id, prefill = '') {
   const L = CODE[id], dialBtn = id === 'l2' || id === 'l3' ? '<button data-act="dial">🌡️ 온도 눈금판</button>' : '';
   S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="${id === 'l2' ? 'text' : 'decimal'}" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button>${dialBtn}<button data-act="book">📚 단서첩</button></div>`, {
     ok: () => {
-      const x = $('code').value.trim().replace(/\s*(℃|K|k)$/, '').replace(/,/g, '').replace('−', '-'); if (!x) return;
-      const n = parseFloat(x);
+      const x = $('code').value.trim().replace('−', '-').replace(',', '.').replace(new RegExp('\\s*' + L.unit + '$', 'i'), ''); if (!x) return;
+      const n = Number(x);
       if (L.ans.some(a => Math.abs(a - n) < 0.5)) return solve(id);
       $('react').textContent = L.wrong[n] || (id === 'l2' && n > 290 ? '눈금판 밖이야. 햇빛을 4로 나누고 반사를 뺐는지 보자.' : '아직 아니야. 단서첩을 다시 살펴보자.'); SFX.play('wrong');
     },
@@ -100,9 +100,9 @@ function station(title, html, acts) {
   S.modal(title, `<div class="station">${html}</div>`, { book: () => book.book(TOPIC_OF[stage()], again), ...acts });
   const n = document.querySelector('#modal .mbody'); if (n) n.scrollTop = at;
 }
-function live(cv, draw) { // 창이 닫히거나 다시 그려지면 저절로 멈춘다
+function live(cv, draw, interactive = false) { // 창이 닫히거나 다시 그려지면 저절로 멈춘다
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let last = null;
-  const step = t => { if (!cv.isConnected) return; const dt = last === null ? 0 : Math.min(0.05, (t - last) / 1000); last = t; draw(still ? 0 : t, still ? 1 : dt); requestAnimationFrame(step); };
+  const step = t => { if (!cv.isConnected) return; const dt = last === null ? 0 : Math.min(0.05, (t - last) / 1000); last = t; draw(still ? 0 : t, still && !interactive ? 1 : dt); requestAnimationFrame(step); };
   draw(0, 0); requestAnimationFrame(step);
 }
 
@@ -300,7 +300,7 @@ function demonPanel() {
       done = true; setFlag('demon'); if (!G.cards3.includes(EVIDENCE.demon)) G.cards3.push(EVIDENCE.demon); save(); refresh(); SFX.play('solve'); S.close();
       S.talk([['해온', '일 하나 하지 않고 한쪽을 뜨겁게 만든 것처럼 보이지. 그러면 열이 저절로 갈라지지 않는다는 규칙이 깨지네.'], ['해온', '그런데 도깨비는 보고, 적어야 하네. 공책은 끝없이 늘고, 지우는 데에는 반드시 열이 나가지. 가려내는 일도 공짜가 아니라는 것이 오늘날의 답일세.'], ['서린의일지', '“[역사] 1867년 맥스웰이 편지에 처음 적었다. ‘도깨비’라는 이름은 1874년에 붙었다.”']]);
     }
-  });
+  }, true);
 }
 
 /* ----- 회의 ----- */

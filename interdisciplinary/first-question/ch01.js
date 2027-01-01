@@ -77,8 +77,8 @@ function codePanel(id, prefill = '') {
   const L = LOCKS[id];
   S.modal('🔒 ' + L.name, `<p>${L.q}</p><div class="code"><input id="code" type="text" inputmode="decimal" autocomplete="off" aria-label="암호"><span style="align-self:center">${L.unit}</span><button class="primary" data-act="ok">확인</button></div><div class="react" id="react"></div><div class="btns"><button data-act="calc">🧮 계산기</button><button data-act="book">📚 단서첩</button><button data-act="echo">📟 메아리에게 묻기</button></div>`, {
     ok: () => {
-      const x = $('code').value.trim().replace(/,/g, '').replace(/\s*(명|분|kPa)$/i, ''); if (!x) return;
-      const n = String(parseFloat(x));
+      const x = $('code').value.trim().replace('−', '-').replace(',', '.').replace(new RegExp('\\s*' + L.unit + '$', 'i'), ''); if (!x) return;
+      const n = String(Number(x));
       if (L.ans.includes(n)) return solve(id);
       $('react').textContent = L.wrong[n] || '아직 아니야. 노트의 숫자를 다시 살펴보자.'; SFX.play('wrong');
     },

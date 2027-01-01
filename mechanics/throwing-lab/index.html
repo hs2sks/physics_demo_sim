@@ -1076,15 +1076,17 @@ function sideBody(h) {
    badge: 계산 = 비행 모형으로 비교, 가정 = 조건 하나를 일부러 바꾼 실험, 동작 = 수치 없이 자세만 비교(역학 모형 없음) */
 let POSE_MOD = null;   // '안 하면' 자세를 만들 때만 (q, t) 를 바꾼다
 const BADGE = { 계산: ['물리 계산', '#1f7a4d'], 가정: ['가정 실험', '#8a5a00'], 동작: ['동작 예시', '#5b4b9a'] };
-function cardsUI(el, cards, st, { hidden, pick, result }) {
+function cardsUI(el, cards, st, { hidden, pick, result, next }) {
   if (hidden) { el.innerHTML = '<p class="note">한 번 던져 보면 "왜 이렇게 던질까" 카드가 나옵니다.</p>'; return; }
-  const cur = cards.find(c => c.id === st.card), info = cur && cur.diff ? result(cur) : null;
-  el.innerHTML = `<h3>왜 이렇게 던질까</h3><div class="cardlist">${cards.map(c => `<button data-c="${c.id}" aria-pressed="${c.id === st.card}">${c.title}</button>`).join('')}</div>` + (cur ? `<div class="card" aria-live="polite">
+  const cur = cards.find(c => c.id === st.card), info = cur && (cur.diff || cur.problem) ? result(cur) : null;
+  el.innerHTML = `<h3>왜 이렇게 던질까</h3><div class="cardlist">${cards.map(c => `<button data-c="${c.id}" aria-pressed="${c.id === st.card}">${c.title}</button>`).join('')}</div>` + (cur && cur.problem ? problemHtml(info, st.step) : cur ? `<div class="card" aria-live="polite">
     <span class="badge" style="background:${BADGE[cur.badge][1]}">${BADGE[cur.badge][0]}</span> ${cur.why}
     <button class="vs" aria-pressed="${st.vs}">${st.vs ? '비교 끄기' : '✖ 안 하면?'}</button> <span class="note">${cur.vsLabel}</span>
     ${st.vs && info ? `<table><tr><th></th><th>기준</th><th>안 하면</th></tr>${info.rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>${info.zoom ? '<p class="note">땅에 닿는 순간(확대)</p><canvas class="zoom" aria-label="착지 순간의 창 자세 비교" style="width:100%;height:96px"></canvas>' : ''}<p>${info.say}</p>` : ''}
     ${st.vs && cur.ghost ? '<p>왼쪽 그림의 <b style="color:#ff8f8f">붉은 점선</b>이 하지 않았을 때의 자세입니다. 거리가 얼마나 달라질지는 이 모형으로 계산할 수 없어 적지 않습니다.</p>' : ''}</div>` : '<p class="note">카드를 누르면 그 순간에 멈추고 해당 부분을 강조합니다.</p>');
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => pick(st.card === b.dataset.c ? null : b.dataset.c, false));
+  const nb = el.querySelector('.next'); if (nb) nb.onclick = next;
+  const bars = el.querySelector('.bars'); if (bars) drawBars(bars, info.steps[2].bars);
   const z = el.querySelector('.zoom'); if (z) drawZoom(z, info.zoom);
   const v = el.querySelector('.vs'); if (v) v.onclick = () => pick(st.card, !st.vs);
 }
@@ -1097,6 +1099,17 @@ function drawZoom(c, list) {
     g.strokeStyle = d.color; g.beginPath(); g.moveTo(x - dx, cy + dy); g.lineTo(x + dx, cy - dy); g.stroke(); g.fillStyle = d.color; g.beginPath(); g.arc(x + dx, cy - dy, 4, 0, 7); g.fill();
     g.font = '12px system-ui'; g.textAlign = 'center'; g.fillText(`${d.name}: ${Math.abs(d.pitch).toFixed(0)}° ${d.head ? '앞 끝(●)' : '꼬리 먼저'}`, x, h - 4);
   });
+}
+/* 문제 풀이: 푼 단계는 답을, 다음 단계는 질문만 보인다 */
+function problemHtml(info, done) {
+  const table = s => `<table><tr>${s.cols.map(c => `<th>${c}</th>`).join('')}</tr>${s.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  return `<div class="card" aria-live="polite">${info.steps.slice(0, done + 1).map((s, i) => `<p><b>문제 ${i + 1}.</b> ${s.q}</p>` + (i < done ? `<p>${s.a}</p>${s.bars ? '<canvas class="bars" aria-label="각운동량 크기 비교" style="width:100%;height:52px"></canvas>' : ''}${table(s)}` : `<p class="note">먼저 예상해 보세요.</p><button class="next">확인하기</button>`)).join('<hr>')}</div>`;
+}
+/* 각운동량 막대: 길이는 값에 비례 */
+function drawBars(c, list) {
+  const k = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0);
+  const max = Math.max(...list.map(b => b[1])); g.font = '12px system-ui';
+  list.forEach(([name, v, color], i) => { const y = 6 + i * 24, len = Math.max(1, (w - 150) * v / max); g.fillStyle = '#e6ecfa'; g.fillText(name, 0, y + 12); g.fillStyle = color; g.fillRect(90, y, len, 16); g.fillStyle = '#e6ecfa'; g.fillText(v < 0.05 ? v.toFixed(4) : v.toFixed(2), 96 + len, y + 12); });
 }
 /* 자세 뼈대를 3차원 점으로 (POSE_MOD 를 건 상태에서 부른다) */
 const SKEL = [['hipL', 'kneeL'], ['kneeL', 'ankleL'], ['hipR', 'kneeR'], ['kneeR', 'ankleR'], ['shoulderL', 'elbowL'], ['elbowL', 'wristL'], ['shoulderR', 'elbowR'], ['elbowR', 'wristR'], ['hipL', 'hipR'], ['shoulderL', 'shoulderR'], ['hipL', 'shoulderL'], ['hipR', 'shoulderR']];
@@ -1408,7 +1421,7 @@ THREE_LOAD.then(init3d).catch(e => console.warn('3D를 불러오지 못했습니
 /* 창던지기 화면 */
 (() => {
 const $ = s => document.querySelector(s), cv = $('#jcv3'), side = $('#jside'), graph = $('#jgraph');
-const st = { mode: 0, t: 0, playing: false, rate: 1, pov: false, side: false, card: null, vs: false }, val = id => +$('#' + id).value, X0 = J_REL[0], NEW_CG = 1.0, OLD_CG = 1.04;
+const st = { mode: 0, t: 0, playing: false, rate: 1, pov: false, side: false, card: null, vs: false, step: 0 }, val = id => +$('#' + id).value, X0 = J_REL[0], NEW_CG = 1.0, OLD_CG = 1.04;
 let fl, vac, ref, nospin, C, three = null, body = [];
 function update() {
   if ($('#jav').hidden) return;
@@ -1437,7 +1450,7 @@ function text() {
     <p>무게중심을 움직이며 착지 각과 거리를 비교해 보세요. 점선은 무게중심이 ${(OLD_CG * 100).toFixed(0)} cm(앞 끝에서)일 때입니다.</p>
     <p class="note">이 화면은 창 모양은 그대로 두고 무게중심만 옮깁니다. 실제 개정의 거리 변화를 재현한 것은 아닙니다. 무게중심 위치 값은 예시입니다.</p>` : `
     <p><b>몸의 회전.</b> 교차 걸음에서 몸을 옆으로 돌렸다가 앞발로 버티면, <b>골반이 먼저 돌고 어깨가 따라오고 팔이 마지막에</b> 나갑니다. 아래 왼쪽 그림에서 두 선의 차이를 보세요(예시 동작).</p>
-    <p><b>창의 자전.</b> 창은 긴 축을 중심으로 돌며 날아갑니다. 그러나 <b>팽이처럼 자세를 세워 줄 만큼은 아닙니다.</b> 창은 가늘어서 이 축의 관성모멘트가 아주 작기 때문입니다.</p>
+    <p><b>창의 자전.</b> 자전의 각운동량(약 0.008 kg·m²/s)은 비행 중 공기의 돌림힘이 주는 각운동량(약 10~50배)보다 훨씬 작아 <b>창이 숙는 것을 막지 못합니다.</b> 아래 📝 문제 카드에서 차례로 확인해 보세요.</p>
     <details><summary>심화: 각운동량 어림</summary><p>긴 축: I₃ ≈ mr²/2 ≈ 6×10⁻⁵ kg·m², 초당 20회전이면 L₃ = I₃ω ≈ 0.008 kg·m²/s.<br>앞뒤로 도는 축: I ≈ 0.4 kg·m²이라 초당 20°만 숙어도 Iω ≈ 0.14 kg·m²/s로 훨씬 큽니다.</p></details>
     <p class="note">회전수는 자료에 따라 초당 15~35회로 다르며, 직접 측정한 원자료는 확인하지 못했습니다(어림). 도는 방향은 예시입니다.</p>`;
   const open = $('#jtext details')?.open; $('#jtext').innerHTML = c; if (open && $('#jtext details')) $('#jtext details').open = true;
@@ -1543,6 +1556,7 @@ const cam = { az: -0.3, el: 0.16 };
 function draw3d() {
   const [g, w, h] = fit(cv);
   const card = st.card ? JAV_CARDS.find(c => c.id === st.card) : null;
+  if (card && card.problem && st.step) return drawWide(g, w, h, cardResult(card).steps[st.step - 1].alt);
   if (card && st.vs && card.diff) return drawWide(g, w, h, cardResult(card).alt);
   if (st.side && (st.t > J_TR || (!st.playing && st.t === 0))) return drawWide(g, w, h);
   if (!three) { g.fillStyle = '#a9b6d4'; g.font = '14px system-ui'; g.textAlign = 'center'; g.fillText('3D 화면을 준비하는 중입니다.', w / 2, h / 2 - 10); g.fillText('(3D를 쓸 수 없으면 그래프와 궤적만 보입니다)', w / 2, h / 2 + 12); return; }
@@ -1571,7 +1585,7 @@ const conv = f => f.pts.map(p => ({ t: p.t, x: X0 + p.x, y: p.y, vx: p.v[0], vy:
 const tipOf = (f, cg) => X0 + f.pts.at(-1).x + (f.headFirst ? f.pts.at(-1).n[0] * cg : -f.pts.at(-1).n[0] * (MEN.L - cg));
 function drawWide(g, w, h, alt) {
   const stick = cg => (g, X, Y, p, color = '#ffd75e') => { g.strokeStyle = color; g.lineWidth = 2; g.beginPath(); g.moveTo(X(p.x + p.n[0] * cg), Y(p.y + p.n[1] * cg)); g.lineTo(X(p.x - p.n[0] * (MEN.L - cg)), Y(p.y - p.n[1] * (MEN.L - cg))); g.stroke(); };
-  if (alt) return sideView(g, w, h, { shape: stick(alt.cg[0]), vacShape: stick(alt.cg[1]), pts: alt.now, vac: alt.other, vacName: '안 하면', vacColor: '#ff8f8f', upto: 1e9, step: 0.5, body: null, lineX: J_FOUL, lineName: '파울선', tipX: alt.tip, dist: alt.tip - J_FOUL, kf: 6, forces: () => [] });
+  if (alt) return sideView(g, w, h, { shape: stick(alt.cg[0]), vacShape: stick(alt.cg[1]), pts: alt.now, vac: alt.other, vacName: alt.otherName || '안 하면', vacColor: '#ff8f8f', upto: 1e9, step: 0.5, body: null, lineX: J_FOUL, lineName: '파울선', tipX: alt.tip, dist: alt.tip - J_FOUL, kf: 6, forces: () => [] });
   let body = null; if (three) { poseJav(three.h, Math.min(st.t || J_TR, J_END), C.angle, C.att, C.v); body = sideBody(three.h); }
   const pts = conv(fl), tip = pts.at(-1).x + (fl.headFirst ? pts.at(-1).n[0] * C.cg : -pts.at(-1).n[0] * (MEN.L - C.cg));
   sideView(g, w, h, { pts, vac: vac ? conv(vac) : null, upto: st.t > J_TR ? flightT() : 1e9, step: 0.5, body, lineX: J_FOUL, lineName: '파울선', tipX: tip, dist: tip - J_FOUL, kf: 6,
@@ -1589,22 +1603,42 @@ const JAV_CARDS = [
     ghost: q => { q.heading += q.twist; q.twist = 0; } },
   { id: 'align', title: '창을 날아갈 방향에 맞추기', badge: '계산', t: J_TR, marks: ['axis', 'angle'], vsLabel: '날아갈 방향에 맞춘 창 ↔ 15° 어긋난 창',
     why: '<p>창이 향한 방향과 날아가는 방향이 어긋난 각이 <b>받음각</b>입니다. 받음각이 커지면 대체로 항력이 커지고, 창을 돌리는 공기의 힘도 달라집니다.</p>', diff: () => ({ att: C.angle + 15 }) },
-  { id: 'nose', title: '날면서 앞이 숙는 까닭', badge: '가정', t: J_TR, marks: ['cg', 'axis'], vsLabel: '공기의 돌림힘이 없다면',
-    why: '<p>공기의 힘이 무게중심 둘레에 <b>돌림힘</b>을 만들어 창의 방향을 바꿉니다. 이 때문에 내려올 때 창끝이 아래를 향하기 쉬워 <b>창끝부터</b> 땅에 닿습니다.</p>', diff: () => ({ noM: true }) },
+  { id: 'why', title: '📝 문제: 앞이 숙는 까닭과 자전', badge: '계산', t: J_TR, marks: ['cg', 'axis'], problem: true },
   { id: 'cg', title: '무게중심 위치(1986년 규칙)', badge: '가정', t: J_TR, marks: ['cg'], vsLabel: '무게중심이 4 cm 뒤(개정 전 쪽)라면',
     why: '<p>1986년에 남자 창의 무게중심을 앞으로 옮겼습니다. 앞이 더 확실하게 숙어 <b>평평하게 떨어지는 일</b>을 줄이고, 너무 늘어난 거리를 줄이려는 것이었습니다. 창 모양은 그대로 두고 무게중심만 바꾼 비교입니다.</p>', diff: () => ({ cg: C.cg + 0.04 }) },
-  { id: 'spin', title: '창의 자전', badge: '계산', t: J_TR, marks: ['spin', 'axis'], vsLabel: '초당 20회 자전 ↔ 0',
-    why: '<p>창은 가늘어서 긴 축 둘레의 <b>관성모멘트가 작습니다.</b> 이 모형에서는 자전이 창의 기울기 변화에 미치는 영향이 작습니다.</p>', diff: () => ({ spin: 0 }) },
 ];
 let memo = {};
 function dropCard() { if (st.card) { st.card = null; st.vs = false; st.t = 0; cards(); } }
 function cardResult(card) { const key = card.id + JSON.stringify(C); if (memo.key !== key) memo = { key, val: compare(card) }; return memo.val; }
+/* 문제 풀이 카드: 단계마다 예상 → 확인. 값은 모두 지금 조건의 비행 계산에서 읽는다 */
+function problem() {
+  const base = { ...C, spin: 0 }, air = jFly(base), vac = jFly({ ...base, rho: 0 }), spun = jFly({ ...base, spin: 20 }), fixed = jFly({ ...base, noM: true });
+  const end = f => f.pts.at(-1), deg = f => end(f).pitch, land = f => `${Math.abs(deg(f)).toFixed(0)}° ${f.headFirst ? '앞 끝 먼저' : '꼬리 먼저(파울)'}`;
+  const pair = (a, b, name) => ({ now: conv(a), other: conv(b), tip: tipOf(a, C.cg), cg: [C.cg, C.cg], otherName: name });
+  const Lspin = J_I3 * 2 * Math.PI * 20, Lair = MEN.I * Math.hypot(...end(air).O), pct = Lspin / Lair * 100;
+  const at = t => air.pts.find(p => p.t >= t) || air.pts.at(-1), torque = p => jAir({ ...MEN, cg: C.cg }, p.v, p.n, p.O).M[2];
+  const yaw = f => Math.abs(Math.atan2(end(f).n[2], end(f).n[0])) * 180 / Math.PI, Ld = 0.5 * 1 * 0.09 ** 2 * 2 * Math.PI * 6;
+  return { air, vac, spun, fixed, Lspin, Lair, steps: [
+    { q: `공기도 자전도 없이 <b>중력만</b> 있다면, ${C.att}°로 놓은 창은 날아가면서 앞이 숙을까?`,
+      a: `<b>숙지 않습니다.</b> 중력은 창의 모든 조각을 똑같이 당겨서 <b>무게중심 한 점에 작용하는 것</b>과 같습니다. 무게중심 둘레의 돌림힘은 τ = Σ r × (mg) = (Σ m r) × g = <b>0</b> 입니다. τ = ΔL/Δt = 0 이라 각운동량이 그대로(0)이고, 창은 ${C.att}°를 지킨 채 꼬리부터 닿습니다.<br><span class="note">한쪽 끝을 받친 막대나 팽이가 중력으로 도는 것은 받치는 점이 있기 때문입니다. 날아가는 창에는 받치는 점이 없습니다.</span>`,
+      cols: ['', '실제(공기 있음)', '중력만'], rows: [['착지할 때 창의 각', land(air), land(vac)]], alt: pair(air, vac, '중력만') },
+    { q: '그러면 실제 창은 <b>왜</b> 앞이 숙을까?',
+      a: `중력은 <b>간접 원인</b>입니다. ① 중력이 <b>날아가는 길</b>을 아래로 휘게 하고 ② 창은 아직 위를 향해 있어 길과 창이 어긋납니다(<b>받음각</b>) ③ 공기의 힘이 무게중심 뒤쪽(압력 중심)을 밀어 <b>돌림힘</b>이 생기고 ④ 창의 각운동량이 τ = ΔL/Δt 만큼 쌓여 앞이 숙습니다.<br><span class="note">이 모형에서는 받음각이 약 6°를 넘을 때 이 방향이고, 그보다 작으면 반대입니다.</span>`,
+      cols: ['비행 시각', '길의 각 / 창의 각', '돌림힘'], rows: [0.25, 0.5, 0.75].map(k => { const p = at(air.time * k), M = torque(p); return [p.t.toFixed(1) + ' s', `${Math.round(p.path) || 0}° / ${Math.round(p.pitch) || 0}°`, `${Math.abs(M).toFixed(2)} N·m ${M < -0.005 ? '앞을 숙임' : M > 0.005 ? '앞을 듦' : ''}`]; }), alt: pair(air, vac, '중력만') },
+    { q: '창을 초당 20번 <b>자전</b>시키면, 각운동량 덕분에 덜 숙지 않을까?',
+      a: `돌림힘이 있으면 각운동량은 보존되지 않고 τΔt 만큼 <b>더해집니다.</b> 원래 가진 각운동량이 클수록 축이 덜 바뀝니다. 크기를 비교하면<br>자전 L = I₃ω ≈ <b>${Lspin.toFixed(4)}</b>, 공기가 착지까지 준 것 ≈ <b>${Lair.toFixed(2)}</b> kg·m²/s<br>자전은 그 <b>${pct.toFixed(0)}%</b> 뿐이라 숙는 것을 막지 못합니다. 각운동량의 효과는 축이 옆으로 ${yaw(spun).toFixed(0)}° 비트는 정도로 나타납니다.<br><span class="note">I₃는 예시 값입니다. 두 배여도 결론은 같습니다. 놓을 때 앞뒤로 도는 속도는 0으로 가정했습니다.</span>`,
+      cols: ['', '자전 20회/초', '자전 0'], rows: [['착지할 때 창의 각', land(spun), land(air)], ['착지점까지', (tipOf(spun, C.cg) - J_FOUL).toFixed(1) + ' m', (tipOf(air, C.cg) - J_FOUL).toFixed(1) + ' m']], bars: [['자전의 L', Lspin, '#c9a7ff'], ['공기가 준 L', Lair, '#7fd0ff']], alt: pair(spun, air, '자전 0') },
+    { q: '그럼 자세를 <b>아예 고정</b>할 수 있다면 좋은 걸까?',
+      a: `아닙니다. ${C.att}° 그대로면 <b>꼬리부터 떨어져 파울</b>입니다. <b>창은 길을 따라 숙어야 하고, 원반은 자세를 지켜야 합니다.</b> 1 kg 원반을 균일한 원판(반지름 9 cm, 초당 6회)으로 어림하면 자전 L ≈ ${Ld.toFixed(2)} 로 창의 약 ${(Ld / Lspin).toFixed(0)}배입니다.<br><b>그럼 창은 왜 돌까?</b> 대중 자료는 "자전이 비행을 안정시킨다"고 설명하지만, 이 모형의 계산에서는 효과가 작습니다. 흔들림이나 비대칭을 고르게 하는 효과는 이 모형에 없습니다. <span class="note">Maeda(2018) 초록은 133회 측정에서 선수가 회전수를 일부러 조절하지는 않는 것으로 보인다고 추정합니다.</span>`,
+      cols: ['', '실제', '자세 고정(공기 돌림힘 없음)'], rows: [['착지', land(air), land(fixed)]], alt: pair(air, fixed, '자세 고정') },
+  ] };
+}
 function compare(card) {
-  const now = { ...C, spin: card.id === 'spin' ? 20 : C.spin, att: card.id === 'align' ? C.angle : C.att }, other = { ...now, ...card.diff() }, a = jFly(now), b = jFly(other), A = tipOf(a, now.cg), B = tipOf(b, other.cg), diff = A - B;
+  if (card.problem) return problem();
+  const now = { ...C, att: card.id === 'align' ? C.angle : C.att }, other = { ...now, ...card.diff() }, a = jFly(now), b = jFly(other), A = tipOf(a, now.cg), B = tipOf(b, other.cg), diff = A - B;
   const land = f => `${Math.abs(f.landPitch).toFixed(0)}° ${f.headFirst ? '앞 끝 먼저' : '꼬리 먼저(파울)'}`;
-  const change = { run: ['놓는 속력', now.v + ' m/s', other.v + ' m/s'], align: ['받음각', '0°', '15°'], nose: ['공기의 돌림힘', '있음', '없음'], cg: ['무게중심(앞 끝에서)', (now.cg * 100).toFixed(0) + ' cm', (other.cg * 100).toFixed(0) + ' cm'], spin: ['창 자전', '20회/초', '0'] }[card.id];
+  const change = { run: ['놓는 속력', now.v + ' m/s', other.v + ' m/s'], align: ['받음각', '0°', '15°'], nose: ['공기의 돌림힘', '있음', '없음'], cg: ['무게중심(앞 끝에서)', (now.cg * 100).toFixed(0) + ' cm', (other.cg * 100).toFixed(0) + ' cm'] }[card.id];
   const rows = [['바꾼 것: ' + change[0], change[1], change[2]], ['놓는 속력', now.v + ' m/s', other.v + ' m/s'], ['창이 향한 각', now.att + '°', other.att + '°'], ['착지점까지(파울선부터)', (A - J_FOUL).toFixed(1) + ' m', (B - J_FOUL).toFixed(1) + ' m'], ['착지', land(a), land(b)]];
-  if (card.id === 'spin') rows.push(['옆으로', (Math.abs(a.side) * 100).toFixed(0) + ' cm', (Math.abs(b.side) * 100).toFixed(0) + ' cm']);
   rows.splice(0, rows.length, ...rows.filter((r, i) => !i || r[0] !== change[0]));
   let say = Math.abs(diff) < 0.3 ? `거리 차이는 <b>${Math.abs(diff).toFixed(1)} m</b> 로 작습니다.` : `안 하면 거리가 <b>${Math.abs(diff).toFixed(1)} m ${diff > 0 ? '줄어듭니다' : '늘어납니다'}</b>.`;
   if (a.headFirst && !b.headFirst) say += ' 그리고 <b>꼬리부터 떨어져 기록이 인정되지 않습니다.</b>';
@@ -1612,9 +1646,9 @@ function compare(card) {
   const zoom = [{ name: '기준', color: '#ffd75e', pitch: a.landPitch, head: a.headFirst }, { name: '안 하면', color: '#ff8f8f', pitch: b.landPitch, head: b.headFirst }];
   return { zoom, rows, say: say + ' <span class="note">단순화한 창 모형의 값입니다.</span>', alt: { now: conv(a), other: conv(b), tip: A, cg: [now.cg, other.cg] } };
 }
-function cards() { cardsUI($('#jcards'), JAV_CARDS, st, { hidden: false, result: cardResult, pick: pickCard }); }
+function cards() { cardsUI($('#jcards'), JAV_CARDS, st, { hidden: false, result: cardResult, pick: pickCard, next: () => { st.step++; cards(); draw(); } }); }
 function pickCard(id, vs) {
-  const changed = id !== st.card; st.card = id; st.vs = vs && !!id; st.playing = false; st.pov = st.side = false; $('#jview').setAttribute('aria-pressed', false); $('#jsview').setAttribute('aria-pressed', false); $('#jplay').textContent = '▶ 던지기';
+  const changed = id !== st.card; if (changed) st.step = 0; st.card = id; st.vs = vs && !!id; st.playing = false; st.pov = st.side = false; $('#jview').setAttribute('aria-pressed', false); $('#jsview').setAttribute('aria-pressed', false); $('#jplay').textContent = '▶ 던지기';
   const c = JAV_CARDS.find(x => x.id === id); if (c && (changed || c.ghost)) st.t = c.t;
   cards(); draw(); drawGraph();
   if (c && innerWidth < 1000) cv.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1649,7 +1683,7 @@ $('#jmodes').addEventListener('click', () => dropCard(), true);
 document.querySelectorAll('#jav input').forEach(e => e.addEventListener('input', () => { reset(); update(); }));
 addEventListener('resize', update); addEventListener('sport', () => { reset(); update(); });
 if (window.__three) init3d(); else addEventListener('three-ready', init3d);
-window.__jav = { st, update, ready: () => !!three, flight: () => fl, set(t) { st.t = t; st.playing = false; draw(); drawGraph(); } };
+window.__jav = { st, problem: () => problem(), update, ready: () => !!three, flight: () => fl, set(t) { st.t = t; st.playing = false; draw(); drawGraph(); } };
 })();
 
 </script>

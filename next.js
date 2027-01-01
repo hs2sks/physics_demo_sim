@@ -305,6 +305,7 @@
     { id: 'defense', ic: '🛡', t: '물리 타워디펜스', d: '벽과 포탑으로 길을 만들어 막는 디펜스. 시대가 바뀌며 새 포탑과 적이 나온다.', local: 'interdisciplinary/village-defense/index.html' },
     { id: 'energy-city', ic: '🏙', t: '에너지 도시 건설 (3D)', d: '발전 방식과 에너지 효율을 고르며 도시를 키운다.', local: 'interdisciplinary/energy-city/index.html' },
     { id: 'light-workshop', ic: '💡', t: '빛 공방 · 협력 보드게임', d: '빛의 간섭·얇은 막을 다루는 사건 파일을 모둠이 함께 푼다.', local: 'optics/light-workshop/index.html' },
+    { id: 'escape-lab', ic: '🔐', t: '정전된 산속 연구소 (방탈출)', d: '힘과 운동 방탈출. 돌림힘·등가속도·운동량 보존 문제를 풀고 암호를 모아 탈출한다. 접속할 때마다 다른 문제.', full: 'https://crazyray.uk/escape/' },
     { id: 'maru', ic: '🗺', t: '마루 연대기', d: '이야기 속에서 과학을 만나는 장편 게임(0~3장). 전체 화면으로 열려요.', full: 'interdisciplinary/first-question/index.html' }
   ];
   var GAMES_WIP = [

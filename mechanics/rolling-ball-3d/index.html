@@ -274,7 +274,7 @@ const PIECES = {
   n: { name: '나선', label: '감은 횟수', unit: '바퀴', min: 1, max: 3, step: 1, def: 2 },
   z: { name: '지그재그', label: '꺾는 횟수', unit: '번', min: 2, max: 5, step: 1, def: 3 },
   f: { name: '깔때기', label: '테두리 반지름', unit: 'm', min: 0.09, max: 0.17, step: 0.02, def: 0.13 },
-  j: { name: '점프', label: '착지점 낮이', unit: 'm', min: 0.04, max: 0.16, step: 0.02, def: 0.08 },
+  j: { name: '점프', label: '이륙점과 착지점의 높이 차', unit: 'm', min: 0.04, max: 0.16, step: 0.02, def: 0.08 },
   o: { name: '루프', label: '낙차 ÷ 반지름', unit: '배', min: 2, max: 4, step: 0.1, def: 3.2 },
   g: { name: '자석 대포', label: '자석 세기', unit: '단계', min: 1, max: 3, step: 1, def: 2 },
   p: { name: '용수철', label: '압축 길이', unit: 'm', min: 0.02, max: 0.04, step: 0.005, def: 0.03 },
@@ -529,7 +529,7 @@ function world(tr, balls, mu, clock, dt) {
           enter(tr, b, b.i + 1, h.v, balls, clock); b.hit = 1;
         } else { b.miss++; b.lost = true; }
       }
-      if (b.mode === 'air' && b.p[1] <= YB) { b.p[1] = YB; b.lost = false; toTray(tr, b); }
+      if (b.mode === 'air' && b.p[1] <= YB) { b.lost = false; toTray(tr, b); }
     } else if (b.mode === 'held' && b.wait > 0) {
       b.wait = Math.max(0, b.wait - dt);
       const s = tr.secs[b.i].at, u = Math.min(1, 1 - b.wait / 0.5);      // 0.3초 붙어 있다가 0.5초 동안 이동
@@ -574,7 +574,7 @@ function collide(tr, balls) {
 }
 
 // ───── 저장·링크 ─────
-const round = (v, d) => +(Math.round(Math.min(d.max, Math.max(d.min, v)) / d.step) * d.step).toFixed(3);
+const round = (v, d) => +(d.min + Math.round((Math.min(d.max, Math.max(d.min, v)) - d.min) / d.step) * d.step).toFixed(3);
 function decode(text) {                   // "s0.4,n2,f0.13" — 밖에서 온 글이므로 모두 검사하고 자른다
   const out = []; let len = 0;
   for (const t of String(text).slice(0, 300).split(',')) {
@@ -640,6 +640,7 @@ const S = 10, host = $('view');
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, narrow ? 1.5 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.domElement.setAttribute('aria-label', '레일과 장치를 따라 구르는 구슬의 3차원 모습');
 host.appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1f2540);
 const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 500);
@@ -790,7 +791,8 @@ function resetBalls() {
   ballMeshes.forEach(m => world3.remove(m));
   const need = needBalls(spec);
   $('count').max = Math.max(10, need);
-  if (+$('count').value < need) { $('count').value = need; syncLabels(); }          // 시소 통이 모두 가두지 않게
+  if (+$('count').value < need) $('count').value = need;          // 시소 통이 모두 가두지 않게
+  syncLabels();
   balls = makeBalls(tr, +$('count').value); clock = { wait: 0, gap: 1.2 }; trace = []; t = 0;
   ballMeshes = balls.map((b, i) => { const m = new THREE.Mesh(ballGeo, ballMats[i ? 1 : 0]); m.castShadow = true; world3.add(m); return m; });
   hooks.forEach(h => world3.remove(h));
@@ -1040,7 +1042,7 @@ addEventListener('pointercancel', stop);
 $('maker').addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
 $('maker').addEventListener('contextmenu', e => { if (e.target.closest('.tile')) e.preventDefault(); });
 $('size').addEventListener('input', () => { if (spec[sel]) $('sizeo').textContent = sizeText(spec[sel][0], +$('size').value); });
-$('size').addEventListener('change', () => { const next = spec.slice(); next[sel] = [next[sel][0], +(+$('size').value).toFixed(2)]; apply(next, sel); });
+$('size').addEventListener('change', () => { const next = spec.slice(); next[sel] = [next[sel][0], round(+$('size').value, PIECES[next[sel][0]])]; apply(next, sel); });
 $('del').addEventListener('click', () => remove(sel));
 $('clear').addEventListener('click', () => apply([], -1));
 // 예시·기술 보기: 내 장치는 그대로 두고 잠깐 바꿔 본다

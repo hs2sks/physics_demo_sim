@@ -2191,7 +2191,16 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
 
   // ── 내 작품: 이 브라우저에 저장, 파일로 내보내기·가져오기 ──
   const WKEY = 'origami-works-v1';
-  let dirty = false, sure = ''; // dirty: 저장 안 한 접기, sure: 한 번 더 눌러야 하는 단추
+  let dirty = false, sure = null; // dirty: 저장 안 한 접기, sure: 한 번 더 눌러야 하는 단추
+  // 3초 안에 같은 단추를 다시 눌러야 한다
+  function disarm() {
+    if (!sure) return;
+    clearTimeout(sure.timer); sure.button.textContent = sure.label; sure = null;
+  }
+  function arm(button, message) {
+    sure = { button, label: button.textContent, timer: setTimeout(disarm, 3000) };
+    button.textContent = '한 번 더'; wsay(message);
+  }
   const wsay = (text) => { $('wmsg').textContent = text; };
   const readWorks = () => { try { const v = JSON.parse(localStorage.getItem(WKEY)); return Array.isArray(v) ? v : []; } catch { return []; } };
   function writeWorks(works) {
@@ -2252,7 +2261,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     if (busy || unfolded || !past.length) { wsay(unfolded ? '접은 모양으로 돌아온 뒤 저장하세요.' : '먼저 한 번 이상 접어 주세요.'); return; }
     const name = $('wname').value.trim() || `${ex ? ex.name : '내 작품'} ${when(Date.now())}`;
     if (!writeWorks([{ id: newId(), name, date: Date.now(), thumb: thumb(), data: pack() }, ...readWorks()])) return;
-    dirty = false; sure = ''; $('wname').value = ''; showWorks(); draw();
+    dirty = false; disarm(); $('wname').value = ''; showWorks(); draw();
     wsay(`'${name}' 저장했어요.`);
   };
   function openWork(w) {
@@ -2278,12 +2287,13 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
   $('wlist').onclick = (e) => {
     const { act, id } = e.target.dataset;
     const works = readWorks(), w = works.find((x) => x.id === id);
+    const again = sure && sure.button === e.target;
+    disarm();
     if (!act || !w) return;
     if (act === 'out') return download([w], w.name);
     if (busy && act === 'open') return;
-    if (act === 'del' && sure !== act + id) { sure = act + id; wsay(`'${w.name}'을(를) 지우려면 삭제를 한 번 더 누르세요.`); return; }
-    if (act === 'open' && dirty && sure !== act + id) { sure = act + id; wsay('저장하지 않은 접기가 사라져요. 그래도 열려면 열기를 한 번 더 누르세요.'); return; }
-    sure = '';
+    if (act === 'del' && !again) return arm(e.target, `'${w.name}'을(를) 지우려면 3초 안에 한 번 더 누르세요.`);
+    if (act === 'open' && dirty && !again) return arm(e.target, '저장하지 않은 접기가 사라져요. 그래도 열려면 3초 안에 한 번 더 누르세요.');
     if (act === 'del') { if (writeWorks(works.filter((x) => x.id !== id))) { showWorks(); wsay('지웠어요.'); } return; }
     try { openWork(w); wsay(`'${w.name}' 열었어요. ↶ 되돌리기로 앞 단계를 볼 수 있어요.`); }
     catch { fresh(); wsay('이 작품은 열 수 없어요.'); }

@@ -82,10 +82,8 @@
   table.data tr.mine td { color: #0f766e; font-weight: 700; }
   .fbar { display: grid; grid-template-columns: 10.5em 1fr 4em; gap: 8px; align-items: center; font-size: 0.9em; margin: 4px 0; }
   .fbar i { display: block; height: 6px; background: #d99a00; position: relative; min-width: 1px; }
-  .fbar i::after { content: ""; position: absolute; right: -9px; top: -4px; border: 7px solid transparent; border-left-width: 10px; border-right: 0; border-left-color: #d99a00; }
-  .fbar.back i { margin-left: auto; } .fbar.back i::after { right: auto; left: -9px; border: 7px solid transparent; border-right: 10px solid #d99a00; border-left: 0; }
-  .fbar .track { padding: 0 10px; }
-  .fbar b { text-align: right; }
+  .fbar.back i { margin-left: auto; }
+    .fbar b { text-align: right; }
   .steps { list-style: none; margin-top: 8px; }
   .steps li { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin-top: 6px; font-size: 0.9em; line-height: 1.5; }
   .steps li.now { border-color: var(--accent); background: #eef4fd; }
@@ -326,7 +324,7 @@ const WS_CONFIG = {
      "min": 2,
      "max": 6,
      "step": 0.5,
-     "value": 4,
+     "value": 3,
      "unit": "AU"
     }
    ],
@@ -685,7 +683,7 @@ const RACE = { ra: null, log: {} };   // log: a → [이름, T(년), 색]
 const RATE = 0.8;                     // 1초 = 0.8년
 function drawRace(api) {
   const { ctx, width: w, height: h, P } = api; clear(ctx, w, h);
-  if (RACE.ra !== P.ra) { RACE.ra = P.ra; S.t = 0; }
+  if (RACE.ra !== P.ra) { if (RACE.ra !== null) api.setPlaying(false); RACE.ra = P.ra; S.t = 0; }
   const list = [['지구', 1, '#9bd0ff'], ['화성', 1.524, COL.sun], ['내 행성', P.ra, COL.v]];
   const wide = w >= 620, cx = wide ? w * 0.27 : w * 0.5, cy = h * 0.54, R = Math.min(h * 0.4, (wide ? w * 0.25 : w * 0.45));
   const sc = R / P.ra;
@@ -738,7 +736,7 @@ function drawHarm(api) {
   const uT = Tof(P.au, M), l = 70, r = w - 24, t = 54, bt = h - 52;
   let gx, gy, xt, yt, x0 = 0, amin = 0;
   if (log) {   // 가로·세로의 10배 간격을 같게 잡아 기울기 1.5가 그대로 보이게 한다
-    amin = 0.25; x0 = Math.log10(amin);
+    amin = 0.12; x0 = Math.log10(amin);
     const y0 = Math.log10(Math.min(Tof(amin, M), 0.2)), xd = Math.log10(amax * 1.2) - x0, yd = Math.log10(Math.max(Tof(amax * 1.2, M), 600)) - y0;
     const d = Math.min((r - l) / xd, (bt - t) / yd);
     gx = a => l + (Math.log10(a) - x0) * d; gy = T => bt - (Math.log10(T) - y0) * d;
@@ -760,14 +758,15 @@ function drawHarm(api) {
   ctx.strokeStyle = COL.area; ctx.lineWidth = 2.5; ctx.beginPath();
   for (let i = 0; i <= 160; i++) { const a = amin + (amax - amin) * i / 160, x = gx(a), y = gy(Tof(a, M)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
   ctx.stroke();
-  let lastLabel = -99;
+  let lastLabel = -99, lastY = 1e9;
   vis.forEach(p => {
     const x = gx(p[1]), y = gy(p[2]); disc(ctx, x, y, 6, COL.F);
+    if (log) { if (lastY - y >= 14 && x - 40 >= l - 8) { text(ctx, p[0], x - 9, y + 5, COL.text, 13, 'right'); lastY = y; } return; }
     const nearMine = Math.abs(x - gx(P.au) - 30) < 55 && Math.abs(y - gy(uT) + 16 - 0) < 16;   // '내 행성' 글자 자리는 비운다
     if (x - lastLabel > 30 && !nearMine) { text(ctx, p[0], Math.max(x, l + 16), y - 12, COL.text, 13, 'center'); lastLabel = x; }
   });
   const ux = gx(P.au), uy = gy(uT);
-  ctx.fillStyle = COL.v; ctx.fillRect(ux - 6, uy - 6, 12, 12); text(ctx, '내 행성', Math.min(ux + 8, w - 60), uy - 28, COL.v, 13);
+  ctx.fillStyle = COL.v; ctx.fillRect(ux - 6, uy - 6, 12, 12); text(ctx, '내 행성', Math.min(ux + (log ? 10 : 8), w - 60), log ? uy + 5 : uy - 28, COL.v, 13);
   fit(ctx, `파란 선: M = ${M} M☉ 인 별 주위의 T² = a³/M` + (log ? ' (기울기 1.5)' : ''), 16, 24, COL.area, 15, w - 32);
   under('harm' + P.au + '|' + M, () => '<table class="data"><tr><th>행성 (태양계 관측)</th><th>a (AU)</th><th>T (년)</th><th>T²/a³</th></tr>' +
     PLANETS.map(p => `<tr><td>${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td><td>${f3(p[2] ** 2 / p[1] ** 3)}</td></tr>`).join('') +
@@ -793,25 +792,31 @@ function drawGrav(api) {
   text(ctx, 'r', (cx + px) / 2 + 6, (cy + py) / 2 - 6, COL.text, 16);
   disc(ctx, px, py, 5 + 3 * Math.cbrt(P.mm), '#9bd0ff');
   const tx = -Math.sin(S.th), ty = -Math.cos(S.th), nx = (cx - px) / R, ny = (cy - py) / R;
-  arrow(ctx, px, py, px + tx * 60, py + ty * 60, COL.v, 'v'); arrow(ctx, px, py, px + nx * 50, py + ny * 50, COL.F, 'F');
-  if (n === 5) arrow(ctx, cx, cy, cx - nx * 50, cy - ny * 50, COL.F, "F'");
+  arrow(ctx, px, py, px + tx * 60, py + ty * 60, COL.v, 'v'); arrow(ctx, px, py, px + nx * 60, py + ny * 60, COL.F, 'F');
+  if (n >= 4 && 2 * R <= h * 0.43) {   // 거리 2배: 화살표 길이 1/4
+    const qx = cx + 2 * R * Math.cos(S.th), qy = cy - 2 * R * Math.sin(S.th);
+    ctx.setLineDash([3, 5]); ctx.strokeStyle = COL.dim; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, 2 * R, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = .6; disc(ctx, qx, qy, 5 + 3 * Math.cbrt(P.mm), '#9bd0ff'); ctx.globalAlpha = 1;
+    arrow(ctx, qx, qy, qx + nx * 15, qy + ny * 15, COL.F, R > 30 ? '2r: F/4' : '', 3);
+  }
+  if (n === 5) arrow(ctx, cx, cy, cx - nx * 60, cy - ny * 60, COL.F, "F'");
   const cap = ['구심력  F = m v²/r', '한 바퀴: 둘레 2πr, 걸린 시간 T  →  v = 2πr/T', 'F = 4π² m r / T²', 'T² = k r³  →  F ∝ m / r²', 'F = G M m / r²  (F와 F\'는 크기가 같다)'][n - 1];
   fit(ctx, cap, 16, 28, COL.F, 18, w - 32);
   if (w >= 620) fit(ctx, '궤도 위 화살표는 방향만 표시 · 힘의 크기는 아래 막대', 16, h - 12, COL.dim, 13, w - 32);
   under('grav' + n + '|' + P.rr + '|' + P.MM + '|' + P.mm, () => {
     const F = g.Fg, max = Math.max(F, 1);
-    const bar = (label, v, cls = '') => `<div class="fbar ${cls}"><span>${label}</span><span class="track"><i style="width:${(100 * v / max).toFixed(2)}%"></i></span><b>${v < 0.1 ? f3(v) : f2(v)}</b></div>`;
+    const bar = (label, v, cls = '') => `<div class="fbar ${cls}"><span>${label}</span><span class="track"><i style="width:${(100 * v / max).toFixed(2)}%"></i></span><b>${v.toPrecision(3)}</b></div>`;
     return bar('기준: 지구–태양', 1) + bar(`지금 (r = ${f1(P.rr)} AU)`, F) + (n >= 4 ? bar(`거리 2배 (${f1(2 * P.rr)} AU)`, F / 4) : '') + (n === 5 ? bar("태양이 받는 힘 F'", F, 'back') : '');
   });
   const box = api.custom;
   if (box.dataset.st !== String(n) || !box.firstChild) {
     box.dataset.st = n;
-    box.innerHTML = '<ol class="steps">' + api.scenario.formula.slice(0, n).map((f, i) => `<li class="${i === n - 1 ? 'now' : ''}"><b>${'①②③④⑤'[i]} ${STEPS[i]}</b><div class="eq">${f.eq_html}</div>${f.text_html.slice(2)}</li>`).join('') + '</ol>';
+    box.innerHTML = '<ol class="steps">' + api.scenario.formula.slice(0, n).map((f, i) => `<li class="${i === n - 1 ? 'now' : ''}"><b>${'①②③④⑤'[i]} ${STEPS[i]}</b>${i === n - 1 ? `<div class="eq">${f.eq_html}</div>${f.text_html.slice(2)}` : ` · <span class="eq">${f.eq_html}</span>`}</li>`).join('') + '</ol>';
   }
   api.setStatus(`T = ${f2(g.T)} yr — 지구 궤도(점선)보다 ${P.rr > 1 ? '바깥' : P.rr < 1 ? '안쪽' : '같은 반지름'}`);
   api.setReadout([['공전 속력 v = 2πr/T', f1(g.v) + ' km/s'], ['공전 주기 T', f2(g.T) + ' yr'], ['구심 가속도 v²/r', (g.ac * A0 * 1000).toFixed(2) + ' mm/s²'],
     ['구심력 m v²/r', f2(g.Fc)], ['만유인력 GMm/r²', f2(g.Fg)], ['T²/r³ = 1/M', f3(g.T * g.T / P.rr ** 3)]]);
-  api.setNote('원궤도 근사: 구심력 m v²/r에 v = 2πr/T와 T² = r³/M을 넣으면 GMm/r²이 된다. 두 값이 같은 것이 유도의 핵심이다. r을 두 배로 하면 F는 1/4배가 되는 것을 오른쪽 그래프의 점으로 확인한다.');
+  api.setNote('원궤도 근사: 구심력 m v²/r에 v = 2πr/T와 T² = r³/M을 넣으면 GMm/r²이 된다. 두 값이 같은 것이 유도의 핵심이다. r을 두 배로 하면 F는 1/4배가 되는 것을 아래 그래프의 점으로 확인한다.');
   const ch = api.chart; if (!ch) return;
   const cv = ch.canvas, c2 = ch.ctx, cw = cv.width, chh = cv.height, sc = cw / (cv.clientWidth || cw);
   c2.save(); c2.setTransform(1, 0, 0, 1, 0, 0); c2.fillStyle = COL.bg; c2.fillRect(0, 0, cw, chh);
@@ -883,7 +888,7 @@ function renderQuiz(root) {
 }
 
 const DRAW = { ellipse: drawEllipse, race: drawRace, harmonic: drawHarm, gravity: drawGrav, quiz: drawQuiz };
-const ANIM = { ellipse: 1, race: 1, gravity: 1 };
+const ANIM = { ellipse: 1, gravity: 1 };   // race 는 예측한 뒤 직접 재생
 
 const SIM = {
   enter(api) {

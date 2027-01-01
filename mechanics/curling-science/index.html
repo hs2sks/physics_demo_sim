@@ -655,31 +655,77 @@ const CUR = (() => {
 const C = { bg: '#0f1a33', ice: '#e8f4fb', line: '#54708c', text: '#e3ecff', dim: '#9db0d8', a: '#e5484d', b: '#f5b301', ghost: 'rgba(60,80,120,.45)' };
 const S = { t: 0, runs: [], key: '' };
 const fx = (v, n = 2) => v.toFixed(n);
-function txt(c, s, x, y, col, px, al) { c.font = `600 ${px || 17}px sans-serif`; c.fillStyle = col || C.text; c.textAlign = al || 'left'; c.fillText(s, x, y); c.textAlign = 'left'; }
-function begin(api) { const { ctx, width: w, height: h } = api; ctx.fillStyle = C.bg; ctx.fillRect(0, 0, w, h); const k = Math.min(w / 1000, h / 625); ctx.save(); ctx.translate((w - 1000 * k) / 2, (h - 625 * k) / 2); ctx.scale(k, k); return ctx; }
+function txt(c, s, x, y, col, px, al) { c.font = `600 ${px || 19}px system-ui,sans-serif`; c.fillStyle = col || C.text; c.textAlign = al || 'left'; c.fillText(s, x, y); c.textAlign = 'left'; }
+function begin(api) { const { ctx, width: w, height: h } = api; const bg = ctx.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#162750'); bg.addColorStop(1, '#0b1328'); ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); const k = Math.min(w / 1000, h / 625); ctx.save(); ctx.translate((w - 1000 * k) / 2, (h - 625 * k) / 2); ctx.scale(k, k); return ctx; }
 function arrow(c, x0, y0, x1, y1, col) { const l = Math.hypot(x1 - x0, y1 - y0); if (l < 4) return; const a = Math.atan2(y1 - y0, x1 - x0); c.strokeStyle = c.fillStyle = col; c.lineWidth = 4; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 - 12 * Math.cos(a - .45), y1 - 12 * Math.sin(a - .45)); c.lineTo(x1 - 12 * Math.cos(a + .45), y1 - 12 * Math.sin(a + .45)); c.fill(); }
 
+/* 그림 조각은 한 번만 그려 두고 다시 쓴다(2배 해상도) */
+const CACHE = {};
+function cached(key, w, h, draw) {
+  if (!CACHE[key]) { const e = document.createElement('canvas'); e.width = Math.ceil(w * 2); e.height = Math.ceil(h * 2); const g = e.getContext('2d'); g.scale(2, 2); draw(g); CACHE[key] = e; }
+  return CACHE[key];
+}
+const noise = seed => () => (seed = seed * 48271 % 2147483647) / 2147483647;
+function iceFill(g, x, y, w, h) {
+  const gr = g.createLinearGradient(x, y, x, y + h); gr.addColorStop(0, '#d3e7f4'); gr.addColorStop(0.5, '#f4fbff'); gr.addColorStop(1, '#d3e7f4');
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+  const rnd = noise(11);   // 페블(얼음 알갱이)
+  for (let i = 0; i < w * h / 60; i++) { g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,.9)' : 'rgba(120,165,200,.22)'; g.beginPath(); g.arc(x + rnd() * w, y + rnd() * h, 0.4 + rnd() * 0.9, 0, 7); g.fill(); }
+}
 /* 실제 비율의 시트 한 조각. view = {x0,x1}(m), 화면 상자 (px,py,pw). 가로세로 같은 축척 */
 function sheet(c, view, px, py, pw) {
   const k = pw / (view.x1 - view.x0), ph = 4.75 * k;
   const X = x => px + (x - view.x0) * k, Y = y => py + ph / 2 + y * k;   // y+ = 던지는 사람의 오른쪽 = 화면 아래
-  c.save(); c.beginPath(); c.rect(px, py, pw, ph); c.clip();
-  c.fillStyle = C.ice; c.fillRect(px, py, pw, ph);
-  const tee = CUR.HOG_TEE;
-  [[1.829, '#2f6fd6'], [1.219, '#ffffff'], [0.610, '#d93a3a'], [0.152, '#ffffff']].forEach(([r, col]) => { c.fillStyle = col; c.beginPath(); c.arc(X(tee), Y(0), r * k, 0, 7); c.fill(); });
-  c.strokeStyle = C.line; c.lineWidth = 1;
-  [tee, tee + 1.829].forEach(x => { c.beginPath(); c.moveTo(X(x), py); c.lineTo(X(x), py + ph); c.stroke(); });
-  c.beginPath(); c.moveTo(px, Y(0)); c.lineTo(px + pw, Y(0)); c.stroke();
-  c.fillStyle = '#c0392b'; [0, CUR.HOG_HOG].forEach(x => c.fillRect(X(x) - 2, py, 4, ph));
-  c.restore();
+  const img = cached(`sheet${view.x0},${view.x1},${pw}`, pw, ph, g => {
+    g.translate(-px, -py); g.beginPath(); g.rect(px, py, pw, ph); g.clip();
+    iceFill(g, px, py, pw, ph);
+    const tee = CUR.HOG_TEE;
+    [[1.829, '#2f6fd6'], [1.219, '#f7fbff'], [0.610, '#d93a3a'], [0.152, '#f7fbff']].forEach(([r, col]) => { g.fillStyle = col; g.beginPath(); g.arc(X(tee), Y(0), r * k, 0, 7); g.fill(); g.strokeStyle = 'rgba(20,40,80,.25)'; g.lineWidth = 1; g.stroke(); });
+    g.strokeStyle = C.line; g.lineWidth = 1;
+    [tee, tee + 1.829].forEach(x => { g.beginPath(); g.moveTo(X(x), py); g.lineTo(X(x), py + ph); g.stroke(); });
+    g.beginPath(); g.moveTo(px, Y(0)); g.lineTo(px + pw, Y(0)); g.stroke();
+    g.fillStyle = '#c0392b'; [0, CUR.HOG_HOG].forEach(x => g.fillRect(X(x) - 2.5, py, 5, ph));
+  });
+  c.drawImage(img, px, py, pw, ph);
+  c.strokeStyle = '#3d5a86'; c.lineWidth = 2; c.strokeRect(px, py, pw, ph);
   return { X, Y, k, ph };
 }
+/* 스톤: 화강암 몸통 + 팀 색 뚜껑과 손잡이. 그림자·빛은 돌과 함께 돌지 않는다 */
+function granite(g, r) {
+  const gr = g.createRadialGradient(0, 0, r * 0.2, 0, 0, r); gr.addColorStop(0, '#aeb7c2'); gr.addColorStop(0.75, '#858f9c'); gr.addColorStop(1, '#4f5865');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+  const rnd = noise(5);
+  for (let i = 0; i < r * 30; i++) { const q = rnd() * 7, d = Math.sqrt(rnd()) * r * 0.97; g.fillStyle = ['#39404b', '#e3e8ee', '#5d6673', '#7d6a66'][rnd() * 4 | 0]; g.fillRect(d * Math.cos(q), d * Math.sin(q), Math.min(2.2, Math.max(0.8, r * 0.04)), Math.min(2.2, Math.max(0.8, r * 0.04))); }
+}
+function stoneBody(col, r) {
+  return cached(`stone${col}${Math.round(r)}`, r * 2 + 4, r * 2 + 4, g => {
+    g.translate(r + 2, r + 2); granite(g, r);
+    g.strokeStyle = '#dfe6ee'; g.lineWidth = Math.max(1, r * 0.07); g.beginPath(); g.arc(0, 0, r * 0.72, 0, 7); g.stroke();
+    g.fillStyle = col; g.beginPath(); g.arc(0, 0, r * 0.66, 0, 7); g.fill();
+  });
+}
 function stone(c, m, p, col, ghost) {
-  const r = Math.max(CUR.R * m.k, 6), x = m.X(p.x), y = m.Y(p.y);
-  c.save(); c.translate(x, y); c.rotate(p.th || 0); c.globalAlpha = ghost ? .45 : 1;   // 화면에서 +각 = 시계 방향
-  c.fillStyle = '#7b8794'; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
-  c.strokeStyle = col; c.lineWidth = r * .38; c.beginPath(); c.moveTo(0, 0); c.lineTo(r * .85, 0); c.stroke();
-  c.fillStyle = col; c.beginPath(); c.arc(0, 0, r * .4, 0, 7); c.fill(); c.restore();
+  const r = Math.max(CUR.R * m.k, 8), x = m.X(p.x), y = m.Y(p.y);
+  c.save(); c.translate(x, y); c.globalAlpha = ghost ? .5 : 1;
+  c.fillStyle = 'rgba(10,30,60,.25)'; c.beginPath(); c.ellipse(r * 0.18, r * 0.22, r * 1.02, r * 1.02, 0, 0, 7); c.fill();
+  c.save(); c.rotate(p.th || 0);   // 화면에서 +각 = 시계 방향
+  c.drawImage(stoneBody(col, r), -r - 2, -r - 2, r * 2 + 4, r * 2 + 4);
+  c.lineCap = 'round'; c.strokeStyle = '#f4f7fa'; c.lineWidth = r * 0.34; c.beginPath(); c.moveTo(-r * 0.12, 0); c.lineTo(r * 0.82, 0); c.stroke();
+  c.strokeStyle = col; c.lineWidth = r * 0.2; c.stroke();
+  c.fillStyle = '#eef2f6'; c.beginPath(); c.arc(-r * 0.12, 0, r * 0.17, 0, 7); c.fill();
+  c.restore();
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(-r * 0.36, -r * 0.4, r * 0.3, r * 0.17, -0.8, 0, 7); c.fill();
+  if (ghost) { c.globalAlpha = 1; c.strokeStyle = col; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.beginPath(); c.arc(0, 0, r + 3, 0, 7); c.stroke(); c.setLineDash([]); }
+  c.restore();
+}
+/* 빗자루: 솔은 진행 방향을 가로질러 좌우로 문지른다 */
+function broom(c, x, y, s) {
+  c.save(); c.translate(x, y);
+  c.lineCap = 'round'; c.strokeStyle = '#1c2436'; c.lineWidth = 4 * s; c.beginPath(); c.moveTo(0, 0); c.lineTo(-20 * s, 52 * s); c.stroke();
+  c.strokeStyle = '#e5484d'; c.lineWidth = 6 * s; c.beginPath(); c.moveTo(-13 * s, 34 * s); c.lineTo(-20 * s, 52 * s); c.stroke();
+  c.fillStyle = '#2b3345'; c.beginPath(); c.roundRect(-6 * s, -15 * s, 12 * s, 30 * s, 5 * s); c.fill();
+  c.fillStyle = '#5eead4'; c.fillRect(-2 * s, -12 * s, 4 * s, 24 * s);
+  c.restore();
 }
 function trail(c, m, tr, t, col, dash) {
   c.strokeStyle = col; c.lineWidth = 2; c.setLineDash(dash || []); c.beginPath();
@@ -690,25 +736,28 @@ function trail(c, m, tr, t, col, dash) {
 function scene(api, runs) {
   const c = begin(api);
   const big = sheet(c, { x0: -1, x1: 35 }, 10, 40, 980);
-  const zoom = sheet(c, { x0: CUR.HOG_TEE - 5, x1: CUR.HOG_TEE + 2.2 }, 10, 250, 540);
-  txt(c, '전체 시트 (실제 비율) · 던지는 방향 →', 10, 28, C.dim, 15);
-  txt(c, '하우스 확대', 10, 238, C.dim, 15);
-  c.strokeStyle = C.dim; c.strokeRect(big.X(CUR.HOG_TEE - 5), 40, 7.2 * big.k, big.ph);
-  for (const [m, x0, x1] of [[big, 10, 990], [zoom, 10, 550]]) {
+  const zoom = sheet(c, { x0: CUR.HOG_TEE - 5, x1: CUR.HOG_TEE + 2.2 }, 10, 207, 620);
+  txt(c, '전체 시트 (실제 비율, 돌은 크게 그림) · 던지는 방향 →', 10, 28, C.dim, 18);
+  txt(c, '하우스 확대', 10, 197, C.dim, 18);
+  c.strokeStyle = '#5eead4'; c.lineWidth = 2; c.strokeRect(big.X(CUR.HOG_TEE - 5), 40, 7.2 * big.k, big.ph);
+  for (const [m, x0, x1] of [[big, 10, 990], [zoom, 10, 630]]) {
     c.save(); c.beginPath(); c.rect(x0, m.Y(0) - m.ph / 2, x1 - x0, m.ph); c.clip();
     runs.forEach(r => { trail(c, m, r.tr, S.t, r.col, r.ghost ? [6, 5] : null); stone(c, m, CUR.at(r.tr, S.t), r.col, r.ghost); });
     c.restore();
   }
   runs.forEach((r, i) => {
-    const p = CUR.at(r.tr, S.t), y = 280 + i * 120;
-    txt(c, r.name, 580, y, r.col, 19);
-    txt(c, `속력 ${fx(p.v)} m/s`, 580, y + 30);
-    c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(580, y + 40, 380, 12); c.fillStyle = r.col; c.fillRect(580, y + 40, 380 * Math.min(1, p.v / 2.6), 12);
-    txt(c, `간 거리 ${fx(p.x, 1)} m · ${p.y >= 0 ? '오른쪽' : '왼쪽'} ${fx(Math.abs(p.y))} m · ${fx(p.t > r.tr.T ? r.tr.T : p.t, 1)} s`, 580, y + 76, C.dim, 15);
+    const p = CUR.at(r.tr, S.t), y = 232 + i * 140;
+    txt(c, r.name.replace(' (μ=', '\u0000').split('\u0000')[0], 648, y, r.col, 20);
+    if (r.name.includes(' (μ=')) txt(c, '(' + r.name.split(' (')[1], 648, y + 24, r.col, 18);
+    const o = r.name.includes(' (μ=') ? 24 : 0;
+    txt(c, `속력 ${fx(p.v)} m/s`, 648, y + 30 + o, C.text, 22);
+    c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.roundRect(648, y + 40 + o, 330, 12, 6); c.fill(); c.fillStyle = r.col; c.beginPath(); c.roundRect(648, y + 40 + o, Math.max(1, 330 * Math.min(1, p.v / 2.6)), 12, 6); c.fill();
+    txt(c, `간 거리 ${fx(p.x, 1)} m · ${fx(p.t > r.tr.T ? r.tr.T : p.t, 1)} s`, 648, y + 74 + o, C.dim, 18);
+    txt(c, `${p.y >= 0 ? '오른쪽' : '왼쪽'} ${fx(Math.abs(p.y))} m`, 648, y + 98 + o, C.dim, 18);
   });
   runs.forEach((r, i) => {
     const out = S.t >= r.tr.T ? outOf(r.tr.x) : '';
-    if (out) txt(c, out, 580, 280 + i * 120 + 98, '#ff8fa0', 15);
+    if (out) txt(c, out, 648, 232 + i * 140 + 122, '#ff8fa0', 17);
   });
   c.big = big; c.zoom = zoom;
   return c;
@@ -739,6 +788,18 @@ function rebuild(api) {
   if (key !== S.key) { S.key = key; S.t = 0; S.runs = BUILD[id] ? BUILD[id](P) : []; api.setPlaying(false); }
 }
 
+/* ④ 충돌: 시각 t의 두 돌. 얼음 칸을 처음 벗어나는 때에 멈춘다 */
+const HIT = { X: x => 80 + x * 200, Y: y => 300 + y * 200, k: 200 };
+function hitAt(P, t) {
+  const col = CUR.collide(P.cv, P.cb, P.e), gap = 1.0, hx = gap - 2 * CUR.R * col.n[0], tHit = hx / P.cv, after = Math.max(0, t - tHit);
+  const move = (p0, v) => { const s = Math.hypot(...v); if (s < 1e-6) return { x: p0[0], y: p0[1], v: [0, 0] }; const u = Math.pow(Math.max(Math.pow(s, 1.5) - 1.5 * CUR.K * CUR.g * after, 0), 2 / 3), d = (Math.pow(s, 2.5) - Math.pow(u, 2.5)) / (2.5 * CUR.K * CUR.g); return { x: p0[0] + v[0] / s * d, y: p0[1] + v[1] / s * d, v: [v[0] / s * u, v[1] / s * u] }; };
+  return t < tHit ? { col, tHit, A: { x: P.cv * t, y: 0, v: [P.cv, 0] }, B: { x: gap, y: P.cb, v: [0, 0] } } : { col, tHit, A: move([hx, 0], col.v1), B: move([gap, P.cb], col.v2) };
+}
+function hitEnd(P) {
+  for (let t = 0; t < 5; t += 1 / 60) { const h = hitAt(P, t); if ([h.A, h.B].some(o => HIT.X(o.x) > 610 || HIT.Y(o.y) < 72 || HIT.Y(o.y) > 508)) return t; }
+  return 5;
+}
+
 const DRAW = {
   friction(api) {
     const c = scene(api, S.runs); c.restore();
@@ -751,11 +812,11 @@ const DRAW = {
     const r = S.runs[0], c = scene(api, S.runs), P = api.P;
     const guess = { left: -1, right: 1, none: 0 }[P.guess], real = Math.abs(r.tr.y) < .05 ? 0 : Math.sign(r.tr.y);
     if (done()) {
-      txt(c, '비교: 뒤집은 컵을 탁자에서 밀면', 580, 450, C.dim, 16);
-      txt(c, '반시계 회전 → 오른쪽으로 휨', 580, 476, C.text, 17);
-      txt(c, '컬링 스톤: 반시계 회전 → 왼쪽으로 휨', 580, 502, C.b, 17);
+      txt(c, '비교: 뒤집은 컵을 탁자에서 밀면', 648, 420, C.dim, 18);
+      txt(c, '반시계 회전 → 오른쪽으로 휨', 648, 450, C.text, 19);
+      txt(c, '컬링 스톤:', 648, 486, C.b, 19); txt(c, '반시계 회전 → 왼쪽으로 휨', 648, 514, C.b, 19);
     }
-    if (done() && guess !== undefined) txt(c, guess === real ? '예상이 맞았습니다' : '예상과 달랐습니다', 580, 545, guess === real ? '#5eead4' : '#ff8fa0', 22);
+    if (done() && guess !== undefined) txt(c, guess === real ? '예상이 맞았습니다' : '예상과 달랐습니다', 648, 570, guess === real ? '#5eead4' : '#ff8fa0', 22);
     c.restore();
     api.setReadout([['휜 거리', done() ? `${fx(Math.abs(r.tr.y))} m` : '멈추면 표시'], ['간 거리', done() ? `${fx(r.tr.x, 1)} m` : '-'], ['회전수', done() ? `${fx(r.tr.turns, 1)}회` : '-']]);
     api.setNote('휘는 크기는 원리에서 계산한 것이 아니라 실측에 맞춘 경험 모형입니다: 28.35 m에서 휨(m) = 0.411×바닥 거칠기(µm) + 0.046 (Kameda 2020). 회전 빠르기의 영향은 약하게 두었습니다. 회전이 없는 실제 돌은 저절로 돌기 시작해 어디로 갈지 예측하기 어렵습니다.');
@@ -764,8 +825,8 @@ const DRAW = {
   sweep(api) {
     const c = scene(api, S.runs), p = CUR.at(S.runs[0].tr, S.t);
     if (p.sw && S.t < S.runs[0].tr.T) {   // 빗자루
-      for (const [m, lead, amp, x1] of [[c.big, 1.35, .4, 990], [c.zoom, .35, .25, 550]]) { const x = m.X(p.x + lead), y = m.Y(p.y + amp * Math.sin(S.t * 25)); if (x > 10 && x < x1) { c.fillStyle = '#222'; c.fillRect(x - 4, y - 11, 8, 22); } }
-      txt(c, '쓰는 중', 580, 545, '#5eead4', 20);
+      for (const [m, lead, amp, x1] of [[c.big, 1.35, .4, 990], [c.zoom, .45, .25, 630]]) { const x = m.X(p.x + lead), y = m.Y(p.y + amp * Math.sin(S.t * 25)); if (x > 10 && x < x1) broom(c, x, y, m === c.big ? 0.7 : 1.5); }
+      txt(c, '쓰는 중', 648, 570, '#5eead4', 22);
     }
     c.restore();
     const a = S.runs[0].tr, b = S.runs[1].tr;
@@ -774,30 +835,27 @@ const DRAW = {
     api.setStatus(done() ? '멈춤 — 쓰는 구간을 바꿔 비교해 보세요' : '▶를 눌러 던지기');
   },
   hit(api) {
-    const P = api.P, c = begin(api), col = CUR.collide(P.cv, P.cb, P.e), k = 190;   // 190 px = 1 m
-    const gap = 1.0, hx = gap - 2 * CUR.R * col.n[0], tHit = hx / P.cv;
-    const X = x => 250 + x * k, Y = y => 290 + y * k;
-    c.fillStyle = C.ice; c.fillRect(20, 40, 960, 500);
-    c.strokeStyle = C.line; c.setLineDash([8, 6]); c.beginPath(); c.moveTo(20, Y(P.cb)); c.lineTo(980, Y(P.cb)); c.stroke(); c.setLineDash([]);
-    const m = { X, Y, k }, after = Math.max(0, S.t - tHit);
-    const move = (p0, v) => { const s = Math.hypot(...v); if (s < 1e-6) return { x: p0[0], y: p0[1], v: [0, 0] }; const u = Math.pow(Math.max(Math.pow(s, 1.5) - 1.5 * CUR.K * CUR.g * after, 0), 2 / 3), d = (Math.pow(s, 2.5) - Math.pow(u, 2.5)) / (2.5 * CUR.K * CUR.g); return { x: p0[0] + v[0] / s * d, y: p0[1] + v[1] / s * d, v: [v[0] / s * u, v[1] / s * u] }; };
-    let A, B;
-    if (S.t < tHit) { A = { x: P.cv * S.t, y: 0, v: [P.cv, 0] }; B = { x: gap, y: P.cb, v: [0, 0] }; }
-    else { A = move([hx, 0], col.v1); B = move([gap, P.cb], col.v2); }
-    c.save(); c.beginPath(); c.rect(20, 40, 960, 500); c.clip();
+    const P = api.P, c = begin(api), { col, tHit, A, B } = hitAt(P, S.t), { X, Y } = HIT, m = HIT;
+    c.drawImage(cached('hitIce', 620, 500, g => iceFill(g, 0, 0, 620, 500)), 20, 40, 620, 500);
+    c.strokeStyle = '#3d5a86'; c.lineWidth = 2; c.strokeRect(20, 40, 620, 500);
+    c.strokeStyle = C.line; c.lineWidth = 1.5; c.setLineDash([8, 6]); c.beginPath(); c.moveTo(20, Y(P.cb)); c.lineTo(640, Y(P.cb)); c.moveTo(20, Y(0)); c.lineTo(640, Y(0)); c.stroke(); c.setLineDash([]);
+    c.save(); c.beginPath(); c.rect(20, 40, 620, 500); c.clip();
     for (const [o, cl] of [[A, C.a], [B, C.b]]) { stone(c, m, o, cl); arrow(c, X(o.x), Y(o.y), X(o.x) + o.v[0] * 110, Y(o.y) + o.v[1] * 110, cl); }
     c.restore();
-    txt(c, '화살표 = 운동량 (질량이 같아 속도에 비례)', 30, 30, C.dim, 15);
-    // 운동량 벡터 더하기
-    const ox = 720, oy = 110, s = 100;
-    txt(c, '운동량 더하기', ox, oy - 40, '#10233f', 16);
-    const p1 = S.t < tHit ? [P.cv, 0] : col.v1, p2 = S.t < tHit ? [0, 0] : col.v2;   // 충돌 순간의 값
+    txt(c, '화살표 = 운동량 (질량이 같아 속도에 비례)', 20, 28, C.dim, 18);
+    // 운동량 벡터 더하기: 따로 둔 칸
+    c.fillStyle = 'rgba(255,255,255,.07)'; c.beginPath(); c.roundRect(655, 40, 330, 500, 12); c.fill();
+    const ox = 685, oy = 240, s = 120;
+    txt(c, '운동량 더하기', 672, 76, C.text, 21);
+    txt(c, '충돌 순간의 값', 672, 102, C.dim, 16);
+    const p1 = S.t < tHit ? [P.cv, 0] : col.v1, p2 = S.t < tHit ? [0, 0] : col.v2;
     arrow(c, ox, oy, ox + p1[0] * s, oy + p1[1] * s, C.a);
     arrow(c, ox + p1[0] * s, oy + p1[1] * s, ox + (p1[0] + p2[0]) * s, oy + (p1[1] + p2[1]) * s, C.b);
-    txt(c, '충돌 순간의 값. 그 뒤에는 얼음 마찰로 줄어듭니다', ox - 120, oy + 112, '#10233f', 14);
-    txt(c, '점선 화살표 = 충돌 전', ox, oy + 90, '#10233f', 14);
-    c.setLineDash([5, 5]); arrow(c, ox, oy + 55, ox + P.cv * s, oy + 55, '#10233f'); c.setLineDash([]);
-    txt(c, S.t < tHit ? '충돌 전' : '충돌 후', 30, 580, C.text, 22);
+    c.setLineDash([6, 5]); arrow(c, ox, 420, ox + P.cv * s, 420, C.text); c.setLineDash([]);
+    txt(c, '점선 화살표 = 충돌 전', 672, 452, C.text, 17);
+    txt(c, '충돌 뒤에는 얼음 마찰로', 672, 492, C.dim, 16);
+    txt(c, '줄어듭니다', 672, 514, C.dim, 16);
+    txt(c, S.t < tHit ? '충돌 전' : '충돌 후', 30, 580, C.text, 24);
     c.restore();
     const ang = Math.hypot(...col.v1) > 1e-3 && Math.hypot(...col.v2) > 1e-3 ? Math.acos((col.v1[0] * col.v2[0] + col.v1[1] * col.v2[1]) / Math.hypot(...col.v1) / Math.hypot(...col.v2)) * 180 / Math.PI : null;
     const loss = (1 - P.e * P.e) / 2 * Math.pow(col.vn / P.cv, 2) * 100;
@@ -808,10 +866,12 @@ const DRAW = {
   why(api) {
     const P = api.P, c = begin(api), cx = 500, cy = 330, r = 190, a = S.t * .8;
     txt(c, '돌 바닥을 위에서 본 그림 · 시계 방향 회전, 진행 방향 →', 30, 34, C.dim, 16);
-    c.strokeStyle = '#8b98a8'; c.lineWidth = 34; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke();
+    c.save(); c.translate(cx, cy); c.rotate(a);
+    c.drawImage(cached('sole', 440, 440, g => { g.translate(220, 220); granite(g, 214); g.fillStyle = 'rgba(15,24,48,.78)'; g.beginPath(); g.arc(0, 0, 168, 0, 7); g.fill(); g.strokeStyle = '#d7dee7'; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }), -220, -220, 440, 440);
+    c.restore();
     c.fillStyle = C.text; for (let i = 0; i < 8; i++) { const q = a + i * Math.PI / 4; c.beginPath(); c.arc(cx + r * Math.cos(q), cy + r * Math.sin(q), 6, 0, 7); c.fill(); }
     arrow(c, cx - 50, cy, cx + 70, cy, C.text); txt(c, '진행', cx - 20, cy - 14);
-    txt(c, '앞', cx + r + 40, cy + 6); txt(c, '뒤', cx - r - 56, cy + 6); txt(c, '던진 사람의 오른쪽', cx - 75, cy + r + 52); txt(c, '왼쪽', cx - 20, cy - r - 32);
+    txt(c, '앞', cx + r + 40, cy + 6); txt(c, '뒤', cx - r - 58, cy + 6); txt(c, '던진 사람의 오른쪽', cx - 78, cy + r + 52); txt(c, '왼쪽', cx - 20, cy - r - 34);
     if (P.hyp === 'fb') {
       for (const q of [-.7, 0, .7]) { arrow(c, cx - r * Math.cos(q), cy - r * Math.sin(q), cx - r * Math.cos(q), cy - r * Math.sin(q) + 80, '#5eead4'); arrow(c, cx + r * Math.cos(q), cy + r * Math.sin(q), cx + r * Math.cos(q), cy + r * Math.sin(q) - 35, '#ff8fa0'); }
       txt(c, '뒤쪽 마찰(큰 화살표)이 앞쪽보다 크면 → 합은 오른쪽', 30, 600, C.text, 18);
@@ -847,7 +907,7 @@ const SIM = {
   update(api) { rebuild(api); DRAW[api.scenario.id](api); },
   frame(api, dt) {
     const playing = typeof api.playing === 'function' ? api.playing() : api.playing; if (!playing) return;
-    const id = api.scenario.id, end = id === 'hit' ? 5 : BUILD[id] ? Math.max(...S.runs.map(r => r.tr.T)) : Infinity;
+    const id = api.scenario.id, end = id === 'hit' ? hitEnd(api.P) : BUILD[id] ? Math.max(...S.runs.map(r => r.tr.T)) : Infinity;
     if (S.t >= end) S.t = 0;
     S.t += Math.min(dt, 1 / 30) * (BUILD[id] ? Number(api.P.spd || 3) : 1);
     if (S.t >= end) { S.t = end; api.setPlaying(false); }

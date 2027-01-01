@@ -50,6 +50,15 @@ input[type=number]{width:64px;font:inherit;padding:5px;border:1px solid #c6bdab;
 figure{margin:0;display:flex;gap:10px;align-items:center;font-size:12px;line-height:1.6}
 figure img{width:60px;height:80px;object-fit:cover;border-radius:8px}
 @media(max-width:900px){#stage.three{height:92vh}main{display:flex;flex-direction:column;height:auto}#stage{flex:none;height:min(100vw,62vh)}aside{overflow:visible}}
+#wname{flex:1;min-width:0;font:inherit;padding:5px 8px;border:1px solid #c6bdab;border-radius:8px}
+#wlist{list-style:none;padding:0;margin:8px 0;max-height:280px;overflow:auto}
+#wlist li{display:flex;gap:8px;align-items:center;padding:6px 0;margin:0;border-top:1px solid #eee}
+#wlist img{width:56px;height:56px;flex:none;background:#d9d3c3;border-radius:8px}
+#wlist div{min-width:0;flex:1}
+#wlist b{display:block;overflow-wrap:anywhere}
+#wlist small{display:block;color:#777}
+#wlist button{padding:2px 8px;margin:3px 3px 0 0;font-size:12px}
+.note{font-size:12px;color:#777}
 /* 속 수학 탭 */
 #mathview{display:none}
 body[data-tab=math] main{display:none}
@@ -160,6 +169,14 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
         <span><svg width="34" height="6"><path d="M0 3H34" stroke="#999"/></svg>펴진 자국</span>
       </div>
       <p id="vinfo"></p>
+    </section>
+    <section id="works">
+      <h2>📂 내 작품</h2>
+      <div class="bar"><input id="wname" maxlength="40" placeholder="이름 (비우면 날짜)" aria-label="작품 이름"><button id="wsave">💾 저장</button></div>
+      <ul id="wlist"></ul>
+      <div class="bar"><button id="wexport">⬇ 모두 내보내기</button><button id="wimport">⬆ 가져오기</button><input type="file" id="wfile" accept=".json,application/json" hidden></div>
+      <p id="wmsg" role="status"></p>
+      <p class="note">이 브라우저에만 저장돼요. 다른 브라우저로 옮기려면 내보낸 파일을 거기서 가져오세요.</p>
     </section>
     <section>
       <h2>따라 접기 <select id="ex" aria-label="예제 고르기"><option value="">자유롭게</option></select></h2>
@@ -1900,7 +1917,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
       const want = X.step(E, faces, guide);
       if (want && same(want, h.after)) { stepNo++; h.desc = guide[4]; }
     }
-    past.push(h); future = []; faces = h.after;
+    past.push(h); future = []; faces = h.after; dirty = true;
     if (h.paperAfter) paper = h.paperAfter;
     await animate(h);
     fit();
@@ -1924,7 +1941,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
   $('alt').onclick = () => {
     if (busy || unfolded || !alts || past[past.length - 1] !== alts.h) return;
     alts.i = (alts.i + 1) % alts.list.length;
-    faces = alts.h.after = alts.list[alts.i].faces; fit(); refresh();
+    faces = alts.h.after = alts.list[alts.i].faces; dirty = true; fit(); refresh();
     say(`후보 ${alts.i + 1} / ${alts.list.length}`);
   };
   function doFold(ln, grab, note) {
@@ -2171,6 +2188,123 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     });
     draw();
   };
+
+  // ── 내 작품: 이 브라우저에 저장, 파일로 내보내기·가져오기 ──
+  const WKEY = 'origami-works-v1';
+  let dirty = false, sure = ''; // dirty: 저장 안 한 접기, sure: 한 번 더 눌러야 하는 단추
+  const wsay = (text) => { $('wmsg').textContent = text; };
+  const readWorks = () => { try { const v = JSON.parse(localStorage.getItem(WKEY)); return Array.isArray(v) ? v : []; } catch { return []; } };
+  function writeWorks(works) {
+    try { localStorage.setItem(WKEY, JSON.stringify(works)); return true; }
+    catch { wsay('저장하지 못했어요. 저장 공간이 찼거나 막혀 있어요. 안 쓰는 작품을 지워 주세요.'); return false; }
+  }
+  // 같은 면 배열은 한 번만 담는다
+  function pack() {
+    const states = [], at = new Map();
+    const ref = (f) => { if (!at.has(f)) at.set(f, states.push(f) - 1); return at.get(f); };
+    const steps = past.map((h) => ({ ...h, before: ref(h.before), after: ref(h.after), ...(h.fold && { fold: { ...h.fold, faces: ref(h.fold.faces) } }) }));
+    return { states, steps, faces: ref(faces), stepNo, paper, color: COLORS[1], swap, ex: ex ? ex.id : '', degs: [...degs.values()] };
+  }
+  const num = Number.isFinite;
+  const isFace = (f) => f && Array.isArray(f.p) && f.p.length > 2 && f.p.every((q) => Array.isArray(q) && num(q[0]) && num(q[1]))
+    && Array.isArray(f.t) && f.t.length === 6 && f.t.every(num) && (f.c === undefined || /^#[0-9a-f]{6}$/i.test(f.c));
+  // 파일에서 온 것은 모양이 맞을 때만 받는다
+  function valid(w) {
+    const d = w && w.data;
+    if (!d || typeof w.name !== 'string' || !num(w.date) || !Array.isArray(d.states) || !Array.isArray(d.steps) || !Array.isArray(d.degs)) return false;
+    const has = (i) => Number.isInteger(i) && i >= 0 && i < d.states.length;
+    return d.states.every((s) => Array.isArray(s) && s.length && s.every(isFace)) && has(d.faces)
+      && d.steps.every((h) => h && typeof h.kind === 'string' && has(h.before) && has(h.after) && (!h.fold || has(h.fold.faces)))
+      && d.paper && num(d.paper.w) && num(d.paper.h) && d.paper.w > 0 && d.paper.h > 0 && num(d.stepNo) && /^#[0-9a-f]{6}$/i.test(d.color);
+  }
+  function thumb() {
+    const c = document.createElement('canvas'), S = 112;
+    c.width = c.height = S;
+    const keep = { ctx, cam: { ...cam } }, b = E.bbox(faces);
+    ctx = c.getContext('2d'); vp = { w: S, h: S };
+    cam = { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, s: (S - 16) / Math.max(b[2] - b[0], b[3] - b[1]) };
+    markFlats(faces); paint(items(faces, levels(faces)));
+    ctx = keep.ctx; cam = keep.cam; vp = null;
+    return c.toDataURL('image/png');
+  }
+  const two = (n) => String(n).padStart(2, '0');
+  const when = (t) => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  function showWorks() {
+    const works = readWorks();
+    $('wexport').disabled = !works.length;
+    $('wlist').replaceChildren(...works.map((w) => {
+      const li = document.createElement('li'), img = document.createElement('img'), box = document.createElement('div');
+      const name = document.createElement('b'), info = document.createElement('small');
+      img.alt = ''; if (String(w.thumb).startsWith('data:image/')) img.src = w.thumb;
+      name.textContent = w.name; info.textContent = `${when(w.date)} · ${w.data.steps.length}단계`;
+      box.append(name, info);
+      for (const [act, label] of [['open', '열기'], ['out', '내보내기'], ['del', '삭제']]) {
+        const b = document.createElement('button');
+        b.textContent = label; b.dataset.act = act; b.dataset.id = w.id;
+        box.append(b);
+      }
+      li.append(img, box);
+      return li;
+    }));
+  }
+  $('wsave').onclick = () => {
+    if (busy || unfolded || !past.length) { wsay(unfolded ? '접은 모양으로 돌아온 뒤 저장하세요.' : '먼저 한 번 이상 접어 주세요.'); return; }
+    const name = $('wname').value.trim() || `${ex ? ex.name : '내 작품'} ${when(Date.now())}`;
+    if (!writeWorks([{ id: newId(), name, date: Date.now(), thumb: thumb(), data: pack() }, ...readWorks()])) return;
+    dirty = false; sure = ''; $('wname').value = ''; showWorks(); draw();
+    wsay(`'${name}' 저장했어요.`);
+  };
+  function openWork(w) {
+    // 복사해서 쓴다: 같은 작품을 다시 열어도 저장본이 바뀌지 않게
+    const d = JSON.parse(JSON.stringify(w.data)), S = d.states;
+    if (!ex) freePaper = paper;
+    ex = X.list.find((x) => x.id === d.ex) || null; $('ex').value = ex ? ex.id : '';
+    paper = d.paper; showPaper(); swap = !!d.swap; picked = null; preview = false;
+    setUi('mode', 'drag'); setUi('dir', 'V'); setUi('layers', 'all'); setUi('keep', 'fold');
+    fresh();
+    past = d.steps.map((h) => ({ ...h, before: S[h.before], after: S[h.after], ...(h.fold && { fold: { ...h.fold, faces: S[h.fold.faces] } }) }));
+    faces = S[d.faces]; stepNo = d.stepNo;
+    for (const x of d.degs) degs.set(segKey(x), x);
+    setColor(d.color); fit(); applyGuide(); refresh();
+  }
+  function download(works, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'origami-lab', works })], { type: 'application/json' }));
+    a.download = `종이접기-${name.replace(/[\\/:*?"<>|]/g, '_')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  $('wlist').onclick = (e) => {
+    const { act, id } = e.target.dataset;
+    const works = readWorks(), w = works.find((x) => x.id === id);
+    if (!act || !w) return;
+    if (act === 'out') return download([w], w.name);
+    if (busy && act === 'open') return;
+    if (act === 'del' && sure !== act + id) { sure = act + id; wsay(`'${w.name}'을(를) 지우려면 삭제를 한 번 더 누르세요.`); return; }
+    if (act === 'open' && dirty && sure !== act + id) { sure = act + id; wsay('저장하지 않은 접기가 사라져요. 그래도 열려면 열기를 한 번 더 누르세요.'); return; }
+    sure = '';
+    if (act === 'del') { if (writeWorks(works.filter((x) => x.id !== id))) { showWorks(); wsay('지웠어요.'); } return; }
+    try { openWork(w); wsay(`'${w.name}' 열었어요. ↶ 되돌리기로 앞 단계를 볼 수 있어요.`); }
+    catch { fresh(); wsay('이 작품은 열 수 없어요.'); }
+  };
+  $('wexport').onclick = () => download(readWorks(), '내작품-모음');
+  $('wimport').onclick = () => $('wfile').click();
+  $('wfile').onchange = async () => {
+    const file = $('wfile').files[0];
+    $('wfile').value = '';
+    if (!file) return;
+    let got = [];
+    try { const v = JSON.parse(await file.text()); if (v.app === 'origami-lab' && Array.isArray(v.works)) got = v.works.filter(valid); }
+    catch { /* 아래에서 알림 */ }
+    if (!got.length) { wsay('종이접기에서 내보낸 파일이 아니에요.'); return; }
+    const works = readWorks(), have = new Set(works.map((w) => w.id));
+    const add = got.filter((w) => !have.has(w.id)).map((w) => ({ ...w, id: typeof w.id === 'string' ? w.id : newId() }));
+    if (add.length && !writeWorks([...add, ...works])) return;
+    showWorks();
+    wsay(`${add.length}개 가져왔어요.` + (got.length > add.length ? ` (이미 있는 ${got.length - add.length}개는 건너뜀)` : ''));
+  };
+  showWorks();
 
   // ── 색종이 색 ──
   function setColor(c) {
@@ -2428,7 +2562,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     if (busy || unfolded || !past.length) return;
     const h = past.pop();
     await animate(h, true);
-    future.push({ ...h, stepAfter: stepNo }); faces = h.before; stepNo = h.step; line = null;
+    future.push({ ...h, stepAfter: stepNo }); dirty = true; faces = h.before; stepNo = h.step; line = null;
     if (h.paperBefore) { paper = h.paperBefore; showPaper(); }
     $('alt').hidden = true;
     fit(); say(''); applyGuide(); refresh();
@@ -2437,7 +2571,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     if (busy || unfolded || !future.length) return;
     const h = future.pop();
     await animate(h);
-    past.push(h); faces = h.after; stepNo = h.stepAfter; line = null;
+    past.push(h); dirty = true; faces = h.after; stepNo = h.stepAfter; line = null;
     if (h.paperAfter) { paper = h.paperAfter; showPaper(); }
     fit(); say(''); applyGuide(); refresh();
   }
@@ -2466,7 +2600,7 @@ body[data-tab=math] #mathview{display:grid;grid-template-columns:200px minmax(0,
     fit(); refresh();
   };
   function fresh() {
-    faces = newSheet(); past = []; future = []; unfolded = false; line = null; picked = null; stepNo = 0;
+    faces = newSheet(); past = []; future = []; dirty = false; unfolded = false; line = null; picked = null; stepNo = 0;
     if (ex && ex.start) faces = E.rotate(faces, ex.start);
     standing = false; degs = new Map(); $('std').setAttribute('aria-pressed', 'false'); $('alt').hidden = true; $('box3').hidden = true; $('stage').classList.remove('three');
     fit(); say(''); applyGuide(); refresh();

@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>몰과 한계 반응물 — 무엇이 남을까?</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #1c2733; --sub: #5a6b7d;
+    --accent: #4f46e5; --accent2: #e11d48; --ok: #059669;
+    --border: #e2e7f0; --radius: 16px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 8px 24px rgba(20,30,60,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+    background: radial-gradient(1200px 500px at 10% -10%, #dfe4ff 0, transparent 60%), #eef1f8; color: var(--ink);
+    padding: 12px; font-size: 15px;
+  }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 1.25em; }
+  header .spacer { flex: 1; }
+  a.home { text-decoration:none; color:var(--sub); border:1px solid var(--border); padding:6px 14px; border-radius:999px; font-size:0.9em; white-space:nowrap; background:#fff; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 1em; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .layout { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+  .sim-col { flex: 2 1 480px; display: flex; flex-direction: column; gap: 12px; }
+  .side-col { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; }
+
+  .scene-scroll { overflow-x: auto; border-radius: 12px; }
+  #sceneWrap { position: relative; width: 100%; aspect-ratio: 4/3; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #16233a, #060a12 75%); }
+  #sceneWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hoverHint { position:absolute; left:8px; bottom:8px; color:#9fb3d9; font-size:0.78em; background:rgba(6,10,18,0.55); padding:4px 8px; border-radius:6px; pointer-events:none; }
+  #hoverHint:empty { display: none; }
+  #simError { position:absolute; left:8px; right:8px; top:8px; color:#fff; background:rgba(214,69,69,0.92); padding:6px 10px; border-radius:6px; font-size:0.82em; white-space:pre-wrap; }
+
+  /* 빠른 조작줄: 장면 바로 아래 */
+  .quickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 10px; padding: 8px 12px; background: #f1f4fb; border-radius: 12px; }
+  .quickbar .param { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .quickbar .param label { display: flex; gap: 8px; margin: 0; white-space: nowrap; font-size: .9em; }
+  .quickbar .param input[type=range] { width: 170px; max-width: 38vw; }
+  .quickbar .row { margin: 0 !important; gap: 6px; }
+  .quickbar .row button { padding: 5px 12px; font-size: .86em; }
+  /* 학습 페이지(이론·실제 실험·의미·보고서) */
+  .pagenav { position: sticky; top: 0; z-index: 30; display: flex; gap: 6px; overflow-x: auto; margin: 0 -12px 14px; padding: 8px 12px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  .pagenav button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 10px 16px; white-space: nowrap; font-weight: 600; color: var(--sub); background: transparent; border-color: transparent; }
+  .pagenav button i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e4e8f3; font-size: .78em; }
+  .pagenav button.seen i { background: #d1fae5; color: var(--ok); }
+  .pagenav button.active { background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(79,70,229,.3); }
+  .pagenav button.active i { background: rgba(255,255,255,.25); color: #fff; }
+  .pagenav .split-btn { flex: 0 0 auto; margin-left: auto; display: none; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page h2 { font-size: 1.3em; margin-bottom: 4px; }
+  .page .lead { color: var(--sub); margin-bottom: 14px; }
+  .page .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .page .card h3 { font-size: .95em; color: var(--sub); margin-bottom: 10px; }
+  .page .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .page .cmp-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: #fbfcff; }
+  .page .cmp-item h4 { font-size: .95em; margin-bottom: 8px; }
+  .page img { max-width: 100%; height: auto; border-radius: 10px; }
+  .page figcaption, .page .credit { font-size: .78em; color: var(--sub); line-height: 1.5; margin-top: 5px; }
+  .page .eqgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .page .eqbox { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: linear-gradient(180deg, #fbfbff, #f3f5ff); }
+  .page .eqbox .eq { font-family: Georgia, serif; font-size: 1.3em; color: var(--accent); margin-bottom: 4px; }
+  .page ul.diff { padding-left: 18px; line-height: 1.75; font-size: .92em; }
+  .page ol.steps { counter-reset: s; list-style: none; display: grid; gap: 8px; }
+  .page ol.steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: .92em; line-height: 1.6; }
+  .page ol.steps li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85em; }
+  .page .work { background: #fff8e6; border: 1px solid #f0d99a; border-radius: 12px; padding: 10px 14px; }
+  .page .pane-next { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
+  #workarea { display: block; }
+  #reportPage { display: none; }
+  body[data-page="report"] #reportPage { display: block; }
+  #reportPage h2 { font-size: 1.2em; }
+  #reportPage .rfield { margin: 10px 0; }
+  #reportPage .rfield label { display: block; font-weight: 700; margin-bottom: 3px; }
+  #reportPage textarea, #reportPage input[type=text] { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 10px; font: inherit; line-height: 1.6; }
+  #reportPage textarea { min-height: 76px; resize: vertical; }
+  #reportPage .rauto { background: #f6f9fc; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; }
+  a.btnlink { display: inline-block; text-decoration: none; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: .95em; }
+  #reportPrint { display: none; }
+  @media (min-width: 1100px) {
+    .pagenav .split-btn.on { display: inline-block; }
+    body.split .workarea-wide, body.split #workarea { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(420px, 1fr); gap: 16px; align-items: start; }
+    body.split #reportPage { display: block; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    header, .pagenav, #pageHost, #simView, #reportPage { display: none !important; }
+    #reportPrint { display: block !important; }
+  }
+  .scenario-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .scenario-picker button { flex: 1 1 30%; min-width: 120px; padding: 8px 6px; font-size: 0.86em; border-radius: 12px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  .scenario-picker button.active { background: #eef0ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  .param { margin-bottom: 10px; }
+  .param label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; font-size: 0.92em; }
+  .param label .val { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .param input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--sub); font-size: 0.83em; margin-top: 2px; line-height: 1.5; }
+
+  button { font-size: 1em; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.warn { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .controls-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.82em; color: var(--sub); margin-top: 8px; }
+  .legend:empty { display: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .swatch.bar { border-radius: 2px; }
+
+  table.readout { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+  table.readout td { padding: 4px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  table.readout td:first-child { color: var(--sub); }
+  table.readout td:last-child { text-align: right; font-weight: 700; }
+
+  details { margin-top: 6px; }
+  summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+  .formula-body { padding: 8px 2px; line-height: 1.8; font-size: 0.92em; }
+  .formula-body .eq { font-size: 1.08em; text-align: center; margin: 6px 0; font-family: Georgia, serif; }
+  .note { border-left: 3px solid var(--accent); background: #eef0ff; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+  .note:empty { display: none; }
+  .misconception { border-left: 3px solid var(--accent2); background: #fff0f3; padding: 8px 10px; border-radius: 6px; font-size: 0.86em; margin-top: 8px; line-height: 1.6; }
+
+  canvas.chart { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+
+  body.projector { font-size: 19px; }
+  body.projector button { padding: 12px 18px; }
+  body.projector .scenario-picker button { font-size: 1em; padding: 12px 8px; }
+
+  @media (max-width: 720px) {
+    body { font-size: 16px; padding: 8px; }
+    .layout { flex-direction: column; }
+    .sim-col, .side-col { flex: 1 1 100%; }
+    button { padding: 11px 14px; }
+    input[type=range] { height: 26px; }
+  }
+/* ---- 레시피 입력 extra_css ---- */
+@media (max-width: 720px) { #sceneWrap { aspect-ratio: 3/4 !important; } } #customPanel button { margin: 3px; } @media (min-width: 901px) { #sceneWrap { max-height: calc(100vh - 215px); min-height: 320px; } } #pageNav { max-width: 100%; box-sizing: border-box; overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <a class="home" href="../../index.html">🏠 홈</a>
+  <h1>🥪 몰과 한계 반응물 — 무엇이 남을까?</h1>
+  <span class="spacer"></span>
+  <button id="projectorBtn" title="프로젝터용 큰 글씨 모드">🖥 큰 글씨 모드</button>
+</header>
+
+<nav class="pagenav" id="pageNav" hidden></nav>
+<div id="workarea">
+<div id="mainArea">
+<div id="pageHost"></div>
+<div id="simView">
+<div class="tabs" id="tabs"></div>
+
+<div class="layout">
+
+  <div class="sim-col">
+    <div class="panel">
+      <div class="scene-scroll"><div id="sceneWrap">
+        <div id="hoverHint"></div>
+        <div id="simError" hidden></div>
+      </div></div>
+      <div class="quickbar" id="quickbar" hidden></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="panel" id="graphPanel" hidden>
+      <canvas id="chartCanvas" class="chart" width="440" height="220"></canvas>
+      <div class="hint" id="chartHint"></div>
+    </div>
+  </div>
+
+  <div class="side-col">
+
+    <div class="panel" id="scenarioPanel">
+      <div class="scenario-picker" id="scenarioPicker"></div>
+      <div id="scenarioBody"></div>
+      <div id="customPanel"></div>
+    </div>
+
+    <div class="panel" id="readoutPanel">
+      <b id="readoutTitle"></b>
+      <table class="readout" id="readout"></table>
+      <div class="note" id="readoutNote"></div>
+    </div>
+
+    <div class="panel">
+      <details id="formulaDetails">
+        <summary>📐 관련 공식 보기</summary>
+        <div class="formula-body" id="formulaBody"></div>
+      </details>
+    </div>
+
+    <div class="panel" id="misconceptionPanel"></div>
+
+  </div>
+</div>
+</div><!-- /simView -->
+</div><!-- /mainArea -->
+<section class="panel" id="reportPage"></section>
+</div><!-- /workarea -->
+<div id="reportPrint"></div>
+
+
+<script>
+const WS_CONFIG = {
+ "title": "몰과 한계 반응물 — 무엇이 남을까?",
+ "renderer": "canvas2d",
+ "scene": {
+  "aspect": "4/3",
+  "pan_y": true
+ },
+ "legend": [],
+ "tabs": [
+  {
+   "id": "s",
+   "label": "🥪 한계 반응물"
+  }
+ ],
+ "scenarios": [
+  {
+   "id": "count",
+   "tab": "s",
+   "name": "① 개수로 세기",
+   "animated": true,
+   "desc": "반응식대로 몇 번 반응할 수 있는지 세어 보고, 남는 것과 생기는 것을 예측하세요.",
+   "misconception": "반응물은 항상 다 없어진다고 생각하기 쉽지만, 짝이 모자라면 남습니다. 두 반응물이 모두 조금씩 남을 수도 있습니다.",
+   "formula": [
+    {
+     "eq_html": "물질의 양(mol) = 질량(g) ÷ 몰 질량(g/mol)",
+     "text_html": ""
+    },
+    {
+     "eq_html": "1 mol = 6.02 × 10<sup>23<\/sup>개",
+     "text_html": "반응식의 계수 비는 개수의 비이자 mol의 비입니다. 질량의 비가 아닙니다."
+    },
+    {
+     "eq_html": "mol ÷ 계수 가 가장 작은 반응물 = 한계 반응물",
+     "text_html": ""
+    }
+   ],
+   "params": [
+    {
+     "key": "nA",
+     "label": "첫째 반응물 개수",
+     "min": 0,
+     "max": 12,
+     "step": 1,
+     "value": 7
+    },
+    {
+     "key": "nB",
+     "label": "둘째 반응물 개수",
+     "min": 0,
+     "max": 12,
+     "step": 1,
+     "value": 5
+    }
+   ],
+   "choices": [
+    {
+     "key": "rx1",
+     "label": "반응",
+     "value": "sand",
+     "options": [
+      {
+       "value": "sand",
+       "label": "샌드위치"
+      },
+      {
+       "value": "h2",
+       "label": "수소 연소"
+      },
+      {
+       "value": "nh3",
+       "label": "암모니아 합성"
+      },
+      {
+       "value": "ch4",
+       "label": "메테인 연소"
+      }
+     ]
+    }
+   ],
+   "quick": [
+    "rx1",
+    "nA",
+    "nB"
+   ]
+  },
+  {
+   "id": "mol",
+   "tab": "s",
+   "name": "② mol로 바꾸기",
+   "animated": true,
+   "desc": "분자를 하나씩 셀 수 없으니 6.02×10²³개를 1 mol로 묶어 셉니다. 먼저 바닥나는 쪽을 예측하세요.",
+   "misconception": "mol 수가 적은 쪽이 항상 한계 반응물인 것은 아닙니다. mol을 계수로 나눈 값을 비교해야 합니다.",
+   "formula": [
+    {
+     "eq_html": "물질의 양(mol) = 질량(g) ÷ 몰 질량(g/mol)",
+     "text_html": ""
+    },
+    {
+     "eq_html": "1 mol = 6.02 × 10<sup>23<\/sup>개",
+     "text_html": "반응식의 계수 비는 개수의 비이자 mol의 비입니다. 질량의 비가 아닙니다."
+    },
+    {
+     "eq_html": "mol ÷ 계수 가 가장 작은 반응물 = 한계 반응물",
+     "text_html": ""
+    }
+   ],
+   "params": [
+    {
+     "key": "molA",
+     "label": "첫째 반응물 (mol)",
+     "min": 0,
+     "max": 8,
+     "step": 0.5,
+     "value": 3
+    },
+    {
+     "key": "molB",
+     "label": "둘째 반응물 (mol)",
+     "min": 0,
+     "max": 8,
+     "step": 0.5,
+     "value": 2
+    }
+   ],
+   "choices": [
+    {
+     "key": "rx",
+     "label": "반응",
+     "value": "h2",
+     "options": [
+      {
+       "value": "h2",
+       "label": "수소 연소"
+      },
+      {
+       "value": "nh3",
+       "label": "암모니아 합성"
+      },
+      {
+       "value": "ch4",
+       "label": "메테인 연소"
+      }
+     ]
+    }
+   ],
+   "quick": [
+    "rx",
+    "molA",
+    "molB"
+   ]
+  },
+  {
+   "id": "mass",
+   "tab": "s",
+   "name": "③ 질량으로 구하기",
+   "animated": true,
+   "desc": "저울로 잰 g을 mol로 바꾼 뒤 비교합니다. 한계 반응물과 생성물의 질량을 예측하세요.",
+   "misconception": "질량이 적은 쪽이 한계 반응물이라고 생각하기 쉽지만, H₂ 4 g과 O₂ 16 g에서는 더 무거운 O₂가 먼저 바닥납니다.",
+   "formula": [
+    {
+     "eq_html": "물질의 양(mol) = 질량(g) ÷ 몰 질량(g/mol)",
+     "text_html": ""
+    },
+    {
+     "eq_html": "1 mol = 6.02 × 10<sup>23<\/sup>개",
+     "text_html": "반응식의 계수 비는 개수의 비이자 mol의 비입니다. 질량의 비가 아닙니다."
+    },
+    {
+     "eq_html": "mol ÷ 계수 가 가장 작은 반응물 = 한계 반응물",
+     "text_html": ""
+    }
+   ],
+   "params": [
+    {
+     "key": "gA",
+     "label": "첫째 반응물 (g)",
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "value": 4
+    },
+    {
+     "key": "gB",
+     "label": "둘째 반응물 (g)",
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "value": 16
+    }
+   ],
+   "choices": [
+    {
+     "key": "rx",
+     "label": "반응",
+     "value": "h2",
+     "options": [
+      {
+       "value": "h2",
+       "label": "수소 연소"
+      },
+      {
+       "value": "nh3",
+       "label": "암모니아 합성"
+      },
+      {
+       "value": "ch4",
+       "label": "메테인 연소"
+      }
+     ]
+    },
+    {
+     "key": "vol",
+     "label": "기체 부피",
+     "value": "off",
+     "options": [
+      {
+       "value": "off",
+       "label": "숨김"
+      },
+      {
+       "value": "on",
+       "label": "보기"
+      }
+     ]
+    }
+   ],
+   "quick": [
+    "rx",
+    "gA",
+    "gB"
+   ]
+  },
+  {
+   "id": "quiz",
+   "tab": "s",
+   "name": "④ 문제 풀기",
+   "desc": "무작위 질량 문제를 풀어 보세요.",
+   "misconception": "남는 질량은 두 반응물의 질량 차이가 아닙니다. 반응한 mol을 구한 뒤 빼야 합니다.",
+   "formula": [
+    {
+     "eq_html": "물질의 양(mol) = 질량(g) ÷ 몰 질량(g/mol)",
+     "text_html": ""
+    },
+    {
+     "eq_html": "1 mol = 6.02 × 10<sup>23<\/sup>개",
+     "text_html": "반응식의 계수 비는 개수의 비이자 mol의 비입니다. 질량의 비가 아닙니다."
+    },
+    {
+     "eq_html": "mol ÷ 계수 가 가장 작은 반응물 = 한계 반응물",
+     "text_html": ""
+    }
+   ]
+  }
+ ],
+ "common_params": null,
+ "readout_title": "지금 상태",
+ "pages": [],
+ "report": {
+  "title": "몰과 한계 반응물 활동지",
+  "intro": "예측 → 반응 → 설명 순서로 적습니다. 시뮬레이션에서 확인한 기록이 자동으로 들어옵니다.",
+  "sections": [
+   {
+    "id": "rule",
+    "label": "1. 개수로 세기: 남는 것이 생기는 까닭을 자기 말로 쓰시오.",
+    "placeholder": "빵과 치즈에 빗대어 써도 됩니다"
+   },
+   {
+    "id": "mol",
+    "label": "2. mol 수가 더 많은 반응물이 한계 반응물이 되는 예를 하나 찾고 까닭을 쓰시오.",
+    "placeholder": "예: 반응, 각 mol, mol ÷ 계수"
+   },
+   {
+    "id": "mass",
+    "label": "3. H₂ 4 g과 O₂ 16 g이 반응할 때 한계 반응물, 생기는 물의 질량, 남는 물질의 질량을 풀이와 함께 쓰시오.",
+    "placeholder": "g → mol → mol ÷ 계수 → g"
+   },
+   {
+    "id": "reflect",
+    "label": "4. 처음 예측이 틀렸던 경우와 생각이 바뀐 점",
+    "placeholder": ""
+   }
+  ]
+ },
+ "sim_label": null
+};
+</script>
+<script>
+/* ============================ 시뮬레이션 코드 (레시피 입력 sim_js) ============================ */
+/* 공통 그리기: 가로 화면 1000×750, 세로 화면(폰) 600×800 가상 좌표 */
+const COL = { bg: '#0f1a33', text: '#e3ecff', dim: '#9db0d8', ok: '#5eead4', bad: '#ff5d73', a: '#e8925a', b: '#8fd0ff', c: '#b48cff', grid: 'rgba(160,190,255,.18)' };
+function begin(api) {
+  const { ctx, width: w, height: h } = api, narrow = w < h, W = narrow ? 600 : 1000, H = narrow ? 800 : 750;
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, w, h); const k = Math.min(w / W, h / H);
+  ctx.save(); ctx.translate((w - W * k) / 2, (h - H * k) / 2); ctx.scale(k, k);
+  return { ctx, W, H, narrow };
+}
+function txt(ctx, s, x, y, col, px, al, wt) { ctx.font = `${wt || 600} ${px || 22}px sans-serif`; ctx.fillStyle = col || COL.text; ctx.textAlign = al || 'left'; ctx.fillText(s, x, y); ctx.textAlign = 'left'; }
+/* series = [{data:[y…], col, label, dash}] */
+function graph(ctx, x, y, w, h, title, series, ymax, n) {
+  ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(x, y, w, h);
+  txt(ctx, title, x + 10, y + 26, COL.text, 21);
+  let lx = x + 10;
+  series.forEach(s => { txt(ctx, s.label, lx, y + 52, s.col, 20); lx += ctx.measureText(s.label).width + 24; });
+  const t = y + 66, b = y + h - 10;
+  ctx.strokeStyle = COL.grid; ctx.lineWidth = 1; [0, .5, 1].forEach(f => { ctx.beginPath(); ctx.moveTo(x + 46, b - f * (b - t)); ctx.lineTo(x + w - 8, b - f * (b - t)); ctx.stroke(); txt(ctx, String(Math.round(f * ymax)), x + 40, b - f * (b - t) + 6, COL.dim, 16, 'right'); });
+  series.forEach(s => { ctx.strokeStyle = s.col; ctx.lineWidth = 3; ctx.setLineDash(s.dash || []); ctx.beginPath(); s.data.forEach((v, i) => { const px = x + 46 + (w - 54) * i / (n - 1), py = b - Math.min(v / ymax, 1) * (b - t); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke(); ctx.setLineDash([]); });
+}
+function seeded(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/* 몰과 한계 반응물. 원자량 H 1, C 12, N 14, O 16 */
+const M = { H2: 2, O2: 32, N2: 28, H2O: 18, NH3: 17, CH4: 16, CO2: 44 };
+const NAME = { H2: 'H₂', O2: 'O₂', N2: 'N₂', H2O: 'H₂O', NH3: 'NH₃', CH4: 'CH₄', CO2: 'CO₂', BR: '빵', CH: '치즈', SW: '샌드위치' };
+const GAS = { H2: 1, O2: 1, N2: 1, NH3: 1, CH4: 1, CO2: 1 };   // 0 °C, 1기압에서 기체 (H₂O는 아님)
+const VM = 22.4;
+const RX = {
+  sand: { eq: '빵 2 + 치즈 1 → 샌드위치 1', r: [['BR', 2], ['CH', 1]], p: [['SW', 1]] },
+  h2: { eq: '2H₂ + O₂ → 2H₂O', r: [['H2', 2], ['O2', 1]], p: [['H2O', 2]] },
+  nh3: { eq: 'N₂ + 3H₂ → 2NH₃', r: [['N2', 1], ['H2', 3]], p: [['NH3', 2]] },
+  ch4: { eq: 'CH₄ + 2O₂ → CO₂ + 2H₂O', r: [['CH4', 1], ['O2', 2]], p: [['CO2', 1], ['H2O', 2]] },
+};
+/* 원자 배치(그림용, 픽셀) */
+const SHAPE = {
+  H2: [['H', -11, 0], ['H', 11, 0]], O2: [['O', -15, 0], ['O', 15, 0]], N2: [['N', -15, 0], ['N', 15, 0]],
+  H2O: [['O', 0, -4], ['H', -18, 11], ['H', 18, 11]], NH3: [['N', 0, -3], ['H', -19, 8], ['H', 19, 8], ['H', 0, 19]],
+  CH4: [['C', 0, 0], ['H', -18, -14], ['H', 18, -14], ['H', -18, 14], ['H', 18, 14]], CO2: [['C', 0, 0], ['O', -25, 0], ['O', 25, 0]],
+  BR: [['br', 0, 0]], CH: [['ch', 0, 0]], SW: [['br', 0, -14], ['ch', 0, 0], ['br', 0, 14]],
+};
+const ATOM = { H: ['#f4f7ff', 10], O: ['#ff5d6c', 15], N: ['#5b8cff', 15], C: ['#7b8299', 15] };
+const fmt = v => String(Math.round(v * 100) / 100);
+
+/* ── 계산 ── 개수는 반응 횟수가 정수(내림), 몰·질량은 연속값 */
+function solve(rx, have, whole) {
+  const R = RX[rx];
+  const q = R.r.map(([, c], i) => have[i] / c), t = whole ? q.map(v => Math.floor(v + 1e-9)) : q;
+  const xi = Math.min(...t);
+  const left = R.r.map(([, c], i) => { const v = have[i] - c * xi; return Math.abs(v) < 1e-9 ? 0 : v; });
+  const made = R.p.map(([, c]) => c * xi);
+  const exact = left.every(v => v === 0);
+  const lim = exact ? [] : R.r.map((_, i) => i).filter(i => Math.abs(t[i] - xi) < 1e-9);
+  return { xi, left, made, lim, exact };
+}
+function limitText(rx, s, whole) {
+  const n = RX[rx].r.map(([f]) => NAME[f]);
+  if (s.exact) return '둘 다 남김없이 반응 (한계 반응물 없음)';
+  if (s.lim.length === 2) return '둘 다 한 번 더 반응하기에는 모자람';
+  const i = s.lim[0];
+  const j = n[i] === '빵' ? '이' : '가';
+  return whole ? `${n[i]}${j} 모자라 더 만들 수 없음 (한계 반응물 ${n[i]})` : `한계 반응물: ${n[i]}`;
+}
+
+/* ── 상태 ── */
+const S = { key: '', phase: 'before', t: 0, pred: null, ok: null, log: [], q: null, qmsg: '', msg: '' };
+const mode = api => api.scenario.id;                // count · mol · mass · quiz
+const rxOf = api => mode(api) === 'count' ? api.P.rx1 : api.P.rx;
+function haveOf(api) {
+  const R = RX[rxOf(api)];
+  if (mode(api) === 'count') return [api.P.nA, api.P.nB];
+  if (mode(api) === 'mol') return [api.P.molA, api.P.molB];
+  return [api.P.gA / M[R.r[0][0]], api.P.gB / M[R.r[1][0]]];
+}
+const keyOf = api => [mode(api), rxOf(api), ...(mode(api) === 'quiz' ? [] : haveOf(api))].join('|');
+function labels(api) {
+  const id = mode(api), R = RX[rxOf(api)] || RX.h2, set = (k, t) => { const v = document.getElementById('p_' + k + '_val'); if (v) v.parentNode.firstChild.textContent = t + ' '; };
+  if (id === 'count') { set('nA', NAME[R.r[0][0]] + ' 개수'); set('nB', NAME[R.r[1][0]] + ' 개수'); }
+  if (id === 'mol') { set('molA', NAME[R.r[0][0]] + ' (mol)'); set('molB', NAME[R.r[1][0]] + ' (mol)'); }
+  if (id === 'mass') { set('gA', NAME[R.r[0][0]] + ' (g)'); set('gB', NAME[R.r[1][0]] + ' (g)'); }
+}
+function restart(api) {
+  S.key = keyOf(api); S.phase = 'before'; S.t = 0; S.pred = null; S.ok = null; S.msg = '';
+  labels(api); panel(api); info(api);
+}
+
+/* ── 예측 · 실행 ── */
+function el(box, tag, text, props) { const e = document.createElement(tag); if (text) e.textContent = text; Object.assign(e, props || {}); box.appendChild(e); return e; }
+function numInput(box, label) {
+  const w = el(box, 'label', label + ' '); w.style.display = 'inline-block'; w.style.margin = '3px 8px 3px 0';
+  const i = el(w, 'input', '', { type: 'number', min: 0, step: 'any', inputMode: 'decimal' }); i.style.width = '5em'; i.style.fontSize = '1em'; return i;
+}
+function panel(api) {
+  const box = api.custom; box.innerHTML = '';
+  if (mode(api) === 'quiz') return quizPanel(api);
+  const id = mode(api), R = RX[rxOf(api)];
+  if (S.phase === 'done') {
+    el(box, 'p', (S.ok ? '✅ 예측이 맞았습니다. ' : '❌ 예측과 다릅니다. ') + S.msg).setAttribute('role', 'status');
+    el(box, 'button', '↺ 다시 예측하기', { onclick: () => { restart(api); draw(api); } });
+    return;
+  }
+  if (S.phase === 'run') { el(box, 'p', '반응하는 중…'); return; }
+  el(box, 'p', id === 'count' ? '1) 예측: 반응이 끝나면 몇 개가 될까요?' : '1) 예측: 어느 쪽이 먼저 바닥날까요?');
+  let inputs = [], pick = null;
+  if (id === 'count') inputs = [...R.r.map(([f]) => numInput(box, '남는 ' + NAME[f])), ...R.p.map(([f]) => numInput(box, '생긴 ' + NAME[f]))];
+  else {
+    const row = el(box, 'div'), opts = [...R.r.map(([f], i) => [String(i), NAME[f]]), ['x', '둘 다 딱 맞음']];
+    opts.forEach(([v, t]) => { const b = el(row, 'button', t, { onclick: () => { pick = v; row.querySelectorAll('button').forEach(x => x.className = ''); b.className = 'primary'; } }); b.style.margin = '3px'; });
+    if (id === 'mass') inputs = [numInput(box, '생기는 ' + NAME[R.p[0][0]] + ' (g)')];
+  }
+  const warn = el(box, 'p', ''); warn.setAttribute('role', 'status');
+  el(box, 'button', '2) 반응시키기 ▶', { className: 'primary', onclick: () => {
+    if (inputs.some(i => i.value === '') || (id !== 'count' && pick === null)) { warn.textContent = '예측을 먼저 모두 적어 주세요.'; return; }
+    run(api, inputs.map(i => +i.value), pick);
+  } });
+}
+function run(api, vals, pick) {
+  const id = mode(api), rx = rxOf(api), R = RX[rx], have = haveOf(api), s = solve(rx, have, id === 'count');
+  const near = (a, b) => Math.abs(a - b) <= Math.max(0.05, Math.abs(b) * 0.005);
+  let pred, res;
+  if (id === 'count') {
+    const ans = [...s.left, ...s.made], names = [...R.r.map(([f]) => '남는 ' + NAME[f]), ...R.p.map(([f]) => NAME[f])];
+    S.ok = ans.every((v, i) => v === vals[i]);
+    pred = names.map((n, i) => `${n} ${vals[i]}`).join(', '); res = names.map((n, i) => `${n} ${ans[i]}`).join(', ');
+  } else {
+    const right = s.exact ? 'x' : String(s.lim[0]), pn = p => p === 'x' ? '딱 맞음' : NAME[R.r[+p][0]];
+    S.ok = pick === right; pred = '한계: ' + pn(pick); res = '한계: ' + pn(right);
+    if (id === 'mass') { const g = s.made[0] * M[R.p[0][0]]; S.ok = S.ok && near(vals[0], g); pred += `, ${NAME[R.p[0][0]]} ${vals[0]} g`; res += `, ${NAME[R.p[0][0]]} ${fmt(g)} g`; }
+  }
+  S.msg = (id === 'mol' ? '' : res + '. ') + limitText(rx, s, id === 'count') + '.';
+  S.pred = { pred, res, have: R.r.map(([f], i) => `${NAME[f]} ${id === 'count' ? have[i] : id === 'mol' ? fmt(have[i]) + ' mol' : fmt(have[i] * M[f]) + ' g'}`).join(', '), eq: R.eq };
+  S.phase = 'run'; S.t = 0; api.setPlaying(true); panel(api);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish(api); else draw(api);
+}
+const duration = api => mode(api) === 'count' ? 0.9 + 0.45 * Math.max(0, solve(rxOf(api), haveOf(api), true).xi - 1) : 2;
+function finish(api) {
+  S.phase = 'done'; S.t = duration(api);
+  S.log.unshift({ ...S.pred, ok: S.ok }); S.log.length = Math.min(S.log.length, 8);
+  panel(api); info(api); draw(api); if (api.report) api.report.refresh();
+}
+function info(api) {
+  const id = mode(api);
+  if (id === 'quiz') { api.setReadout([['맞힌 문제', `${S.right || 0} / ${S.tried || 0}`]]); api.setNote('원자량 H 1, C 12, N 14, O 16. 반응은 끝까지 일어난다고 가정합니다.'); return; }
+  const rx = rxOf(api), R = RX[rx], have = haveOf(api), done = S.phase === 'done', s = solve(rx, have, id === 'count');
+  const unit = id === 'count' ? '개' : 'mol', rows = R.r.map(([f], i) => [`처음 ${NAME[f]}`, `${fmt(have[i])} ${unit}`]);
+  R.r.forEach(([f], i) => rows.push([`남는 ${NAME[f]}`, done ? `${fmt(s.left[i])} ${unit}` : '?']));
+  R.p.forEach(([f], i) => rows.push([`생긴 ${NAME[f]}`, done ? `${fmt(s.made[i])} ${unit}` : '?']));
+  api.setReadout(rows);
+  api.setNote((id === 'count' ? '원자가 다시 짝짓는 모습은 개수를 세기 위한 그림이며 실제 반응 경로가 아닙니다. ' : '원자량 H 1, C 12, N 14, O 16. ') +
+    (rx === 'sand' ? '' : '반응이 끝까지 일어난다고 가정합니다.' + (rx === 'nh3' ? ' 실제 암모니아 합성은 평형 반응이라 일부만 바뀝니다.' : '')));
+}
+
+/* ── 그리기 ── */
+function view(api) {
+  const { ctx, width: w, height: h } = api, narrow = w < h, W = narrow ? 600 : 1000, H = narrow ? 800 : 625;
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, w, h); const k = Math.min(w / W, h / H);
+  ctx.save(); ctx.translate((w - W * k) / 2, (h - H * k) / 2); ctx.scale(k, k);
+  return { ctx, W, H, narrow };
+}
+function atom(ctx, k, x, y) {
+  if (k === 'br') { ctx.fillStyle = '#d9a35b'; ctx.fillRect(x - 24, y - 7, 48, 13); return; }
+  if (k === 'ch') { ctx.fillStyle = '#ffe45e'; ctx.fillRect(x - 27, y - 6, 54, 11); return; }
+  const [c, r] = ATOM[k]; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
+  ctx.fillStyle = k === 'H' ? '#1b2340' : '#fff'; ctx.font = `700 ${r + 2}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(k, x, y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+function frameBox(ctx, x, y, w, h, title) { ctx.strokeStyle = COL.grid; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h); txt(ctx, title, x + 10, y + 28, COL.text, 22); }
+/* i번째 칸의 가운데 */
+const slot = (i, x, y, w, cols, rowH) => [x + (i % cols + 0.5) * w / cols, y + (Math.floor(i / cols) + 0.5) * rowH];
+function drawCount(api) {
+  const { ctx, narrow, W } = view(api), rx = rxOf(api), R = RX[rx], have = haveOf(api), s = solve(rx, have, true);
+  const bw = W - 40, half = (bw - 10) / 2, cols = narrow ? 3 : 6, rowH = narrow ? 68 : 66, topH = narrow ? 320 : 180, by = 20 + topH + 60;
+  ctx.fillStyle = COL.text; txt(ctx, R.eq, W / 2, by - 22, '#ffe45e', 30, 'center');
+  frameBox(ctx, 20, 20, bw, topH, '반응 전');
+  frameBox(ctx, 20, by, bw, (narrow ? 780 : 610) - by, '새로 생긴 것');
+  const dur = duration(api), t = S.phase === 'before' ? 0 : Math.min(S.t, dur), each = 0.9, gap = 0.45;
+  const prog = j => Math.max(0, Math.min(1, (t - j * gap) / each));
+  const pcols = narrow ? 5 : 9, pRow = narrow ? 68 : 80;
+  const targets = [];  // 생성물 원자 자리: 반응 j번째가 만드는 것
+  let pi = 0;
+  for (let j = 0; j < s.xi; j++) {
+    const list = [];
+    R.p.forEach(([f, c]) => { for (let m = 0; m < c; m++) { const [cx, cy] = slot(pi++, 25, by + 40, bw - 10, pcols, pRow); SHAPE[f].forEach(([k, dx, dy]) => list.push({ k, x: cx + dx, y: cy + dy, used: false })); } });
+    targets.push(list);
+  }
+  const left = [];
+  R.r.forEach(([f, c], side) => {
+    const x0 = 20 + side * (half + 10);
+    txt(ctx, `${NAME[f]} ${have[side]}개`, x0 + half - 10, 48, COL.dim, 20, 'right');
+    for (let i = 0; i < have[side]; i++) {
+      const [cx, cy] = slot(i, x0, 58, half, cols, rowH), j = Math.floor(i / c), used = j < s.xi, p = used ? prog(j) : 0;
+      SHAPE[f].forEach(([k, dx, dy]) => {
+        if (!used || p === 0) { atom(ctx, k, cx + dx, cy + dy); return; }
+        const to = targets[j].find(a => a.k === k && !a.used); to.used = true;
+        const e = p * p * (3 - 2 * p); atom(ctx, k, cx + dx + (to.x - cx - dx) * e, cy + dy + (to.y - cy - dy) * e);
+      });
+      if (!used && S.phase === 'done') left.push([cx, cy]);
+    }
+  });
+  ctx.strokeStyle = '#ffe45e'; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
+  left.forEach(([x, y]) => ctx.strokeRect(x - 34, y - 30, 68, 60)); ctx.setLineDash([]);
+  if (left.length) txt(ctx, '노란 점선 = 남은 것', 30, 20 + topH - 10, '#ffe45e', 20);
+  ctx.restore();
+}
+/* ② 몰: 한 칸 = 1 mol (양에 맞춰 칸 크기 조절) */
+function drawMol(api) {
+  const { ctx, narrow, W } = view(api), rx = rxOf(api), R = RX[rx], have = haveOf(api), s = solve(rx, have, false);
+  const p = S.phase === 'before' ? 0 : Math.min(1, S.t / duration(api)), full = solve(rx, have, false);
+  txt(ctx, R.eq, W / 2, 46, '#ffe45e', 30, 'center');
+  txt(ctx, '막대 한 칸 = 1 mol (분자 6.02×10²³개)', W / 2, 80, COL.dim, 20, 'center');
+  const items = [...R.r.map(([f], i) => ({ f, from: have[i], to: full.left[i], col: i ? COL.b : COL.a, product: false })), ...R.p.map(([f], i) => ({ f, from: 0, to: full.made[i], col: i ? COL.c : COL.ok, product: true }))];
+  const max = Math.max(4, ...items.map(i => Math.max(i.from, i.to))), x0 = narrow ? 30 : 150, bw = narrow ? 540 : 680, rowH = narrow ? 140 : 110, unit = bw / max;
+  items.forEach((it, n) => {
+    const y = 110 + n * rowH, now = it.from + (it.to - it.from) * p;
+    txt(ctx, NAME[it.f] + (it.product ? ' (생성물)' : ' (반응물)'), narrow ? x0 : 20, narrow ? y + 20 : y + 42, it.col, 24);
+    const by = narrow ? y + 32 : y + 14;
+    ctx.fillStyle = it.col; ctx.fillRect(x0, by, unit * now, 42);
+    ctx.strokeStyle = COL.grid; ctx.lineWidth = 2; for (let m = 0; m < max; m++) ctx.strokeRect(x0 + m * unit, by, unit, 42);
+    const text = S.phase === 'done' ? `처음 ${fmt(it.from)} → 나중 ${fmt(it.to)} mol` : it.product ? '나중 ? mol' : `처음 ${fmt(it.from)} mol → ?`;
+    txt(ctx, S.phase === 'run' ? `${fmt(now)} mol` : text, x0, by + 68, COL.text, 22);
+  });
+  ctx.restore();
+}
+/* ③ 질량 → mol → mol÷계수 → 남는 mol → g */
+function drawMass(api) {
+  const { ctx, narrow, W, H } = view(api), rx = rxOf(api), R = RX[rx], have = haveOf(api), s = solve(rx, have, false), vol = api.P.vol === 'on';
+  const done = S.phase === 'done', step = S.phase === 'before' ? 0 : done ? 9 : 1 + Math.floor(S.t / duration(api) * 4);
+  txt(ctx, R.eq, W / 2, 46, '#ffe45e', 30, 'center');
+  const sp = [...R.r.map(([f, c], i) => ({ f, c, n: have[i], end: s.left[i], react: true, i })), ...R.p.map(([f, c], i) => ({ f, c, n: 0, end: s.made[i], react: false, i }))];
+  const lw = narrow ? 150 : 270, cw = (W - 20 - lw) / sp.length, px = narrow ? 20 : 24;
+  const rows = [
+    ['몰 질량 (g/mol)', x => fmt(M[x.f]), 0],
+    ['처음 질량 (g)', x => x.react ? fmt(x.n * M[x.f]) : '0', 0],
+    [narrow ? '① 처음 mol' : '① 처음 mol = g ÷ 몰 질량', x => fmt(x.n), 1],
+    [narrow ? '② mol ÷ 계수' : '② mol ÷ 계수 (작은 쪽이 한계)', x => x.react ? fmt(x.n / x.c) : '', 2],
+    ['③ 나중 mol', x => fmt(x.end), 3],
+    ['④ 나중 질량 (g)', x => fmt(x.end * M[x.f]), 4],
+  ];
+  if (vol) rows.push([narrow ? '기체 부피 (L)' : '나중 기체 부피 (L)', x => GAS[x.f] ? fmt(x.end * VM) : '—', 4]);
+  const rh = narrow ? 78 : 58, y0 = 120;
+  sp.forEach((x, i) => txt(ctx, NAME[x.f], 10 + lw + cw * (i + .5), 100, x.react ? (x.i ? COL.b : COL.a) : COL.ok, 28, 'center'));
+  rows.forEach(([name, fn, need], r) => {
+    const y = y0 + r * rh;
+    ctx.fillStyle = r % 2 ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.07)'; ctx.fillRect(10, y, W - 20, rh - 4);
+    txt(ctx, name, 18, y + rh / 2 + 5, COL.dim, narrow ? 18 : 20);
+    sp.forEach((x, i) => {
+      const hidden = need > 0 && step < need, lim = done && need === 2 && x.react && s.lim.includes(x.i);
+      txt(ctx, hidden ? '?' : fn(x), 10 + lw + cw * (i + .5), y + rh / 2 + 7, lim ? COL.bad : COL.text, px, 'center', lim ? 800 : 600);
+    });
+  });
+  const total = R.r.reduce((a, [f], i) => a + have[i] * M[f], 0), after = sp.reduce((a, x) => a + x.end * M[x.f], 0), y = y0 + rows.length * rh + 30;
+  txt(ctx, done ? `전체 질량: 반응 전 ${fmt(total)} g = 반응 후 ${fmt(after)} g` : `전체 질량: 반응 전 ${fmt(total)} g, 반응 후 ?`, W / 2, y, COL.ok, 24, 'center');
+  if (vol) txt(ctx, '부피는 0 °C, 1기압(1 mol = 22.4 L). 물은 기체가 아니라 계산하지 않음', W / 2, Math.min(y + 34, H - 10), COL.dim, narrow ? 18 : 20, 'center');
+  ctx.restore();
+}
+/* ④ 무작위 질량 문제 */
+function makeQuiz(rand) {
+  const pickOne = a => a[Math.floor(rand() * a.length)];
+  const rx = pickOne(['h2', 'nh3', 'ch4']), R = RX[rx], xi = pickOne([0.5, 1, 1.5, 2, 3]), extra = pickOne([0.5, 1, 2]), over = pickOne([0, 1]);
+  const have = R.r.map(([, c], i) => c * xi + (i === over ? extra : 0)), g = R.r.map(([f], i) => have[i] * M[f]), s = solve(rx, have, false);
+  const kind = pickOne(['made', 'left']), pf = R.p[0][0], lf = R.r[over][0];
+  const target = kind === 'made' ? pf : lf, mol = kind === 'made' ? s.made[0] : s.left[over], ans = mol * M[target], lim = R.r[1 - over][0];
+  const text = `${NAME[R.r[0][0]]} ${fmt(g[0])} g과 ${NAME[R.r[1][0]]} ${fmt(g[1])} g을 반응시킬 때, ` + (kind === 'made' ? `생기는 ${NAME[pf]}의 질량은?` : `반응하지 않고 남는 ${NAME[lf]}의 질량은?`);
+  const sol = [`${R.eq}`, R.r.map(([f], i) => `${NAME[f]}: ${fmt(g[i])} ÷ ${M[f]} = ${fmt(have[i])} mol, 계수로 나누면 ${fmt(have[i] / R.r[i][1])}`).join(' / '), `작은 쪽인 ${NAME[lim]}가 한계 반응물`,
+    kind === 'made' ? `생기는 ${NAME[pf]} = ${fmt(mol)} mol × ${M[pf]} = ${fmt(ans)} g` : `남는 ${NAME[lf]} = ${fmt(have[over])} − ${fmt(R.r[over][1] * s.xi)} = ${fmt(mol)} mol → ${fmt(ans)} g`];
+  return { rx, have, g, kind, over, ans, text, sol };
+}
+function quizPanel(api) {
+  const box = api.custom; box.innerHTML = '';
+  if (!S.q) S.q = makeQuiz(Math.random);
+  el(box, 'p', S.q.text).style.fontWeight = '700';
+  const i = numInput(box, '답 (g)');
+  const msg = el(box, 'p', S.qmsg); msg.setAttribute('role', 'status');
+  el(box, 'button', '채점', { className: 'primary', disabled: !!S.answered, onclick: () => {
+    if (i.value === '') { msg.textContent = '답을 적어 주세요.'; return; }
+    const ok = Math.abs(+i.value - S.q.ans) <= Math.max(0.05, S.q.ans * 0.005);
+    S.tried = (S.tried || 0) + 1; if (ok) S.right = (S.right || 0) + 1;
+    S.answered = true; S.qmsg = ok ? `✅ 정답입니다. ${fmt(S.q.ans)} g` : `❌ ${i.value} g이 아니라 ${fmt(S.q.ans)} g입니다.`;
+    S.log.unshift({ eq: RX[S.q.rx].eq, have: S.q.text, pred: i.value + ' g', res: fmt(S.q.ans) + ' g', ok }); S.log.length = Math.min(S.log.length, 8);
+    quizPanel(api); info(api); draw(api); if (api.report) api.report.refresh();
+  } });
+  el(box, 'button', '다음 문제', { onclick: () => { S.q = makeQuiz(Math.random); S.answered = false; S.qmsg = ''; quizPanel(api); draw(api); } }).style.marginLeft = '6px';
+}
+function wrapText(ctx, s, x, y, w, col, px) {
+  ctx.font = `600 ${px}px sans-serif`; let line = '';
+  s.split(' ').forEach(word => { if (ctx.measureText(line + word).width > w && line) { txt(ctx, line, x, y, col, px); y += px * 1.5; line = ''; } line += word + ' '; });
+  txt(ctx, line, x, y, col, px); return y + px * 1.5;
+}
+function drawQuiz(api) {
+  const { ctx, narrow, W } = view(api); if (!S.q) S.q = makeQuiz(Math.random);
+  const px = narrow ? 28 : 30, w = W - 60;
+  let y = wrapText(ctx, S.q.text, 30, 60, w, '#ffe45e', px) + 10;
+  y = wrapText(ctx, '원자량: H 1, C 12, N 14, O 16', 30, y, w, COL.dim, 22) + 10;
+  if (S.answered) S.q.sol.forEach((line, i) => y = wrapText(ctx, (i ? i + '. ' : '') + line, 30, y, w, COL.text, narrow ? 22 : 24) + 6);
+  else wrapText(ctx, '풀이는 채점한 뒤에 나타납니다. 순서: g → mol → mol ÷ 계수 → 한계 반응물 → g', 30, y, w, COL.text, 24);
+  ctx.restore();
+}
+function draw(api) { ({ count: drawCount, mol: drawMol, mass: drawMass, quiz: drawQuiz })[mode(api)](api); }
+
+const SIM = {
+  enter(api) { restart(api); },
+  reset(api) { restart(api); draw(api); },
+  update(api) { if (keyOf(api) !== S.key) restart(api); draw(api); },
+  frame(api, dt) {
+    if (S.phase !== 'run' || !api.playing) return;
+    S.t += Math.min(dt, 0.1); if (S.t >= duration(api)) finish(api); else draw(api);
+  },
+  reportAuto() {
+    if (!S.log.length) return '<p>예측하고 반응시키면 여기에 기록됩니다.</p>';
+    return '<table><tr><th>반응</th><th>처음</th><th>내 예측</th><th>결과</th><th></th></tr>' + S.log.map(r => `<tr><td>${r.eq}</td><td>${r.have}</td><td>${String(r.pred).replace(/</g, '&lt;')}</td><td>${r.res}</td><td>${r.ok ? '○' : '×'}</td></tr>`).join('') + '</table>';
+  },
+  tests() {
+    const T = [], atoms = (f, n, acc) => { SHAPE[f].forEach(([k]) => acc[k] = (acc[k] || 0) + n); return acc; };
+    let okCount = true, okAtoms = true, okMass = true, cases = 0;
+    for (const rx in RX) for (let a = 0; a <= 12; a++) for (let b = 0; b <= 12; b++) {
+      const R = RX[rx], s = solve(rx, [a, b], true); cases++;
+      let x = a, y = b, n = 0; while (x >= R.r[0][1] && y >= R.r[1][1]) { x -= R.r[0][1]; y -= R.r[1][1]; n++; }   // 한 번씩 빼는 별도 계산
+      if (n !== s.xi || x !== s.left[0] || y !== s.left[1] || R.p.some(([, c], i) => s.made[i] !== c * n)) okCount = false;
+      const before = {}, after = {}; R.r.forEach(([f], i) => { atoms(f, [a, b][i], before); atoms(f, s.left[i], after); }); R.p.forEach(([f], i) => atoms(f, s.made[i], after));
+      for (const k in before) if (before[k] !== (after[k] || 0)) okAtoms = false;
+    }
+    T.push(['개수: 한 번씩 반응시킨 결과와 일치', okCount, `${cases}가지`]);
+    T.push(['원자 수 보존', okAtoms, '']);
+    for (const rx of ['h2', 'nh3', 'ch4']) for (let a = 0; a <= 100; a += 1) for (let b = 0; b <= 100; b += 1) {
+      const R = RX[rx], h = [a / M[R.r[0][0]], b / M[R.r[1][0]]], s = solve(rx, h, false);
+      const m = R.r.reduce((v, [f], i) => v + s.left[i] * M[f], 0) + R.p.reduce((v, [f], i) => v + s.made[i] * M[f], 0);
+      if (Math.abs(m - a - b) > 1e-6 || s.left.some(v => v < 0) || Math.min(...s.left) > 1e-9) okMass = false;
+    }
+    T.push(['질량 보존 · 남는 양 음수 없음 · 하나는 다 씀', okMass, '0~100 g 전 조합']);
+    const e = solve('h2', [4 / 2, 16 / 32], false);
+    T.push(['H₂ 4 g + O₂ 16 g → O₂ 한계, 물 18 g', e.lim.join() === '1' && Math.abs(e.made[0] * 18 - 18) < 1e-9 && Math.abs(e.left[0] * 2 - 2) < 1e-9, '']);
+    const r = seeded(3); let okQ = true, traps = 0;
+    for (let i = 0; i < 500; i++) {
+      const q = makeQuiz(r), R = RX[q.rx], lim = 1 - q.over, n = q.g[lim] / M[R.r[lim][0]] / R.r[lim][1];
+      const want = q.kind === 'made' ? n * R.p[0][1] * M[R.p[0][0]] : q.g[q.over] - n * R.r[q.over][1] * M[R.r[q.over][0]];
+      if (Math.abs(want - q.ans) > 1e-9 || q.ans <= 0) okQ = false;
+      if (q.g[lim] > q.g[q.over]) traps++;
+    }
+    T.push(['무작위 문제 500개 정답 일치', okQ, '']);
+    T.push(['질량이 큰 쪽이 한계인 문제가 섞임', traps > 50, `${traps}/500`]);
+    return T;
+  },
+};
+
+</script>
+<script>
+"use strict";
+/* ============================ 공용 UI 프레임워크 (템플릿) ============================ */
+(function () {
+  const C = WS_CONFIG;
+  const $ = (id) => document.getElementById(id);
+  const P = {};
+  const ui = { tab: C.tabs[0].id, scenarioId: null, playing: false };
+  const lastScenarioOfTab = {};
+
+  function addDefaults(params) { (params || []).forEach(p => { if (!(p.key in P)) P[p.key] = p.value; }); }
+  C.scenarios.forEach(s => { addDefaults(s.params); addDefaults(s.choices); });
+  if (C.common_params) addDefaults(C.common_params.params);
+
+  function current() { return C.scenarios.find(s => s.id === ui.scenarioId); }
+  function scenariosOfTab(tab) { return C.scenarios.filter(s => s.tab === tab); }
+  function fmtVal(v, unit) {
+    if (!unit) return String(v);
+    return /^[°%′″]/.test(unit) ? v + unit : v + " " + unit;
+  }
+
+  function showError(where, e) {
+    const box = $("simError");
+    box.hidden = false;
+    box.textContent = "시뮬레이션 오류 (" + where + "): " + (e && e.message ? e.message : e);
+    console.error(e);
+  }
+  const SIMOBJ = (typeof SIM !== "undefined") ? SIM : null;
+  function call(hook, ...args) {
+    if (!SIMOBJ || typeof SIMOBJ[hook] !== "function") return undefined;
+    try { return SIMOBJ[hook](api, ...args); } catch (e) { showError(hook, e); return undefined; }
+  }
+
+  /* ---------- 렌더러 ---------- */
+  const wrap = $("sceneWrap");
+  const api = {
+    config: C, P,
+    get scenario() { return current(); },
+    get tab() { return ui.tab; },
+    get playing() { return ui.playing; },
+    setPlaying(b) { ui.playing = !!b; updatePlayButton(); },
+    boxHalf: (C.scene && C.scene.box_half) || 16,
+    sceneEl: wrap,
+    THREE: window.THREE || null,
+    scene: null, camera: null, renderer: null, controls: null,
+    canvas: null, ctx: null, width: 0, height: 0,
+    custom: $("customPanel"),
+    chart: {
+      canvas: $("chartCanvas"),
+      ctx: $("chartCanvas").getContext("2d"),
+      setHint(html) { $("chartHint").innerHTML = html; },
+    },
+    setReadout(rows) {
+      const tbl = $("readout");
+      tbl.innerHTML = "";
+      (rows || []).forEach(r => {
+        const tr = document.createElement("tr");
+        const a = document.createElement("td"); a.textContent = r[0];
+        const b = document.createElement("td"); b.textContent = r[1];
+        tr.append(a, b); tbl.appendChild(tr);
+      });
+    },
+    setNote(text) { $("readoutNote").textContent = text || ""; },
+    setStatus(text) { const el = $("wsStatus"); if (el) el.textContent = text || ""; },
+    setChoice(key, v) {
+      P[key] = v;
+      document.querySelectorAll('[data-ckey="' + key + '"] button').forEach(b => { b.className = b.dataset.val === String(v) ? "primary" : ""; });
+    },
+    goto(page) { showPage(page); },
+    setParam(key, v) {
+      P[key] = v;
+      const el = $("p_" + key); if (el) el.value = v;
+      const vEl = $("p_" + key + "_val"); if (vEl) vEl.textContent = fmtVal(v, vEl.dataset.unit);
+    },
+    refresh() { call("update"); },
+  };
+
+  function initRenderer() {
+    const sc = C.scene || {};
+    if (C.renderer === "three") {
+      if (!window.THREE) { showError("init", "Three.js를 불러오지 못했습니다 (인터넷 연결 확인)"); return false; }
+      const T = window.THREE;
+      api.scene = new T.Scene();
+      api.camera = new T.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 500);
+      const cp = sc.camera || [26, 20, 30];
+      api.camera.position.set(cp[0], cp[1], cp[2]);
+      api.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+      api.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      wrap.insertBefore(api.renderer.domElement, wrap.firstChild);
+      api.controls = new T.OrbitControls(api.camera, api.renderer.domElement);
+      api.controls.enableDamping = true;
+      api.controls.dampingFactor = 0.08;
+      api.controls.target.set(0, 0, 0);
+      api.scene.add(new T.AmbientLight(0xffffff, 0.55));
+      const dl = new T.DirectionalLight(0xffffff, 0.9);
+      dl.position.set(20, 30, 15);
+      api.scene.add(dl);
+      if (sc.grid !== false) api.scene.add(new T.GridHelper(api.boxHalf * 2, 16, 0x3a5a8a, 0x1f3352));
+      if (sc.axes !== false) api.scene.add(new T.AxesHelper(api.boxHalf * 0.6));
+    } else {
+      api.canvas = document.createElement("canvas");
+      if (C.scene && C.scene.pan_y) api.canvas.style.touchAction = "pan-y";
+      wrap.insertBefore(api.canvas, wrap.firstChild);
+      api.ctx = api.canvas.getContext("2d");
+    }
+    window.addEventListener("resize", onResize);
+    onResize();
+    return true;
+  }
+
+  function onResize() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    api.width = w; api.height = h;
+    if (api.renderer) {
+      api.camera.aspect = w / h;
+      api.camera.updateProjectionMatrix();
+      api.renderer.setSize(w, h);
+    } else if (api.canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      api.canvas.width = Math.round(w * dpr);
+      api.canvas.height = Math.round(h * dpr);
+      api.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (ui.scenarioId) call("update");
+    }
+  }
+
+  var lastFrameT = 0;   // 화면 주사율과 상관없이 실제 경과 시간으로 진행(한 프레임 최대 1/30 s)
+  function animate() {
+    requestAnimationFrame(animate);
+    if (api.controls) api.controls.update();
+    var nowT = performance.now(), dt = lastFrameT ? Math.min((nowT - lastFrameT) / 1000, 1 / 30) : 1 / 60;
+    lastFrameT = nowT;
+    call("frame", dt);
+    if (api.renderer) api.renderer.render(api.scene, api.camera);
+  }
+
+  /* ---------- UI ---------- */
+  function renderTabs() {
+    const box = $("tabs");
+    box.innerHTML = "";
+    box.hidden = C.tabs.length < 2;
+    C.tabs.forEach(t => {
+      const b = document.createElement("button");
+      b.textContent = t.label;
+      b.className = t.id === ui.tab ? "active" : "";
+      b.addEventListener("click", () => switchTab(t.id));
+      box.appendChild(b);
+    });
+  }
+
+  function renderPicker() {
+    const box = $("scenarioPicker");
+    const list = scenariosOfTab(ui.tab);
+    box.innerHTML = "";
+    box.hidden = list.length < 2;
+    list.forEach(s => {
+      const b = document.createElement("button");
+      b.textContent = s.name;
+      b.className = s.id === ui.scenarioId ? "active" : "";
+      b.addEventListener("click", () => selectScenario(s.id));
+      box.appendChild(b);
+    });
+  }
+
+  function sliderEl(p) {
+    const div = document.createElement("div");
+    div.className = "param";
+    const label = document.createElement("label");
+    label.textContent = p.label + " ";
+    const val = document.createElement("span");
+    val.className = "val"; val.id = "p_" + p.key + "_val"; val.dataset.unit = p.unit || "";
+    val.textContent = fmtVal(P[p.key], p.unit);
+    label.appendChild(val);
+    const inp = document.createElement("input");
+    inp.type = "range"; inp.id = "p_" + p.key;
+    inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = P[p.key];
+    inp.addEventListener("input", () => {
+      const v = parseFloat(inp.value);
+      P[p.key] = v;
+      val.textContent = fmtVal(v, p.unit);
+      call("update");
+    });
+    div.append(label, inp);
+    return div;
+  }
+
+  function choiceEl(c) {
+    const row = document.createElement("div");
+    row.className = "row"; row.style.marginBottom = "8px"; row.dataset.ckey = c.key;
+    if (c.label) { const l = document.createElement("b"); l.style.fontSize = "0.9em"; l.textContent = c.label; row.appendChild(l); }
+    c.options.forEach(o => {
+      const b = document.createElement("button");
+      b.textContent = o.label;
+      b.className = P[c.key] === o.value ? "primary" : ""; b.dataset.val = String(o.value);
+      b.addEventListener("click", () => {
+        P[c.key] = o.value;
+        row.querySelectorAll("button").forEach(x => x.className = "");
+        b.className = "primary";
+        call("update");
+      });
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  function renderControls() {
+    const s = current();
+    const body = $("scenarioBody");
+    body.innerHTML = "";
+    if (s.desc || s.section) {
+      const p = document.createElement("p");
+      p.className = "hint"; p.style.marginBottom = "10px";
+      if (s.section) { const b = document.createElement("b"); b.textContent = s.section; p.appendChild(b); if (s.desc) p.appendChild(document.createTextNode(" — ")); }
+      if (s.desc) p.appendChild(document.createTextNode(s.desc));
+      body.appendChild(p);
+    }
+    const qk = new Set(s.quick || []);
+    const qbar = $("quickbar"); qbar.innerHTML = "";
+    const place = (key, el) => (qk.has(key) ? qbar : body).appendChild(el);
+    (s.choices || []).forEach(c => place(c.key, choiceEl(c)));
+    (s.params || []).forEach(p => place(p.key, sliderEl(p)));
+    if (s.animated) {
+      const st = document.createElement("div");
+      st.className = "hint"; st.id = "wsStatus";
+      st.textContent = s.status_hint || "";
+      body.appendChild(st);
+      const row = document.createElement("div");
+      row.className = "controls-row";
+      const play = document.createElement("button");
+      play.id = "playBtn"; play.className = "primary";
+      play.addEventListener("click", () => { ui.playing = !ui.playing; updatePlayButton(); });
+      const reset = document.createElement("button");
+      reset.textContent = "↺ 리셋";
+      reset.addEventListener("click", () => { ui.playing = false; updatePlayButton(); call("reset"); call("update"); });
+      row.append(play, reset);
+      body.appendChild(row);
+      updatePlayButton();
+    }
+    const cp = C.common_params;
+    if (cp && s.use_common !== false) {
+      const hr = document.createElement("hr");
+      hr.style.cssText = "margin:10px 0;border:none;border-top:1px solid var(--border)";
+      body.appendChild(hr);
+      if (cp.title) { const b = document.createElement("b"); b.style.fontSize = "0.9em"; b.textContent = cp.title; body.appendChild(b); }
+      cp.params.forEach(p => place(p.key, sliderEl(p)));
+    }
+    qbar.hidden = !qbar.children.length;
+  }
+
+  function updatePlayButton() {
+    const b = $("playBtn");
+    if (b) b.textContent = ui.playing ? "⏸ 일시정지" : "▶ 재생";
+  }
+
+  function renderFormula() {
+    const s = current();
+    const body = $("formulaBody");
+    body.innerHTML = (s.formula || []).map(f =>
+      (f.eq_html ? `<div class="eq">${f.eq_html}</div>` : "") + (f.text_html || "")
+    ).join("");
+  }
+
+  function renderMisconception() {
+    const s = current();
+    const panel = $("misconceptionPanel");
+    panel.innerHTML = "";
+    panel.hidden = !s.misconception;
+    if (!s.misconception) return;
+    const box = document.createElement("div");
+    box.className = "misconception";
+    const b = document.createElement("b");
+    b.textContent = s.misconception_title || "💡 흔한 오개념";
+    box.append(b, document.createElement("br"), document.createTextNode(s.misconception));
+    panel.appendChild(box);
+  }
+
+  function enterScenario() {
+    ui.playing = false;
+    const s = current();
+    $("graphPanel").hidden = !s.chart;
+    $("chartHint").innerHTML = "";
+    api.custom.innerHTML = "";
+    api.setReadout([]); api.setNote("");
+    renderPicker(); renderControls(); renderFormula(); renderMisconception();
+    call("enter");
+    call("update");
+  }
+
+  function selectScenario(id) {
+    ui.scenarioId = id;
+    lastScenarioOfTab[ui.tab] = id;
+    enterScenario();
+  }
+
+  function switchTab(tab) {
+    ui.tab = tab;
+    renderTabs();
+    selectScenario(lastScenarioOfTab[tab] || scenariosOfTab(tab)[0].id);
+  }
+
+  function renderLegend() {
+    const box = $("legend");
+    (C.legend || []).forEach(l => {
+      const span = document.createElement("span");
+      const sw = document.createElement("i");
+      sw.className = "swatch" + (l.shape === "bar" ? " bar" : "");
+      sw.style.background = l.color;
+      span.append(sw, document.createTextNode(l.label));
+      box.appendChild(span);
+    });
+  }
+
+  function runSelfTests() {
+    if (!SIMOBJ || typeof SIMOBJ.tests !== "function") { console.log("물리 검증 항목 없음"); return; }
+    let results = [];
+    try { results = SIMOBJ.tests() || []; } catch (e) { showError("tests", e); return; }
+    console.log("=== " + C.title + " 물리 검증 ===");
+    let pass = 0;
+    for (const [name, ok, detail] of results) {
+      console.log(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? " — " + detail : ""}`);
+      if (ok) pass++;
+    }
+    console.log(pass === results.length ? "모든 검증 통과" : "일부 검증 실패 — 콘솔 확인 필요");
+    window.__wsSelfTest = { pass, total: results.length };
+  }
+
+
+  /* ---------- 학습 페이지 · 보고서 (선택) ---------- */
+  const PAGES = C.pages || [];
+  const REPORT = C.report || null;
+  const pageIds = [];
+  let curPage = "sim";
+  function showPage(id) {
+    if (!pageIds.includes(id)) id = "sim";
+    curPage = id; document.body.dataset.page = id;
+    document.querySelectorAll("#pageHost .page").forEach(el => el.classList.toggle("active", el.dataset.page === id));
+    $("simView").style.display = id === "sim" ? "" : "none";
+    document.querySelectorAll("#pageNav button[data-page]").forEach(b => { b.classList.toggle("active", b.dataset.page === id); if (b.dataset.page === id) b.classList.add("seen"); });
+    if (id === "sim") onResize();
+    if (id === "report" || document.body.classList.contains("split")) refreshReport();
+    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+    window.scrollTo({ top: 0 });
+  }
+  function setSplit(on) {
+    if (on && window.innerWidth < 1100) { alert("분할뷰는 화면 가로 1100px 이상에서 쓸 수 있어요."); return; }
+    document.body.classList.toggle("split", on);
+    const b = $("splitBtn"); if (b) b.textContent = on ? "◫ 분할뷰 끄기" : "◫ 보고서 나란히 쓰기";
+    if (on) { if (curPage === "report") showPage("sim"); refreshReport(); }
+    onResize();
+  }
+  function buildPages() {
+    if (!PAGES.length && !REPORT) { pageIds.push("sim"); return; }
+    const nav = $("pageNav"); nav.hidden = false;
+    const order = [];
+    PAGES.filter(p => p.position !== "after").forEach(p => order.push(p));
+    order.push({ id: "sim", label: C.sim_label || "🕹 시뮬레이션" });
+    PAGES.filter(p => p.position === "after").forEach(p => order.push(p));
+    if (REPORT) order.push({ id: "report", label: REPORT.label || "📝 보고서" });
+    order.forEach((p, i) => {
+      pageIds.push(p.id);
+      const b = document.createElement("button"); b.dataset.page = p.id;
+      b.innerHTML = "<i>" + (i + 1) + "</i>" + p.label;
+      b.addEventListener("click", () => showPage(p.id));
+      nav.appendChild(b);
+      if (p.id !== "sim" && p.id !== "report") {
+        const sec = document.createElement("section"); sec.className = "page"; sec.dataset.page = p.id; sec.innerHTML = p.html || "";
+        $("pageHost").appendChild(sec);
+      }
+    });
+    if (REPORT) {
+      const sb = document.createElement("button"); sb.className = "split-btn on"; sb.id = "splitBtn"; sb.textContent = "◫ 보고서 나란히 쓰기";
+      sb.addEventListener("click", () => setSplit(!document.body.classList.contains("split")));
+      nav.appendChild(sb);
+      buildReport();
+    }
+    document.body.addEventListener("click", (ev) => {
+      const t = ev.target.closest("[data-go]"); if (!t) return;
+      ev.preventDefault(); const g = t.dataset.go;
+      if (g === "split") setSplit(true); else showPage(g);
+    });
+    window.addEventListener("resize", () => { if (window.innerWidth < 1100 && document.body.classList.contains("split")) setSplit(false); });
+    const h = (location.hash || "").slice(1);
+    showPage(pageIds.includes(h) ? h : order[0].id);
+  }
+  /* 보고서: 입력칸은 이 브라우저(localStorage)에만 저장. 이름·학번 칸은 두지 않는다. */
+  const REP_KEY = "wsreport:" + (C.title || "sim");
+  function repFields() { return (REPORT.sections || []).map(s => s.id); }
+  function buildReport() {
+    const R = REPORT, root = $("reportPage");
+    let h = "<h2>" + (R.title || "📝 실험보고서") + "</h2>" + (R.intro ? '<p class="hint">' + R.intro + "</p>" : "");
+    h += '<div class="rfield"><label>자동으로 들어오는 결과</label><div class="rauto" id="reportAuto">시뮬레이션에서 측정하면 여기에 나타나요.</div></div>';
+    (R.sections || []).forEach(sec => {
+      h += '<div class="rfield"><label for="rf_' + sec.id + '">' + sec.label + '</label><textarea id="rf_' + sec.id + '" placeholder="' + (sec.placeholder || "").replace(/"/g, "&quot;") + '"></textarea></div>';
+    });
+    h += '<div class="controls-row">' + (R.template_href ? '<a class="btnlink" href="' + R.template_href + '" download="' + (R.template_name || "") + '">⬇ 한글(.hwpx) 양식 받기</a>' : "") +
+      '<button class="primary" id="repPrint">🖨 인쇄 / PDF</button><button id="repHtml">⬇ HTML 저장</button><button id="repClear">초안 지우기</button></div>';
+    root.innerHTML = h;
+    try { const o = JSON.parse(localStorage.getItem(REP_KEY) || "null"); if (o) repFields().forEach(k => { if (typeof o[k] === "string") $("rf_" + k).value = o[k]; }); } catch (e) {}
+    repFields().forEach(k => $("rf_" + k).addEventListener("input", () => {
+      const o = {}; repFields().forEach(x => o[x] = $("rf_" + x).value);
+      try { localStorage.setItem(REP_KEY, JSON.stringify(o)); } catch (e) {}
+    }));
+    $("repPrint").addEventListener("click", () => { $("reportPrint").innerHTML = reportDoc(); window.print(); });
+    $("repHtml").addEventListener("click", () => {
+      const doc = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>' + (R.title || "보고서") + '</title></head><body>' + reportDoc() + "</body></html>";
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([doc], { type: "text/html" })); a.download = (R.file_name || "report") + ".html"; a.click(); URL.revokeObjectURL(a.href);
+    });
+    $("repClear").addEventListener("click", () => { if (confirm("쓴 내용을 모두 지울까요?")) { repFields().forEach(k => $("rf_" + k).value = ""); try { localStorage.removeItem(REP_KEY); } catch (e) {} } });
+    window.addEventListener("afterprint", () => { $("reportPrint").innerHTML = ""; });
+  }
+  const escH = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  function reportDoc() {
+    const R = REPORT;
+    return '<style>body{font-family:"Malgun Gothic",sans-serif;line-height:1.7}h2{border-bottom:1px solid #999;margin-top:1.1em}table{border-collapse:collapse}th,td{border:1px solid #999;padding:3px 8px}</style><h1>' + escH(R.title || "보고서") +
+      '</h1><p>반 · 번호 · 이름: ________________</p>' + '<h2>결과</h2>' + ($("reportAuto").innerHTML) +
+      (R.sections || []).map(s => "<h2>" + s.label + "</h2><p>" + (escH($("rf_" + s.id).value).replace(/\n/g, "<br>") || "&nbsp;") + "</p>").join("");
+  }
+  function refreshReport() {
+    if (!REPORT) return;
+    const html = call("reportAuto");
+    if (typeof html === "string") $("reportAuto").innerHTML = html;
+  }
+  api.report = { refresh: refreshReport };
+
+  /* ---------- 시작 ---------- */
+  if (C.scene && C.scene.min_width) wrap.style.minWidth = C.scene.min_width + "px";
+  $("readoutTitle").textContent = C.readout_title || "측정값";
+  $("hoverHint").textContent = (C.scene && C.scene.hint != null) ? C.scene.hint
+    : (C.renderer === "three" ? "마우스 드래그: 회전 · 휠: 확대/축소" : "");
+  $("projectorBtn").addEventListener("click", () => document.body.classList.toggle("projector"));
+  renderLegend();
+  if (!SIMOBJ) showError("load", "sim_js에 SIM 객체가 정의되지 않았습니다");
+  if (initRenderer()) {
+    call("init");
+    renderTabs();
+    switchTab(ui.tab);
+    animate();
+  }
+  buildPages();
+  runSelfTests();
+})();
+</script>
+
+</body>
+</html>
+<!--claude-meta
+category: chemistry
+slug: limiting-reagent
+icon: 🥪
+title: 몰과 한계 반응물 — 무엇이 남을까?
+desc: 분자를 세어 보고 mol과 g으로 바꾸며, 먼저 바닥나는 반응물과 남는 양을 예측해 확인합니다
+-->

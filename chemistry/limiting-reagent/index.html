@@ -144,7 +144,7 @@
     input[type=range] { height: 26px; }
   }
 /* ---- 레시피 입력 extra_css ---- */
-@media (max-width: 720px) { #sceneWrap { aspect-ratio: 3/4 !important; } } #customPanel button { margin: 3px; } @media (min-width: 901px) { #sceneWrap { max-height: calc(100vh - 215px); min-height: 320px; } } #pageNav { max-width: 100%; box-sizing: border-box; overflow-x: auto; }
+@media (max-width: 720px) { #sceneWrap { aspect-ratio: 3/4 !important; } } #customPanel button { margin: 3px; } @media (min-width: 901px) { #sceneWrap { max-height: calc(100vh - 235px); min-height: 320px; } } #pageNav { max-width: 100%; box-sizing: border-box; overflow-x: auto; }
 </style>
 </head>
 <body>
@@ -371,7 +371,7 @@ const WS_CONFIG = {
    "name": "③ 질량으로 구하기",
    "animated": true,
    "desc": "저울로 잰 g을 mol로 바꾼 뒤 비교합니다. 한계 반응물과 생성물의 질량을 예측하세요.",
-   "misconception": "질량이 적은 쪽이 한계 반응물이라고 생각하기 쉽지만, H₂ 4 g과 O₂ 16 g에서는 더 무거운 O₂가 먼저 바닥납니다.",
+   "misconception": "질량이 적은 쪽이 한계 반응물이라고 생각하기 쉽지만, g을 mol로 바꾸고 계수로 나눈 값을 비교해야 합니다.",
    "formula": [
     {
      "eq_html": "물질의 양(mol) = 질량(g) ÷ 몰 질량(g/mol)",
@@ -611,6 +611,7 @@ function panel(api) {
   }
   const warn = el(box, 'p', ''); warn.setAttribute('role', 'status');
   el(box, 'button', '2) 반응시키기 ▶', { className: 'primary', onclick: () => {
+    if (haveOf(api).every(v => v === 0)) { warn.textContent = '반응물을 먼저 넣어 주세요.'; return; }
     if (inputs.some(i => i.value === '') || (id !== 'count' && pick === null)) { warn.textContent = '예측을 먼저 모두 적어 주세요.'; return; }
     run(api, inputs.map(i => +i.value), pick);
   } });
@@ -643,9 +644,10 @@ function info(api) {
   const id = mode(api);
   if (id === 'quiz') { api.setReadout([['맞힌 문제', `${S.right || 0} / ${S.tried || 0}`]]); api.setNote('원자량 H 1, C 12, N 14, O 16. 반응은 끝까지 일어난다고 가정합니다.'); return; }
   const rx = rxOf(api), R = RX[rx], have = haveOf(api), done = S.phase === 'done', s = solve(rx, have, id === 'count');
-  const unit = id === 'count' ? '개' : 'mol', rows = R.r.map(([f], i) => [`처음 ${NAME[f]}`, `${fmt(have[i])} ${unit}`]);
-  R.r.forEach(([f], i) => rows.push([`남는 ${NAME[f]}`, done ? `${fmt(s.left[i])} ${unit}` : '?']));
-  R.p.forEach(([f], i) => rows.push([`생긴 ${NAME[f]}`, done ? `${fmt(s.made[i])} ${unit}` : '?']));
+  // ③은 mol 환산이 학생이 할 일이라 g으로만 보여 준다
+  const unit = id === 'count' ? '개' : id === 'mass' ? 'g' : 'mol', q = (v, f) => `${fmt(id === 'mass' ? v * M[f] : v)} ${unit}`, rows = R.r.map(([f], i) => [`처음 ${NAME[f]}`, q(have[i], f)]);
+  R.r.forEach(([f], i) => rows.push([`남는 ${NAME[f]}`, done ? q(s.left[i], f) : '?']));
+  R.p.forEach(([f], i) => rows.push([`생긴 ${NAME[f]}`, done ? q(s.made[i], f) : '?']));
   api.setReadout(rows);
   api.setNote((id === 'count' ? '원자가 다시 짝짓는 모습은 개수를 세기 위한 그림이며 실제 반응 경로가 아닙니다. ' : '원자량 H 1, C 12, N 14, O 16. ') +
     (rx === 'sand' ? '' : '반응이 끝까지 일어난다고 가정합니다.' + (rx === 'nh3' ? ' 실제 암모니아 합성은 평형 반응이라 일부만 바뀝니다.' : '')));

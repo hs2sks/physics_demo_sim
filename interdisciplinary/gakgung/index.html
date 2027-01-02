@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>각궁의 탄성 에너지</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:15px/1.55 system-ui,'Malgun Gothic',sans-serif;background:#f3efe8;color:#24201a;word-break:keep-all}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;min-height:52px}
+h1{font-size:19px;margin:0 auto 0 4px}h2{font-size:16px;margin:0 0 4px}p{margin:4px 0}
+a{color:#7a4a12}.home{text-decoration:none;border:1px solid #cfc3ae;border-radius:8px;padding:3px 10px;background:#fff}
+button{font:inherit;border:1px solid #c6b8a0;background:#fff;color:#24201a;border-radius:8px;padding:4px 11px;cursor:pointer}
+button[aria-pressed=true]{background:#7a4a12;border-color:#7a4a12;color:#fff}
+:focus-visible{outline:3px solid #1766c2;outline-offset:1px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:10px;padding:0 10px 10px;height:calc(100vh - 52px);min-height:560px}
+.left{display:flex;flex-direction:column;gap:8px;min-height:0}
+#stage{position:relative;flex:1;min-height:0;border:1px solid #d5cab6;border-radius:12px;overflow:hidden;background:#e9e2d4}
+#gl{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#over,#secview{position:absolute;inset:0;width:100%;height:100%}#over{pointer-events:none}
+#secview{background:#fbf8f2}
+#over line{stroke:#5b5040;stroke-width:1}#over .tag{pointer-events:auto;cursor:pointer}
+#over .tag circle{fill:#fff;stroke:#5b5040}#over text{font:700 12px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;fill:#24201a}
+#over .tag rect{fill:#fff;stroke:#5b5040}#over .tag.on rect{fill:#7a4a12}#over .tag.on circle{fill:#7a4a12}#over .tag.on text{fill:#fff}
+#over .lab{font:600 13px system-ui,'Malgun Gothic',sans-serif;paint-order:stroke;stroke:#fbf8f2;stroke-width:4px}
+.note:empty{display:none}
+.note{position:absolute;left:8px;bottom:6px;font-size:12px;color:#5b5040;background:#ffffffcc;border-radius:6px;padding:1px 7px;pointer-events:none}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctl{background:#fff;border:1px solid #ddd2bd;border-radius:12px;padding:8px 10px}
+.ctl label{display:flex;align-items:center;gap:6px}.ctl label.grow{flex:1;min-width:220px}.ctl input[type=range]{flex:1}
+#panel{overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0}
+.card{flex:none;background:#fff;border:1px solid #ddd2bd;border-radius:12px;padding:10px 12px;margin:0}
+.photo img{display:block;width:100%;height:104px;object-fit:contain;background:#efe9dc;border-radius:8px}
+.small{font-size:12.5px;color:#655a48}
+#graph{display:block;width:100%}
+#stage>#gbox{position:absolute;left:8px;top:8px;width:min(370px,40%);background:#fffdf8ee;border:1px solid #ddd2bd;border-radius:10px;padding:4px 6px}
+.big{font-size:20px;font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #eadfcb;padding:2px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
+#list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px}#list button{width:100%;text-align:left;font-size:13px;padding:3px 7px}
+@media (max-width:860px){main{display:flex;flex-direction:column;height:auto}#stage{flex:none;height:60vh;min-height:380px}#panel{overflow:visible}}
+</style></head><body>
+<header><a class="home" href="../../index.html">🏠 홈</a><h1>각궁의 탄성 에너지 — 짧은 활의 비밀</h1>
+ <div class="row" role="group" aria-label="보기 선택"><button type="button" data-mode="string">① 얹기</button><button type="button" data-mode="draw">② 당기기</button><button type="button" data-mode="part">③ 분해·명칭</button><button type="button" data-mode="sec">④ 단면 실험</button></div></header>
+<main>
+ <div class="left">
+  <div id="stage"><canvas id="gl" aria-label="각궁 3D 모형. 끌어서 돌릴 수 있습니다"></canvas><svg id="over" aria-hidden="true"></svg><svg id="secview" data-in="sec" viewBox="0 0 760 470" role="img" aria-label="휜 활채와 단면의 변형률, 응력"></svg>
+   <span class="note" id="note"></span><p id="fail" hidden class="card" style="position:absolute;inset:20px">이 브라우저에서는 3D 모형을 표시할 수 없습니다.</p></div>
+  <div class="ctl row" data-in="string"><label class="grow">시위 얹기 <input type="range" id="string" min="0" max="1" step="0.01" value="0"></label><button type="button" id="play-string">▶ 얹어 보기</button></div>
+  <div class="ctl row" data-in="draw"><label class="grow">당기기 <input type="range" id="draw" min="0" max="62" step="1" value="0"></label><button type="button" id="shoot">🏹 쏘기</button>
+   <label><input type="checkbox" id="cmp"> 나무 활 보기</label><label><input type="checkbox" id="strain"> 늘어남·눌림 색</label></div>
+  <div class="ctl row" data-in="part"><label class="grow">분해 <input type="range" id="explode" min="0" max="1" step="0.01" value="1"></label><button type="button" data-yaw="0">옆</button><button type="button" data-yaw="0.6">비스듬히</button></div>
+  <div class="ctl row" data-in="sec"><span class="row" role="group" aria-label="재료"><button type="button" data-mat="gak">뿔+대나무+심줄</button><button type="button" data-mat="wood">나무만</button></span>
+   <span class="row" role="group" aria-label="조건"><button type="button" data-cond="curv">같은 곡률</button><button type="button" data-cond="mom">같은 굽힘모멘트</button></span>
+   <label class="grow">휘기 <input type="range" id="bend" min="0" max="6.3" step="0.1" value="3"></label></div>
+ </div>
+ <div id="panel">
+  <figure class="card photo"><img src="data:image/jpeg;base64,/9j/4QN2RXhpZgAATU0AKgAAAAgACwEOAAIAAAAhAAAAkgEPAAIAAAASAAAAswEQAAIAAAAMAAAAxQESAAMAAAABAAEAAAEaAAUAAAABAAAA0QEbAAUAAAABAAAA2QEoAAMAAAABAAIAAAExAAIAAAAUAAAA4QEyAAIAAAAUAAAA9QITAAMAAAABAAIAAIdpAAQAAAABAAABDAAAA3wgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIABOSUtPTiBDT1JQT1JBVElPTgBOSUtPTiBEMTAwIAAAAAEsAAAAAQAAASwAAAABQWRvYmUgUGhvdG9zaG9wIDcuMAAyMDA0OjEyOjE4IDE4OjU1OjUyAAAAAAAmgpoABQAAAAEAAALagp0ABQAAAAEAAALiiCIAAwAAAAEAAgAAkAAABwAAAAQwMjIwkAMAAgAAABQAAALqkAQAAgAAABQAAAL+kQEABwAAAAQBAgMAkQIABQAAAAEAAAMSkgQACgAAAAEAAAMakgUABQAAAAEAAAMikgcAAwAAAAEAAgAAkggAAwAAAAEAAAAAkgkAAwAAAAEABwAAkgoABQAAAAEAAAMqkoYABwAAACwAAAMykpAAAgAAAAM5MAAAkpEAAgAAAAM5MAAAkpIAAgAAAAM5MAAAoAAABwAAAAQwMTAwoAEAAwAAAAEAAQAAoAIABAAAAAEAAAIYoAMABAAAAAEAAAGYoAQAAgAAAA0AAANeohcAAwAAAAEAAgAAowAABwAAAAEDAAAAowEABwAAAAEBAAAAowIABwAAAAgAAANrpAEAAwAAAAEAAQAApAIAAwAAAAEAAAAApAMAAwAAAAEAAQAApAQABQAAAAEAAANzpAUAAwAAAAEASwAApAYAAwAAAAEAAAAApAcAAwAAAAEAAAAApAgAAwAAAAEAAAAApAkAAwAAAAEAAAAApAoAAwAAAAEAAgAApAwAAwAAAAEAAAAAAAAAAAAAAAoAAAH0AAAALQAAAAoyMDA0OjEyOjE4IDE2OjA0OjI4ADIwMDQ6MTI6MTggMTY6MDQ6MjgAAAAABAAAAAEAAAAAAAAABgAAACsAAAAKAAAB9AAAAApBU0NJSQAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAgD/2wBDABEMDQ8NCxEPDg8TEhEUGiwcGhgYGjUmKB8sPzhDQj44PTxGT2VVRkpfSzw9WHdZX2hrcXJxRFR8hXtuhGVvcWz/2wBDARITExoXGjMcHDNsSD1IbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGz/wAARCAGYAhgDASEAAhEBAxEB/8QAGwAAAwADAQEAAAAAAAAAAAAAAAECAwQFBgf/xABDEAABAwMCBAMGBAQEBAUFAAABAAIRAyExBEESUWFxBYGREyIyobHwBsHR4RQjQlIVYnLxM2OCohYkU5OyNDWDkuL/xAAZAQEBAQEBAQAAAAAAAAAAAAAAAQIDBAX/xAAnEQEBAAICAgIDAQEAAgMAAAAAAQIRAzESITJBBCJRE2EjUjNCgf/aAAwDAQACEQMRAD8AtNVDmU0U55JhQPqhAxZOdkU9k0ACqF0USmoHhPyRTB6JgwEAAnuigZTlA8lMdUAjCijCcXQMJ5QNLuiiYVYCgAUXQEolAXCWFFVslKAyUYKAzuiFAzkIQKLIiAgnsmihJABGFAksICUsoEUDKAPRKUCiyEnaXpzUxdd3nMBMIGhBQQoppxdA4T2RQgWQVtKIuoGmAimnNkVXJG6BoKKYRCAhMC6gaN5VDCAFFMC6e6BEbpifJRRjCY5oABLCBi6CFAAJoDCSKaWEDRaVArhG6BRdCA6JbIoCPJAvojCiBSinCmEBEJIEUJO0vTnBC7vOaYQPCaBhOIUUwnhFCY6IGmBZAdkKKaoBAJgIpoygrZCKZRMhAA3ThQMCURsimBZMZhAHKYUU8oNkBBQMIDBRuoHF0IA7QiEUQhAbIi6gClEIBEooCRF0AUBQEINkCQQECvCQ6oCEBAoSi6BEISdpenMAThd3nVsgZUD2TBRVC6eUAE0UwExZQNGAimMIQMJhA+yYRTFkslFMAphQUcJBFOIKYQMBBHJAxhCBwgKKeUXnCAMp4QJVCikJlEFAQcpwdkBBCPJAEHkgtjYqKYHRTc7ICDiCgtPIqAggRBS4TyKBweRS4T1QEHkiDyQLhPJEE7IANPJItPJAcJ5FLhOIKgOAjYo4DyQItPIoVnaXpz+EA4TAA2C7vOYAIwjhGwQUB0CYaOSKoNCqABZA+EQiByUUwAdkcIGyKYAOyqByQEDknA5IHwjkgNHIKKYAGyYaOQQMADZPhHJFOByTgThAcI5BPhHIIHw9kw0clFHCOSOHogfCjh6IHwjkgNHJAwAiByUU+HeEcKBADkqACAhEAKAACICKcBFuSA4QhQEBKBCBwBdB7IogckAdEBbkgQNlArckQOSAsjyQEJFAeSRA5IBCBeSEnaXpxpsjZd3nMJxyQVsmMIquaPJRVSiEBhMYRVAQneUAFWEBsjOFFUEwgY7poohMBA4RZA4CBdRVIsgE0DCLKAMICKeEICAiwwoAXTOEAEeSKBZMdkCGcJ9goBJAd0ygSZtlFKUSoBCBQgyUBdISgN4RhAsJSgEJO0vTjck4C7vOYATCBhUMophOFFEck0BEBV0RTTF0DjmnaUDEJgIpgJxCgI5KgAgICaKERKCgAgKBohFMCdkw26AiEeSBlHkoCU0Ux2SIhADshQCcoBCKJRKgO6NsIFun2QI4wjdAEQkimleVAIQEIhAoSQIoCBShWdpenHHJUIXZ5z2RlA00UxlVCgYCYsLlFFkwiqCYzKAvyTyEDFkwiqQgYTUD7phFCLoGJygYQPsmoKYJ3VFsTBRUmQlcoGEQoBPKKdwgoFdF1A9pRHVAjZEooQEALo5KAi6LoBEdUBKWEDSmEUIQEpFQFkFBJ6IARC3QrO0vTjgFUPRd3nPCBhRVBPdFUBMJgoHNkHGEU7BMKCpRhA+yaKMJiQEDnZEwiqCe9lA0wiieSd0B5JhACeSfZQWy2yp1nFBF90SUUYRdQHZMWQElOCilB3TUBdEGEBCAIQHZCKCClCgEX5oCOaB1KAhEdUBCRAQFkWCAgI7IFCBGECMbJHkgXkhJ2l6cgGwsqyF3cAE29lBUc00UwnZFPOEQoADoqjaFQ+kJgKKoYwiOiCgAnuijyTygYFimFA0IpgoB5oHfyT+qARKgtuVTviPdBKV9iiiCnBQMIi6gEwEUEJQgIN0XUAEY3QGMFOIRQcpXhQB5pN5KhlFtlAsJbTKACEB0SQEoQJEQgNkjCBA8ghJ2l6coCMIi1l3cDFgmPJQVeEIqhhPZFMYRvugeLJhBTeqY7IoCYBzCgaaKYwhBQsE+SACcWUAJTvyRTuEBAYTCgtsqnxxFBO6MbIoHdG26AOEYUAnOOaKLIQFouggQLqAsEEICAjCKBCRIQEjkiyAkDdIFQCJ2hAEpFAeSSA3SNkDSQBwkUCQrO0vTkqrYXZ5zTAARTGwRhA9hzTlRVdkbooVRCB3Cc26oGJhPmihUoGJhF5RVRATCACcIDsn6qKIhNAwNkAQEFNWRw94qCCADlLyRQJGyYQEwjA6IJFRkn3m+qRrUm5eFi5SdtTG3pP8AFUZ+MJ/xFObOWP8AXFv/ADyMVmdVoarXatrz7DTSwbnJWcuaa9OnFwy5fvdRWj8SqVagp6jTupk4dsuj2W+PPyjPNxzDLUvojhBW3EAwg9kAkSAboDKSKEE9EBKd90CnZF1AiiVQpRI5KA80pQFoQrO0vTkXB2RvhdnnUMBOYRVfVEIK3QbXUU4+aYsgYCd8IpgSnHqgafZFA+l1SBjsmoqtsoM4QHZFwgpCgJlPCBxeUxabopt72WR2Sgx4KFBL3NYOJzg0DcmFytf+IdBoSQXmo4bMQvqWuJW/Gb3tPsNOGXI94yuZrvHtZqqLwajmiNrKzH+udyvTP4Vq650xJqOJkSfJdRtR8/EV5eaTyerht8Ve1cHAXusnt3NOVz067bFPUOJs5W/VPacha9aNgakkZTZrHtP6FcrLLuNbl7Z2eImQ2RP+YLabraboBHouuPNr5OeXH/GZtRj/AISFXVeiWWbjjZZ2Rk7wFJaOZVQxZMwgNlPYIGDzRJRQeaWyAJ2Bulc5RCKNkUC4ujCBHuhJ2l6cryTBsV2ecwLeSIkopiSMqohA4vKd5RTEyniyATuoKi2UboqrwgXQAmVSKw1NZp6TuF9ZgPKcLLSqU6reKm8OHMLHlN6dLxZzHys9MktFp9UvaMGXhLlJ9szG0jUZHxBHtKY/rEqf6Y/1rwyS/VUKYl9VrQN5Sp63SVRLNRTdFjDhZWZS9M2auqysqMd8FRruxWRVDiYTj0RVNCt+SgxkCbrX1Or0+mYXVqrWR1urJbdRLlMZuvCeK+K1tdqah9o8UZ9xs4C5FQHgaTkr0c2PjMY5cXuZVjpiAO6yuEUXHp+a4o63hI/8sZ3cPous13USF4+b5PZw/Ep/mgkxGOql9ZpNwbdFzdA2vwGQ4juFm/iHxMtcOqoh1d83pjh6FMahk/GW9wpo2sVXZs4KhWEzgrncW5WVuqc1wh4K3aPiD2gcd+6zjlcL6WyZT23aespviTBWwCCJGOi9nHyTOPPlhcR1CPJdGBhImBYIAG6ZzlAgdike6BRF0C+UAchLZAkiCgBcoSF6co8t0ReZXZ51jtEI8kFxCYAyUUCydr5CKfQIQNuIVZ7op7XTycqB+qAOqBOLWG5utfVVC+g5rHlk2LhlceXkmM1O3biw3d3pzaWl0rXzwOfG5dlbjH06VqdNrey8sevPkyymlP1HF7sLT1L5jhcWunIK6+nH2gPeC4e0cZ5lYalaoHe8Tfqg09bWc6jWgke5e/ULh6Z1QMqBryCSV6eP4vJy/Km3U1qZJZVIscW2WTTeN+I0ILNVUtsTK1piO5pvxZq2n+cxjwOkL03hfilHX6cVWQx0kFpNwt3j/SZRq5WclxvToNgqnfEVybcvxupqqWjP8I0ucbGMgdF4w0tbqaxY2jVc854gV6vx8sZLa8/Pj5ZRoVGuY97XiHNMELFVlzGQJPRPyPdxdOL1hl/+HptHqKnw0X77Ld/wjVvpuAaBItNlxmNYt9ulovD61KmGOIzNuwXQboqpdIBPYLnlwy3drthy2TUixoKzjPA6yr/DarcsJOcpOLjheTkrFU0FXJo46rSq6OsDek7yXbHDjcssuWM2npU2tiq146grYGkpPH8uuQeTxK5cnBPp04+f6rDU0lel7wYHDnTKwGoSeF4nvYheTPCx6scpQHQfdfB5OWVtdzc/quNxdJWQaoBs7rZo62owS1x9Vz1cbuNzVnt0tP4m2oAHiDzC3muDxxNcCF7OLlmc1e3nzw8TyUyIGwhdXMhzQcoF5JYwgLovsbIFfmkSTkoD0QO6A80JEvTlR8kwBPZd3BQgFOAOxQVEZTuCeSihGJQVgIFxsimAn2QOMKpRUl7WZN+S16+oc1sg8I+a83Ly69Yu3Hx791qv1DySGCD/AHFY2OJJklx3nC8r0IqVGUnXfHRolY3axuGU3R/cbLciWgVXvDXElvbdY3cRf8ZjawW2VOq8LQDM81iqVwwYkqp01tSeLTVyd6ZhcGi6G1OjvyK9PH08vL8kGJkHmsQ3W2I22wRZZ9O+o3/htcYP9K9vD/8AHNsfkTeVeq8CHih1FNzvaN05+L2h26BepcRPkvJy3G5fq3wzKY/swVKjG/F81pVNXTYTwNCzjjtrLPxcWt4fp9RqX1jRLnPMkbLapeGmAGUWMAxZdsrrtxxlvTbZ4cBHG4+Szs0enbHuA91yuV+naccnbOGMbHC1o7BW0XnCxXSHgYSI7KKRG0JFrYiAgxvoU3tgtHotd/h1I/CI7LUysZuErVfo61P/AIbysLy74dRRDxzIut+snL9sL6a9TR0Kg/kvLHf2uuFqVaVWhd7SBzFwvLycNnT0cfLKxOdMH6J+2LMFeWx3lbFLVQLhbmm8QLCOFx7LlZcbuOsss1XZ0uvp1gGuIa75Lbvtde3j5JnHmzw8aCbJTsV1YKSeacKAGeqk5gIC/mlclA48kjHkglCsS9OYRElUJn812cDGyOiChsJTO4uincDJTiygYuQntZFO6M4sgJDfeJAAWGpqABb3Rz3XDm5PCanbrx4eV3Wo+vY8Kxe0k3yvFHqa9TUta4j4jssb69hxOjeF0mLNrXq6mm5sQXDkN06XtX2paay9WHBlZu+nnz58cbqNqnpNa8f8MN7rKPD9YZ4nME8lv/DCd1j/AFzvUX/hmqIg1GAcyFJ8IqkjjqNPkr/ngvnmVXwWq5jmiqBxNLcbFc5n4ZqsLx7QEO/Q/qumOOMcc/K3aH/hmrniIJPJax/DVdluP/tWvHG/bPllO4o+C12Ye097Lu+AU2+H0Kja/C5z3Tbay6a/8fil5N5+T0VGvTqfDyWZ8HfYfReazTvLtqVdMHk+8VA0dIZv3WplpLhLWRtJjBAEBVHQrLU9ANAyCqidrIHwwnG6ig5TFlFNIjmFFI9kBo5IJIErG+m11i0KjVraBjxIPCVpu01eiTwniC6TLfquOWGvcadahTqGXN9k/mMHyWhX0z6Z4iJH9zVw5eH7jrx8u/VYYI3srY5zBYkryWPVK2KWqv8AFhdnQ+JOpsIqmWhcpbhluOlkzmnXpVqdZgdTMgqyvoY2WbjyWWXRA7BExjCqCZNkuyASAQAEIPJAkJEvTmwJiUDIXZ5zFsBNpkDMooE81UFBWWoBBsimNj1QJiQoHcX2UVKrWEDLjgLOeUxm2scbldNWrWDSS4yfotSrWgS6S44AXzrbld17ZPGajXFeDL87NGFhqagyeJ3ZoW8cd1m5aQwV67uFjeEcytyh4S55BrEnsvfx8Uw95dvHnyXP1j06Wn8Oo0mw1gtzC22UQ2IAA7LdytTHGRfAR18k+A5lZaMNjBjukWm8m6ALTtZTwZ5qpoywwRMJcF7wmw/Zg2IHomNNS/8ATaD2TdhqVnpUgyC0AdFneLiOQ+izWp6YyOqktUUcJ+wnHREAb6IhFVEWTAlRQPVAz0QPfNtki0KAPISlEIERGQpdHJFIgRG6ktGCAg16ulZUF2jyXPr6KpTMsuF0xy+q5Z4fccuvpbktHC7lFitJ/FTdDhHRcObi1+0deLk36pGOLiweeyttao0Q42HJeXKberG6dHRa99Fwc1y9HpdUzVU+Jhvu2VeDLxvjTmx3PKM+yUdfJet5RhEICISwcoFHW6IQKJPZCQvTmxYp3IsF2edWfVMCRYopgbpknbKA5ZT7GEDiE4Ii9sIrBWrFrSGXP0Wi6oWkmZqHLl4OfPyuo9fFj4zbXdVJdGTudgsNWu1rY9SueMdLWCmypqHRTETut7SeGRDn38l9Hi45hPK9vDy53O+M6dWjp2UxYdlsNZB6LVu0k0yNaIsmW7TZZaUAmG7Io4RNkcF8IAstAsgUyN0QFtoQGg2MoKDRiUw0WJRWRsYureQDM7BQa1TUU23JAjmVrnxPTA3qAnopN1bZOx/iFHPGD2WajqqVUQ10HcFXVSWVnsU97KKLCMogIpWBVWPRAGw/JE2sFAiQSEQEUEpWzCBJQMoJIhS5sgRhVGpqNI1+0FcjWaAhpDgSNl1xu/Vcc8dXyjl1KTqIvdvNYiYK8XJx+F09nFn5TYa4tMtwuj4fq3UanE0x0XmzmvcenH36r1Omrtr0g8EdQsnOF7cMvKbePKeN0IvlKIWmQeqUWwgLpEFAt0Il6c2SIViZMbLs4AYlPB81RQNpQDdRTCY+SBj4lgrV+H3Qbxcrny5+GO3Tjx8stNGrXPDAK1DUmXmzfqvnSPZWtUrucYYLbLPp9G+oQanoV7uDinyry83Jr9Y62n0rabcWC3GsAEBei3bjjNMjR0KoCyy2pO6gcWmU5OEBvCcFAExhAugJTAuiniCpc9rPiONlOiMTtROAPqo1OpFL3uIF5aIaMpPa301GaGvq71ahY07DdZm+DacNgyT3N08r9MzCfaHeB6cmznt7OKw1fCtRRvQq8cYDsjzVmVnZcJ9J0us1FCoKeobwkZJXXpV21O6Z6nuJx231WRzgy7neqppDmy0yFnbpoReyd9/RAAAboMIEOyfZQIgIi1kCSt3QIG0BSRcx80ElY302PF4IVHM1uhaQeESD0XA1WkdScS0EjkumWM5Mf+uWOX+ef/GuDKyscWmV8/KPoY11/C9aaTxf3cEc16Rjg5oc24Isr+Pe8WeedZHfEIObC69TzkUtlAXk2SKBXhCqXpoAfcpbXXZwVAM3ygA5sgbQOK6e8qKrZAtsgwajUtoNALgHusP1WhXqAOjDSJnmvF+RlvLxevgmptpPdNzZox1WEl1V4bvsFOPDyuoueXjN1vaTRQeJ425LrUqQAwvoXUmo8M3b5VsMBi4+SYB5BYdFWB/ZUAeSKsC18ovfHkgExcXUBiLSgdUDGIymAYQA5CEborHVqcNm2jJXH1Gp43ED05K4zdYzvjDo6d9R382rAOwC6LNPRokG5sPiICm71FmM7rZ/iGj9kjXbycVnbek/xMj3WlI1arhZoYD5qbXTT1Glp6iqH1nERsHG6zk0NOwEvDW7ElbvuMTUu2KrWY+kXtcSAMrY8Nc51C8xPuzyXOdulbWfLZOLjmtIcX6oMBAWRZAokSERG6gUIgXQLDUigki4slA3CoxvaL2Wjq9I2oCQ2CtY3VZzm487rtGaby5gPVarTIXLnw1dz7dODPc1fpnovLHC69F4Tq+ICk45x3Xjl8c5Xqs8sLHW4jNkSvc8glIlEGd0j1QI9UIXpzgU/ouzzqBghAmbopz1umD0IQAJ3SL4uTAGVFcXU1jVc6o4m9mjkFhYS+mGk+63J5r5tvlla+jrxxkYiHvfDbk/JdLSaMNEkX5r38GPjj5PDzZbvi6dNnDtCzATkGy6VmLAyZsqJ7rKjabJ5IQUMIEybdkUAHJTG+EDM27Jd8qB3HIlaWr1jqFdlNsRwzKlUqfiPEA17Pf6GxWY13ezLgDw8xcqbqzTnarWlw9mwOJJ+FoJK12UtQ1pLKMvJvxHC68c1PbjyXyy9Hw+JY4GAcmlTX/jYb7QR7tvsLc8XPLyQG+IveOBznCLN4TC26VLxIQHMIH+Vwv6qWYNY3P+Kq19fSdDNC9x/u42n9Fia/xHUe65goX/AKj+ixNN3yrJ/h9Uj+ZqnEnkIXO1/h1akPbUnurBhkiZHopjZfRljZ7dTwmq3UaUFwm0OBELp0A5oDQLBc56unXubZjIHfZVCoZxBRubhFHRAIEfqgUXiEGJBQLqlZA0pHRAjYylLUEGAMqHEYCDR1mna9hMDF15vV0DQqyB7pyulnlhY5y+Ge2ILc0VU06guvm8k9Po4X29Vp6wq0Q7fBA5rKT0Xrwu8ZXkymrYCRyKRBnC0ycXkDKne6AJQhXPA7i6bZtIz0XZ5zlUDa5+SKJkzEIB+4QHF0utPxGuKen4RmoY8t/vqscl1ja3xzeUjkVXy6BjClkmWNvxER1Xh4sd6j3cuWpXR0em4BJuTuujSYA0FfSs16j5uN3d1sNxhWDJGfRZbOd4iUwec4UUwJ7qvL5IAXIsJTabzFkDGP7USTvdFAxKATw3QOI3XL8WpSRWblogg8kS9OL/AIkKbmF1N3ETwi+62qXi1PfipxuLgLfjOnLys9t+jrqNVslzHyLEZWenqacx7trYWbg3ORmdUa5gc4AE2kBBFU8LqbgRGxWem976Y31NQLCoABzbhSzUVA6HVpP+WmSFYluvtb67GukmTEFpIHylYK+uZQZcMBjEypYTL+ODq/HyKpbSdUmcgFPReK1alUOa8B83/QhJGbk7FDUUqAY5zAynUMOjDT9wt727GOiRINoOyXH7bxy9abdN4qMa5pkEKvNRoTtPmgRuoHNsQkOW6KDJ2RFuXmgM9ko9EC8wiAgXcqbIAhoUkCSgxubOBK5mv0rXsI2K6YXVc+SbjzzqZo1DTdthUJERsvJzYayserhz3jK9D4RW2OHD5hdWbJ+Pf00c01kSdhMLs4iAJ2Snl9ECJ5BCqVoCwvtcpiwvPJdXAEwcmFU55IDF56om98dEUpibrk+IVOLU8OzAuP5F1g7fjzebnge8Tst3Qacl3tHb4gbKfj4+9t/k5etf12KbPdHIdFmaIA3GF3rzz0v1TbMhRVDEAyjbbCKYwOyoFQAM7KrTMW7oHvaUW6WQGJvMWU8VuyBPfAmQCDzXN11QGk+XZsL2C3GMr9PP+KU6X8NRcTBHLmp8Pqt4+E3IExsVrC+9OfJjdb+mxq9HpdZWp0vaGiX3LxaDC6Gm8Cq0wCNbXqf6ipyd+l4pvH23Boa7GtDX2HzCyCjqw1oDRiJkgm/Zc/L+x18P5UmlqjloAvuUhpdS8APfb/Sp5/yL/n/abPDPelznSc3H5LKzw2i0SRKzd3tqYydM/wDC0g2AxsdlytfoNKWnUsDWOaLuG66S/TGUYXagVtCGUABFjxbrSpO1JqNYTHCIzst+G45eerp6rRt4NMxpMwMys4POVxeiGEATYopi0ohQEXNglBtJQIgpbGUAAR/siPVAuGDaUuEIEQRj6qS3zRSLc3uFhqUgWkEeasSuD4ppv6mt95vRaFMS3Cc83JU/HurcXQ8PqFhDtmuC9KCDiYXl4PuPVz/VKBtKDEL0vOD0skTF5QIkQhErQb88Kh72Ry2XZwE36lO3ykKAPzSt+iohxE3XDqu46lR+7nWXm/J6ken8X5WkynxPazmuvp6YY2AIAsAu3FNYufNd5abrQAIn7hZIAGO1lplVgQJ5JgNggwDKgVhvvsniyim2ZAVCMiMc0DHf0VADyjmgCASI+iBbAAQGZ5ImL2QYqkOHD16rna2kH03B9wRcTldMO3Lknp5nV6aqTwteS5h90G89FipnV6OnNahUp0j/AFFvuz3WOXC45eWL0cHNjlx+HJPSKtVlcBlSu2PimfktjSaqtone00uvaWAfA6oB/wBpXO55W+4YzHHHUrp6f8VVA2KwpOPQXhdn/H9IWMcalESJiYhP2/jMuP3WCr+JdI0e6abv/wAkfktV/wCMaLXQNNJ6VB+im8v47Y48d7yYX/jKQeHTNB6un8lrVfxfqnfAykzrwkq/t/GtcM/+22k78R6+pUAfWPDNwGAAjqt+n4rpG0Sx1Sm5pF5a79FubkefPxtmkt8U0dMRTLnTeGtICxO8doUne7SLiDOFjfLf+GuKf9ejoeJupUWVdRR4GPiHAyCunQrU69MPpEOafJSW71W7J9MkwDa3VEnC0g3MxCB8WVAX5n1RbmUCAlK8iJzyQAHklEEQgO/dGcHugRxn5JRKCTYCJ/RQ8SL7YVGlq6Qc2edvNeeLDS1D2bTIW8pvBzxvjyMrfca8jl+a9LQdx0abiMgLx8Pyr2c3xjKQRmxwi/kvQ84kEkIw63yQIxJQg0SLGybrSY9F2cBM2uJKrLheUCEZB+SWNiURhqO/lkz1uFxabQ4HoV5/yfp6fxe63NNTmo4n+lq6raeYkx0XfH1jHHP3nWWOSqL4sPkiqAv8lRAjyUBiZTkRHpdAx8QGAq27dUC8jEc0AGL8lFURJMJxYyYGcIFY74sgC8gWmVRJwIiP2WOpSa7ays9M2bczV+G8Ylpwbc157xmvWdT4Khe6HCJmF0uUscZjcb66PwT8P1/GNPVrU69OmGP4IcCdp/NdIfgjVBsHW0f/ANCs+luWmVn4K1AcCdbTt/kKzn8H1y0D+NYIH/pn9VfKRne2J34JrEAf4g23/K/dA/A9Tin/ABEf+z+6zuL5GPwO6CP8SN/+T/8A0n/4HsJ8Rdb/AJP7puHkr/wOzik+Iv8A/a/dMfgelBB8Qq3/AOWP1TcPJY/BNAROurW/yheb/E3g7PCdXTp06zqgqU+IlwGZITtZk9Np9TpH+G6duo95vsmmDzgKvBS321YUuL2GRxc1w35eo9Wte3aEAfsnIAi0LSEMzHqngZRS3BCR7j1QAnOEEAD9kCdIukbDzUBxEjr0RM85VCNr+YQSgjIF79lJMW3QYKg42kGZXF17AKjHRvBXTHquWfrKVpVg9r3EC0Ad5XpNA+NJTxiF5OP5V6+X4xtDP2EQTtdd3EuEhMyBaVBMR+6EGlECb+iYsTZdnnA8xKBmYPPCKLziB2UkHJVZa2p4vZ1I/tP0XL0pEZXm/J6j0/i9109KzJE/Fe1lvMHuj6r0fTj91lAmLGTCfXoo0q/LrZVtG8qAiY81Q+E5wN0B2RG985JQMbQRKYmD9UFGx5GeSAB6lFERNue26A0AgmSiJ4SLAGZQ5vP6oJ4RNp+/Jec/E9IDw0uFiKgVSxs/ggP/AML1PA+D7XlP9IXYdqfEBqn020TwNaeF3AYc7a61qPLlvyZq1bW06dRxLGcA4pItEv73+Cy2GOrv0lNzXTULrw0CRPXopZG2v/Eani0tMn33tDnHh+oi091Oo1GsDaTqcgOcXO9wnhbMNHpcq6iH/E6oayr/AC3+xLCaQLMmN99j6p+HV9W/TVXapjxUaAWgsjbpkyPn6NTQmk7Xig32s8bKoDoF3CWxgRFzJWZzdVUZLXOYXl1oHuiIab9gfMqehi07NcXNbqOLhA4uIEZJNj2ECwXlvx6wN1WjJJvTdcnN09LjLt1vCNJQqeG6NxpMdxUW/EJ2XWp0m0xDGgDoue9vVJIsefRHZRSgyTCZ6RhA8CfzUnH7oAkcViLIMWIyEUiRBiZHRE3scICTG9kpg9kCJvEEwEATaI6wgk737qTmSgxujij6rk65gLdpa4breLnm0ahiZEgnPKF2vDpOipHm2V5OH5ZV6+bqNsHz5mExbb0Xoec5JJgpRzKBIUGkMYKeciV2cAMxBmUFsiL45SgWCkRMiDvlVGtWvTd1HouNonAggZ3PZcPyvht3/Ev7u5pW+6Df3vRbjR7rc7G66S7xlZs1lYywAc4OI2QGnFztKqKA6fJVFxbCBEEDBEmRAVRHOcBRVGAQb4RfM7iYQMbCTPdKxbAF45oGCfVMYgxyQAAm07ow3Md0BG1vJABHTyQKI/RcH8S0n1fC3BjHPPG0w0ScoXpn/A1GpR0GpbUpvYTVkBzSNgvTrVea3dMKlkhFJUCEDQoBeU/Gnh2p1tTSO09MP4Q8OlwEY5qzs3J7rf8ACKT6Hh2mpVQGvZTDTBxbmuhIxgLD1y7mxkYEIOcQoojoI7IEYugIgcggQRZAsEfmlxWt9UABNvzSAxdFEdMdUhJty6oFxECCgm+R6IJMREjCknqIRGN2Bey52rm+AJlanrdZvuyOVrXhlLhGYjzK7+kHDpqbRs2IXl/H6ten8i+5GyDaZQTIE+i9DgcgjCUknFvRAIQaVxjunDuXRdXAcRLbXQdzsqhTJib4KR+HG08/yQa1QiCAfS689Tf/AA+qqNcLcUrHPjvBv8fLXI9BoqjSCwTAEifmug2N9j9Vjiu8I68uOs6seV8K7zvzsujmB7sRz5BVGAOUQgMCYsgj3h1nKC5gEixPdAOYmeoUUwevX7+/RE+7k9JCAGM8sp9AJsgLZMb7J2AkGexhAQDbqmCBfzQSNrH6rXrggETuk7Y5PhW34Z/wn91urVeXD4mFSjpEPeGkIBkSETfvQJgSUNcHCyG/o00ULQ8TjhpzOSk7Y5PixacAtEFZxvdYvb2cfwh+vqkYAmco2Os7bJz3uoEQScE8k4tYOgoEbG8pWjdAReRhJ3z6IE6J6ZRjv6oFgXPzTOZJnyQQeeylwE3v0VGN0dL3XO1jhx8NhJuscl1ha1xzecjial3tdXSpzPE/iPZeqYOEAGRAWOCfpGua/wDkqwZEXunO+F2ci3i6ZMXKiiYlvJCDRjcd7qrAxaMLs85A4BEHKeB/THRAjPDgx8lEWOD1/NVGGpduLZ8l5nxcGjqw9sEZsCPqmc3imF1k6XhuobwtcDi/deipOa5oe0tuJXj4Lq3F7+abkyZRvzB5p2BIMSJEQvS8xjoORhMTFx69kDy2CAevmne8A8xZAX8r7KrCevZQABLszsj4QYFoRTucTmDCe+UBJm0iyQInzuEDBEYwPvZPiDbGPNNG0+0YCcxOZWGu+iaMAniJxCslc+TKeFZ/Dj/JqRmUGnrS+kS+wdLoIxGOt1r19vLh8WNmn8RFGDXJcKoNzdzbb7b2W5SZqAx4dWBJeCCRgQJH5JbHSbag0+re5wNeJY0A5giOvdVRp12VGh9VxaGAZtMR9fqm4zvXtXhtOrSouZqHue6bEunYLbaQ12IlS9n/AEwWl1iDN1Qc21xewuo1BxtmOITylafif/DYY3Sds8nxYdM+KYsMrPNt/PKzZ7evjv6QHkQLc0CTmfVRsrxzPVEbgeaB+VxlBjz6opA9LpX84EqAI5QPJAAjJVAQBf8AZT0BUCJhEXP0VCItbGVJBG/zQYyd+Kw+i4etre65wiXWHZef8m6x09H4+P7bc3wz/wAz4n7TLRYdgvVsAEd+UrvhNYyPNld5WrEAARfEAJgxclUOwibkdEGCNkCJAj6IUGmNuLzTABbI3GxXZwOOu1uyXFBgSCLZhAiABiyUDAsc3KqMFQWdxTOcrheN0ZpNeNrLV9xieq5vhupNKoGOO/ur1Wg1rRwh1mOMTyK+fl+nLK+lh+/Hp1gLCbRhVLQZHdet5VCeEDit3REuQPOTHndMCZggjeLoA/2k97IgXuSUFYJGLhIQBAgWHSFFMiQIM7C8p8OTBvfCIBAiJMcj+6PI2sgmxBhoukQC4yCDlU0xGCYgW+XmsDoa6B6Stxw5PjXQ8OvSqAW6qaOlqGmJ1HFFQOs4kWjPOw9U6ceP4sY0T3UntZqWEmo4iHWkkfNZH6KoD/M1LQXM4AJiY/2Tyb0PYAsa46pstvAdZ0DJ54+SmpRZX1HtfbD3mmnA35xfOfRTbOSNPQZRqUqftwazf6OKxuThXVo6SpUrvfXYARDw2xHn/wBPyTdJd9sjdPRp1GMdqPecwACwJi8/9o9FdKhRaGagVC8NcXcfMe9a3f5JutsT6NH29UjUMHEeMtAktxm+6ya7/wClplp4haDzsjGfxrXok+zAkZhbAJBIiZ2Cxe3r4vhDwMwB2QDHmsug4gJEm3JBcYtMIAGRMpXJkghAxfy3RG074JQIGcCdrJdeE2vKBl237qSbgfVFIRMbZykbYx3RCECRA5yoeYmBHVBp6ysA0sabu+I9F5zxbV8FMhp99/ut/VePk/flmP8AHrw/TiuTa/DunAYXEG+F32iIPCva8UZBMQAbJ4vIBjminBFot0Sxz5qKmCW5yMIQagzA+XNO4tyK7POcATgA27hI2GNrIEQJ+aDbmfRBgq2JIFuf6LT1tL2tB7HX6nAK3HO9vJVaZZVLcEG0c10/DNdxjgfEizgd14ufHc2934+Wrp6rQ6kPptY//pmFvMkEwDa0LXFn5YnLj45GBJxjKYFsC45hdXJU5iBfmnAkYsIlAQ4f74TGM+XJA99rnmkCeYNkFEGDyHQoLYBmZnkgcXibzyQAYB6KCSIvM8kiDNjj6KoxvBEy75LXfJcCHD1Wo5cnxrf8NvTqArFRo6ei1jHatstPGIMbQN1XDj+KdNo9JQZTjUDhdU42QIk2GN7xdbGpo6WpqQ6pVDKhlpbObcvVLbtvTXZR0TpqMrT7I+84zF5A+qqnpdNQ9iRVMm7Dwm8zEx/qT2mja3THWM1XtbyGARk7f/JS/S6N7tRTeS4zBhhlvFMR6p7SQ3fwVSuyoazgadMXwIO887rJUOlbpWUXVHhrwHggXAJ7R9lPbS2aTSVy8taQR7jhgnBH0CfiDA3StaMAgfJTd2zyfGtXT2aBn3lsDJwb77rF7erh+EO1jPqnF7zOFl1ByMR3Sm/OyBnFx8kdxdACTgAGEGd9+QQImRvOyVpNggczfZIjtZBM4SMxYYQTIFxa6xV6gp0i452EpbqbqybunF1leA8vffLidl5j2jtdrOOPdFmjkF4/xp5ZXOvT+TfHGYR7HQUW0aDWAEWvey3QBF8i917q8UV7oMfUKgYO/rf9lGgTjMwgjkJk7KA3iLoQaloyB9EgBiey7OBgjiMREz5dUvhAvF580DgzAgz3JUOgSZFzJvsqiHwby0mY35LA9lxsYgW3WoxXn/GdLwPFVhF8xsuMXOp1RUYYK5ckduK+nd8K8RDzwvPlyXptHrWO4WVCATg/kvFhf8+TX1Xus/0w/wCt8Fs29AUw4cQEehXseQw6Iub3yZRI59MoCbg323TJiOceqBtc0nv5omQDBCChdwmM9EpA+mUDYAR58pugdARbf/dAWnf1Kl2AACSeaCSC4EcsZiy1auW2ABwVqOPJ8a3fDC0NqDiE2srd4fQrOqOf7QGpIcJA3/VXeq8/Hf10zHR0XtpteC72ccJJ5H9k6+io13te8O4m4IPf9VN100xs8Po0mGmzi4HRILlk/hKX8qx/lN4RfI6qbTXtJ0VC/CwNkh1hFxH6BFPR0WPc8sBc4yZuE3TXtbdLQaQ4U2zw8MkTIt+gTdpqThTDmmKfwjiP2cJutKbTZR4jTZEmYFhyWv4g5vsADmUnbGd/WtOgfdgHdbM2ME81L29PD8IYJB+ITtZAECBzWXUBwBmTzR1v6oAA2N/RAAycoCwxlK3TPJRQQLbTO4SJ6RH394QDiSbz6I2wgkzvg9UrHcCdkEVHtY0uc6B3XJ1epLjmNgBsvN+TnrHxn29P4+G75PLeMa01qh01M2B98jc8lt+B6T+YHmwbfzXbgw8cZHn58/LKvVUhAA3GTi6zAEG66ucAIjpnCdsA9MKKIHqiW3jlKKRO2UINUzEz6piwEGLLq4AXFj2sleCeWfNEMgH13KW2CDbf1VGM+9AJusNRkiCMWFlqM1raiix7HMeLOtdeS12nfpqxY4dlnknprjvvTBTc5jgWEhwxC7vh/iDavCHWe3IleLmw3Nx7eHPV09Lo9c33WvMg46Lotc1zeJvCQb/dlrg5PKavZzYau50uwkBtxP3hE8rciu7gB5Y/NVJAMnM2siHJ4uYmcJbWiw2+/wBEFAGbHvCQFhbPJFMSYI4pg9UBpGCQQAQgUi8z6o8990Ez7t5xkGP1+q06gDXDlj5LUcuX41s+FucWuqNZ0IBXQa95BIaOHYkwre3kwtkZGFxF48law7QihAIQCRmLIMZNSLFpjMZK1deXnTPeAJAsMnO4Wo55b01NO4FgP0W5PflZZvb1cPwhgkwL/ukOQx6rLsoWNzbOUjOJhBI7nGUDeMwd8IHAkXF43yg9PIgoJ2F+mUyP8o7gfsgkADbdFgLfRFIiSTN4yVFWo2k0uc4g8typbJN0ktuo42t1r3uhpvt/lC8/4p4l7Jpo0XTVNnO/t/deDH/y8m692d/y49RzNFQdUqAAEkle18N0g09ANMTYkg5X0senzL232xOIB3uVkLJFgIGOijUMi/uwRix/dLa3PCimCJmOqRz7syRYZugJHl2QitThJIAkbJic8RlxnC6uBgZ94glDgck+ZIQObiXC3S6kgznHIKoREmZkG6x1AS2el9reisSteowjHDODZaPiOiGqo8IAB/pMHPdas3GJdXbylak+hULHAhzSp4ncQeDDhuF5rHrn9djw/wAVFmVzBxJwV6PR60NAPFbkSvHlLx5eUevDKZ4+NdalXp1gIEHlKyz7w92Okr2YZTKbjy54XC6pzJsTjIN/VVsYm3VaZMcjMzCQAgCAZGJRDIG7eaUAchjZFM3Hwkj90CxmBIJOEQQJFwDjKRAgfmgbiLSAtOsNi0EGVqOfJ8ax031qLXNpENYbjebYWRlfV8Q46jo5Z/Jb1HzvKzpmGp1En3neiyDUV+H4nZWdRqZ5/wBQ+vqAfjfCj+Iryf5jvVXSXLIjqK/DPtHeqX8TUkfzjH+pNJvIhqKhn+cenvJfxTi3/j/96aX92OpUc5wLdR70XHtM+hUS9zS01mETcTZDxybVADhtEC1lubmYhc6+lwyzCbPFuHpiUoPlgWWXVUjixZEGIiyBBx2iO4RJwYAQJziQYd8kTIj6oEQPl2Ugt4hPO8jdAExg77BB6k+iDBX1TKMgS53I4HdcXVat1QkgyfovD+Ryb/SPdwcev2rz3iHijWcVOgeKpgvGAuVTYXuvcld+Dj8Y83PyeWXp6fwTw+GtrObP9oJiV6Fo927QcWNgfJev6eWMgZE36ZVAjyJgcvJZbgadrGAqwLct9/1UBIm/zJSc7i90CZRQMgw6coUGm4C9wT2yn6BdXA2mRt6bpkgXB9LIAGRm2FI5bEeioASLjvc4KWIAIAHKFUYajY5gFYXtuJgdoMLUc65vifh38W0OZaq0QJ36LzNRjqVUsqNLXDIXLOarvx3c0l4AMtK2dNrn0Whp9+nuw7dlwyxlmnfHK43b0Ph/iNKpTAa8mNibhdvT6+AGuJd53C82OV48vb1XGcmLfZVp1QSxxcQLjkrIyd17ZZZuPHZZdVQgCYtPPolkY2xsqyof6fp9/RMbEWjZFTAAmB6KufK+2UQRcRCVox+1+9kUoGJ+SxOozHvuHZWM2bYzo5gue+46pDw9k3LiTOxWvJj/ADih4dRiSHHeVkGgogCxU86v+cQ7QUTMgken+yP4CjaWb/fJPKn+cMaOiRPBjkmNDRAuw8sp5VZhANJQuOHfn+6P4SjHwecp5U8IsaWmDdkW2t9/VIaWkP6R6mFPKr4RY09MYBjPRZYEg8r3Bss27bk0LEbT0KREyCPkge8nHoi3L6eiiliCL25JTERAjoqDAJ5H0Tn3cyJ5b+igREAgWSkyc36IJe9rAS8wD1utDUa4kEMloxO5XDm5fCanbvw8Xld3pytRqWsa5738LBknC83r/FjWDqWnltM2Ljk/ovNwcflfKu/PyeM8Y5zWGy7fhPhprEPfAYOhMr6OMfOyr1dCkGMgHo2B93+i2QBBl0jvn54W6kAI2xy+/oqbI5jnOf8Af6LLSpmJFsGyCAZuBztj75KBT7u/P76+qJvEYCKRuSIF90JRrXiIOICDIBzwm+/zXRxODvNwLXSNuZ3QMgg2kfJMiDn5oEbguAcO/wDukR/c2/WyqIIFhGVjc09Y2ubLUZsYXNwPenFt/mud4h4ZT1uYZVAs6MplNxMb415nVaWrpapp1WlrgVgwvNXqjJTJDg6m4teMQulpfGalKG12yR/UMrnyYTKOmGfjXf0euZUaHscHdRkLr0fEAbPuSMhefDkvHdXp6MsJyRu0qzHn3XDijFgVciLRG2ea90sym48eUuN1TNwZHqmHRAnHIqpshMdokgm3zTBIgk56ohTcRAjZFmix+/v7KAkBsDthEi5EICReAIG6ZAcYIHOCB9/kgYyIzbaFc+7NuiESQGyeW3RIhwBmRjdFPcyJPZAk3AzyF/kiDaSSQeimDEbdUDaIiwjeyYsYgA9RhFBaAZje9kz/AEnE481FF5G5hE3vz5IFIkExPM7WRNhYQgUmLkxE/fJEwbnzlAQS4ZOwnKQG3OyCaj2MbxvcAOc3ladXXtiKQP8AqcuPLyzjn/Xfi4rn7+nOq60vcTJcRufyXK1/jFHTEgO9rV/tbgdyvDjjlyZe3szynHi87q9bW1j5qusMNGAsTBdfQxxkmo+dllbd11/C/DKmpeHlp4ZzGV63TaZtJjQ1sNBEAgW6rvJqOHdbG3vOgTeYhZA24mSRfN/v6KVuGOKL8uUJmCIER6KB2ziDnumHWAJsOtvK3zUaQIxIFuaCWiIuPVEEk5BO2LoUVrxaINzgD8ko5HfYBdnBXK/OIhLEXCAMFsH6IxaMWQBAAEWuiLWAiThAjc4BulsO3L9CrEsYajI6wMkm6xPAkx9fmtxzsYNVpKWrZ7Os0HJDgbt/Reb1/hVbQy8AVaJ3Gy5Z469u3Hl9ObIDpEhZ6jqNVk/C8Lk63bFTq1KD5pPLT0XT0vjTmuArt/6m/ouPJxzJ2w5Li7um19OsA+nUDgDNshdSh4g4C5DhOCvPjnlx3T03HHkjep6umRBkTb7us4dIHC4mRaP2Xtwzmc9PHnx3AHOxP0/RAgEQIvstsC1gReJ7p9LeqIRs4yPnKLzjvb9kDF4iRKQOb7z9/qgobEcpV4GfNFIgYJtjyUyJznlBQEjYX5QcpncWnN/zRCdkyY2QCJgmJ2hFBcI6d/2RHCbQIPL8kDm1g30TEgSN/sqKRM4gJkmLHHzQLij+qfvZLE3tz5IETFo+SirVZSHFVqNpgQffgfVBos8Y8PfWNCjqG1KgvwsGed8Ir654a4ghgG+TC8/PzeH6zt6eHh8v2vTk6nXDJcXE7uXN1PilOhIdUJd/Y1eLHHLkr2Z548eLkarxTUV5a0+zYdmm57laQBK9+GEwmo+dnnc7uqYwuMASu34b4Q55a+s0hpwMfku+GO6455aj0+m0wpABrW2Fjv2W21haLzZbtYk0sAzBPvc5P6pgWvjqdv0+qy2ACSOe0qhmZHplQBiwOABFvpZEX3AwRyUUiTOUSIi5IQIlo3kRiYQlI1byeXKE4vkeZK6uIObfRMSDaRvYwgfL9Umn3M9/OUDHU3gZJ5IkDY+qBSeKQCCL5Nv0Q4ANAjB+XqqE6ReIm9ibyO/31WNzIOTi4H3+XZWMVjLZHwz2Env+6xjiLSHDia6AQbg/qt9+mOnI1/gFKuPaaOGPj4divO19NV0z+GqwtP1Xlzx1Xrwy3GFCw2pj303cTHFp5gwujpvGa1KG1Wio0b4KxnhMm8c7i7ei8XoVoDakO/tdYrp0tUZhry05MFeWzLCvVMpnG6zXPHxEOI52WYatkS/3Bucr0Yc//s458H/qzU61Ko0GnUa6+J6K+wG3deiWXp57jZ2It5cgmRfynCrIjc8uiBGOLzQUBMAHEBV/TyugTjIveVM3lFKYOY8/v9U+HhtYjH6ohRABO6M335lS2RqS0Ex0KTarYEyOe6zco1MKouDW32FlAqMuJypclmAFZsuABkFSdQ0OMD1CecPCud4h+IdNoKvsn0aznkTaIPnK5VT8V6ir7um0jWwIBcS6PorcpJtJjbdOfX8a8T1Eh+q9kP7acA/JcTUVnuqE1HvqO5udKz529NXGQaPUOoaulUbYtcDZdzWeOUKZcKRNZx5WHqvPy8VzyjtxcswxrianX19Qfedwt/tbZaq744zGajhnncruhbOl0lXUuAY23PZbkYt09B4d4Q2mZe0ucLzt+69BRohkcDDPzJXfXjNOMvlds4aIkZiJAViBb1usthsCJG/MKrG8Ek8vvKiw98iOQIukCYGMcgootw272Az+qZvOQMiNkEzfytb7slPwgc9wgfvRkzmYlCg1o4nAcOeiNycGF1cVB1zAM/RA3BAxKgCYEwN4sjaImLKgBMNhMXG0THYIGJJm/SUjxSAfmgUnr3UwZgXA2iflhVKCwRbPQ5++4Wu4EGxx9PvyW5WLGMhzR7sgj5JV6VLUMLNRSa4SRJITLGZRMcrjXB1/4ce0ufozxtn4JuuHWoVaDuGrTcw9QvLlLL7evHKWbjGmO0rLSvZkiW36bqqeoq0iC15tzSwldbSePuptDa7HGP6mmfquvQ8a0VZt6wYeTrLz58X3How5fqujRrMqAFj2vHRbDa3s7hzmjeCVynlj07esmVmoc67agcB0V/xRwQ0/JdcefKdueXBjenP134joaDUCjVoVXOImWYCxD8X+H49nWb/0iy9WOcym3lywuN0yU/xX4YXRxVGj/RZblP8AEHh7mgio6D/lI/Jatk+0xwyyupE1PxB4e1s+0qEjbhV6TxGlrKYq02PaLgSOSz5TXp0y4ssflGyNS0CDIPdTT1LC4njPaFi20kkU6sxwgkkcgUB7RTBhw5FZ7a6Y+KahgHBiSni3PmoqnOcWx73ndQaUtBkgjaURjJ9nUEOsRHQfd1UBxvMKaXbkfiLTCroW1GBvHTcDPILyjnhr4c/3RtK1pNo/imMDQwTAhFTSuPhw1zjHFV9mGjtMrUjGWTTkxGySrIV0qVSq7hptLj0QdjQ+DTD68xOAu/ptExgDWAAZiZ+f3C9GGPjN158svK6joUqYbHuiLrPwAXLSef3GOilrUig2BzOLpgA4F9rrLQAiSAOicxE8Mdfz5opiZx/ugGcuCikTF56cremEueZF7bIgMDnzukIkYlABw53weqFKRrAG5/uvhMC9994ldXEC8G5APKyqMHllFHkTAE7WwnOQf0QIERzgDZMi15/dA2w3GOndMyDHvDOLIAiJuRdTEyJJjtZVKCy1we8z99lBAxNyOeVYlQ+lnn3lYqlIxgjz+5WpWLGMAtObcj2RVp0dUzhr0w8c4wmWPlDHPxrjav8ADDX+9o6oBt7jguJqvDNXpP8Ai0XAf3C4Xlyxsr145SxqyQlKy0EIMlN9WieOk9zSN2lb1Dx3XUc1BUHJ4UuMvazKzp0tP+KSLV9Pbmxy3G/iHQ1fdLntnmIXK8f8dpy/1xfE6lDU+IvqGuWtLfdcL7LWaxnEA3VCTu60L04ceNxjjlnZlap9EsqhoqUqk2mRC6lOk2hpG+1aCSPdeCSCreHe43xc8wy3ftqVXN4hBa6ccK9P+H+NmgHGOAlxgcu65/53Gbrry88z9R03PfxR7pnqkLGXQBiQFnTitoDOIyDPRS/UCmQ0scZ5Jpdh1UEAlhHdyj2tNziASD0KaNsjHMIc3feRMoBAJHyhBirk+yDogtv6Kg8TAdJ5pIlrHqKA1Gnq0XGA8Fs8pXzeq11Oq9j/AImkgqxmpldPVks8A0TP76j3+llqM1yllpaatWIDKZM4MKK6mk8EcXj25jeP2Xb0nh7KbRwMAGSfv6r0YYa91wzz8vWLpUqHAS5rCNrW8pz94Ww1pte2MffomV2YzUWAAQGxE75HdMASLAb2WWjs0Y+L75J8VtlF0oEAXFx0RJ4r87G6KUtzYef3ZBOL2m0b9lApwR9EjcCxt0QBFznombCYHZBJOb3whL0MOJgnCQEza2QujiMWkyL+SqAT59EAIE2ITdMz7w5juineBaLRPJIEwDF8TMQgoCfiEo3vMm3ZAZJvE7EwEEWzO/xIHsYIHYwR80jZt3bff3hVEkEEk4HO89FLmQTy3k4/RVKxupQSQJPInZYnUsAieHBlalYyxRHszg8MxM5WSnXmGPaCLCCMq3GWJjlca0dT4LotWJDTTeTkbri6r8N16XvUXCo1ebPC4vVhyTJy6ui1FIw6m70WAggwRBXN0MOjZMlp2IKu00m2xSRThXp2B+opMcJDnAEeaSJW14zQp6XxStRot4GNiBOLBa7HODTDiPNa6rM94xBe/wDvdA6r3P4Yc2p4U0cbi8OJJO8rPbXTqFxDhMhHG0R7wsml2kOgk8QInAKbqjJuT6qaXyYzUHDDQMcpQ4NbwkhhPZWRLUscXusQ0b8KzMEmxEmQVnTW0uYOEgkR+Sx0WD2bS2JFpPSyvTPZmoWujMrw/j1P2fi1eR8Z4vUK6TbnAEmwXVr0a+t0+kpUqL206NOOJ9gTNz2Wscbemcspj7ra0fgrabw6q/idswCJ7SuzR0QaLMAbGT/t9V3x45h7rhlyXP1Om8zTcAPEDGSHb/r93WwKd8iJvOTy/wBlLdtYzSuD+oHNrFULyZdiM/v81loAYsDw35ev7oiwAAjqVFVAzGbJkWmO0D7/ADUUoiB6wfuyd72tlFI8yfO6AYOb95KgUDY9LQgwdrn6IEdhgo595kgIELZHyQlIw+k9UdIC6OJuNyguEYaP9KKoRvznCXlBF8IGSQ643TgtvgN3jr2QF7AGwMi37JgdOiBnMXkWiDZAHwiCDECEDuLCbmLBKDzzlAuGQHFo6wMJESIktPUY+f7qoQGCcE2JwUiALeWVUYywTLe/NYn0gAIg7BalZuLGWlskAc73t6JhzxYkwBAHT8lrtz6NzqdRp9o1rxzIWpW8J0lf4qZaVxz4penfDls7c+v+GWEn2TyI7j6rm1vANVTktLXAXlcbhlHaZ41ov0WoYYLJ7FYXU3sMOY4dwstlhZdKY1dE/wCdv1VnaVu/iP8A+96j/p/+IWgz4StXtnH4xLl678PODfB2GSCHH6qTtcunWbXcS2842WTic4++2BzgK2MzJjLGEmXP8nQhrQBLWF23ESo1se04QAWu83WU1DUcGk8LW5V0mw2rwVAJthWakkOMxN7wobU6vTgwWz1K1adSeJwc4XI+G2crWvSWg1ogTYY2C52v0Wm1WrFSo1xdAaTNh5fut4Yy3Vc887jNxWn8OYwfyqAaTcGx+a3maJwc0niBgi2Y9V33MfUcNZZe62aemawCIPQTf5rYDeG9u8zdcrdu2OOlRFjYyLcr2QGjhNtoE8lGl8JLiDvAsL+iA0GIgxn3VFMAkja/Pp3Q3Iyc73+qjUO1hyCQaD6clBTmAgw0dVPCCLBuY80AJJgRJ5WKZE7IqeUgSOYSJ4TtfP7ohgmwM9b5SMAB1scsqCS2DAbG0QhL0sYTMCydwcH0XRxUCYxfZHQRfbkgTRYG3kmBAAmxhAzgExLrpx1RRIAMkeqbR72Ytj6ICL5BEIyCAbdMIH/Tkgi0RlF4tz5b90AQZMiB6I4fenfoFULgJuZF46hBHuiBE9kCj3sxfciEgDNwfXH6KhGmzJnN9ljNAQDbE9lds3FDqBAltotndYjS4TA2nrf8lqVzuOi4XAQADayfHaCDeQJlXSbsT7jx7waT/mbCwv0WneD/AConBErF45e25yWdNHU+CaWt7we5h2gLUP4e4XcVDUe80yJEEXWf8v43/vrtGr8H1mqrmtVrMe9wkuiBaywDwPVNm7fVZvHdtTmx0w1PBtWwmzTHJwXa8H4tP4eGPs5rjjGVJhYt5McpqOg15eG8QjEGFlHFxGHt8iVdJuoL3h5DXX23SbVe0kFzjfZY+2t3Rurw0Sy/zWJ1UcHwn9FdJtVNxFWTBjICyOql1+vJSLWMvMmCT52CgPLWw4zc37qptDagqVclzuWSulR044PaPDRbcY6d1rHey602G0wG2FsW+XdWGGfdY682/f8ANXZo3N4Z4ZNrSIlMC20xNvvCAMgGbeYCd5nPTf8A3UUwwCBa3I9MJi3bEhRQAMw1sgbbfoiJAEEnqFFMFtrm+SSgHqfM/ugBIgeYjZKdpygDe0gztGVLhmQJA7BAiSIEQbZS/pgY6IGTAmIvASA33F5vhBI2sPMfdkKXojEQDMgbbjCf9Ugd7Cw6rq5HMDa6D72Iv558lA+HsIsjBk52goGBfe1rpgmxmboK9Yx3RNxc8jaQigHEifVAdAkZ6m/zQObTBHTKHTZsQYzhANifIjKQ4oggRgkt2QOInf6BHEQCDYRCoItcgdRf77pEQAYjryRBxc3nzJKRv8MmeyoYBE7dNknCRec2AQIMlplgv2n5KDQaRy2EBNp4ysZ0wwMHfksbtITMAguubfktTJi8bG/SvcZbzkE8lidp6sNkWzHJbmUc7x5AUKsTDrGfv9VTG1OFvukQJm/otbjHjkxPp1GgSwwIJG332Wq17tM00RRfPx2HPoplJlPTWF8b7I6oEAyQ60yCqbq6Yd8VIea4eNjvLKP4tri72dVoG/CSSegVHUU6TCHuhxvwk3A7LPjdt2+mN+sYGcLTM54RKH12mOHjLdyIgLUwtZuUimVyHyGvePU+iG16znCGNa0m0n9Fqcd+2LySKA1BcC6s29+ENsD9SVPsX1CDXe4kk2uG/JdJxyOf+lrd0FNlNo4TA/0xf73XQAdxWkAA5/JYy9V147uMjcQWkQB19VRDfPF4H32XN1UadzYGYBtlDWmLB2cA7qKfCSTk8sx6pwXWgZ3/ADUUpluLdBCq8An5/eUqwrCRy7fcpRcCQoCHC5ccb/kmZwLoEQNzPXmkYv16RP7ICOKY4j0CRiLcXfZAiGxv2QRcHPbqgQ90DY9P1R3mchAiRNzbqhL0Tthdmxsf0QRM8R9V0cjk7keaYsTBuBghANF8p2uVANtsI8k5mJsDzQWIAM5i10Dmd785RRcF0TGSrySJ6boJgluZ+cJ8JEAwDbaP2QA5ByQA6R0QMROBc8k7BoHCJFwMekoAjE85sBfzQGxBaSIHJACQAWwQL2gIg7iTGyoOE4G2xsgQQJExO/3CIOAAEmRAlEcNxy5kffZBEDhMTYdvsotMGREdlQf0iTPzSdEYxYcN0QODL7c8JwDYjkINkGpUY3BneTz++a0qlJ3A4ASB8UCB5rrjXDOMJa3iJ4QZO315KfZMaRDbjeLmcbWXRy3TDS15dYOdmRjql7EXMGSck564+Smpva+V1plbQfIHCRBiTz7fphHsXAgtFybiIgq7iSWqbpqhAgEieEd/16rK3Sv90kTA2H0WLlI3MLWVmicYloMm5AsPvmso0IyYHS3qsXN1x4v6zt0rQZEERcE5WY0xJwJz981yt27SSKDQCYEQNjMJbAAunqSVGzw2OcbfRFgSY8/yRCxYgyIjlKoniB90m8xbKipnMNP6KhcRAA5E2CAxsB2KTiNoE8vyQIHeQETF5aEUAgAZgi1kuIm4jEzGFAQ4wIkcowkLZO3mUASB6bD79VJFrmw+SIRBnp9/JBm8uMRuqFiZH6IUvSztixm8b2TMCLj6Lo4n8I7c0G2ZEIHzt802iN8IpwAb+ebIgC1xHLugZA/uJCYMTN/LKigZ3gJyBgCbjugI34QTsVRABDS02tlANB23tE5+SB0HSEIC0iIFxO6fCTHuzkBA+GGyRbEpBtwIM2QAaRfhFxF0yBgN6XCBcIJOInmiMcIAItbKqEBAyBexhAbAi3pshocDjEntZAbeQRBHJAQS0AEk4sEoIAHvCTmEDY2IF5nlPkr4ZEQQCfuUNJNIO3MdljdQBjJlJS4ysY0lIxIdzk/ug6OkMCd7D7+a15VnwxA0jWm7Q605t6JjSMA+CCL3KeVPCMn8PT2DbbIFFjYHCPdtbAWba1JDLGBt24sSfv5KuAAGMgcsqNHwtmzc2ECycAkkC+1kDLZtM74RGxbbFuiigNva17IDRxRxROf3UUx3uUpAmfJAHtfv93REiTcTmUBN4F/zSbAIx52AQFgLQVMgEQY8kU5gxy6YSkcj6ohAuBE4FikCcb9RhAw6bjnCUxsT+aCTuIBnokADnfqPVAsiZHPunNrGN8Y6ogJmQCR+SFL0s7YW/FjeDZDgMzsujkoc5lMAZPNASGuzj0TmEDabEosLTjaUUzYfPKoSNsXUDDt83wixB5opzkTlEi/fCBkcoPnlKw+EgW3CBgzclBOBBxEygYIB93JxGUWByD5ICSRa1rbquK8+YQL4Wm2RtaEAyBHFGwnCAO1ziyIBsJDiNiUALTMxCDk48/2QINPQTdHOUFWJ94DkbQE8ZsCOiAJvcki0gjKl4EGfdO5I+qCZbxRJsIP3+qdzyPMkKhEQQcj0hWBHS+NlCCAQL+ebqTcE46jbsgDixMH1VAdduX0RQbOJgnaUEDDgYwdvsKKecyRyMeaDMTf9PvkhojMloEeaLkANG9lFBJ6DASBM8kFEE75GPvZIzxTz3jPZAog5FsoAJE7b3QAHMkSckpYIPrEoFNwJ9SiwcM80ExB4eEDqiLCw3wgcRlwxz+7JAEQeIYuYQSTG2Bj9UGJmTa8ohY3i3oiOHA+Hb73QQTYCPUoUvSztiE8xKe4gGN10clD4piOdkA2Ij5oGf95TuYsUUxaLQO5TO0g+qAcY/piRZUJAiROMoCHHlJ6oHvETHoguAT0ygWIgiRa2VFA6HeZTG17kQgINiOIZiEz0GdomyBz0i8JhtmzYdUUpsRxHlZBF4mRO9kDg2zO6QG83lAFoAI9UECD73W6A4Gu/qEck3CLkRueqAgTAyb25I4CZi87dED4QCTw4x0VMaIkE9BFlFJwkGWyee6lzbgBsA9IRBwxOBfeyHDhE8PUKmgAJxH6K2m/6qLCIBDpbY8tkWbjIPJACHNLZF83hMdQZJ5oA+62RYTYqjMzzyoqeEEAwfvZDr87ICTbBvb75JRmwN+aBWBkGDCIIsTflHzQB5+n6pCx/q77j9SgDIPDg9dvJQDcdLWQVZvLlZK3ScRCAHDzEC1t0jiQfQoAjA8krYzffdAjYm+MyUyYvM73+qIV4v2vzCU5vcIJM2DbCbIAjG5QFxyEGw5dEJelnbAN77WuquDtHIXXRyPimDaY6ph0xdQHLPkmLCxgQgYvBVX4ZM55IpRaCDHaysgcpQKMBVwkHvjqgIh0n6ovOCN77KBkbzjEpxMxFuUooggi822Qd7ygfeBKA4Wg2OboAEFrhtHvWsj1j6IKbPDJkR1RBBRRA5TzBKAY59ZQE3vdHlG/KUACDvnqgXAjvJQEBtgQAVkaQDi6ipcAQBCQIyZzyQKY+ER+XmkNhAv0RFgiOs2KBtjsoo5GclBMggQAVQCSReJvZMGLx2MKKJkbykLRYwcIKJE3Fp5fRK2LRyQIHkCSbkBEAHJuSgL2ib5Sg7g3OJz3QICbwc3SAwLDzQLhgCwiTv80owZHkfoiAT7pBHQxhNsiJHkipESG3vfCItY7boC5FrnPdK8XnqiFFxgEfJKR6XVBYCLgzt9EjDbNzmOX7oEZ4QCP3SJ4TJn75IFMOgWPr9lCl6J2x8Ijz5ZTgmb9uv6Lo5Aj1BQ3iFz81FVGTeyL36FBUHN5PROOV0FGZPLom0dPmigHawtyQJueGwugqRaPOyQHT1UFBoGwjNkxERAz0CKIBAMj9EyOGeIdT1QIQbQRf0Tiw+iAgbCOvJMNg5IvyRQGmCZlOBiwny/2RBgABxF90vegWzdFEDlB7BVaOGRB5woJkxP5BVkYifkqCJMcQzBkq28MXG0KKR4Y5d0cRzaBgTgIJ90iIuAmR/a6/LdA7AjJARFv6goota5PLaUAWAAmOiAjYbpCx6IAiAOUJWiYjugqL9OZOFMW90D6QgCBcAHt97p7C99+nmgkyBcBPhIkQABZAuYBjbMqYcNhMABAiSIEgmbXypuTk+qqKkW3hKxvtPZQI/Ftf7ungwRacxdUTAvI3RYHfoUCib9bbpGb/AHCBC44QPIpkEE8gUEkxtgen7qRMEbzZEDrCb23Qpelnb//Z" alt="각궁 실물 사진"><figcaption class="small">실물 각궁. 사진 Historiographer, <a href="https://commons.wikimedia.org/wiki/File:Gak_gung.jpg" target="_blank" rel="noopener">Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>.</figcaption></figure>
+
+  <div class="card" data-in="string"><h2>부린 활은 왜 거꾸로 말려 있을까</h2><p>시위를 풀어 둔 <b>부린 활</b>은 과녁 쪽으로 둥글게 말립니다. 이것을 뒤집어 시위를 걸면 <b>쏘기 전부터</b> 활채가 에너지를 품습니다.</p>
+   <table><tr><th>지금 상태</th><th></th></tr><tr><td>활채 탄성 에너지</td><td id="s-u"></td></tr><tr><td>손으로 당기는 힘</td><td>0 N</td></tr><tr><td>시위 장력</td><td id="s-t"></td></tr></table>
+   <p class="small" id="s-msg"></p><p class="small">얹는 과정은 두 모양 사이를 잇는 <b>개념 애니메이션</b>입니다.</p></div>
+
+  <div class="card" data-in="draw"><h2>먼저 예상하기</h2><p>만작 힘과 당긴 거리가 같다면, 에너지를 더 많이 저장하는 활은?</p>
+   <div class="row"><button type="button" data-guess="gak">짧은 각궁</button><button type="button" data-guess="same">같다</button><button type="button" data-guess="wood">긴 나무 활</button></div><p id="verdict" aria-live="polite" class="small">고른 뒤 끝까지 당겨 확인하세요.</p></div>
+  <div class="card" data-in="draw" id="gcard"><div id="gbox" data-in="draw"><svg id="graph" viewBox="0 0 360 250" role="img" aria-label="힘-당긴 거리 그래프와 저장 에너지"></svg></div>
+   <table><tr><th></th><th>각궁</th><th>나무 활</th></tr><tr><td>당기는 힘</td><td id="f-g"></td><td id="f-w"></td></tr><tr><td><b>저장한 에너지(넓이)</b></td><td id="w-g"></td><td id="w-w"></td></tr><tr><td>얹을 때 이미 저장</td><td id="u-g"></td><td id="u-w"></td></tr><tr><td>활 길이(활채 따라)</td><td id="l-g"></td><td id="l-w"></td></tr></table>
+   <p class="small">화살로 가는 것은 <b>그래프 넓이의 일부</b>입니다. 얹은 상태를 기준으로 계산합니다. 나무 활은 만작 힘이 같도록 굵기를 맞췄습니다(④의 나무와 다름).</p><p id="shot" class="small" aria-live="polite"></p></div>
+
+  <div class="card" data-in="part" aria-live="polite"><h2 id="p-name"></h2><p class="small" id="p-mat"></p><p id="p-text"></p><p class="small" id="p-more"></p></div>
+  <div class="card" data-in="part"><ol id="list"></ol><p class="small">오금(밭은오금·한오금·먼오금)·삼삼이는 따로 떨어지는 부품이 아니라 활채의 <b>위치 이름</b>입니다. 명칭 참고: <a href="https://www.kh.or.kr/brd/board/696/L/menu/314?bbIdx=110578&brdType=R" target="_blank" rel="noopener">국가유산진흥원, 각궁의 부분 명칭</a>.</p></div>
+
+  <div class="card" data-in="sec"><h2 id="sec-title"></h2><table id="sec-table"></table><p id="sec-msg"></p><p id="sec-limit"></p><p class="small">②와 이어 보면: <b>모양</b>은 그래프 넓이를 키우고, <b>재료</b>는 짧은 활채가 그만큼 크게 휘는 것을 견디게 합니다.</p></div>
+  <div class="card" data-in="sec"><h2>재료를 보는 세 가지 눈</h2>
+   <p><b>물리</b> 휘면 배 쪽은 눌리고 등 쪽은 늘어납니다. 그 사이 <b>중립축</b>은 길이가 변하지 않습니다.</p>
+   <p><b>생명과학</b> 뿔은 <b>케라틴</b>, 심줄과 부레풀은 <b>콜라겐</b>에서 온 재료입니다. 힘줄은 몸에서도 탄성 에너지를 저장합니다.</p>
+   <p><b>신소재</b> 핵심은 '단단함'이 아니라 <b>크게 변형해도 견디는 것</b>입니다. 성질이 다른 층을 알맞은 자리에 붙인 <b>복합 재료</b>입니다.</p>
+   <p class="small">습기에 약한 이유의 한 예: 소뿔집은 함수율 0%→19%에서 탄성률이 2.3 GPa→850 MPa로 낮아졌습니다(물소뿔 값은 아님, <a href="https://doi.org/10.1242/jeb.035428" target="_blank" rel="noopener">Li 외 2010</a>).</p></div>
+
+  <p class="small">이 화면은 원리를 보이는 <b>교육용 가상 모형</b>입니다. 치수·힘·속력은 예시이며 특정 각궁의 실측값이 아닙니다. 위아래가 같다고 두었고, 두께는 잘 보이게 키웠습니다. 활채를 16마디로 나눈 근삿값이며, 32마디로 하면 힘과 에너지가 약 3% 달라집니다. 뿔·심줄·나무의 탄성률과 사용 응력: <a href="https://www.bio.vu.nl/thb/users/kooi/kooi91a.pdf" target="_blank" rel="noopener">Kooi(1991) 표 1</a>(대나무는 예시값). 활 역학 참고: <a href="https://arxiv.org/abs/1101.1677" target="_blank" rel="noopener">Nieminen, The Asian war bow</a>.</p>
+ </div>
+</main>
+<script>
+const vend = p => new URL('../../vendor/three-0.186.1/' + p, location.href).href;
+const blob = s => URL.createObjectURL(new Blob([s], { type: 'text/javascript' }));
+const THREE_LOAD = !location.protocol.startsWith('http') ? Promise.reject(new Error('file')) : fetch(vend('examples/jsm/environments/RoomEnvironment.js')).then(r => r.text()).then(t => {
+  const three = vend('build/three.module.js');
+  return Promise.all([import(three), import(blob(t.replaceAll("from 'three'", "from '" + three + "'")))]);
+});
+// 각궁 반쪽 활채의 평면 정역학 모형 (교육용 가상 모형). x=쏘는 사람 쪽(당기는 방향), y=활채 위쪽.
+// 휘는 구간 = 비신장 링크 NL개 + 회전 스프링, 줌통·고자 = 강체, 시위 = 늘어나지 않음(도고자 1점 접촉).
+const NL = 16, G0 = 9.80665e4;   // kgf/cm² → Pa 는 ×G0
+// Kooi(1991) 표 1 (σ 는 사용 응력 = 항복·파단 강도를 안전율로 나눈 값): σ 10² kgf/cm², E 10⁵ kgf/cm², ρ kg/m³
+const kooi = (s, e, rho) => ({ sig: s * 100 * G0, E: e * 1e5 * G0, rho, lim: (s * 100) / (e * 1e5) });
+const MAT = {
+  horn: { name: "물소뿔", ...kooi(9, .22, 1200), color: "#3a2c22" },
+  sinew: { name: "쇠심줄", ...kooi(7, .09, 1100), color: "#d9b26a" },
+  maple: { name: "나무(단풍)", ...kooi(10.8, 1.2, 700), color: "#b07a45" },
+  bamboo: { name: "대나무", E: 15e9, rho: 700, lim: null, color: "#cdbb6a" },   // 예시값(표에 없음)
+};
+const WIDTH = .035;
+// 배(쏘는 사람 쪽) → 등(과녁 쪽) 순서, 두께 m
+const SECTIONS = {
+  gak: [["horn", .00432], ["bamboo", .00258], ["sinew", .00432]],
+  wood: [["maple", .01122]],                              // 같은 두께의 나무만
+};
+// 완전 접착 층상 보: 중립축 yn(배 면에서), 휨 강성 EI
+function section(layers, width = WIDTH) {
+  let y = 0, ea = 0, eay = 0;
+  const L = layers.map(([m, t]) => { const o = { m, y0: y, t, y1: y + t }; y += t; ea += MAT[m].E * t; eay += MAT[m].E * t * (o.y0 + t / 2); return o; });
+  const yn = eay / ea;
+  for (const o of L) o.EI = MAT[o.m].E * width * (o.t ** 3 / 12 + o.t * (o.y0 + o.t / 2 - yn) ** 2);
+  return { layers: L, yn, h: y, width, EI: L.reduce((s, o) => s + o.EI, 0) };
+}
+// 곡률 변화 dk(1/m, +가 배 쪽으로 휨)에서 배 면은 눌림(−), 등 면은 늘어남(+)
+const strainAt = (sec, y, dk) => (y - sec.yn) * dk;
+
+const D2R = Math.PI / 180;
+function makeBow(p) {
+  const h = p.flex / NL;
+  const k0 = [], EI = [];
+  for (let i = 0; i < NL; i++) {
+    const u = (i + .5) / NL;
+    k0.push(p.reflex(u) * D2R / p.flex);           // 부린 상태의 자유 곡률 (1/m)
+    EI.push(p.EI * p.taper(u));
+  }
+  return { ...p, h, k0, EIs: EI };
+}
+const GAK = {
+  grip: .06, flex: .49, siyah: .11, dogo: .018, bump: .012, gamma: -65 * D2R,
+  reflex: (u) => -80 * (1.3 - .6 * u),             // 합계 −80°
+  taper: (u) => 1.35 - .9 * u,
+  EI: section(SECTIONS.gak).EI, brace: .20, full: .80,
+};
+const WOOD = {                                     // 비교용: 리플렉스·고자 꺾임이 없는 곧은 나무 활
+  grip: .08, flex: .75, siyah: .06, dogo: 0, bump: 0, gamma: 0,
+  reflex: () => 0, taper: (u) => 1.35 - .85 * u,
+  EI: 30, brace: .20, full: .80,
+};
+
+function geom(bow, th) {
+  const P = [[0, 0], [0, bow.grip]];
+  let x = 0, y = bow.grip;
+  for (let i = 0; i < NL; i++) { x += bow.h * Math.sin(th[i]); y += bow.h * Math.cos(th[i]); P.push([x, y]); }
+  const a = th[NL - 1] + bow.gamma, s = Math.sin(a), c = Math.cos(a);
+  const D = [x + bow.dogo * s + bow.bump * c, y + bow.dogo * c - bow.bump * s];
+  const N = [x + bow.siyah * s, y + bow.siyah * c];
+  return { P, end: [x, y], a, D, N };
+}
+// 시위 반길이와 θ에 대한 기울기
+function stringPath(bow, th, xd) {
+  const g = geom(bow, th), M = [xd, 0], { D, N } = g;
+  const contact = bow.dogo > 0 && (N[0] - M[0]) * (D[1] - M[1]) - (N[1] - M[1]) * (D[0] - M[0]) < 0;
+  const unit = (a, b) => { const dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy); return [dx / l, dy / l, l]; };
+  let len, dD = [0, 0], dN, S;
+  if (contact) {
+    const u = unit(D, M), v = unit(N, D);
+    len = u[2] + v[2]; dD = [u[0] - v[0], u[1] - v[1]]; dN = [v[0], v[1]]; S = D;
+  } else { const u = unit(N, M); len = u[2]; dN = [u[0], u[1]]; S = N; }
+  const grad = [];
+  for (let i = 0; i < NL; i++) {
+    const t = [bow.h * Math.cos(th[i]), -bow.h * Math.sin(th[i])];
+    let pD = t, pN = t;
+    if (i === NL - 1) {
+      const s = Math.sin(g.a), c = Math.cos(g.a);
+      pD = [t[0] + bow.dogo * c - bow.bump * s, t[1] - bow.dogo * s - bow.bump * c];
+      pN = [t[0] + bow.siyah * c, t[1] - bow.siyah * s];
+    }
+    grad.push(dD[0] * pD[0] + dD[1] * pD[1] + dN[0] * pN[0] + dN[1] * pN[1]);
+  }
+  return { len, grad, contact, S, ...g };
+}
+const dkOf = (bow, th) => th.map((t, i) => (t - (i ? th[i - 1] : 0)) / bow.h - bow.k0[i]);
+function energyHalf(bow, th) { return dkOf(bow, th).reduce((s, d, i) => s + .5 * bow.EIs[i] * d * d * bow.h, 0); }
+const natural = (bow) => { let a = 0; return bow.k0.map((k) => (a += k * bow.h)); };
+
+function residual(bow, z, xd, l) {
+  const th = z.slice(0, NL), T = z[NL], d = dkOf(bow, th), sp = stringPath(bow, th, xd);
+  const r = th.map((_, i) => bow.EIs[i] * d[i] - (i < NL - 1 ? bow.EIs[i + 1] * d[i + 1] : 0) + T * sp.grad[i]);
+  r.push((sp.len - l) * 1000);
+  return r;
+}
+function linsolve(A, b) {
+  const n = b.length;
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    for (let r = c + 1; r < n; r++) { const f = A[r][c] / A[c][c]; for (let k = c; k < n; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+  }
+  const x = Array(n);
+  for (let r = n - 1; r >= 0; r--) { let s = b[r]; for (let k = r + 1; k < n; k++) s -= A[r][k] * x[k]; x[r] = s / A[r][r]; }
+  return x;
+}
+const norm = (v) => Math.hypot(...v);
+// 감쇠 뉴턴: 시위 길이 l, 당김 위치 xd 에서의 평형
+function solve(bow, xd, l, z0) {
+  let z = z0.slice(), r = residual(bow, z, xd, l), n = norm(r);
+  for (let it = 0; it < 80 && n > 1e-8; it++) {
+    const J = r.map(() => Array(NL + 1));
+    for (let j = 0; j <= NL; j++) {
+      const e = j < NL ? 1e-6 : 1e-3, a = z.slice(), b = z.slice(); a[j] += e; b[j] -= e;
+      const ra = residual(bow, a, xd, l), rb = residual(bow, b, xd, l);
+      for (let i = 0; i <= NL; i++) J[i][j] = (ra[i] - rb[i]) / (2 * e);
+    }
+    const dz = linsolve(J, r.map((v) => -v));
+    const big = Math.max(...dz.slice(0, NL).map(Math.abs));
+    let s = Math.min(1, .25 / big), zn, rn, nn;
+    for (;;) { zn = z.map((v, i) => v + s * dz[i]); rn = residual(bow, zn, xd, l); nn = norm(rn); if (nn < n || s < 1e-3) break; s /= 2; }
+    z = zn; r = rn; n = nn;
+  }
+  const th = z.slice(0, NL), sp = stringPath(bow, th, xd);
+  const dx = xd - sp.S[0], dy = sp.S[1];
+  return { th, z, T: z[NL], F: 2 * z[NL] * dx / Math.hypot(dx, dy), U: 2 * energyHalf(bow, th), xd, l, err: n, contact: sp.contact };
+}
+// 얹기: 손 힘이 0 이 되는 시위 길이를 찾는다(할선법)
+function braceBow(bow) {
+  let a = 0;
+  const guess = Array.from({ length: NL }, (_, i) => 50 * D2R * Math.sin((Math.PI / 2) * (i + 1) / NL) + .05);
+  const start = [...guess, 200];
+  let l = geom(bow, guess).N[1], z = start;
+  const f = (l_) => { const s = solve(bow, bow.brace, l_, z); if (s.err < 1e-5) z = s.z; return [s.F, s]; };
+  let [fa, sa] = f(l), lb = l - .004, [fb, sb] = f(lb);
+  for (a = 0; a < 60 && Math.abs(fb) > 1e-6; a++) {
+    let ln = lb - fb * (lb - l) / (fb - fa);
+    ln = lb + Math.max(-.01, Math.min(.01, ln - lb));
+    l = lb; fa = fb; lb = ln; [fb, sb] = f(lb);
+  }
+  return sb;
+}
+// 얹은 상태 → 만작까지 n 단계
+function drawCurve(bow, n = 62) {
+  const b = braceBow(bow), out = [b];
+  let z = b.z, prev = b.z;
+  for (let i = 1; i <= n; i++) {
+    const xd = bow.brace + (bow.full - bow.brace) * i / n;
+    const guess = z.map((v, k) => 2 * v - prev[k]);
+    let s = solve(bow, xd, b.l, i > 1 ? guess : z);
+    if (s.err > 1e-5) s = solve(bow, xd, b.l, z);
+    prev = z; z = s.z; out.push(s);
+  }
+  let W = 0;
+  out[0].W = 0;
+  for (let i = 1; i < out.length; i++) { W += (out[i].F + out[i - 1].F) / 2 * (out[i].xd - out[i - 1].xd); out[i].W = W; }
+  return out;
+}
+// 활채 위치별 최대 변형률. 두께 배율은 EI 배율의 세제곱근(폭 일정)
+const limbStrain = (bow, th, t) => dkOf(bow, th).map((d, i) => d * Math.cbrt(bow.taper((i + .5) / NL)) * t);
+// 한 층이 설계 기준 변형률에 닿는 곡률까지 휘었을 때의 길이당 에너지(J/m)
+function limitEnergy(sec) {
+  let dk = Infinity;
+  for (const o of sec.layers) if (MAT[o.m].lim) for (const y of [o.y0, o.y1]) dk = Math.min(dk, MAT[o.m].lim / Math.max(1e-9, Math.abs(y - sec.yn)));
+  return sec.EI * dk * dk / 2;
+}
+// 비교용 나무 활은 휨 강성만 곱해 만작 힘을 맞춘다(모양은 강성 배율과 무관)
+function buildBoth() {
+  const gak = makeBow(GAK), gc = drawCurve(gak);
+  const w0 = makeBow(WOOD), wc0 = drawCurve(w0);
+  const k = gc.at(-1).F / wc0.at(-1).F;
+  const wood = makeBow({ ...WOOD, EI: WOOD.EI * k });
+  const wc = wc0.map((s) => ({ ...s, T: s.T * k, F: s.F * k, U: s.U * k, W: s.W * k, z: [...s.th, s.T * k] }));
+  return { gak, gc, wood, wc };
+}
+// 화살 속력: 쓸 수 있는 에너지 중 화살 몫 m/(m+kM) — M, k 는 예시값
+const ARROW = { m: .026, kM: .012 };
+const arrowSpeed = (W) => Math.sqrt(2 * W * ARROW.m / (ARROW.m + ARROW.kM) / ARROW.m);
+if (typeof module !== "undefined") module.exports = { NL, MAT, SECTIONS, section, strainAt, GAK, WOOD, makeBow, geom, stringPath, solve, braceBow, drawCurve, buildBoth, limbStrain, limitEnergy, WIDTH, natural, dkOf, energyHalf, ARROW, arrowSpeed, D2R };
+// 화면: 얹기 / 당기기 / 분해·명칭 / 단면 실험
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const B = buildBoth(), SEC = { gak: section(SECTIONS.gak), wood: section(SECTIONS.wood) };
+SEC.bow = section([["maple", Math.cbrt(12 * B.wood.EI / (MAT.maple.E * WIDTH))]]);   // 만작 힘을 맞춘 나무 활
+const NAT = natural(B.gak), BRACE = B.gc[0], FULL = B.gc.at(-1), N = B.gc.length - 1;
+const st = { mode: "draw", i: 0, str: 0, explode: 1, yaw: 0, pitch: 0, sel: "horn", cmp: false, strain: false, guess: null, mat: "gak", cond: "curv", bend: 3, shot: null };
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const J = (v) => `${Math.round(v)} J`, Nw = (v) => `${Math.round(v)} N`;
+
+// [id, 이름, 재료, 하는 일, 덧붙임, 분해 때 옮길 거리(x,y)]
+const PARTS = [
+  ["grip", "대림끝", "참나무", "줌통에 붙인 참나무. 그 양쪽 끝을 대림끝이라 합니다.", "이 모형에서는 휘지 않는 부분으로 두었습니다.", [0, 0]],
+  ["wrap", "줌피", "감싸개", "손이 닿는 곳을 감싸 미끄러지지 않게 합니다.", "", [.2, -.02]],
+  ["horn", "뿔", "물소뿔 · 케라틴", "배(쏘는 사람) 쪽에 붙여 <b>눌리는 힘</b>을 견딥니다.", "케라틴은 머리카락·손톱에도 있는 단백질입니다.", [.19, .02]],
+  ["glue", "부레풀", "민어 부레 · 콜라겐에서 온 아교", "층과 층을 붙여 한 몸처럼 휘게 합니다. 층 사이의 밀림(전단력)을 전달합니다.", "물을 머금으면 약해집니다.", [.095, .01]],
+  ["bamboo", "대나무 심", "대나무 섬유", "뿔과 심줄 사이를 벌려 주는 뼈대. <b>중립축</b> 가까이에 있어 적게 늘고 적게 눌립니다.", "긴 섬유 다발이 활채 방향으로 놓입니다.", [0, 0]],
+  ["sinew", "심줄", "쇠심줄 · 콜라겐 섬유", "등(과녁) 쪽에 붙여 <b>당기는 힘</b>을 견딥니다.", "말리며 줄어드는 성질이 부린 활의 휨에 보탬이 됩니다.", [-.11, .02]],
+  ["bark", "화피", "나무껍질", "겉을 감싸 습기와 흠집을 막습니다.", "자료에 따라 벚나무·자작나무 껍질로 다르게 설명합니다.", [-.22, .03]],
+  ["siyah", "고자", "뽕나무", "끝의 꺾인 단단한 부분. <b>지렛대</b>처럼 작용해 당기기 후반의 힘 변화를 바꿉니다.", "", [-.02, .1]],
+  ["dogo", "도고지", "가죽 받침", "얹은 상태에서 시위가 닿는 자리. 당기면 시위가 여기서 떨어집니다.", "고자가 시작되는 곳은 <b>도고자</b>입니다. 자료에 따라 이 받침을 도고자라고도 씁니다.", [.15, .12]],
+  ["nock", "양냥고자", "고자 끝", "시위 고리(심고)를 거는 끝부분입니다.", "", [-.05, .2]],
+  ["string", "시위", "실을 꼰 줄", "거의 늘어나지 않고, 손의 힘을 두 활채 끝으로 전달합니다.", "", [.36, 0]],
+  ["loop", "심고", "시위 끝 고리", "시위를 양냥고자에 겁니다.", "", [.36, .14]],
+  ["serving", "절피", "시위 감개", "화살 오늬를 먹이는 자리. 시위가 닳지 않게 감습니다.", "", [.46, 0]],
+  ["arrow", "화살", "대나무 살 · 깃", "활에 저장한 에너지의 일부를 운동 에너지로 받아 날아갑니다.", "", [0, -.17]],
+  ["ring", "깍지", "뿔·뼈 등", "엄지에 끼고 시위를 겁니다. 손가락을 보호합니다.", "국궁은 엄지로 당깁니다.", [.5, -.16]],
+];
+const IDS = PARTS.map((p) => p[0]);
+
+let T, renderer, scene, camera, bows, anchors = {};
+const EXT = 2.2, WID = 1.3;   // 두께·폭 과장
+const V = (x, y, z = 0) => new T.Vector3(x, y, z);
+
+// 중심선(점 목록)을 따라 두께 off0~off1(법선 = 배 쪽 +), 폭 w 인 띠
+function ribbon(pts, off0, off1, w, cols) {
+  const pos = [], col = [], idx = [], n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    const nx = dy / l, ny = -dx / l, f = pts[i][2] ?? 1, h = w / 2 * (pts[i][3] ?? 1);
+    for (const [o, z] of [[off0, -h], [off1, -h], [off1, h], [off0, h]]) { pos.push(pts[i][0] + nx * o * f, pts[i][1] + ny * o * f, z); col.push(...(cols ? cols(i, o === off1) : [1, 1, 1])); }
+  }
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4; idx.push(a, b, b + 4, a, b + 4, a + 4); }
+  idx.push(0, 2, 1, 0, 3, 2); const e = (n - 1) * 4; idx.push(e, e + 1, e + 2, e, e + 2, e + 3);
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  const ng = g.toNonIndexed(); ng.computeVertexNormals(); g.dispose(); return ng;
+}
+const mat = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .6, metalness: .05, side: T.DoubleSide, ...o });
+function tube(pts, r, m, part) { const c = new T.CurvePath(); for (let i = 1; i < pts.length; i++) c.add(new T.LineCurve3(pts[i - 1], pts[i])); const o = new T.Mesh(new T.TubeGeometry(c, Math.max(2, pts.length * 12), r, 8), m); o.userData.part = part; return o; }
+
+function makeModel() {
+  const g = new T.Group(), M = {
+    grip: mat(0x8a5a2b), wrap: mat(0x2f4a3a, { roughness: .9 }), horn: mat(0x3a2a20, { roughness: .35 }), glue: mat(0xe8b64a, { transparent: true, opacity: .85 }),
+    bamboo: mat(0xcdb86a), sinew: mat(0xdcae68, { roughness: .8 }), bark: mat(0x8f3f2a), siyah: mat(0x9c6a36), dogo: mat(0xa8322a), nock: mat(0x4a2e18),
+    string: mat(0xf4ead2), loop: mat(0x2c5aa0), serving: mat(0xb02d2d), arrow: mat(0xc9a565), feather: mat(0xeeeeee), ring: mat(0xefe4cf, { roughness: .3 }),
+  };
+  const dyn = new T.Group(); g.add(dyn);
+  return { g, dyn, M };
+}
+const temp = (x) => { x.userData.temp = true; return x; };
+const add = (m, geo, material, part, dx = 0, dy = 0) => { const o = new T.Mesh(geo, material); o.userData.part = part; o.position.set(dx, dy, 0); m.dyn.add(o); return o; };
+// 색: 눌림(파랑) ↔ 늘어남(빨강)
+const strainColor = (e) => { const t = Math.sqrt(Math.min(1, Math.abs(e) / .045)), c = e < 0 ? [.10, .35, .85] : [.85, .15, .10]; return c.map((v) => .78 + (v - .78) * t); };
+
+// s = { th, xd(시위 가운데), showString, loose }
+function update(m, bow, s, sec, explode, showStrain, arrowFly) {
+  for (const o of [...m.dyn.children]) { o.geometry.dispose(); if (o.material.userData.temp) o.material.dispose(); m.dyn.remove(o); }
+  const g = geom(bow, s.th), dk = dkOf(bow, s.th), wood = bow !== B.gak;
+  const off = (id) => { const p = PARTS[IDS.indexOf(id)][5]; return [p[0] * explode, p[1] * explode]; };
+  const w = SEC.gak.width * WID * .9;
+  for (const side of [1, -1]) {
+    const flip = (p) => [p[0], side * p[1]];
+    const limb = g.P.slice(1).map((p, i) => [...flip(p), Math.cbrt(bow.taper(Math.min(1, i / NL))), 1 - .25 * i / NL]);
+    // 아래 활채는 거울상이라 법선 방향을 뒤집는다
+    const piece = (y0, y1, id, material) => {
+      const k = explode ? 1 + 1.4 * explode : 1, a = (sec.yn - y0) * EXT * k * side, b = (sec.yn - y1) * EXT * k * side, [ox, oy] = off(id);
+      let cols = null;
+      if (showStrain && id !== "glue" && id !== "bark") cols = (i, far) => strainColor(strainAt(sec, far ? y1 : y0, (dk[Math.max(0, i - 1)] + dk[Math.min(NL - 1, i)]) / 2 * limb[i][2]));
+      add(m, ribbon(limb, a, b, w, cols), cols ? temp(new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })) : material, id, ox, oy * side);
+    };
+    const band = (y0, y1, id, material) => {
+      if (showStrain && y0 < sec.yn && sec.yn < y1) { piece(y0, sec.yn, id, material); piece(sec.yn, y1, id, material); } else piece(y0, y1, id, material);
+    };
+    if (wood) band(0, sec.h, "grip", m.M.siyah);
+    else {
+      const [h, bm, sn] = sec.layers;
+      band(h.y0, h.y1, "horn", m.M.horn);
+      band(bm.y0, bm.y1, "bamboo", m.M.bamboo);
+      band(sn.y0, sn.y1, "sinew", m.M.sinew);
+      band(sn.y1, sn.y1 + .0008, "bark", m.M.bark);
+      for (const y of [h.y1, bm.y1]) band(y - .0003, y + .0003, "glue", m.M.glue);
+    }
+    // 고자
+    const dir = [Math.sin(g.a), Math.cos(g.a)];
+    const sy = [0, .5, 1].map((u) => [...flip([g.end[0] + dir[0] * bow.siyah * u, g.end[1] + dir[1] * bow.siyah * u]), 1 - .45 * u, .75 - .35 * u]);
+    const [sx, syo] = off("siyah"), t = .011 * EXT / 2;
+    add(m, ribbon(sy, -t, t, w), m.M.siyah, "siyah", sx, syo * side);
+    if (bow.dogo) { const [x, y] = off("dogo"), o = add(m, new T.SphereGeometry(.014, 16, 10), m.M.dogo, "dogo", g.D[0] + x, side * (g.D[1] + y)); o.scale.set(.6, 1, 1.4); }
+    const [nx, ny] = off("nock"), tip = add(m, new T.ConeGeometry(.009, .04, 12), m.M.nock, "nock", g.N[0] + dir[0] * .018 + nx, side * (g.N[1] + dir[1] * .018 + ny));
+    tip.rotation.z = -g.a * side + (side < 0 ? Math.PI : 0);
+    const [lx, ly] = off("loop"); add(m, new T.TorusGeometry(.011, .003, 8, 20), m.M.loop, "loop", g.N[0] + lx, side * (g.N[1] + ly)).rotation.y = .6;
+  }
+  // 줌통
+  const [gx, gy] = off("grip"), t = .017;
+  add(m, ribbon([[0, -bow.grip], [0, bow.grip]], -t, t, w * 1.15), m.M.grip, "grip", gx, gy);
+  const [wx, wy] = off("wrap"); add(m, ribbon([[0, -bow.grip * .65], [0, bow.grip * .65]], -t - .003, t + .003, w * 1.25), m.M.wrap, "wrap", wx, wy);
+  // 시위
+  const sp = stringPath(bow, s.th, s.xd), [px, py] = off("string");
+  const up = V(g.N[0], g.N[1]), dn = V(g.N[0], -g.N[1]), mid = V(s.xd, 0);
+  if (s.showString) {
+    let pts = sp.contact ? [up, V(g.D[0] + .006, g.D[1]), mid, V(g.D[0] + .006, -g.D[1]), dn] : [up, mid, dn];
+    if (s.loose) pts = Array.from({ length: 21 }, (_, i) => { const u = i / 20; return V(g.N[0] + s.loose * Math.sin(Math.PI * u), g.N[1] * (1 - 2 * u)); });
+    const o = tube(pts.map((p) => p.clone().add(V(px, py))), .0028, m.M.string, "string"); m.dyn.add(o);
+    const [vx, vy] = off("serving"); if (!s.loose) m.dyn.add(tube([V(s.xd + vx, -.045 + vy), V(s.xd + vx, .045 + vy)], explode ? .0048 + .007 * explode : .0048, m.M.serving, "serving"));
+  }
+  // 화살·깍지
+  if (s.arrow) {
+    const [ax, ay] = off("arrow"), x0 = (arrowFly ?? s.xd), L = .88, y = .012 + ay;
+    if (explode > .5) {   // 분해 때는 활 왼쪽에 세워 둔다
+      const X = -.46;
+      m.dyn.add(tube([V(X, -.34), V(X, .34)], .008, m.M.arrow, "arrow"));
+      add(m, new T.ConeGeometry(.022, .07, 10), m.M.nock, "arrow", X, .375);
+      for (const k of [1, -1]) add(m, ribbon([[X, -.31], [X, -.21]], 0, .035 * k, .004), m.M.feather, "arrow");
+    } else {
+    m.dyn.add(tube([V(x0 + ax, y), V(x0 - L + ax, y)], .0048, m.M.arrow, "arrow"));
+    const head = add(m, new T.ConeGeometry(.012, .045, 10), m.M.nock, "arrow", x0 - L - .02 + ax, y); head.rotation.z = Math.PI / 2;
+    for (const k of [1, -1]) add(m, ribbon([[x0 - .13 + ax, y], [x0 - .035 + ax, y]], 0, .022 * k, .002), m.M.feather, "arrow");
+    }
+    const [rx, ry] = off("ring"); add(m, new T.TorusGeometry(.017, .0055, 10, 24), m.M.ring, "ring", s.xd + rx + .004, ry - .004);
+  }
+  if (explode) for (const o of m.dyn.children) if (["ring", "loop", "nock", "dogo"].includes(o.userData.part)) o.scale.multiplyScalar(1 + 1.2 * explode);
+  // 이름표 점(위 활채)
+  const at = (u, y, id) => { const i = 1 + Math.round(u * NL), p = g.P[i], th = s.th[Math.min(NL - 1, i - 1)], o = (sec.yn - y) * EXT * (explode ? 1 + 1.4 * explode : 1), f = Math.cbrt(bow.taper(u)), [x, yy] = off(id); return [p[0] + Math.cos(th) * o * f + x, p[1] - Math.sin(th) * o * f + yy]; };
+  if (!wood) {
+    const [h, bm, sn] = sec.layers, d = [Math.sin(g.a), Math.cos(g.a)], o = (id, x, y) => { const q = off(id); return [x + q[0], y + q[1]]; };
+    anchors = {
+      grip: o("grip", 0, .055), wrap: o("wrap", 0, -.02), horn: at(.3, h.y0, "horn"), glue: at(.48, h.y1, "glue"), bamboo: at(.62, (bm.y0 + bm.y1) / 2, "bamboo"), sinew: at(.45, sn.y1, "sinew"), bark: at(.75, sn.y1, "bark"),
+      siyah: o("siyah", g.end[0] + d[0] * .06, g.end[1] + d[1] * .06), dogo: o("dogo", g.D[0], g.D[1]), nock: o("nock", g.N[0] + d[0] * .03, g.N[1] + d[1] * .03),
+      string: o("string", (g.D[0] + .006 + s.xd) / 2, g.D[1] / 2), loop: o("loop", g.N[0], g.N[1]), serving: o("serving", s.xd, .03), arrow: explode > .5 ? [-.46, .16] : o("arrow", s.xd - .55, .012), ring: o("ring", s.xd, -.02),
+    };
+  }
+}
+
+// 지금 화면의 활 상태
+function state() {
+  if (st.mode === "string") {
+    const u = st.str, th = NAT.map((a, i) => a + (BRACE.th[i] - a) * u);
+    return { th, xd: B.gak.brace, showString: true, loose: u < .995 ? .10 * (1 - u) : 0, arrow: false };
+  }
+  if (st.mode === "part") return { th: BRACE.th, xd: B.gak.brace, showString: true, arrow: true };
+  const c = B.gc[st.i];
+  return { th: c.th, xd: c.xd, showString: true, arrow: true };
+}
+let stage, cv, cx0 = 0, cy0 = 0;
+const wide = () => innerWidth > 860;
+function placeGraph() {
+  const g = $("#gbox"), to = wide() ? $("#stage") : $("#gcard");
+  if (g.parentNode !== to) to.prepend(g);
+}
+function render() {
+  if (st.mode === "sec") return drawSec();
+  if (!renderer) return;
+  const s = state(), ex = st.mode === "part" ? st.explode : 0;
+  const cmp = st.mode === "draw" && st.cmp;
+  update(bows.gak, B.gak, s, SEC.gak, ex, st.mode === "draw" && st.strain, st.shot?.arrow);
+  bows.wood.g.visible = cmp;
+  if (cmp) { const c = B.wc[st.i]; update(bows.wood, B.wood, { th: c.th, xd: c.xd, showString: true, arrow: true }, SEC.bow, 0, st.strain, st.shot?.arrow); }
+  bows.gak.g.position.x = cmp ? -.3 : 0; bows.wood.g.position.x = .68;
+  if (st.mode === "part") for (const o of bows.gak.dyn.children) {
+    const on = o.userData.part === st.sel; if (o.material.userData.temp) o.material.dispose(); o.material = temp(o.material.clone());
+    o.material.emissive.setHex(on ? 0x9a6a00 : 0);
+  }
+  // 화면에 담을 범위
+  const box = cmp ? [wide() ? -2.05 : -.9, 1.6, -.9, .9] : st.mode === "part" ? (wide() ? [-.95, .95, -.72 - .16 * ex, .72 + .16 * ex] : [-.55, .65, -.72 - .16 * ex, .72 + .16 * ex])
+    : st.mode === "string" ? [-.58, .42, -.74, .74] : wide() ? [-1.45, .9, -.72, .72] : [-.6, .88, -.72, .72];
+  const cx = (box[0] + box[1]) / 2, cy = (box[2] + box[3]) / 2, tan = Math.tan(13 * D2R);
+  const d = Math.max((box[3] - box[2]) / 2 / tan, (box[1] - box[0]) / 2 / tan / camera.aspect) * 1.04;
+  camera.position.set(cx + d * Math.sin(st.yaw) * Math.cos(st.pitch), cy + d * Math.sin(st.pitch), d * Math.cos(st.yaw) * Math.cos(st.pitch));
+  camera.lookAt(cx, cy, 0); cx0 = cx; cy0 = cy;
+  renderer.render(scene, camera);
+  overlay(cmp);
+}
+function screen(x, y, dx = 0) {
+  const r = stage.getBoundingClientRect(), p = V(x + dx, y).project(camera);
+  return [(p.x + 1) / 2 * r.width, (1 - p.y) / 2 * r.height];
+}
+function overlay(cmp) {
+  const over = $("#over"), r = stage.getBoundingClientRect();
+  over.setAttribute("viewBox", `0 0 ${r.width} ${r.height}`);
+  if (st.mode === "part") {
+    const pts = IDS.map((id) => ({ id, a: screen(...anchors[id]) }));
+    if (wide()) {   // 좌우 두 줄에 이름을 직접 적는다
+      const by = [...pts].sort((a, b) => a.a[0] - b.a[0]);
+      over.innerHTML = [by.slice(0, 7), by.slice(7)].map((col, side) => {
+        col.sort((a, b) => a.a[1] - b.a[1]);
+        const gap = Math.min(40, (r.height - 60) / col.length), top = (r.height - gap * col.length) / 2;
+        return col.map((q, k) => {
+          const w = 112, x = side ? r.width - w - 8 : 8, y = top + k * gap, ex = side ? x : x + w, i = IDS.indexOf(q.id);
+          return `<line x1="${ex}" y1="${y + 13}" x2="${q.a[0]}" y2="${q.a[1]}"/><circle cx="${q.a[0]}" cy="${q.a[1]}" r="3" fill="#7a4a12"/><g class="tag${q.id === st.sel ? " on" : ""}" data-id="${q.id}"><rect x="${x}" y="${y}" width="${w}" height="26" rx="13"/><text x="${x + w / 2}" y="${y + 13}">${i + 1}. ${PARTS[i][1]}</text></g>`;
+        }).join("");
+      }).join("");
+      return;
+    }
+    for (const p of pts) p.t = [p.a[0] + (p.a[0] < r.width / 2 ? -20 : 20), p.a[1] - 14];
+    for (let k = 0; k < 400; k++) for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i].t, b = pts[j].t, dx = b[0] - a[0] || .1, dy = b[1] - a[1] || .1, l = Math.hypot(dx, dy);
+        if (l < 27) { const m = (27 - l) / 2 / l; a[0] -= dx * m; a[1] -= dy * m; b[0] += dx * m; b[1] += dy * m; }
+      }
+      pts[i].t[0] = Math.max(12, Math.min(r.width - 12, pts[i].t[0])); pts[i].t[1] = Math.max(12, Math.min(r.height - 24, pts[i].t[1]));
+    }
+    over.innerHTML = pts.map((p) => `<line x1="${p.a[0]}" y1="${p.a[1]}" x2="${p.t[0]}" y2="${p.t[1]}"/><g class="tag${p.id === st.sel ? " on" : ""}" data-id="${p.id}" transform="translate(${p.t[0]},${p.t[1]})"><circle r="11"/><text>${IDS.indexOf(p.id) + 1}</text></g>`).join("");
+    return;
+  }
+  const lab = (x, y, s, dx = 0) => { const [X, Y] = screen(x, y, dx); return `<text class="lab" x="${X}" y="${Y}">${s}</text>`; };
+  let h = "";
+  if (cmp) h = lab(.05, .84, "각궁 (뿔·심줄·대나무)", -.3) + lab(.2, .84, "곧은 나무 활", .68);
+  else { h = lab(-.52, -.66, "← 과녁 쪽") + lab(.34, -.66, "쏘는 사람 쪽 →"); }
+  // 눈금 막대: 활이 놓인 평면에서 30 cm
+  const len = Math.abs(screen(cx0 + .3, cy0)[0] - screen(cx0, cy0)[0]), X = r.width - len - 16, Y = r.height - 14;
+  h += `<path id="scalebar" d="M${X} ${Y - 5}v10M${X} ${Y}h${len}M${X + len} ${Y - 5}v10" stroke="#24201a" stroke-width="2" fill="none"/><text class="lab" x="${X + len / 2}" y="${Y - 10}">30 cm</text>`;
+  over.innerHTML = h;
+}
+
+// ── 그래프 ──
+function graph() {
+  const X = (d) => 40 + d / .6 * 305, Y = (f) => 180 - f / 170 * 165;
+  const path = (c, brace, n) => c.slice(0, n + 1).map((s, i) => `${i ? "L" : "M"}${X(s.xd - brace).toFixed(1)} ${Y(s.F).toFixed(1)}`).join("");
+  const c = B.gc[st.i], w = B.wc[st.i];
+  let h = "";
+  for (let f = 0; f <= 150; f += 50) h += `<line x1="40" x2="345" y1="${Y(f)}" y2="${Y(f)}" stroke="#e5dac4"/><text x="36" y="${Y(f) + 4}" text-anchor="end" font-size="11">${f}</text>`;
+  for (let d = 0; d <= 60; d += 20) h += `<text x="${X(d / 100)}" y="194" text-anchor="middle" font-size="11">${d}</text>`;
+  h += `<text x="192" y="208" text-anchor="middle" font-size="11">얹은 자리에서 당긴 거리 (cm)</text><text x="4" y="11" font-size="11">힘 (N)</text>`;
+  h += `<path d="${path(B.gc, B.gak.brace, st.i)}L${X(c.xd - B.gak.brace)} 180L40 180Z" fill="#c98a3a55"/>`;
+  h += `<path d="${path(B.gc, B.gak.brace, st.i)}" fill="none" stroke="#9a5a14" stroke-width="2.5"/>`;
+  const open = !!st.guess;
+  if (open) h += `<path d="${path(B.wc, B.wood.brace, st.i)}" fill="none" stroke="#3f7a45" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+  h += `<circle cx="${X(c.xd - B.gak.brace)}" cy="${Y(c.F)}" r="4.5" fill="#9a5a14"/>`;
+  if (open) h += `<circle cx="${X(w.xd - B.wood.brace)}" cy="${Y(w.F)}" r="4" fill="#3f7a45"/>`;
+  h += `<text x="52" y="26" font-size="12" fill="#9a5a14">━ 각궁</text><text x="52" y="42" font-size="12" fill="#3f7a45">╌ 나무 활</text>`;
+  const rel = B.gc.findIndex((s) => !s.contact);
+  if (rel > 0 && st.i >= rel) { const s = B.gc[rel], x = X(s.xd - B.gak.brace), y = Y(s.F); h += `<circle cx="${x}" cy="${y}" r="3" fill="#fff" stroke="#9a5a14" stroke-width="1.5"/><text x="${x + 6}" y="${y + 42}" font-size="11">○ 시위가 도고지에서 떨어짐</text>`; }
+  h += `<text x="40" y="228" font-size="14" font-weight="700" fill="#9a5a14">각궁 ${Nw(Math.abs(c.F))} · 저장 ${J(c.W)}</text><text x="40" y="246" font-size="14" font-weight="700" fill="#3f7a45">${open ? `나무 활 ${Nw(Math.abs(w.F))} · 저장 ${J(w.W)}` : "나무 활은 예상을 고르면 나옵니다"}</text>`;
+  $("#graph").innerHTML = h;
+  $("#f-g").textContent = Nw(Math.abs(c.F)); $("#f-w").textContent = open ? Nw(Math.abs(w.F)) : "?";
+  $("#w-g").textContent = J(c.W); $("#w-w").textContent = open ? J(w.W) : "?";
+  $("#u-g").textContent = J(BRACE.U); $("#u-w").textContent = open ? J(B.wc[0].U) : "?";
+  const len = (b) => `${(2 * (b.grip + b.flex + b.siyah)).toFixed(2)} m`; $("#l-g").textContent = len(B.gak); $("#l-w").textContent = len(B.wood);
+  verdict();
+}
+function verdict() {
+  const v = $("#verdict"); if (!st.guess) return v.textContent = "고른 뒤 끝까지 당겨 확인하세요.";
+  if (st.i < N) return v.textContent = "끝까지 당겨 확인하세요.";
+  const a = FULL.W, b = B.wc.at(-1).W;
+  v.innerHTML = `${st.guess === "gak" ? "맞았습니다." : "결과는 달랐습니다."} 만작 ${Nw(FULL.F)}로 같아도 <b>각궁 ${J(a)}</b>, 나무 활 ${J(b)}(약 ${Math.round((a / b - 1) * 100)}% 더 많음). 이 모형의 각궁은 <b>당기는 초반부터 힘이 커서</b> 그래프 아래 넓이가 더 넓습니다.`;
+}
+// ── 얹기 ──
+function stringInfo() {
+  const s = state(), u = 2 * energyHalf(B.gak, s.th), done = st.str >= .995;
+  $("#s-u").textContent = J(u); $("#s-t").textContent = done ? Nw(BRACE.T) : "아직 팽팽하지 않음";
+  $("#s-msg").innerHTML = done ? `당기지 않았는데도 활채에 <b>${J(BRACE.U)}</b>가 저장되어 있습니다. 화살에 쓸 수 있는 것은 이 상태에서 당기며 <b>더 저장하는 에너지</b>의 일부입니다.` : "";
+}
+// ── 단면 실험 ──
+function secData() {
+  const sec = SEC[st.mat], ref = SEC.gak, dk = st.cond === "curv" ? st.bend : st.bend * ref.EI / sec.EI;
+  return { sec, dk, M: sec.EI * dk };
+}
+function drawSec() {
+  const { sec, dk, M } = secData(), S = 16000, H = sec.h * S, top = 235 - H / 2;   // y: 위 = 등(늘어남), 아래 = 배(눌림)
+  const Y = (y) => top + H - y * S;
+  let h = `<text x="20" y="28" font-size="17" font-weight="700">옆에서 본 활채 20 cm</text><text x="300" y="28" font-size="17" font-weight="700">단면</text><text x="450" y="28" font-size="17" font-weight="700">변형률</text><text x="610" y="28" font-size="17" font-weight="700">응력</text>`;
+  // 휜 조각(등이 바깥 = 위로 볼록)
+  const L = .2, ang = Math.max(dk * L, 1e-3), R = L / ang, K = 1200;
+  for (const o of sec.layers) {
+    const arc = (y) => Array.from({ length: 31 }, (_, i) => { const a = (i / 30 - .5) * ang, r = R + (y - sec.yn) * 5; return [135 + r * Math.sin(a) * K, 190 + (R - r * Math.cos(a)) * K]; });
+    const p = [...arc(o.y1), ...arc(o.y0).reverse()];
+    h += `<path d="M${p.map((q) => q.map((v) => v.toFixed(1)).join(" ")).join("L")}Z" fill="${MAT[o.m].color}" stroke="#0003"/>`;
+  }
+  h += `<text x="20" y="420" font-size="13">등(과녁 쪽)은 늘어나고 배(사람 쪽)는 눌립니다. 두께만 5배.</text>`;
+  for (const o of sec.layers) h += `<rect x="290" y="${Y(o.y1)}" width="100" height="${o.t * S}" fill="${MAT[o.m].color}"/><text x="340" y="${Y(o.y0 + o.t / 2) + 5}" text-anchor="middle" font-size="13" fill="${o.m === "horn" ? "#fff" : "#000"}">${MAT[o.m].name}</text>`;
+  h += `<text x="340" y="${Y(0) + 22}" text-anchor="middle" font-size="12">폭 ${(sec.width * 1000).toFixed(0)} mm · 두께 ${(sec.h * 1000).toFixed(1)} mm</text>`;
+  h += `<line x1="282" x2="740" y1="${Y(sec.yn)}" y2="${Y(sec.yn)}" stroke="#c22" stroke-dasharray="7 4"/><text x="742" y="${Y(sec.yn) - 6}" text-anchor="end" font-size="12" fill="#c22">중립축</text>`;
+  // 눈금 끝은 두 재료 중 큰 값에 맞춰 잘리지 않게 한다
+  let em = 1e-4, sm = 1e4;
+  for (const k of ["gak", "wood"]) { const q = SEC[k], d = st.cond === "curv" ? st.bend : st.bend * SEC.gak.EI / q.EI; for (const o of q.layers) for (const y of [o.y0, o.y1]) { const e = Math.abs(strainAt(q, y, d)); em = Math.max(em, e); sm = Math.max(sm, e * MAT[o.m].E); } }
+  const ex = (e) => 480 + e / em * 75, sx = (s) => 650 + s / sm * 75;
+  for (const o of sec.layers) {
+    const e0 = strainAt(sec, o.y0, dk), e1 = strainAt(sec, o.y1, dk), E = MAT[o.m].E;
+    for (const [fx, x0, a, b] of [[ex, 480, e0, e1], [sx, 650, e0 * E, e1 * E]]) {
+      h += `<path d="M${x0} ${Y(o.y0)}L${fx(a)} ${Y(o.y0)}L${fx(b)} ${Y(o.y1)}L${x0} ${Y(o.y1)}Z" fill="${MAT[o.m].color}99" stroke="#0006"/>`;
+    }
+  }
+  h += `<line x1="480" x2="480" y1="${top - 12}" y2="${top + H + 12}" stroke="#333"/><line x1="650" x2="650" y1="${top - 12}" y2="${top + H + 12}" stroke="#333"/>`;
+  h += `<text x="480" y="${top - 20}" text-anchor="middle" font-size="12">눈금 끝 ${(em * 100).toFixed(1)}%</text><text x="650" y="${top - 20}" text-anchor="middle" font-size="12">눈금 끝 ${Math.round(sm / 1e6)} MPa</text>`;
+  h += `<text x="480" y="${top + H + 40}" text-anchor="middle" font-size="12">← 눌림 · 늘어남 →</text><text x="650" y="${top + H + 40}" text-anchor="middle" font-size="12">← 압축 · 인장 →</text>`;
+  h += `<text x="450" y="420" font-size="13">변형률은 한 직선, 응력은 재료마다 꺾입니다.</text>`;
+  $("#secview").innerHTML = h;
+  let rows = `<tr><th>층</th><th>가장 큰 변형률</th><th>설계 기준*</th><th>저장 에너지</th></tr>`, worst = 0;
+  for (const o of sec.layers) {
+    const e = [strainAt(sec, o.y0, dk), strainAt(sec, o.y1, dk)].reduce((a, b) => Math.abs(a) > Math.abs(b) ? a : b), lim = MAT[o.m].lim;
+    if (lim) worst = Math.max(worst, Math.abs(e) / lim);
+    rows += `<tr><td>${MAT[o.m].name}</td><td>${e < 0 ? "눌림" : "늘어남"} ${(Math.abs(e) * 100).toFixed(1)}%</td><td>${lim ? (lim * 100).toFixed(1) + "%" : "자료 없음"}</td><td>${(o.EI * dk * dk / 2).toFixed(0)} J/m</td></tr>`;
+  }
+  $("#sec-table").innerHTML = rows;
+  const ug = limitEnergy(SEC.gak), uw = limitEnergy(SEC.wood);
+  $("#sec-limit").innerHTML = `<b>각자 설계 기준까지 휘면</b> 길이 1 m당 저장 에너지는 각궁 단면 <b>${ug.toFixed(0)} J</b> · 같은 크기 나무 <b>${uw.toFixed(0)} J</b> (약 ${(ug / uw).toFixed(1)}배). 같은 곡률에서 나무의 에너지가 큰 것은 나무가 더 뻣뻣해서이고, 그만큼 휘면 나무는 기준을 넘습니다. 대나무는 기준 자료가 없어 뺐습니다.`;
+  $("#sec-title").textContent = st.mat === "gak" ? "각궁 단면" : "같은 크기의 나무 단면";
+  $("#sec-msg").innerHTML = `휨 강성 <b>${sec.EI.toFixed(1)} N·m²</b> · 지금 굽힘모멘트 <b>${M.toFixed(0)} N·m</b><br>` +
+    (worst > 1 ? `<b style="color:#b3261e">설계 기준의 ${worst.toFixed(1)}배입니다. 기준을 크게 넘습니다.</b>` : `가장 여유 없는 층이 설계 기준의 <b>${Math.round(worst * 100)}%</b>입니다.`) + `<br><span class="small">*문헌의 사용 응력(강도를 안전율로 나눈 값)÷탄성률. 실제 파손이나 반복 사용 가능 여부는 이 모형으로 판단할 수 없습니다.</span>`;
+}
+
+// ── 조작 ──
+function setMode(m) {
+  st.mode = m; st.shot = null; run++;
+  $$("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === m));
+  $$("[data-in]").forEach((e) => e.toggleAttribute("hidden", e.dataset.in !== m));
+  $("#over").toggleAttribute("hidden", m === "sec"); cv.style.visibility = m === "sec" ? "hidden" : "";
+  st.yaw = m === "part" ? .25 : 0; st.pitch = 0;
+  $("#note").textContent = m === "sec" ? "" : "끌어서 돌리기 · 두께와 폭은 키워 그림";
+  if (m === "draw") graph(); if (m === "string") stringInfo(); if (m === "part") pick(st.sel);
+  resize(); render();
+}
+function pick(id) {
+  st.sel = id; const p = PARTS[IDS.indexOf(id)];
+  $("#p-name").textContent = `${IDS.indexOf(id) + 1}. ${p[1]}`; $("#p-mat").textContent = p[2]; $("#p-text").innerHTML = p[3]; $("#p-more").innerHTML = p[4];
+  $$("#list button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === id));
+}
+function resize() {
+  placeGraph();
+  if (!renderer) return;
+  const r = stage.getBoundingClientRect(); renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+}
+let run = 0;
+function anim(ms, f, done) {
+  const me = ++run;
+  if (reduced) { f(1); return done?.(); }
+  const t0 = performance.now();
+  (function step(t) { const u = Math.max(0, Math.min(1, (t - t0) / ms)); if (me !== run) return; if (f(u) === false) return; u < 1 ? requestAnimationFrame(step) : done?.(); })(t0);
+}
+function shoot() {
+  if (st.shot || st.i < 5) return void ($("#shot").textContent = "먼저 시위를 당기세요.");
+  const i0 = st.i, c = B.gc[i0], w = B.wc[i0], x0 = c.xd, v = arrowSpeed(c.W);
+  st.shot = { arrow: x0 };
+  // 느린 화면: 시위가 돌아오고 화살이 떠난다
+  anim(900, (u) => {
+    if (!st.shot) return false;
+    st.i = Math.round(i0 * (1 - Math.min(1, u * 1.8) ** 2)); st.shot.arrow = x0 - (u < .55 ? (x0 - B.gak.brace) * Math.min(1, u * 1.8) ** 2 : (x0 - B.gak.brace) + (u - .55) * 3);
+    $("#draw").value = st.i; graph(); render();
+  }, () => {
+    st.shot = null;
+    $("#shot").innerHTML = `쓸 수 있는 ${J(c.W)} 중 화살 몫으로 계산한 속력: <b>각궁 ${v.toFixed(0)} m/s</b>, 나무 활 ${st.guess ? arrowSpeed(w.W).toFixed(0) + " m/s" : "?"} (화살 26 g, 손실 비율은 같다고 둔 예시)`; render();
+  });
+}
+function bind() {
+  $$("[data-mode]").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+  $("#draw").max = N;
+  $("#draw").oninput = (e) => { run++; st.shot = null; st.i = +e.target.value; graph(); render(); };
+  $("#string").oninput = (e) => { run++; st.str = +e.target.value; stringInfo(); render(); };
+  $("#play-string").onclick = () => anim(3500, (u) => { st.str = u; $("#string").value = u; stringInfo(); render(); });
+  $("#shoot").onclick = shoot;
+  $("#cmp").onchange = (e) => { st.cmp = e.target.checked; render(); };
+  $("#strain").onchange = (e) => { st.strain = e.target.checked; $("#note").textContent = st.strain ? "빨강 늘어남 · 파랑 눌림 · 진할수록 크게" : "끌어서 돌리기 · 두께와 폭은 키워 그림"; render(); };
+  $("#explode").oninput = (e) => { st.explode = +e.target.value; render(); };
+  $$("[data-yaw]").forEach((b) => b.onclick = () => { st.yaw = +b.dataset.yaw; st.pitch = st.yaw ? .18 : 0; render(); });
+  $$("[data-guess]").forEach((b) => b.onclick = () => { st.guess = b.dataset.guess; $$("[data-guess]").forEach((x) => x.setAttribute("aria-pressed", x === b)); graph(); });
+  const seg = (attr, key) => { const bs = $$(`[data-${attr}]`), set = (v) => { st[key] = v; bs.forEach((b) => b.setAttribute("aria-pressed", b.dataset[attr] === v)); }; bs.forEach((b) => b.onclick = () => { set(b.dataset[attr]); drawSec(); }); set(st[key]); };
+  seg("mat", "mat"); seg("cond", "cond");
+  $("#bend").oninput = (e) => { st.bend = +e.target.value; drawSec(); };
+  $("#list").innerHTML = PARTS.map((p, i) => `<li><button type="button" data-id="${p[0]}">${i + 1}. ${p[1]}</button></li>`).join("");
+  $("#list").onclick = (e) => { const b = e.target.closest("button"); if (b) { pick(b.dataset.id); render(); } };
+  $("#over").onclick = (e) => { const g = e.target.closest(".tag"); if (g) { pick(g.dataset.id); render(); } };
+  let drag = null;
+  cv.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = (e) => { if (!drag) return; st.yaw = Math.max(-1.1, Math.min(1.1, st.yaw - (e.clientX - drag[0]) * .006)); st.pitch = Math.max(-.5, Math.min(.6, st.pitch + (e.clientY - drag[1]) * .004)); drag = [e.clientX, e.clientY]; render(); };
+  cv.onpointerup = cv.onpointercancel = () => drag = null;
+}
+function init(three, Env) {
+  T = three;
+  renderer = new T.WebGLRenderer({ canvas: cv, antialias: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  scene = new T.Scene(); scene.background = new T.Color(0xe9e2d4);
+  scene.environment = new T.PMREMGenerator(renderer).fromScene(new Env(), .04).texture; scene.environmentIntensity = .7;
+  const key = new T.DirectionalLight(0xfff1dd, 1.4); key.position.set(.5, .8, 1); scene.add(key);
+  camera = new T.PerspectiveCamera(26, 1, .05, 30);
+  bows = { gak: makeModel(), wood: makeModel() }; scene.add(bows.gak.g, bows.wood.g);
+}
+stage = $("#stage"); cv = $("#gl"); bind(); pick(st.sel); setMode("draw");
+THREE_LOAD.then(([three, env]) => { init(three, env.RoomEnvironment); new ResizeObserver(() => { resize(); render(); }).observe(stage); resize(); render(); document.body.dataset.ready = 1; })
+  .catch((e) => { console.warn(e); $("#fail").hidden = false; document.body.dataset.ready = 1; });
+window.__g = { st, B, SEC, IDS, setMode, render, pick, secData, anchors: () => anchors, screen, env: () => ({ T, renderer, scene, camera, bows }) };
+
+</script>
+</body></html>
